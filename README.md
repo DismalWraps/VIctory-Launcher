@@ -31,8 +31,11 @@ It needs nothing installed to run: it is a script for the Windows PowerShell tha
 
 - The public list of projects from [PortWatch](https://portwatch-vi.xyz), with what is said of each (frame rate, graphics cards it was made for, how far it gets). Projects without a public repository are left out.
 - Projects that have DLSS or frame generation are marked, separately for NVIDIA (DLSS, DLSS frame generation) and for AMD's FSR 3 frame generation, which runs on any card. Before a project is built the marks come from what PortWatch says of it; once it is built, from its program.
+- A project chosen is shown in three parts: **Overview** (how far PortWatch says it is: the steps it has reached, its marks for story, picture, stability and frame rate as bars, what works and what does not yet), **General** (what can be done with it here, its state, the room it takes, what it ran at on your PC) and **Settings** (its own).
 - Add any fork by its Git link (`https://…` or `owner/name`), or a folder of your own.
 - **Download and build** clones a project into the install folder you choose and builds it. Git, Rust and the C++ build tools are looked for; what is missing is installed with winget when you ask.
+- **Get the ready-made version**: where a project publishes its program ready-built (a release on GitHub with an `.exe` or a `.zip`), the launcher offers to fetch that instead. No tools to build with are needed then. The file is checked against the checksum GitHub names for it, and the launcher asks first: such a program is the project's own build, not one made on your PC from the source you can read.
+- **Download only** fetches a project's source without building it, to look at it before any of its code runs.
 - Scripts a fork brings to make ready what is not in its source (a file it supplies apart, a card maker's DLSS files) are offered with it and run in a window of their own.
 - A project whose source takes in a file that is not in its repository is recognised after the download: it is not built (the build could only fail), the launcher says which file is missing and which of the fork's scripts provides it, and offers the build once the file is there.
 - **Use** makes a fork the one the Play tab prepares and starts. **Check for updates** asks the repositories for newer versions.
@@ -139,7 +142,7 @@ Nothing about a fork is assumed. When you choose one, the launcher looks up:
 | Which switches exist | the names (`VICTORY_OUTPUT`, `VICTORY_DLSS`, …) are searched for in the fork's program |
 | DLSS and frame generation | the fork's own switches and start-script parameters (`-Dlss`, `-FrameGen`), if it has them |
 | How to build | what the project's README says: the `cargo build …` it names and build scripts of its own beside it (a runtime that fetches and patches its engine with a Python script, for instance); else the build its start script takes, else `cargo build --profile diag` where the project has that profile, else `cargo build --release` |
-| Its options | switches of its start script, or of its program's own command, as one-click switches with the project |
+| Its options | switches of its start script, or of its program's own command, as one-click switches with the project; a parameter that takes one of several values (a start script's `-Res` with `1440` or `4k`, say) as a row of choices |
 
 So a project need not be a VIctory fork with a `victory.exe`: a runtime with a program and a command of its own is built, used and started as it wants to be. What a project's start offers beyond the window's switches is shown with it on the Forks tab, together with fields for more arguments, more `VICTORY_…` switches and build commands of your own.
 
@@ -177,6 +180,7 @@ To remove the launcher completely, delete that folder and the launcher's own.
 
 - Opening the Forks tab fetches the project list from portwatch-vi.xyz (at most every 15 minutes).
 - Git and winget run when you press the buttons that need them.
+- When you look at a project on the Forks tab, the launcher asks GitHub whether that project has a release with a ready-made program (one request a project, at most every six hours).
 - When the window opens, the launcher asks GitHub whether this project has another state than the files on your PC (one or two requests, naming the project and nothing else). See [Updates](#updates).
 
 Nothing else is sent or fetched. Nothing about you or your PC leaves the computer.

@@ -105,6 +105,7 @@
 #                          lines=60 writes so many lines as a step would; runtime=<folder> sets the fork;
 #                          ask=install with -Shot renders the question's card and not the window;
 #                          self=3 shows the button of the launcher's own update, ask=self its question;
+#                          part=general (after pick=) shows that part of the project chosen on the Forks tab,
 #                          load=gentle sets the load of the preparation, card=<name> the graphics card,
 #                          ready=open shows every line under PREPARATION (ready=folded: what needs doing),
 #                          cards=<name> (after tab=pc) shows one more card than there is;
@@ -118,7 +119,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.2.1'
+$launcherVersion = '1.3.0'
 
 # What the launcher keeps is its own, whichever fork it starts.
 $state = Join-Path $env:LOCALAPPDATA 'VIctory-Launcher'
@@ -189,7 +190,7 @@ function ConvertTo-Table($o) {
 }
 function New-Fork($from = @{}) {
     $f = @{ name = ''; repo = ''; url = ''; branch = ''; dir = ''; local = $false; pinned = $false; commit = ''; built = ''; newer = ''; build = ''; switches = ''; args = ''; has = ''; hasAt = ''; needs = $false
-        translated = ''; warmed = ''; prepared = ''; shaderCount = 0; driverCache = ''; samples = 0; mean = 0.0; last = 0.0; seconds = 0; played = ''; runs = @{} }
+        translated = ''; warmed = ''; prepared = ''; release = ''; releaseSeen = $null; sourceDir = ''; shaderCount = 0; driverCache = ''; samples = 0; mean = 0.0; last = 0.0; seconds = 0; played = ''; runs = @{} }
     foreach ($k in @($from.Keys)) { $f[$k] = $from[$k] }
     $runs = @{}; $were = ConvertTo-Table $f.runs
     foreach ($k in $were.Keys) { $run = ConvertTo-Table $were[$k]; $run.set = ConvertTo-Table $run.set; $runs[$k] = $run }
@@ -589,7 +590,7 @@ function Set-Runtime($folder) {
     $script:victory = Find-Program $script:root
     $script:version = ''
     $script:can = @{ shaders = $false; warm = $false }
-    $script:starter = 'direct'; $script:starterHas = @(); $script:starterNotes = @(); $script:starterFlags = @(); $script:starterBuild = ''; $script:ours = $false
+    $script:starter = 'direct'; $script:starterHas = @(); $script:starterNotes = @(); $script:starterFlags = @(); $script:starterChoices = [ordered]@{}; $script:starterBuild = ''; $script:ours = $false
     $script:knows = @{}; $script:kind = 'victory'; $script:procName = 'victory'
     $script:verb = ''; $script:verbHas = @{ exe = $false; execute = $false; console = $false }
     $script:forkKey = ''; $script:fork = New-Fork
@@ -649,6 +650,8 @@ function Set-Runtime($folder) {
                 if ($n -in 'Exe', 'RayTracing', 'SeriesS', 'Console', 'Safe', 'More', 'Dlss', 'FrameGen', 'FrameGenX', 'Log', 'Build') { continue }
                 $set = $p.Attributes | Where-Object { $_.TypeName.Name -eq 'ValidateSet' } | Select-Object -First 1
                 if (-not $set -and $p.StaticType -eq [switch]) { $script:starterFlags += "-$n"; continue }
+                # (A parameter with a set of values is a choice: one click each with the project.)
+                if ($set) { $script:starterChoices[$n] = @{ values = @($set.PositionalArguments | ForEach-Object { "$($_.Extent.Text)".Trim("'", '"') }); usual = $(if ($p.DefaultValue) { "$($p.DefaultValue.Extent.Text)".Trim("'", '"') } else { '' }) } }
                 $script:starterNotes += $(if ($set) { "-$n <$(@($set.PositionalArguments | ForEach-Object { "$($_.Extent.Text)".Trim("'", '"') }) -join '|')>" } elseif ($p.StaticType -eq [switch]) { "-$n" } else { "-$n <$($p.StaticType.Name.ToLowerInvariant())>" })
             }
             # (The script of the fork this was made in has values of its own for the window, the panel
@@ -2562,6 +2565,8 @@ if ($Poke) {
             exit 0
         }
         if ($key -eq 'pick') { Select-Fork $value; continue }
+        # (part=overview, part=general or part=settings: which part of the project chosen is shown.)
+        if ($key -eq 'part') { $script:forkTab = $value; Show-Fork; continue }
         # (load=gentle or load=background: the choice under PREPARATION; card=<name>: the graphics card.)
         if ($key -eq 'load') { $config.load = $value; Show-Load; continue }
         # (ready=open or ready=folded: the lines under PREPARATION.)
@@ -2595,7 +2600,7 @@ if ($Poke) {
 }
 if ($PrintStart) {
     Get-StartCommand; Get-Summary
-    if ($script:forkKey) { foreach ($line in @(Get-BuildRecipe $script:fork)) { "build: $line" }; "options: $(@($script:starterFlags) + @($script:starterNotes) -join '   ')"; "prepared with: $(@((Get-StarterSettings).Keys) -join ' ')"; "own settings: $(@(Get-OwnSettings) -join ', ')" }
+    if ($script:forkKey) { foreach ($line in @(Get-BuildRecipe $script:fork)) { "build: $line" }; "options: $(@($script:starterFlags) + @($script:starterNotes) -join '   ')"; "choices: $(@($script:starterChoices.Keys | ForEach-Object { "-$_ [$($script:starterChoices[$_].values -join '|')] usual $($script:starterChoices[$_].usual)" }) -join '   ')"; "prepared with: $(@((Get-StarterSettings).Keys) -join ' ')"; "own settings: $(@(Get-OwnSettings) -join ', ')" }
     exit 0
 }
 if ($PrintBuild) {

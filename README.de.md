@@ -31,8 +31,11 @@ Es muss nichts installiert sein: Der Launcher ist ein Skript für die Windows Po
 
 - Die öffentliche Projektliste von [PortWatch](https://portwatch-vi.xyz) mit dem, was dort über jedes Projekt steht (Bildrate, Grafikkarten, für die es gemacht ist, wie weit es kommt). Projekte ohne öffentliches Repository werden weggelassen.
 - Projekte mit DLSS oder Frame Generation sind markiert, getrennt für NVIDIA (DLSS, DLSS Frame Generation) und für AMDs FSR 3 Frame Generation, die auf jeder Karte läuft. Vor dem Bauen stammen die Marken aus der Beschreibung bei PortWatch, danach aus dem gebauten Programm.
+- Ein gewähltes Projekt wird in drei Teilen gezeigt: **Übersicht** (wie weit es laut PortWatch ist: die erreichten Schritte, seine Noten für Story, Bild, Stabilität und Bildrate als Balken, was geht und was noch hakt), **Allgemein** (was man hier damit tun kann, sein Stand, der belegte Platz, was es auf dem eigenen PC geschafft hat) und **Einstellungen** (seine eigenen).
 - Jeden Fork über seinen Git-Link hinzufügen (`https://…` oder `owner/name`) oder einen eigenen Ordner.
 - **Herunterladen und bauen** klont ein Projekt in den gewählten Installationsordner und baut es. Git, Rust und die C++-Buildtools werden gesucht; was fehlt, wird auf Wunsch mit winget installiert.
+- **Fertige Version laden**: Veröffentlicht ein Projekt sein Programm fertig gebaut (ein Release auf GitHub mit einer `.exe` oder einem `.zip`), bietet der Launcher an, stattdessen das zu holen. Dann braucht es keine Werkzeuge zum Bauen. Die Datei wird gegen die Prüfsumme geprüft, die GitHub für sie nennt, und der Launcher fragt vorher nach: So ein Programm hat das Projekt selbst gebaut, es entsteht nicht auf dem eigenen PC aus dem einsehbaren Quelltext.
+- **Nur herunterladen** holt den Quelltext eines Projekts, ohne ihn zu bauen – zum Ansehen, bevor irgendetwas davon läuft.
 - Skripte, die ein Fork mitbringt, um bereitzustellen, was nicht in seinem Quelltext liegt (eine getrennt gelieferte Datei, die DLSS-Dateien des Kartenherstellers), werden bei ihm angeboten und laufen in einem eigenen Fenster.
 - Ein Projekt, dessen Quelltext eine Datei einbindet, die nicht im Repository liegt, wird nach dem Herunterladen erkannt: Es wird nicht gebaut (der Build könnte nur scheitern), der Launcher nennt die fehlende Datei und das Skript des Forks, das sie liefert, und bietet das Bauen an, sobald sie da ist.
 - **Verwenden** macht einen Fork zu dem, den der Tab „Spielen“ vorbereitet und startet. **Auf Updates prüfen** fragt die Repositories nach neueren Fassungen.
@@ -139,7 +142,7 @@ Der Launcher kann auch im Repository eines Forks liegen. Dazu `launcher.ps1`, di
 | Welche Schalter es gibt | die Namen (`VICTORY_OUTPUT`, `VICTORY_DLSS`, …) werden im Programm des Forks gesucht |
 | DLSS und Frame Generation | die eigenen Schalter und Startskript-Parameter des Forks (`-Dlss`, `-FrameGen`), wenn er sie hat |
 | Wie gebaut wird | was die README des Projekts sagt: das `cargo build …`, das sie nennt, und eigene Build-Skripte daneben (etwa eine Laufzeit, die ihre Engine mit einem Python-Skript holt und patcht); sonst der Build, den das Startskript von sich aus nimmt, sonst `cargo build --profile diag`, wo das Projekt dieses Profil hat, sonst `cargo build --release` |
-| Seine Optionen | Schalter seines Startskripts oder des eigenen Befehls seines Programms, beim Projekt als Schalter zum Anklicken |
+| Seine Optionen | Schalter seines Startskripts oder des eigenen Befehls seines Programms, beim Projekt als Schalter zum Anklicken; ein Parameter, der einen von mehreren Werten nimmt (etwa `-Res` eines Startskripts mit `1440` oder `4k`), als Reihe zum Auswählen |
 
 Ein Projekt muss also kein VIctory-Fork mit einer `victory.exe` sein: Eine Laufzeit mit eigenem Programm und eigenem Befehl wird so gebaut, verwendet und gestartet, wie sie es vorsieht. Was der Start eines Projekts über die Schalter des Fensters hinaus anbietet, steht bei ihm im Tab „Forks“, zusammen mit Feldern für weitere Argumente, weitere `VICTORY_…`-Schalter und eigene Build-Befehle.
 
@@ -177,6 +180,7 @@ Um den Launcher ganz zu entfernen, diesen Ordner und den des Launchers löschen.
 
 - Beim Öffnen des Tabs „Forks“ wird die Projektliste von portwatch-vi.xyz geholt (höchstens alle 15 Minuten).
 - Git und winget laufen, wenn man die Knöpfe drückt, die sie brauchen.
+- Sieht man sich im Tab „Forks“ ein Projekt an, fragt der Launcher GitHub, ob dieses Projekt ein Release mit einem fertigen Programm hat (eine Anfrage je Projekt, höchstens alle sechs Stunden).
 - Beim Öffnen des Fensters fragt der Launcher GitHub, ob dieses Projekt einen anderen Stand hat als die Dateien auf dem eigenen PC (ein oder zwei Anfragen, die das Projekt nennen und sonst nichts). Siehe [Updates](#updates).
 
 Sonst wird nichts gesendet oder geholt. Nichts über dich oder deinen PC verlässt den Rechner.

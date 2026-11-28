@@ -1,6 +1,13 @@
 ﻿# The launcher's second tab: forks of the runtime side by side. Read into launcher.ps1 (it uses
 # that file's window, texts, steps and lines; it is not run by itself).
 #
+# What is shown of a project chosen has three parts (the chips at its top): the overview (how
+# far PortWatch says it is: the steps it has reached, its marks, what works and what does not),
+# what can be done with it here (download, build, use, its state, what it ran at), and its own
+# settings.
+# A project that publishes its program ready-made (a release on GitHub with an .exe or a .zip)
+# can be had that way too: no tools to build with are needed then. And a project can be
+# downloaded without being built, to be looked at first.
 # The list is the public one of PortWatch (portwatch-vi.xyz/data/tracker.json: fetched when the
 # tab is opened, kept in %LOCALAPPDATA%\VIctory-Launcher\portwatch.json for the next time and for
 # when the site cannot be reached), and what the owner added: a Git link, or a folder of their
@@ -35,6 +42,17 @@ foreach ($language in 'de', 'en') {
             hInstall = 'INSTALLATIONSORDNER'; pickInstall = 'Der Ordner, in den Projekte heruntergeladen und in dem sie gebaut werden (mehrere GB je Projekt)'
             pickFolder = 'Der Ordner eines Forks (mit target\…\victory.exe darin, oder der Ordner mit victory.exe)'
             dNone = 'Wähle links ein Projekt.'
+            dTab_overview = 'Übersicht'; dTab_general = 'Allgemein'; dTab_settings = 'Einstellungen'
+            ovNone = 'Zu diesem Eintrag gibt es keine Angaben von PortWatch (ein eigener Ordner oder ein eigener Link).'
+            ovSteps = 'Lädt|Startet|Menü|Welt|Spielbar'; ovHow = 'WIE WEIT ES IST'; ovStory = 'Story-Fortschritt'; ovRender = 'Bilddarstellung'; ovStability = 'Stabilität'; ovFps = 'Bildrate'; ovFpsSaid = '{0} fps'; ovPercent = '{0} %'
+            ovGood = 'WAS GEHT'; ovBad = 'WAS HAKT'; ovBased = 'Baut auf: {0}'; ovAssessed = 'Bewertet am {0}'; ovActivity = '{0} Commits in 7 Tagen'; ovIssues = '{0:n0} offene Meldungen'; ovForks = '{0:n0} Forks'
+            ovSource = 'Stand und Bewertung: PortWatch (portwatch-vi.xyz). Die Angaben sind die von PortWatch oder die des Projekts selbst, nicht die des Launchers.'
+            bOnly = '⬇  Nur herunterladen'; bOnlyTip = 'Holt den Quelltext, ohne ihn zu bauen: zum Ansehen, bevor sein Programmcode hier läuft. „Neu bauen“ baut ihn danach.'
+            bRelease = '⬇  Fertige Version laden ({0})'; bReleaseTip = 'Lädt das Programm, das das Projekt selbst fertig gebaut veröffentlicht ({0}, {1:n1} MB). Dafür braucht es weder Git noch Rust noch die C++-Buildtools.'
+            askReleaseTitle = 'Fertige Version von „{0}“ laden?'; askReleaseYes = 'Laden'
+            askRelease = 'Das fertige Programm ({1}, {2:n1} MB) wird von{4}{3}{4}geladen. Es ist vom Projekt selbst gebaut, nicht auf diesem Rechner aus dem einsehbaren Quelltext; beim Starten läuft es hier mit deinen Rechten.{4}{4}Nur fortfahren, wenn du dem Projekt vertraust.'
+            stepRelease = 'Fertige Version laden: {0}'; releaseDone = '{0}: Version {1} liegt in {2}.'; releaseBad = 'Die geladene Datei hat nicht die Prüfsumme, die GitHub für sie nennt: sie wurde nicht übernommen.'; releaseNone = 'In der geladenen Datei wurde kein Programm gefunden.'
+            dRelease = 'Fertige Version {0} des Projekts (nicht hier gebaut).'; dSize = 'Belegt: {0}'; dSizeCache = 'Shader-Cache: {0}'; dSizing = 'Belegter Platz wird gezählt …'; dGb = '{0:n1} GB'; dMb = '{0:n0} MB'
             dBranch = 'Zweig {0}'; dStars = '★ {0:n0}'; dPushed = 'zuletzt geändert {0}'; dVerified = '✓ von PortWatch geprüft'; dSelf = 'Angaben des Projekts selbst'; dGpu = 'gemacht für {0}'
             dTheirs = 'PortWatch nennt {0} fps'; scores = 'lädt|startet|Menü|Welt|spielbar|Story|Bild|Stabilität'
             hMine = 'BEI DIR GEMESSEN'; mineNone = 'Noch keine Sitzung über diesen Launcher. Gemessen wird, sobald du diesen Fork hier startest.'
@@ -61,7 +79,7 @@ foreach ($language in 'de', 'en') {
             stepPlan = 'Lesen, wie {0} gebaut wird'; planSaid = 'So wird gebaut: {0}'; planNone = '{0}: Der Launcher findet nichts, womit sich dieses Projekt bauen lässt (kein Cargo-Projekt und keine Bauanleitung, die er lesen kann).'
             builtOther = '{0} ist gebaut: {1}. Das ist eine Laufzeit mit eigenem Programm (kein victory.exe); der Launcher startet sie über ihren eigenen Befehl.'
             dOther = 'Eigene Laufzeit mit eigenem Programm (kein victory.exe). Gestartet wird über ihren eigenen Befehl; ihre Optionen stehen unter EINSTELLUNGEN, sobald sie in Verwendung ist.'
-            toolPython = '○ Python (nur für manche Projekte)'; flagTip = 'Ein Schalter des Starts dieses Projekts: ein Klick nimmt ihn dazu oder wieder heraus.'
+            toolPython = '○ Python (nur für manche Projekte)'; flagTip = 'Ein Schalter des Starts dieses Projekts: ein Klick nimmt ihn dazu oder wieder heraus.'; choiceTip = 'Eine Wahl, die der Start dieses Projekts kennt. Ein Klick setzt sie, ein zweiter nimmt sie wieder heraus; ohne Wahl gilt der Wert des Projekts ({0}).'; choiceUsual = '{0} (üblich)'
             folderThere = 'Den Ordner {0} gibt es schon, und er ist kein Git-Klon: bitte einen anderen Installationsordner wählen oder ihn wegräumen.'
             upToDate = '{0}: aktuell.'; newerSaid = '{0}: neuere Fassung vorhanden ({1}).'; forkUsed = 'In Verwendung: {0}'; builtSaid = '{0} ist gebaut: {1}'; builtNot = '{0}: Der Build lief durch, aber es ist kein Programm entstanden, das der Launcher starten kann.'
             hHelpers = 'WAS DIESER FORK NOCH BRAUCHT'; helpersSay = 'Eigene Skripte des Forks, die etwas bereitstellen, das nicht in seinem Quelltext liegt (eine getrennt gelieferte Datei, Dateien des Kartenherstellers für DLSS). Manche müssen vor dem Bauen laufen. Jedes läuft in einem eigenen Fenster und sagt dort, was es tut.'
@@ -94,6 +112,17 @@ foreach ($language in 'de', 'en') {
             hInstall = 'INSTALL FOLDER'; pickInstall = 'The folder projects are downloaded into and built in (several GB a project)'
             pickFolder = 'The folder of a fork (with target\…\victory.exe in it, or the folder with victory.exe)'
             dNone = 'Pick a project on the left.'
+            dTab_overview = 'Overview'; dTab_general = 'General'; dTab_settings = 'Settings'
+            ovNone = 'PortWatch says nothing of this entry (a folder or a link of your own).'
+            ovSteps = 'Loads|Boots|Menu|World|Playable'; ovHow = 'HOW FAR IT IS'; ovStory = 'Story progress'; ovRender = 'Picture'; ovStability = 'Stability'; ovFps = 'Frame rate'; ovFpsSaid = '{0} fps'; ovPercent = '{0} %'
+            ovGood = 'WHAT WORKS'; ovBad = 'WHAT DOES NOT YET'; ovBased = 'Built on: {0}'; ovAssessed = 'Assessed on {0}'; ovActivity = '{0} commits in 7 days'; ovIssues = '{0:n0} open issues'; ovForks = '{0:n0} forks'
+            ovSource = 'State and assessment: PortWatch (portwatch-vi.xyz). What is said is PortWatch''s or the project''s own, not the launcher''s.'
+            bOnly = '⬇  Download only'; bOnlyTip = 'Fetches the source without building it: to look at it before its code runs here. "Build again" builds it afterwards.'
+            bRelease = '⬇  Get the ready-made version ({0})'; bReleaseTip = 'Downloads the program the project itself publishes ready-built ({0}, {1:n1} MB). Neither Git nor Rust nor the C++ build tools are needed for it.'
+            askReleaseTitle = 'Get the ready-made version of "{0}"?'; askReleaseYes = 'Download'
+            askRelease = 'The ready-made program ({1}, {2:n1} MB) is downloaded from{4}{3}{4}It was built by the project itself, not on this computer from the source you can read; when started it runs here with your rights.{4}{4}Go on only if you trust the project.'
+            stepRelease = 'Get the ready-made version: {0}'; releaseDone = '{0}: version {1} is in {2}.'; releaseBad = 'The downloaded file does not have the checksum GitHub names for it: it was not taken.'; releaseNone = 'No program was found in the downloaded file.'
+            dRelease = 'The project''s ready-made version {0} (not built here).'; dSize = 'Takes up: {0}'; dSizeCache = 'shader cache: {0}'; dSizing = 'Counting the room it takes …'; dGb = '{0:n1} GB'; dMb = '{0:n0} MB'
             dBranch = 'branch {0}'; dStars = '★ {0:n0}'; dPushed = 'last changed {0}'; dVerified = '✓ verified by PortWatch'; dSelf = 'the project''s own account'; dGpu = 'made for {0}'
             dTheirs = 'PortWatch says {0} fps'; scores = 'loads|boots|menu|world|playable|story|picture|stability'
             hMine = 'MEASURED ON YOUR PC'; mineNone = 'No session through this launcher yet. It is measured as soon as you start this fork here.'
@@ -120,7 +149,7 @@ foreach ($language in 'de', 'en') {
             stepPlan = 'Reading how {0} is built'; planSaid = 'This is how it is built: {0}'; planNone = '{0}: the launcher finds nothing to build this project with (no Cargo project and no build instructions it can read).'
             builtOther = '{0} is built: {1}. That is a runtime with a program of its own (no victory.exe); the launcher starts it by its own command.'
             dOther = 'A runtime with a program of its own (no victory.exe). It is started by its own command; its options are under SETTINGS once it is in use.'
-            toolPython = '○ Python (only for some projects)'; flagTip = 'A switch of this project''s start: a click puts it in or takes it out.'
+            toolPython = '○ Python (only for some projects)'; flagTip = 'A switch of this project''s start: a click puts it in or takes it out.'; choiceTip = 'A choice this project''s start knows. A click sets it, a second one takes it out again; with none the project''s own value holds ({0}).'; choiceUsual = '{0} (usual)'
             folderThere = 'The folder {0} is there already and is not a Git clone: please choose another install folder or move it away.'
             upToDate = '{0}: up to date.'; newerSaid = '{0}: a newer version is there ({1}).'; forkUsed = 'In use: {0}'; builtSaid = '{0} is built: {1}'; builtNot = '{0}: the build went through, but no program came of it that the launcher can start.'
             hHelpers = 'WHAT THIS FORK ALSO NEEDS'; helpersSay = 'The fork''s own scripts that make something ready which is not in its source (a file supplied apart, a card maker''s files for DLSS). Some have to run before the build. Each runs in a window of its own and says there what it does.'
@@ -146,7 +175,9 @@ foreach ($language in 'de', 'en') {
 $script:catalogUrl = 'https://portwatch-vi.xyz/data/tracker.json'
 $script:catalogFile = Join-Path $state 'portwatch.json'
 $script:catalog = @(); $script:catalogAt = ''; $script:catalogError = ''; $script:fetch = $null; $script:fetched = [datetime]::MinValue
-$script:pick = ''; $script:tools = $null; $script:forkParts = @{}
+$script:pick = ''; $script:tools = $null; $script:forkParts = @{}; $script:forkTab = 'overview'
+# (Looks that run beside the window: the latest release of a project, and the room a folder takes.)
+$script:releaseAsk = $null; $script:sizeAsk = $null; $script:sizes = @{}
 
 # ---- Small pieces of the window, made here ----
 function New-Text($text, $size = 12, $opacity = 1.0, $colour = $null, [switch]$Bold, [switch]$Wrap) {
@@ -204,7 +235,9 @@ function Read-Catalog($text) {
             gpu = @($e.gpu | Where-Object { $_ } | ForEach-Object { "$_" }); approach = "$($e.approach)"; summary = "$($e.summary)"
             highlights = @($e.highlights | Where-Object { $_ } | ForEach-Object { "$_" }); blockers = @($e.blockers | Where-Object { $_ } | ForEach-Object { "$_" })
             verified = ("$($e.verification)" -eq 'portwatch'); scores = $scores; fps = $(if ($scores) { & $number $scores.fps }); render = $(if ($scores) { & $number $scores.render })
-            stars = $(if ($e.stats) { $e.stats.stars }); pushed = $(if ($e.stats) { "$($e.stats.pushedAt)" } else { '' }) }
+            stars = $(if ($e.stats) { $e.stats.stars }); pushed = $(if ($e.stats) { "$($e.stats.pushedAt)" } else { '' })
+            basedOn = @($e.basedOn | Where-Object { $_ } | ForEach-Object { "$_" }); assessed = "$($e.assessedAt)"
+            forks = $(if ($e.stats) { $e.stats.forks }); issues = $(if ($e.stats) { $e.stats.openIssues }); commits = $(if ($e.stats) { $e.stats.commits7d }) }
     }
     $script:catalog = $list
     $script:catalogAt = try { ([datetime]$data.updated).ToLocalTime().ToString((T 'date')) } catch { "$($data.updated)" }
@@ -218,6 +251,7 @@ function Start-Fetch {
 }
 # (Each look of the window's timer.)
 function Step-Forks {
+    Step-Release; Step-Size
     $f = $script:fetch
     if (-not $f -or -not (Step-Web $f)) { return }
     $script:fetch = $null; $script:fetched = Get-Date
@@ -322,31 +356,80 @@ function Show-Fork {
     if ($null -ne $e.stars) { $facts += T 'dStars' @([int]$e.stars) }
     if ($e.pushed) { $facts += T 'dPushed' @($(try { ([datetime]$e.pushed).ToLocalTime().ToString((T 'date')) } catch { $e.pushed })) }
     & $add (New-Text (($facts | Where-Object { $_ }) -join '  ·  ') 11.5 0.7 $null -Wrap)
-    # What it can do about upscaling and frames in between, and for which cards.
-    $has = Get-Marks $e
-    if ($has.marks.Count) {
-        foreach ($mark in $has.marks) { & $add (New-Text "$(T "mark_$mark"):  $(T "markTip_$mark")" 12 1 $markColour[$mark] -Wrap) 2 }
-        & $add (New-Text $(if ($has.sure) { T 'markSure' } else { T 'markSaid' }) 11 0.6 $null -Wrap) 8
-    } elseif ($has.sure) { & $add (New-Text (T 'markNone') 11.5 0.6 $null -Wrap) 8 }
+    # Its three parts.
+    $tabs = New-Object Windows.Controls.WrapPanel; $tabs.Margin = New-Edge 0 2 0 8
+    foreach ($name in 'overview', 'general', 'settings') {
+        $chip = New-Object Windows.Controls.RadioButton
+        $chip.Style = $window.FindResource('Chip'); $chip.GroupName = 'forkTab'; $chip.Tag = $name; $chip.Content = T "dTab_$name"; $chip.IsChecked = ($script:forkTab -eq $name)
+        $chip.Add_Click({ param($from, $event) $script:forkTab = "$($from.Tag)"; Show-Fork })
+        [void]$tabs.Children.Add($chip)
+    }
+    [void]$panel.Children.Add($tabs)
     $st = Get-State $e
-    $sayAbout = {
-        if (-not $e.own) {
-            $badges = @($(if ($e.verified) { T 'dVerified' } else { T 'dSelf' })) + @($(if ($e.gpu.Count) { T 'dGpu' @($e.gpu -join ', ') })) + @($e.approach) | Where-Object { $_ }
-            & $add (New-Text ($badges -join '  ·  ') 11.5 1 '#ff8ac0' -Wrap)
-            if ($e.summary) { & $add (New-Text $e.summary 12.5 0.95 $null -Wrap) 8 }
-            foreach ($line in $e.highlights) { & $add (New-Text "+  $line" 11.5 0.9 '#9df0c0' -Wrap) 3 }
-            foreach ($line in $e.blockers) { & $add (New-Text "–  $line" 11.5 0.9 '#ffc49a' -Wrap) 3 }
-            if ($e.scores) {
-                $names = (T 'scores') -split '\|'; $said = @(); $i = 0
-                foreach ($k in 'loads', 'boots', 'menu', 'world', 'playable', 'story', 'render', 'stability') {
-                    $v = $e.scores.$k
-                    if ($v -is [ValueType] -and $v -isnot [bool]) { $said += "$($names[$i]) $([int][math]::Round([double]$v * 100)) %" }
-                    $i++
-                }
-                $line = @($(if ($null -ne $e.fps) { T 'dTheirs' @((Format-Decimal $e.fps)) })) + $said | Where-Object { $_ }
-                & $add (New-Text ($line -join '  ·  ') 11.5 0.75 $null -Wrap) 4
-            }
+    $sayMarks = {
+        # What it can do about upscaling and frames in between, and for which cards.
+        $has = Get-Marks $e
+        if ($has.marks.Count) {
+            foreach ($mark in $has.marks) { & $add (New-Text "$(T "mark_$mark"):  $(T "markTip_$mark")" 12 1 $markColour[$mark] -Wrap) 2 }
+            & $add (New-Text $(if ($has.sure) { T 'markSure' } else { T 'markSaid' }) 11 0.6 $null -Wrap) 8
+        } elseif ($has.sure) { & $add (New-Text (T 'markNone') 11.5 0.6 $null -Wrap) 8 }
+    }
+    $sayOverview = {
+        # How far PortWatch says it is.
+        if ($e.own -or -not $e.scores) { & $add (New-Text (T 'ovNone') 12 0.7 $null -Wrap) 8; & $sayMarks; return }
+        $badges = @($(if ($e.verified) { T 'dVerified' } else { T 'dSelf' })) + @($(if ($e.gpu.Count) { T 'dGpu' @($e.gpu -join ', ') })) + @($e.approach) | Where-Object { $_ }
+        & $add (New-Text ($badges -join '  ·  ') 11.5 1 '#ff8ac0' -Wrap)
+        if ($e.summary) { & $add (New-Text $e.summary 12.5 0.95 $null -Wrap) 6 }
+        & $head 'ovHow'
+        $number = { param($v) if ($v -is [ValueType] -and $v -isnot [bool]) { [double]$v } else { $null } }
+        # (The steps a project takes on its way: reached, partly, not yet.)
+        $steps = New-Object Windows.Controls.WrapPanel; $steps.Margin = New-Edge 0 0 -6 4
+        $names = (T 'ovSteps') -split '\|'; $i = 0
+        foreach ($k in 'loads', 'boots', 'menu', 'world', 'playable') {
+            $v = & $number $e.scores.$k
+            $box = New-Object Windows.Controls.Border
+            $box.CornerRadius = New-Object Windows.CornerRadius 9; $box.Padding = New-Edge 10 4 10 5; $box.Margin = New-Edge 0 0 6 6; $box.BorderThickness = New-Object Windows.Thickness 1
+            $done = $null -ne $v -and $v -ge 1; $part = $null -ne $v -and $v -gt 0 -and $v -lt 1
+            $box.Background = Get-Brush $(if ($done) { '#173d2c' } elseif ($part) { '#3d3317' } else { '#1e1338' })
+            $box.BorderBrush = Get-Brush $(if ($done) { '#3f9f74' } elseif ($part) { '#a8893a' } else { '#352256' })
+            $box.Child = New-Text "$(if ($done) { '✓' } elseif ($part) { '◐' } else { '○' })  $($names[$i])" 11.5 $(if ($done -or $part) { 1 } else { 0.6 }) $(if ($done) { '#9df0c0' } elseif ($part) { '#ffd166' } else { $null })
+            [void]$steps.Children.Add($box); $i++
         }
+        [void]$panel.Children.Add($steps)
+        # (Its marks as bars.)
+        $bar = {
+            param($label, $part, $said)
+            if ($null -eq $part) { return }
+            $part = [math]::Max(0.0, [math]::Min(1.0, [double]$part))
+            $g = New-Object Windows.Controls.Grid; $g.Margin = New-Edge 0 0 0 6
+            foreach ($w in 128, 0, 86) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = if ($w) { New-Object Windows.GridLength $w } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $g.ColumnDefinitions.Add($c) }
+            $name = New-Text $label 11.5 0.8; $name.VerticalAlignment = 'Center'
+            $track = New-Object Windows.Controls.Grid; $track.Height = 8; $track.VerticalAlignment = 'Center'
+            $back = New-Object Windows.Controls.Border; $back.CornerRadius = New-Object Windows.CornerRadius 4; $back.Background = Get-Brush '#2a1b4a'
+            [void]$track.Children.Add($back)
+            $inner = New-Object Windows.Controls.Grid
+            foreach ($w in $part, (1.0 - $part)) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = New-Object Windows.GridLength ([math]::Max(0.0001, $w)), ([Windows.GridUnitType]::Star); $inner.ColumnDefinitions.Add($c) }
+            $fill = New-Object Windows.Controls.Border; $fill.CornerRadius = New-Object Windows.CornerRadius 4; $fill.Background = $window.FindResource('Glow')
+            if ($part -gt 0) { [void]$inner.Children.Add($fill) }
+            [void]$track.Children.Add($inner)
+            $value = New-Text $said 11.5 1 '#ffb27a' -Bold; $value.HorizontalAlignment = 'Right'; $value.VerticalAlignment = 'Center'
+            Add-Cell $g 0 $name; Add-Cell $g 1 $track; Add-Cell $g 2 $value
+            [void]$panel.Children.Add($g)
+        }
+        foreach ($pair in @('story', 'ovStory'), @('render', 'ovRender'), @('stability', 'ovStability')) {
+            $v = & $number $e.scores.($pair[0])
+            if ($null -ne $v) { & $bar (T $pair[1]) $v (T 'ovPercent' @([int][math]::Round($v * 100))) }
+        }
+        # (The title itself goes at 30 frames a second: that is the bar's end.)
+        if ($null -ne $e.fps) { & $bar (T 'ovFps') ([double]$e.fps / 30.0) (T 'ovFpsSaid' @((Format-Decimal $e.fps))) }
+        if ($e.highlights.Count) { & $head 'ovGood'; foreach ($line in $e.highlights) { & $add (New-Text "+  $line" 11.5 0.9 '#9df0c0' -Wrap) 3 } }
+        if ($e.blockers.Count) { & $head 'ovBad'; foreach ($line in $e.blockers) { & $add (New-Text "–  $line" 11.5 0.9 '#ffc49a' -Wrap) 3 } }
+        $more = @($(if ($e.basedOn.Count) { T 'ovBased' @($e.basedOn -join ', ') })) + @($(if ($e.assessed) { T 'ovAssessed' @($(try { ([datetime]$e.assessed).ToString((T 'date').Split(' ')[0]) } catch { $e.assessed })) }))
+        $more += @($(if ($null -ne $e.commits) { T 'ovActivity' @([int]$e.commits) })) + @($(if ($null -ne $e.issues) { T 'ovIssues' @([int]$e.issues) })) + @($(if ($null -ne $e.forks) { T 'ovForks' @([int]$e.forks) }))
+        $more = @($more | Where-Object { $_ })
+        if ($more.Count) { $line = New-Text ($more -join '  ·  ') 11 0.65 $null -Wrap; $line.Margin = New-Edge 0 8 0 4; [void]$panel.Children.Add($line) }
+        & $sayMarks
+        & $add (New-Text (T 'ovSource') 10.5 0.5 $null -Wrap) 0
     }
     $sayMine = {
         # What it ran at here.
@@ -375,7 +458,10 @@ function Show-Fork {
             if ($program -and (Split-Path $program -Leaf) -ne 'victory.exe') { & $add (New-Text (T 'dOther') 11.5 1 '#8aecff' -Wrap) 3 }
             $needs = @(Get-BuildNeeds $r)
             if ($needs.Count) { & $add (New-Text "$(T 'dNeeds' @($needs -join ', '))$(if (@(Get-Helpers $r).Count) { ' ' + (T 'dNeedsHelp') })" 12 1 '#ffd166' -Wrap) 3 }
+            if ($r.release) { & $add (New-Text (T 'dRelease' @($r.release)) 11.5 1 '#8aecff' -Wrap) 3 }
             if ($r.commit) { & $add (New-Text (T 'dCommit' @($r.commit, $r.built)) 11.5 0.8) 3 }
+            $room = Get-ForkSize $e $r
+            & $add (New-Text $room 11.5 0.8 $null -Wrap) 3
             if ($r.newer) { & $add (New-Text (T 'dNewer' @($r.newer)) 12 1 '#ffd166') 3 }
         }
     }
@@ -394,6 +480,21 @@ function Show-Fork {
             foreach ($flag in $script:starterFlags) { [void]$flags.Children.Add((New-Button $(if ($have -contains $flag) { "✓ $flag" } else { $flag }) "flag:$flag" (T 'flagTip'))) }
             [void]$panel.Children.Add($flags)
         }
+        # (What its start takes as one of several values: a row of them each.)
+        if ($e.key -eq $script:forkKey -and $script:starterChoices.Count) {
+            $tokens = @("$($r.args)" -split '\s+' | Where-Object { $_ })
+            foreach ($name in $script:starterChoices.Keys) {
+                $choice = $script:starterChoices[$name]
+                $at = [array]::IndexOf($tokens, "-$name"); $now = if ($at -ge 0 -and $at + 1 -lt $tokens.Count) { $tokens[$at + 1] } else { '' }
+                $row = New-Object Windows.Controls.WrapPanel; $row.Margin = New-Edge 0 0 -6 6
+                $label = New-Text "-$name" 11.5 0.7; $label.VerticalAlignment = 'Center'; $label.Margin = New-Edge 0 0 8 6; [void]$row.Children.Add($label)
+                foreach ($value in $choice.values) {
+                    $said = if ($value -eq $choice.usual) { T 'choiceUsual' @($value) } else { $value }
+                    [void]$row.Children.Add((New-Button $(if ($now -eq $value) { "✓ $said" } else { $said }) "choice:$name=$value" (T 'choiceTip' @($choice.usual))))
+                }
+                [void]$panel.Children.Add($row)
+            }
+        }
         & $add (New-Field (T 'sSwitches') $(if ($r) { $r.switches }) 'switches') 0
     }
     $sayButtons = {
@@ -404,11 +505,20 @@ function Show-Fork {
         # (A project that takes in a file it supplies apart is not built in the same go: only fetched.)
     $apart = $r -and $r.needs -and ($st -eq 'Available' -or @(Get-BuildNeeds $r).Count)
     if ($e.url -and -not ($r -and $r.local)) {
-        if ($st -eq 'Available') { & $put $(if ($apart) { 'bDownload' } else { 'bInstall' }) 'install' $(if ($apart) { T 'bDownloadTip' }) }
+        $source = $r -and $r.dir -and (Test-Path -LiteralPath (Join-Path $r.dir '.git'))
+        if ($st -eq 'Available' -or -not $source) {
+            & $put $(if ($apart) { 'bDownload' } else { 'bInstall' }) 'install' $(if ($apart) { T 'bDownloadTip' })
+            if (-not $apart) { & $put 'bOnly' 'download' (T 'bOnlyTip') }
+        }
         else { & $put $(if ($apart) { 'bUpdateOnly' } else { 'bUpdate' }) 'install' (T 'bUpdateTip') }
+        # (A program the project publishes ready-made, if its latest release has one.)
+        $asset = Get-ReleaseAsset $e $r
+        if ($asset -and "$($r.release)" -ne $asset.tag) {
+            $b = New-Button (T 'bRelease' @($asset.tag)) 'release' (T 'bReleaseTip' @($asset.name, ($asset.size / 1MB))); $script:forkParts['b:release'] = $b; [void]$buttons.Children.Add($b)
+        }
     }
         if ($st -ne 'Available') {
-            & $put 'bBuild' 'build'
+            if (-not $r.release) { & $put 'bBuild' 'build' }
             if (Find-Program $r.dir) { & $put 'bUse' 'use'; & $put 'bPlay' 'play' }
             & $put 'bFolder' 'folder'
         }
@@ -432,9 +542,11 @@ function Show-Fork {
     # What can be done with it stands first. A project that is here: where it is and what it
     # still needs, what it ran at, its settings, and last what is said of it; one that is not
     # here yet: what is said of it before the rest.
-    & $sayButtons; & $sayHelpers
-    if ($st -eq 'Available') { & $sayAbout; & $sayState; & $saySettings; & $sayMine }
-    else { & $sayState; & $sayMine; & $saySettings; & $sayAbout }
+    switch ($script:forkTab) {
+        'general' { & $sayButtons; & $sayHelpers; & $sayState; & $sayMine }
+        'settings' { & $saySettings }
+        default { & $sayOverview }
+    }
     Show-ForkButtons
 }
 # The fork's own scripts that make something ready which is not in its source (a file that is
@@ -516,7 +628,7 @@ function New-Mark($mark, [bool]$sure) {
 function Show-ForkButtons {
     $busy = $ui.Stop.IsEnabled
     $runs = (Test-Running)
-    foreach ($tag in 'install', 'build', 'uninstall', 'use') { $b = $script:forkParts["b:$tag"]; if ($b) { $b.IsEnabled = -not $busy -and -not ($runs -and $script:pick -eq $script:forkKey) } }
+    foreach ($tag in 'install', 'download', 'release', 'build', 'uninstall', 'use') { $b = $script:forkParts["b:$tag"]; if ($b) { $b.IsEnabled = -not $busy -and -not ($runs -and $script:pick -eq $script:forkKey) } }
     # (A checkout that lacks a file its source takes in is not built: only once the file is there.)
     $e = if ($script:pick) { Get-Entry $script:pick } else { $null }
     $b = $script:forkParts['b:build']
@@ -736,15 +848,20 @@ function Add-Build($e, $r) {
             }
         } })
 }
-function Install-Fork($e, [switch]$BuildOnly) {
+function Install-Fork($e, [switch]$BuildOnly, [switch]$DownloadOnly) {
     Find-Tools; Show-Tools
     $need = @(Get-Missing)
     if ($BuildOnly) { $need = @($need | Where-Object { $_ -ne 'Git' }) }
+    # (To fetch the source only Git is needed.)
+    if ($DownloadOnly) { $need = @($need | Where-Object { $_ -eq 'Git' }) }
     if ($need.Count) { Say (T 'toolsMissing' @($need -join ', ')); return }
     $r = Get-Record $e
     if (-not $r.local -and -not $BuildOnly) {
         if (-not $r.url -or $r.url -notmatch '^https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9_./~-]+$') { Say (T 'badLink'); return }
+        # (A ready-made version had before: the source goes beside it, and is what is used from now on.)
+        if ($r.release -and $r.sourceDir -and (Test-Path -LiteralPath (Join-Path $r.sourceDir '.git'))) { $r.dir = $r.sourceDir }
         $there = $r.dir -and (Test-Path -LiteralPath (Join-Path $r.dir '.git'))
+        if ($r.release -and -not $there) { $r.dir = '' }
         if (-not $there) {
             if (-not (Show-Ask (T 'askInstallTitle' @($e.name)) (T 'askInstall' @($e.name, $r.url, "`n")) (T 'askInstallYes') (T 'askNo'))) { return }
             $r.dir = Join-Path (Get-InstallDir) ($e.key -replace '[^A-Za-z0-9_.-]+', '-')
@@ -757,8 +874,139 @@ function Install-Fork($e, [switch]$BuildOnly) {
             $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepReset' @($e.name); exe = $script:tools.git; args = @('reset', '--hard', 'FETCH_HEAD'); dir = $r.dir })
         }
     }
-    Add-Build $e $r
+    $r.release = ''
+    if ($DownloadOnly) {
+        # (Nothing is built: once it is here, the lists say so.)
+        $script:queue.Enqueue(@{ kind = 'plan'; title = $e.name; make = { param($s) Show-Forks; Show-Fork } })
+    } else { Add-Build $e $r }
     Save-Config
+}
+
+# ---- A program the project publishes ready-made ----
+# What a project's latest release on GitHub has that can be run here: an .exe, or a .zip for
+# Windows. Asked of GitHub when the project is looked at (at most every six hours for each), and
+# kept with it.
+function Read-Release($json) {
+    try { $release = ConvertFrom-Json $json } catch { return @{ at = (Get-Date).ToString('o') } }
+    $found = @{ at = (Get-Date).ToString('o'); tag = "$($release.tag_name)" }
+    if ($found.tag -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$') { return @{ at = $found.at } }
+    $assets = @($release.assets | Where-Object { "$($_.browser_download_url)" -match '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^\s"<>]+$' -and "$($_.name)" -match '^[A-Za-z0-9][A-Za-z0-9 ._+()-]*\.(exe|zip)$' })
+    # (A program before an archive; an archive that names Windows before one that does not; never an installer.)
+    $pick = @($assets | Where-Object { $_.name -match '\.exe$' -and $_.name -notmatch '(?i)setup|install' } | Select-Object -First 1)
+    if (-not $pick.Count) { $pick = @($assets | Where-Object { $_.name -match '\.zip$' -and $_.name -match '(?i)win|x64|x86_64' -and $_.name -notmatch '(?i)linux|mac|darwin|arm|symbols|pdb|source' } | Select-Object -First 1) }
+    if (-not $pick.Count) { $zips = @($assets | Where-Object { $_.name -match '\.zip$' -and $_.name -notmatch '(?i)linux|mac|darwin|arm|symbols|pdb|source' }); if ($zips.Count -eq 1) { $pick = $zips } }
+    if ($pick.Count) {
+        $found.name = "$($pick[0].name)"; $found.url = "$($pick[0].browser_download_url)"; $found.size = [double]$pick[0].size
+        $found.digest = $(if ("$($pick[0].digest)" -match '^sha256:([0-9a-fA-F]{64})$') { $matches[1].ToLowerInvariant() } else { '' })
+    }
+    $found
+}
+# What is known of a project's latest release (see Read-Release); asks for it where that is old.
+function Get-ReleaseAsset($e, $r) {
+    if (-not $e.repo -or $e.repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or ($r -and $r.local)) { return $null }
+    $seen = if ($r) { ConvertTo-Table $r.releaseSeen } else { ConvertTo-Table $script:releaseOf[$e.key] }
+    $old = $true
+    if ($seen.at) { try { $old = ((Get-Date) - [datetime]$seen.at).TotalHours -ge 6 } catch { } }
+    if ($old -and -not $script:releaseAsk -and $keep -and -not $Shot) {
+        $script:releaseAsk = @{ key = $e.key; web = Start-Web "https://api.github.com/repos/$($e.repo)/releases/latest" }
+    }
+    if ($seen.url) { $seen } else { $null }
+}
+$script:releaseOf = @{}
+# (Each look of the window's timer.)
+function Step-Release {
+    $a = $script:releaseAsk
+    if (-not $a -or -not (Step-Web $a.web)) { return }
+    $script:releaseAsk = $null
+    # (No release at all is an answer too: not asked again for six hours.)
+    $found = if ($null -ne $a.web.text) { Read-Release $a.web.text } else { @{ at = (Get-Date).ToString('o') } }
+    $r = $config.forks[$a.key]
+    if ($r) {
+        $r.releaseSeen = $found
+        # (A ready-made version that is here and is no longer the latest.)
+        if ($r.release -and $found.tag -and $found.url -and $r.release -ne $found.tag) { $r.newer = $found.tag }
+        Save-Config
+    } else { $script:releaseOf[$a.key] = $found }
+    if ($script:pick -eq $a.key -and $found.url) { Show-Fork }
+}
+# The ready-made version is fetched (after a question), checked and put into a folder of its own.
+function Install-Release($e) {
+    $r = Get-Record $e
+    $asset = Get-ReleaseAsset $e $r
+    if (-not $asset) { return }
+    if (-not (Show-Ask (T 'askReleaseTitle' @($e.name)) (T 'askRelease' @($e.name, $asset.name, ($asset.size / 1MB), $asset.url, "`n")) (T 'askReleaseYes') (T 'askNo'))) { return }
+    $curl = Get-Curl
+    $folder = Join-Path (Get-InstallDir) (($e.key -replace '[^A-Za-z0-9_.-]+', '-') + '-release')
+    New-Item -ItemType Directory -Force (Get-InstallDir) | Out-Null
+    $file = Join-Path (Get-InstallDir) ('release-' + [guid]::NewGuid().ToString('n') + $(if ($asset.name -match '\.zip$') { '.zip' } else { '.exe' }))
+    $done = {
+        param($s)
+        $r = $s.rec; $asset = $s.asset
+        try {
+            if ($asset.digest -and (Get-FileHash -LiteralPath $s.file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $asset.digest) { Say (T 'releaseBad'); return }
+            $new = "$($s.folder).new"
+            Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue
+            New-Item -ItemType Directory -Force $new | Out-Null
+            if ($s.file -match '\.zip$') { Expand-Archive -LiteralPath $s.file -DestinationPath $new -Force } else { Copy-Item -LiteralPath $s.file -Destination (Join-Path $new $asset.name) }
+            if (-not (Find-Program $new)) { Say (T 'releaseNone'); Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue; return }
+            # (What was there of an earlier version goes; what the runtime keeps lies elsewhere.)
+            if (Test-Path -LiteralPath $s.folder) { Remove-Item -LiteralPath $s.folder -Recurse -Force -ErrorAction Stop }
+            Rename-Item -LiteralPath $new -NewName (Split-Path $s.folder -Leaf) -ErrorAction Stop
+            if ($r.dir -and $r.dir -ne $s.folder -and (Test-Path -LiteralPath (Join-Path $r.dir '.git'))) { $r.sourceDir = $r.dir }
+            $r.dir = $s.folder; $r.release = $asset.tag; $r.commit = ''; $r.newer = ''; $r.built = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv); $r.translated = ''; $r.warmed = ''
+            Save-Config
+            Say (T 'releaseDone' @($s.name, $asset.tag, $s.folder))
+            if ($s.key -eq $script:forkKey) { Use-Runtime }
+        } catch { Say "! $($_.Exception.Message)" } finally { Remove-Item -LiteralPath $s.file -ErrorAction SilentlyContinue; Show-Forks; Show-Fork }
+    }
+    $step = @{ kind = 'tool'; title = T 'stepRelease' @($e.name); dir = (Get-InstallDir); rec = $r; asset = $asset; file = $file; folder = $folder; name = $e.name; key = $e.key; then = $done
+        fail = { param($s) Remove-Item -LiteralPath $s.file -ErrorAction SilentlyContinue } }
+    if ($curl) { $step.exe = $curl; $step.args = @('--silent', '--show-error', '--fail', '--location', '--max-time', '1800', '--user-agent', 'VIctory-Launcher', '--output', $file, $asset.url) }
+    else {
+        # (No curl on this Windows: fetched here, with the window waiting.)
+        try { [IO.File]::WriteAllBytes($file, (Get-WebBytes $asset.url)) } catch { Say "! $($_.Exception.Message)"; return }
+        $step.exe = $env:ComSpec; $step.args = @('/c', 'rem')
+    }
+    $script:queue.Enqueue($step)
+}
+
+# ---- The room a project takes ----
+# The bytes under its folder and under its shader cache, counted beside the window (a build's
+# folder has tens of thousands of files) and kept for ten minutes.
+function Get-ForkSize($e, $r) {
+    $known = $script:sizes[$e.key]
+    $fresh = $known -and ((Get-Date) - $known.at).TotalMinutes -lt 10 -and $known.dir -eq $r.dir
+    if (-not $fresh -and -not $script:sizeAsk -and $keep -and -not $Shot) {
+        try {
+            $cache = Join-Path $state ('cache\' + ($e.key -replace '[^A-Za-z0-9_.-]+', '-'))
+            $shell = [powershell]::Create()
+            [void]$shell.AddScript({
+                    param($folders)
+                    foreach ($folder in $folders) {
+                        $sum = 0.0
+                        if ($folder -and (Test-Path -LiteralPath $folder)) { foreach ($f in Get-ChildItem -LiteralPath $folder -Recurse -File -Force -ErrorAction SilentlyContinue) { $sum += $f.Length } }
+                        $sum
+                    }
+                }.ToString()).AddArgument(@($r.dir, $cache))
+            $script:sizeAsk = @{ key = $e.key; dir = $r.dir; shell = $shell; handle = $shell.BeginInvoke() }
+        } catch { }
+    }
+    if (-not $known -or $known.dir -ne $r.dir) { return T 'dSizing' }
+    $said = { param($bytes) if ($bytes -ge 1GB) { T 'dGb' @($bytes / 1GB) } else { T 'dMb' @($bytes / 1MB) } }
+    $text = T 'dSize' @((& $said $known.folder))
+    if ($known.cache -gt 0) { $text += '  ·  ' + (T 'dSizeCache' @((& $said $known.cache))) }
+    $text
+}
+# (Each look of the window's timer.)
+function Step-Size {
+    $a = $script:sizeAsk
+    if (-not $a -or -not $a.handle.IsCompleted) { return }
+    $script:sizeAsk = $null
+    try {
+        $both = @($a.shell.EndInvoke($a.handle))
+        $script:sizes[$a.key] = @{ at = Get-Date; dir = $a.dir; folder = [double]$both[0]; cache = [double]$both[1] }
+    } catch { } finally { $a.shell.Dispose() }
+    if ($script:pick -eq $a.key -and $script:forkTab -eq 'general' -and -not $ui.FDetail.IsKeyboardFocusWithin) { Show-Fork }
 }
 # Whether the projects downloaded have a newer version (asked of their repositories; nothing is fetched).
 function Find-Updates {
@@ -788,8 +1036,28 @@ function Use-Fork($e) {
     $true
 }
 # A button of the project shown.
+# What is passed to a project's start with one of its choices set to a value: `-Name value` put
+# in place of what was there for that name, or taken out where it was that value already.
+function Set-ArgChoice($passed, $name, $value) {
+    $tokens = @("$passed" -split '\s+' | Where-Object { $_ }); $kept = @(); $was = ''
+    for ($i = 0; $i -lt $tokens.Count; $i++) {
+        if ($tokens[$i] -eq "-$name") { if ($i + 1 -lt $tokens.Count -and $tokens[$i + 1] -notlike '-*') { $was = $tokens[$i + 1]; $i++ }; continue }
+        $kept += $tokens[$i]
+    }
+    if ($was -ne $value) { $kept += "-$name", $value }
+    $kept -join ' '
+}
 function Invoke-Fork($what) {
     $e = Get-Entry $script:pick; if (-not $e) { return }
+    if ($what -match '^choice:([A-Za-z][A-Za-z0-9]*)=([A-Za-z0-9._-]+)$') {
+        # (Only a choice its start has, and one of that choice's values.)
+        $name = $matches[1]; $value = $matches[2]; $choice = $script:starterChoices[$name]
+        if ($e.key -ne $script:forkKey -or -not $choice -or $choice.values -notcontains $value) { return }
+        $r = Get-Record $e
+        $r.args = Set-ArgChoice $r.args $name $value
+        Save-Config; Update-Form; Show-Fork
+        return
+    }
     if ($what -like 'flag:*') {
         # (A switch of its start, put into or taken out of what is passed.)
         $flag = $what.Substring(5); $r = Get-Record $e
@@ -809,6 +1077,8 @@ function Invoke-Fork($what) {
     }
     switch ($what) {
         'install' { Install-Fork $e }
+        'download' { Install-Fork $e -DownloadOnly }
+        'release' { Install-Release $e }
         'build' { Install-Fork $e -BuildOnly }
         'use' { if (Use-Fork $e) { Show-Fork } }
         'play' { if (Use-Fork $e) { Show-Fork; Start-Title } }
@@ -821,12 +1091,15 @@ function Invoke-Fork($what) {
         'uninstall' {
             $r = $e.rec
             # (Only a folder the launcher downloaded: a Git clone under the name it gave it.)
-            if (-not $r -or $r.local -or -not $r.dir -or -not (Test-Path -LiteralPath (Join-Path $r.dir '.git')) -or (Split-Path $r.dir -Leaf) -ne ($e.key -replace '[^A-Za-z0-9_.-]+', '-')) { return }
+            $named = $e.key -replace '[^A-Za-z0-9_.-]+', '-'
+            $source = $r -and $r.dir -and (Test-Path -LiteralPath (Join-Path $r.dir '.git')) -and (Split-Path $r.dir -Leaf) -eq $named
+            $ready = $r -and $r.dir -and $r.release -and (Split-Path $r.dir -Leaf) -eq "$named-release"
+            if (-not $r -or $r.local -or -not ($source -or $ready)) { return }
             if (-not (Show-Ask (T 'askUninstallTitle' @($e.name)) (T 'askUninstall' @($r.dir, $e.name, "`n")) (T 'askUninstallYes') (T 'askNo'))) { return }
             $gone = $r.dir
             if ($e.key -eq $script:forkKey) { $ui.Runtime.Text = ''; Use-Runtime }
             $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepDelete' @($e.name); exe = $env:ComSpec; args = @('/c', 'rmdir', '/s', '/q', $gone); dir = $state; rec = $r
-                then = { param($s) $r = $s.rec; $r.dir = ''; $r.commit = ''; $r.built = ''; $r.newer = ''; $r.translated = ''; $r.warmed = ''; Save-Config; Show-Forks; Show-Fork } })
+                then = { param($s) $r = $s.rec; $r.dir = ''; $r.commit = ''; $r.built = ''; $r.newer = ''; $r.translated = ''; $r.warmed = ''; $r.release = ''; Save-Config; Show-Forks; Show-Fork } })
         }
     }
 }
