@@ -1,0 +1,190 @@
+# VIctory Launcher
+
+Ein Fenster, um [VIctory](https://github.com/Marvisak/VIctory) und seine Forks unter Windows herunterzuladen, zu bauen, vorzubereiten und zu starten – und um zu sehen, was jeder davon auf dem eigenen PC wirklich schafft.
+
+*English: [README.md](README.md)*
+
+![Der Tab „Spielen“](docs/screenshots/play.de.png)
+
+Es muss nichts installiert sein: Der Launcher ist ein Skript für die Windows PowerShell, die jedes Windows mitbringt, mit einem kleinen Programm darum. Spieldateien sind nicht enthalten und werden nicht heruntergeladen. Man braucht sein eigenes Exemplar des Spiels.
+
+## Was er kann
+
+**Erste Schritte**: eine Seite, die vom leeren Launcher zum laufenden Spiel führt: Spiel wählen, Werkzeuge zum Bauen installieren, Fork wählen, PC prüfen, vorbereiten, starten. Jeder Schritt zeigt, ob er erledigt ist, und hat einen Knopf dorthin, wo er gemacht wird. Der Launcher öffnet sich auf dieser Seite, solange das Spiel oder ein Fork fehlt.
+
+![Der erste Start](docs/screenshots/first-steps.de.png)
+
+**Spielen**: die ausführbare Datei des eigenen Exemplars und einen Fork wählen, Profil, Bild, Licht und Spielstand einstellen, starten. Unten steht die Zeile, die ausgeführt wird – nichts passiert im Verborgenen.
+
+- Angeboten werden nur Schalter, die der gewählte Fork wirklich hat. Der Launcher sieht dafür im Programm und im Startskript des Forks nach: DLSS und Frame Generation erscheinen bei einem Fork, der sie hat, die Bildgrößen nur bei einem, der sie annimmt.
+- **Alles vorbereiten** übersetzt die Shader und wärmt die Pipelines vor, mit den Befehlen des Forks selbst und einem Fortschrittsbalken.
+- **Spieldateien prüfen** liest jede Datei des Exemplars und vergleicht ihre SHA-256-Prüfsumme mit einer Liste, die dem Launcher beiliegt. Es wird nie in den Spielordner geschrieben und nichts repariert.
+- **Spielstand**: den eigenen des Forks benutzen oder einen, den der Launcher verwaltet – den können dann alle Forks gemeinsam nutzen (hier gewählt, im Tab „Spielstände“ verwaltet).
+- Deutsch und Englisch, oben rechts umschaltbar.
+
+**Forks**: mehrere Forks nebeneinander.
+
+![Der Tab „Forks“](docs/screenshots/forks.de.png)
+
+- Die öffentliche Projektliste von [PortWatch](https://portwatch-vi.xyz) mit dem, was dort über jedes Projekt steht (Bildrate, Grafikkarten, für die es gemacht ist, wie weit es kommt). Projekte ohne öffentliches Repository werden weggelassen.
+- Projekte mit DLSS oder Frame Generation sind markiert, getrennt für NVIDIA (DLSS, DLSS Frame Generation) und für AMDs FSR 3 Frame Generation, die auf jeder Karte läuft. Vor dem Bauen stammen die Marken aus der Beschreibung bei PortWatch, danach aus dem gebauten Programm.
+- Jeden Fork über seinen Git-Link hinzufügen (`https://…` oder `owner/name`) oder einen eigenen Ordner.
+- **Herunterladen und bauen** klont ein Projekt in den gewählten Installationsordner und baut es. Git, Rust und die C++-Buildtools werden gesucht; was fehlt, wird auf Wunsch mit winget installiert.
+- Skripte, die ein Fork mitbringt, um bereitzustellen, was nicht in seinem Quelltext liegt (eine getrennt gelieferte Datei, die DLSS-Dateien des Kartenherstellers), werden bei ihm angeboten und laufen in einem eigenen Fenster.
+- Ein Projekt, dessen Quelltext eine Datei einbindet, die nicht im Repository liegt, wird nach dem Herunterladen erkannt: Es wird nicht gebaut (der Build könnte nur scheitern), der Launcher nennt die fehlende Datei und das Skript des Forks, das sie liefert, und bietet das Bauen an, sobald sie da ist.
+- **Verwenden** macht einen Fork zu dem, den der Tab „Spielen“ vorbereitet und startet. **Auf Updates prüfen** fragt die Repositories nach neueren Fassungen.
+- **Bei dir gemessen**: Während das Spiel läuft, liest der Launcher die Bildraten mit, die die Laufzeit meldet. Zu jedem Fork merkt er sich den Durchschnitt, die Spielzeit und dasselbe noch einmal für jede Einstellung, mit der gespielt wurde. So sieht man, welcher Fork mit welchen Einstellungen bei einem selbst am schnellsten ist.
+
+**Spielstände**: der eigene des Forks und die des Launchers nebeneinander.
+
+![Der Tab „Spielstände“](docs/screenshots/saves.de.png)
+
+- Einen neuen anlegen (das Spiel beginnt von vorn), einen kopieren, umbenennen oder löschen und wählen, welchen der nächste Start benutzt.
+- Einen Spielstand übernehmen, den eine Laufzeit auf dem PC schon hat, als Kopie; das Original bleibt, wie es ist.
+- Ein gelöschter Spielstand wird in einen Ordner daneben verschoben, nicht vernichtet.
+
+**PC-Check**: was der Rechner hat und was er voraussichtlich schafft.
+
+![Der Tab „PC-Check“](docs/screenshots/pc-check.de.png)
+
+- Liest Windows, Prozessor, Arbeitsspeicher, Grafikkarte samt ihrem Speicher und den freien Platz und misst etwa eine Sekunde lang einen Prozessorkern.
+- Sagt, was von außen Zwischenbilder dazurechnen kann, bei jedem Fork: die des Treibers für die eigene Karte (NVIDIA Smooth Motion, AMD Fluid Motion Frames) samt dem Ort, wo man sie einschaltet, und Lossless Scaling, das der Launcher zusammen mit dem Spiel öffnen kann, wenn es installiert ist.
+- Empfiehlt ein Profil, nennt grob die zu erwartenden Bildraten und stellt es mit einem Klick ein. Die Schätzung stammt aus einer Messreihe (im Fenster genannt) und sagt das auch. Sobald man gespielt hat, stehen an ihrer Stelle die eigenen Messwerte.
+
+**Verlauf**: was man mit dem Launcher gemacht hat, das Neueste zuerst: jede Sitzung mit Fork, Dauer, durchschnittlicher Bildrate und Einstellungen, Downloads und Builds, Prüfungen der Spieldateien, Wechsel von Fork und Spielstand.
+
+![Der Tab „Verlauf“](docs/screenshots/history.de.png)
+
+Rückfragen des Launchers (vor einem Download, vor dem Löschen) kommen in seinem eigenen Aussehen, nicht als Windows-Dialog.
+
+![Eine Rückfrage vor dem Herunterladen](docs/screenshots/ask.de.png)
+
+## Voraussetzungen
+
+- Windows 10 oder 11, 64 Bit. (Windows PowerShell 5.1 und das .NET Framework 4.x sind dabei.)
+- Ein eigenes Exemplar des Spiels.
+- Zum Bauen eines Forks aus dem Quelltext: Git, Rust und die C++-Buildtools von Visual Studio. Der Tab „Forks“ installiert auf Wunsch, was fehlt. Ein Build dauert einige Minuten und braucht mehrere GB Platz.
+
+## Herunterladen und starten
+
+1. Dieses Repository herunterladen (grüner Knopf **Code**, **Download ZIP**) und irgendwohin entpacken, oder mit `git clone` holen.
+2. **`launcher.cmd`** doppelklicken. Mehr braucht es nicht.
+
+Wer den Launcher als eigenes Programm haben möchte (ein Prozess, eigenes Symbol in der Taskleiste, kein Konsolenfenster), baut einmal `VIctory-Launcher.exe`, siehe unten. `launcher.cmd` startet das Programm, wenn es da ist.
+
+### Das Programm bauen
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+Das braucht nichts außer Windows: Es benutzt den C#-Compiler des .NET Frameworks, der schon da ist. Es schreibt `VIctory-Launcher.exe` (etwa 20 KB) und `launcher.ico` neben die Skripte. Das Programm führt nur `launcher.ps1` aus; die anderen Dateien müssen daneben liegen bleiben (die übrigen `launcher-*.ps1` und `checksums`).
+
+Das Programm ist nicht signiert; Windows SmartScreen fragt deshalb beim ersten Mal womöglich nach („Weitere Informationen“, „Trotzdem ausführen“). Wer das nicht möchte, nimmt `launcher.cmd` ohne zu bauen.
+
+## Erster Start, Schritt für Schritt
+
+Der Launcher öffnet sich auf der Seite **Erste Schritte**; sie zeigt diese Schritte mit je einem Knopf:
+
+1. **Spiel**: im Tab „Spielen“ neben SPIEL auf **…** drücken und die ausführbare Datei des eigenen Exemplars wählen.
+2. **Werkzeuge**: nur wenn ein Fork aus dem Quelltext gebaut werden soll und etwas fehlt: **Fehlende installieren** (Git, Rust, die C++-Buildtools; Windows fragt jeweils um Erlaubnis).
+3. **Fork**: den Tab **Forks** öffnen.
+   - Noch kein Fork da? Ein Projekt anklicken, **Herunterladen und bauen** drücken, bestätigen und den Build abwarten. Vorher unten den Installationsordner wählen, wenn es ein anderes Laufwerk sein soll.
+   - Schon einer vorhanden? **+ Eigener Ordner…** drücken und seinen Ordner wählen (den mit `target\…\victory.exe`).
+   - Dann **Verwenden** drücken.
+4. **PC-Check**: den Tab öffnen, lesen, und **Empfehlung übernehmen** drücken, wenn sie passt.
+5. **Vorbereiten**: zurück im Tab „Spielen“ **Alles vorbereiten** drücken (einmal je Fork; der Balken zeigt, wie weit es ist).
+6. Wer mag: **Spieldateien prüfen**.
+7. **Spiel starten**. Die ersten sonstigen Zeilen der Laufzeit erscheinen im Kasten; unter dem Startknopf stehen währenddessen die Bildrate und der Durchschnitt.
+
+## In einem Fork benutzen
+
+Der Launcher kann auch im Repository eines Forks liegen. Dazu `launcher.ps1`, die fünf anderen `launcher-*.ps1`, `launcher-host.cs`, `launcher.cmd` und den Ordner `checksums` in den Ordner `scripts\` des Forks kopieren, und `build.ps1` als `scripts\build-launcher.ps1`. Von dort gestartet nimmt er diesen Fork von selbst, und der Build schreibt `VIctory-Launcher.exe` in den Ordner des Forks.
+
+## Wie er mit jedem Fork zurechtkommt
+
+Über einen Fork wird nichts angenommen. Wählt man einen, sieht der Launcher nach:
+
+| Was | Wie |
+| --- | --- |
+| Das Programm | `target\diag`, `target\release` oder `target\debug\victory.exe` im Ordner (oder einen Ordner tiefer), oder `victory.exe` selbst; bei einem Projekt mit anders benanntem Programm das, was seine `Cargo.toml` startet |
+| Schritte der Vorbereitung | die Befehle `shaders` und `warm`, wenn `victory --help` sie nennt |
+| Wie gestartet wird | `scripts\play-nvidia.ps1` oder `scripts\play.ps1` des Forks mit den Parametern, die dieses Skript hat; ohne Skript der eigene Befehl des Programms, der ein Spiel startet (`run`, `play`, …), mit dem, was seine `--help`-Ausgabe nennt, und den Einstellungen als Umgebungsvariablen |
+| Welche Schalter es gibt | die Namen (`VICTORY_OUTPUT`, `VICTORY_DLSS`, …) werden im Programm des Forks gesucht |
+| DLSS und Frame Generation | die eigenen Schalter und Startskript-Parameter des Forks (`-Dlss`, `-FrameGen`), wenn er sie hat |
+| Wie gebaut wird | was die README des Projekts sagt: das `cargo build …`, das sie nennt, und eigene Build-Skripte daneben (etwa eine Laufzeit, die ihre Engine mit einem Python-Skript holt und patcht); sonst der Build, den das Startskript von sich aus nimmt, sonst `cargo build --profile diag`, wo das Projekt dieses Profil hat, sonst `cargo build --release` |
+| Seine Optionen | Schalter seines Startskripts oder des eigenen Befehls seines Programms, beim Projekt als Schalter zum Anklicken |
+
+Ein Projekt muss also kein VIctory-Fork mit einer `victory.exe` sein: Eine Laufzeit mit eigenem Programm und eigenem Befehl wird so gebaut, verwendet und gestartet, wie sie es vorsieht. Was der Start eines Projekts über die Schalter des Fensters hinaus anbietet, steht bei ihm im Tab „Forks“, zusammen mit Feldern für weitere Argumente, weitere `VICTORY_…`-Schalter und eigene Build-Befehle.
+
+Ein heruntergeladener Fork bekommt einen eigenen Ordner für seinen Shader-Cache, damit sich Forks ihre Caches nicht gegenseitig überschreiben. Ein eigener Ordner behält, was er von sich aus tut.
+
+## Prüfsummenlisten
+
+In `checksums\*.txt` liegt je bekanntem Exemplar des Spiels eine Liste: je Datei eine Zeile `<sha256> <Bytes> <Pfad>`, dazu eine Titelzeile. Die Prüfung nimmt die Liste, die zum Exemplar passt (die meisten Dateien mit gleichen Namen und Größen). Passt keine, hält die erste Prüfung den Stand des Exemplars im Ordner des Launchers fest, und spätere Prüfungen vergleichen damit.
+
+Eine Liste aus einem Exemplar erzeugen, dem man traut:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File launcher.ps1 -MakeList checksums\mein-exemplar.txt -ListTitle "Mein Exemplar 1.0"
+```
+
+## Wo er etwas ablegt
+
+Alles liegt unter `%LOCALAPPDATA%\VIctory-Launcher`:
+
+| | |
+| --- | --- |
+| `launcher.json` | die eigenen Einstellungen, die bekannten Forks und die Messwerte |
+| `forks\` | heruntergeladene Projekte (wenn kein anderer Installationsordner gewählt ist) |
+| `cache\` | Shader-Caches heruntergeladener Forks |
+| `saves\`, `saves-deleted\` | die Spielstände, die der Launcher verwaltet, und die gelöschten |
+| `history.json` | der Verlauf (die letzten 400 Einträge) |
+| `logs\` | Sitzungsprotokolle, wenn „Sitzung protokollieren“ an ist |
+| `portwatch.json` | die zuletzt geladene Projektliste |
+
+Um den Launcher ganz zu entfernen, diesen Ordner und den des Launchers löschen.
+
+## Was er im Netz tut
+
+- Beim Öffnen des Tabs „Forks“ wird die Projektliste von portwatch-vi.xyz geholt (höchstens alle 15 Minuten).
+- Git und winget laufen, wenn man die Knöpfe drückt, die sie brauchen.
+
+Sonst wird nichts gesendet oder geholt. Nichts über dich oder deinen PC verlässt den Rechner.
+
+**Ein Projekt zu bauen heißt, dessen Programmcode auf dem eigenen PC auszuführen**, mit den eigenen Rechten – ebenso beim Starten. Der Launcher fragt vor dem ersten Herunterladen jedes Projekts nach. Nur Projekte bauen, denen man traut.
+
+## Kommandozeile
+
+| | |
+| --- | --- |
+| `-Prepare` | macht „Alles vorbereiten“ und schließt sich |
+| `-Verify` | macht „Spieldateien prüfen“ und schließt sich |
+| `-Start` | startet das Spiel mit den letzten Einstellungen und schließt sich, wenn die Sitzung endet |
+| `-Install <owner/name oder https-Link>` | setzt ein Projekt auf die Liste und macht „Herunterladen und bauen“ (fragt vorher) |
+| `-MakeList <Datei> [-ListTitle <Text>]` | schreibt die Prüfsummenliste des gewählten Spiels |
+
+Sie gehen mit `VIctory-Launcher.exe`, `launcher.cmd` und `launcher.ps1` gleichermaßen.
+
+## Für alle, die ihn ändern
+
+Das Fenster ist WPF, gebaut aus dem XAML in `launcher.ps1`; `launcher-guide.ps1`, `launcher-forks.ps1`, `launcher-saves.ps1`, `launcher-pc.ps1` und `launcher-history.ps1` (je ein Tab) werden dort eingelesen. Jeder Text steht in einer Tabelle, nach Schlüssel, in beiden Sprachen. Diese Schalter zeigen nichts an und starten nichts, sodass sich eine Änderung von der Kommandozeile prüfen lässt:
+
+```powershell
+# das Fenster als Bild (wie auf einem Desktop dieser Größe), nach „Klicks“ über Namen
+powershell -ExecutionPolicy Bypass -File launcher.ps1 -Shot -ShotOut play.png -ShotSize 1280x700 -Poke "language=de,tab=forks"
+# die Zeile, die „Spiel starten“ ausführen würde, und die Zusammenfassung
+powershell -ExecutionPolicy Bypass -File launcher.ps1 -PrintStart -ConfigFile test.json -Poke "runtime=D:\forks\ein-fork,dlss=quality"
+```
+
+Hintergrund und Symbol sind in den Skripten aus Formen und Verläufen gezeichnet. In diesem Repository gibt es kein Bild, Logo oder Artwork von irgendwem. Hinter das Fenster lässt sich ein eigenes Bild legen („Eigenes Hintergrundbild…“); es bleibt auf dem eigenen PC.
+
+## Dank
+
+- [VIctory](https://github.com/Marvisak/VIctory) von Marvisak und allen, die daran mitarbeiten, sowie den Autoren der Forks. Der Launcher enthält nichts von ihrem Code; er startet ihre Programme.
+- Die Projektliste ist die von [PortWatch](https://portwatch-vi.xyz).
+- Mehrere Builds nebeneinander zu halten, mit durchschnittlicher Bildrate, Spielzeit und Wahl des Spielstands, ist eine Idee aus dem [PalmVI Launcher](https://github.com/TheGameOnAddict/PalmVI_Launcher). Code daraus wird hier nicht verwendet.
+
+## Lizenz
+
+GPL-3.0-or-later, siehe [LICENSE](LICENSE).
