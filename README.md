@@ -99,13 +99,17 @@ The launcher opens on the **First steps** page, which shows these steps with a b
 
 ## Updates
 
-When the launcher's files differ from this project on GitHub, a button **Launcher update** appears at the top right. Nothing is changed until you press it and answer the question with yes.
+When the launcher's files differ from what this project has on GitHub, a button **Launcher update** appears at the top right. Nothing is changed until you press it and answer the question with yes. What it follows depends on what you downloaded:
 
-- **Downloaded as a ZIP:** the launcher compares each of its files with the checksum GitHub has of it, fetches those that differ, checks every one against that checksum, and only then replaces them. Changes of your own to these files are lost; settings, saves, history and forks are not touched. A file the project no longer has is left where it is.
+- **The finished package of a release** (the ZIP with `VIctory-Launcher.exe`): follows the **latest release**.
+- **The code as a ZIP** (the repository, with `build.ps1` and `launcher-host.cs`): follows the **newest state** of the repository.
+
+In both cases the launcher compares each of its files with the checksum GitHub has of it in that state, fetches those that differ and scripts that are new, checks every one against that checksum, and only then replaces them. Changes of your own to these files are lost; settings, saves, history and forks are not touched. Files you do not have and the launcher does not run (the pictures of this page, the program's source) are not fetched, and a file the project no longer has is left where it is.
+
 - **Cloned with Git:** the update is `git pull --ff-only`. A clone that is ahead of GitHub is left alone, and one with changes of its own is yours to update.
 - **Inside a fork** (`scripts\`): the launcher comes with that fork and does not update itself.
 
-Afterwards it offers to restart; `VIctory-Launcher.exe` is rebuilt on that restart if you had built it.
+Afterwards it offers to restart. `VIctory-Launcher.exe` only runs the scripts, so it need not change; it is rebuilt on that restart where `build.ps1` and `launcher-host.cs` lie beside it.
 
 ## Use it inside a fork
 
@@ -159,7 +163,7 @@ To remove the launcher completely, delete that folder and the launcher's own.
 
 - Opening the Forks tab fetches the project list from portwatch-vi.xyz (at most every 15 minutes).
 - Git and winget run when you press the buttons that need them.
-- When the window opens, the launcher asks GitHub whether this project has another state than the files on your PC (one request, naming the project and nothing else). See [Updates](#updates).
+- When the window opens, the launcher asks GitHub whether this project has another state than the files on your PC (one or two requests, naming the project and nothing else). See [Updates](#updates).
 
 Nothing else is sent or fetched. Nothing about you or your PC leaves the computer.
 
@@ -174,7 +178,7 @@ Nothing else is sent or fetched. Nothing about you or your PC leaves the compute
 | `-Start` | starts the game with the last choices and closes when the session ends |
 | `-Install <owner/name or https link>` | puts a project on the list and does "Download and build" (it asks first) |
 | `-MakeList <file> [-ListTitle <text>]` | writes the checksum list of the chosen game |
-| `-SelfUpdate check` | says whether the launcher's files differ from this project on GitHub (no window) |
+| `-SelfUpdate check` | says whether the launcher's files differ from what this project has on GitHub (no window) |
 | `-SelfUpdate apply` | fetches the differing files without asking (no window) |
 
 They work with `VIctory-Launcher.exe`, `launcher.cmd` and `launcher.ps1` alike.

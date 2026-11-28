@@ -99,13 +99,17 @@ Der Launcher öffnet sich auf der Seite **Erste Schritte**; sie zeigt diese Schr
 
 ## Updates
 
-Weichen die Dateien des Launchers von diesem Projekt auf GitHub ab, erscheint oben rechts der Knopf **Launcher-Update**. Verändert wird nichts, bevor man ihn drückt und die Frage mit Ja beantwortet.
+Weichen die Dateien des Launchers von dem ab, was dieses Projekt auf GitHub hat, erscheint oben rechts der Knopf **Launcher-Update**. Verändert wird nichts, bevor man ihn drückt und die Frage mit Ja beantwortet. Wonach er sich richtet, hängt davon ab, was man heruntergeladen hat:
 
-- **Als ZIP heruntergeladen:** Der Launcher vergleicht jede seiner Dateien mit der Prüfsumme, die GitHub von ihr hat, holt die abweichenden, prüft jede gegen diese Prüfsumme und ersetzt sie erst dann. Eigene Änderungen an diesen Dateien gehen verloren; Einstellungen, Spielstände, Verlauf und Forks werden nicht angefasst. Eine Datei, die es im Projekt nicht mehr gibt, bleibt liegen.
+- **Das fertige Paket eines Releases** (das ZIP mit `VIctory-Launcher.exe`): richtet sich nach dem **neuesten Release**.
+- **Der Code als ZIP** (das Repository, mit `build.ps1` und `launcher-host.cs`): richtet sich nach dem **neuesten Stand** des Repositorys.
+
+In beiden Fällen vergleicht der Launcher jede seiner Dateien mit der Prüfsumme, die GitHub in diesem Stand von ihr hat, holt die abweichenden und neu hinzugekommene Skripte, prüft jede gegen diese Prüfsumme und ersetzt sie erst dann. Eigene Änderungen an diesen Dateien gehen verloren; Einstellungen, Spielstände, Verlauf und Forks werden nicht angefasst. Dateien, die man nicht hat und die der Launcher nicht ausführt (die Bilder dieser Seite, der Quelltext des Programms), werden nicht geholt, und eine Datei, die es im Projekt nicht mehr gibt, bleibt liegen.
+
 - **Mit Git geklont:** Das Update ist `git pull --ff-only`. Ein Klon, der GitHub voraus ist, bleibt, wie er ist, und einen mit eigenen Änderungen aktualisiert man selbst.
 - **In einem Fork** (`scripts\`): Der Launcher kommt mit diesem Fork und aktualisiert sich nicht selbst.
 
-Danach bietet er einen Neustart an; `VIctory-Launcher.exe` wird bei diesem Neustart neu gebaut, wenn man sie gebaut hatte.
+Danach bietet er einen Neustart an. `VIctory-Launcher.exe` führt nur die Skripte aus und muss sich deshalb nicht ändern; sie wird bei diesem Neustart neu gebaut, wo `build.ps1` und `launcher-host.cs` daneben liegen.
 
 ## In einem Fork benutzen
 
@@ -159,7 +163,7 @@ Um den Launcher ganz zu entfernen, diesen Ordner und den des Launchers löschen.
 
 - Beim Öffnen des Tabs „Forks“ wird die Projektliste von portwatch-vi.xyz geholt (höchstens alle 15 Minuten).
 - Git und winget laufen, wenn man die Knöpfe drückt, die sie brauchen.
-- Beim Öffnen des Fensters fragt der Launcher GitHub, ob dieses Projekt einen anderen Stand hat als die Dateien auf dem eigenen PC (eine Anfrage, die das Projekt nennt und sonst nichts). Siehe [Updates](#updates).
+- Beim Öffnen des Fensters fragt der Launcher GitHub, ob dieses Projekt einen anderen Stand hat als die Dateien auf dem eigenen PC (ein oder zwei Anfragen, die das Projekt nennen und sonst nichts). Siehe [Updates](#updates).
 
 Sonst wird nichts gesendet oder geholt. Nichts über dich oder deinen PC verlässt den Rechner.
 
@@ -174,7 +178,7 @@ Sonst wird nichts gesendet oder geholt. Nichts über dich oder deinen PC verläs
 | `-Start` | startet das Spiel mit den letzten Einstellungen und schließt sich, wenn die Sitzung endet |
 | `-Install <owner/name oder https-Link>` | setzt ein Projekt auf die Liste und macht „Herunterladen und bauen“ (fragt vorher) |
 | `-MakeList <Datei> [-ListTitle <Text>]` | schreibt die Prüfsummenliste des gewählten Spiels |
-| `-SelfUpdate check` | sagt, ob die Dateien des Launchers von diesem Projekt auf GitHub abweichen (ohne Fenster) |
+| `-SelfUpdate check` | sagt, ob die Dateien des Launchers von dem abweichen, was dieses Projekt auf GitHub hat (ohne Fenster) |
 | `-SelfUpdate apply` | holt die abweichenden Dateien, ohne zu fragen (ohne Fenster) |
 
 Sie gehen mit `VIctory-Launcher.exe`, `launcher.cmd` und `launcher.ps1` gleichermaßen.

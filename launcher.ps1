@@ -52,8 +52,9 @@
 # The save a start uses is chosen too: the fork's own (nothing passed), or one kept by the
 # launcher under %LOCALAPPDATA%\VIctory-Launcher\saves (VICTORY_DATA_DIR), a new one among them.
 # The launcher updates itself when asked to (launcher-update.ps1): when the window opens it looks
-# whether its project on GitHub has another state than the files here, shows a button if so, and
-# fetches that state after a question.
+# whether its project on GitHub has another state than the files here (the latest release for a
+# release's package, the newest state for the code), shows a button if so, and fetches that state
+# after a question.
 #
 # Nothing but the box of lines scrolls: on a desktop too small for the window, all of it is drawn
 # smaller.
@@ -2351,7 +2352,7 @@ if ($Poke) {
         if ($key -eq 'tab') { Set-Tab $value; continue }
         # (ask=install or ask=uninstall with -Shot: the question's card as a picture, in place of the window.)
         if ($key -eq 'ask' -and $Shot) {
-            if ($value -eq 'self') { $null = Show-Ask (T 'askSelfTitle') (T 'askSelfFiles' @("github.com/$($script:selfRepo)", 3, "  launcher.ps1`n  launcher-forks.ps1`n  README.md", 'D:\VIctory-Launcher', "`n")) (T 'askSelfYes') (T 'askSelfNo') $ShotOut }
+            if ($value -eq 'self') { $null = Show-Ask (T 'askSelfTitle') (T 'askSelfFiles' @("github.com/$($script:selfRepo), v1.2.0", 3, "  launcher.ps1`n  launcher-forks.ps1`n  README.md", 'D:\VIctory-Launcher', "`n")) (T 'askSelfYes') (T 'askSelfNo') $ShotOut }
             elseif ($value -eq 'uninstall') { $null = Show-Ask (T 'askUninstallTitle' @('Example')) (T 'askUninstall' @('D:\forks\owner-example', 'Example', "`n")) (T 'askUninstallYes') (T 'askNo') $ShotOut }
             else { $null = Show-Ask (T 'askInstallTitle' @('Example')) (T 'askInstall' @('Example', 'https://github.com/owner/example.git', "`n")) (T 'askInstallYes') (T 'askNo') $ShotOut }
             exit 0
