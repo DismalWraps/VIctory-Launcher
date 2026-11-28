@@ -122,7 +122,7 @@ Nothing about a fork is assumed. When you choose one, the launcher looks up:
 | What | How |
 | --- | --- |
 | The program | `target\diag`, `target\release` or `target\debug\victory.exe` in the folder (or one folder down), or `victory.exe` itself; for a project with a program of another name, the one its `Cargo.toml` runs |
-| Preparation steps | the commands `shaders` and `warm`, if `victory --help` lists them |
+| Preparation steps | the commands `shaders` and `warm`, if `victory --help` lists them; run with the fixed switches the fork's start script sets, because a fork's shader cache can depend on them (prepared without, the game would not use what was prepared) |
 | How to start | the fork's `scripts\play-nvidia.ps1` or `scripts\play.ps1` with the parameters that script has; without a script, the program's own command that runs a title (`run`, `play`, …) with what its `--help` says it takes, and the settings as environment variables |
 | Which switches exist | the names (`VICTORY_OUTPUT`, `VICTORY_DLSS`, …) are searched for in the fork's program |
 | DLSS and frame generation | the fork's own switches and start-script parameters (`-Dlss`, `-FrameGen`), if it has them |
@@ -132,6 +132,8 @@ Nothing about a fork is assumed. When you choose one, the launcher looks up:
 So a project need not be a VIctory fork with a `victory.exe`: a runtime with a program and a command of its own is built, used and started as it wants to be. What a project's start offers beyond the window's switches is shown with it on the Forks tab, together with fields for more arguments, more `VICTORY_…` switches and build commands of your own.
 
 A fork you download gets a shader cache folder of its own, so forks cannot overwrite each other's caches. A folder of your own keeps what it does by itself.
+
+A fork may keep settings of its own and put them before what it is started with (a fork with an in-game menu that saves its choices to a file in its folder, for instance). The launcher cannot overrule that. It says so on the Play tab when it finds such a file, and it shows what a fork's start script says before the game runs (files it lacks, what it runs without) marked with `»` in the box of lines. If frame generation or DLSS do not come on although chosen, look there first.
 
 ## Checksum lists
 
@@ -193,6 +195,8 @@ powershell -ExecutionPolicy Bypass -File launcher.ps1 -Shot -ShotOut play.png -S
 # the line "Start game" would run, and the summary
 powershell -ExecutionPolicy Bypass -File launcher.ps1 -PrintStart -ConfigFile test.json -Poke "runtime=D:\forks\some-fork,dlss=quality"
 ```
+
+If you publish a fork of this launcher, set `$selfRepo` at the top of `launcher-update.ps1` to your own repository: the update asks the project named there, and would otherwise offer your users this one's files.
 
 The backdrop and the symbol are drawn from shapes and gradients in the scripts. There is no artwork, logo or picture of anyone's in this repository. You can put a picture of your own behind the window ("Own background picture…"); it stays on your PC.
 

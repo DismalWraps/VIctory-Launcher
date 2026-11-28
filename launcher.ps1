@@ -169,7 +169,7 @@ function ConvertTo-Table($o) {
 }
 function New-Fork($from = @{}) {
     $f = @{ name = ''; repo = ''; url = ''; branch = ''; dir = ''; local = $false; pinned = $false; commit = ''; built = ''; newer = ''; build = ''; switches = ''; args = ''; has = ''; hasAt = ''; needs = $false
-        translated = ''; warmed = ''; shaderCount = 0; driverCache = ''; samples = 0; mean = 0.0; last = 0.0; seconds = 0; played = ''; runs = @{} }
+        translated = ''; warmed = ''; prepared = ''; shaderCount = 0; driverCache = ''; samples = 0; mean = 0.0; last = 0.0; seconds = 0; played = ''; runs = @{} }
     foreach ($k in @($from.Keys)) { $f[$k] = $from[$k] }
     $runs = @{}; $were = ConvertTo-Table $f.runs
     foreach ($k in $were.Keys) { $run = ConvertTo-Table $were[$k]; $run.set = ConvertTo-Table $run.set; $runs[$k] = $run }
@@ -348,6 +348,9 @@ $script:texts = @{
         noteConsole = 'die der Konsole: {0}'; noteXOnly = 'nur Series X  ·  {0}'; noteNotFidelity = 'nicht mit FidelityFX  ·  {0}'
         noteHereFidelity = 'hier: AMD FidelityFX'; noteHereOwn = 'hier: der eigene'; noteAsBefore = 'wie bisher'; noteNoRt = 'nur ohne Raytracing'
         noBuildFound = '● Keine Laufzeit gefunden: bitte oben den Ordner eines VIctory-Forks wählen (darin target\…\victory.exe, oder victory.exe selbst).'
+        preparedWith = 'Vorbereitet wird mit den {0} festen Schaltern aus {1}, damit der Cache zu dem passt, was beim Spielen läuft.'
+        ownSettings = '⚠ Dieser Fork hat eigene gespeicherte Einstellungen ({0}). Sie können vor der Auswahl hier gelten: weicht das Spiel davon ab, diese Datei im Ordner des Forks ansehen oder löschen.'
+        starterSays = '» {0}: {1}'
         shadersDone = '✓ Shader sind für Übersetzer {0} übersetzt.'; shadersOpen = '● Shader für Übersetzer {0} noch nicht übersetzt (einmal, etwa 1½ Minuten).'
         warmDone = '✓ Pipelines sind vorgewärmt.'; warmOpen = '● Pipelines noch nicht vorgewärmt (einmal, etwa 5 Minuten; sonst ruckelt die erste Sitzung).'
         cacheSize = 'Treiber-Cache der Laufzeit: {0:n1} GB.'
@@ -442,6 +445,9 @@ $script:texts = @{
         noteConsole = 'the console''s: {0}'; noteXOnly = 'Series X only  ·  {0}'; noteNotFidelity = 'not with FidelityFX  ·  {0}'
         noteHereFidelity = 'here: AMD FidelityFX'; noteHereOwn = 'here: its own'; noteAsBefore = 'as before'; noteNoRt = 'only without ray tracing'
         noBuildFound = '● No runtime found: please pick the folder of a VIctory fork above (with target\…\victory.exe in it, or victory.exe itself).'
+        preparedWith = 'Prepared with the {0} fixed switches of {1}, so that the cache fits what runs when you play.'
+        ownSettings = '⚠ This fork has saved settings of its own ({0}). They may come before what is chosen here: if the game differs from it, look at that file in the fork''s folder, or delete it.'
+        starterSays = '» {0}: {1}'
         shadersDone = '✓ Shaders are translated for translator {0}.'; shadersOpen = '● Shaders not translated for translator {0} yet (once, about 1½ minutes).'
         warmDone = '✓ Pipelines are warmed up.'; warmOpen = '● Pipelines not warmed up yet (once, about 5 minutes; otherwise the first session stutters).'
         cacheSize = 'The runtime''s driver cache: {0:n1} GB.'
@@ -1735,16 +1741,63 @@ function Test-Game {
     if (Get-Game) { return $true }
     Say (T 'notFound' @("$($ui.Exe.Text)".Trim())); $false
 }
+# The switches a fork's start script sets whatever is chosen: `VICTORY_X = 'value'` in the tables
+# its body assigns at its top (what it sets under a condition is not among them). A fork's
+# translations and pipelines depend on some of them, so the preparation is run with them: made
+# without, it fills a cache the game then does not use. Read once per script and its last change.
+$script:starterSets = @{ file = ''; at = [datetime]::MinValue; set = [ordered]@{} }
+function Get-StarterSettings {
+    $file = "$($script:starterFile)"
+    if ($script:starter -eq 'direct' -or -not $file -or -not (Test-Path -LiteralPath $file)) { return [ordered]@{} }
+    $changed = (Get-Item -LiteralPath $file).LastWriteTimeUtc
+    if ($script:starterSets.file -eq $file -and $script:starterSets.at -eq $changed) { return $script:starterSets.set }
+    $set = [ordered]@{}
+    try {
+        $ast = [Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$null)
+        $tables = $ast.FindAll({ param($n) $n -is [Management.Automation.Language.HashtableAst] }, $false)
+        foreach ($table in $tables) {
+            # (Only a table the script's body assigns: not one inside a condition, a loop or a function.)
+            $holder = $table.Parent; while ($holder -and $holder -isnot [Management.Automation.Language.AssignmentStatementAst] -and $holder -isnot [Management.Automation.Language.StatementBlockAst]) { $holder = $holder.Parent }
+            if ($holder -isnot [Management.Automation.Language.AssignmentStatementAst] -or $holder.Parent -isnot [Management.Automation.Language.NamedBlockAst] -or $holder.Parent.Parent -ne $ast) { continue }
+            foreach ($pair in $table.KeyValuePairs) {
+                $name = "$($pair.Item1.Extent.Text)".Trim("'", '"')
+                $value = $pair.Item2.Find({ param($n) $n -is [Management.Automation.Language.StringConstantExpressionAst] -or $n -is [Management.Automation.Language.ConstantExpressionAst] }, $false)
+                if ($name -cnotmatch '^VICTORY_[A-Z0-9_]+$' -or $name -like 'VICTORY_MENU_*' -or $name -in 'VICTORY_CONFIG', 'VICTORY_GAME_DIR', 'VICTORY_CACHE_DIR', 'VICTORY_DATA_DIR') { continue }
+                # (A plain value only: what is worked out when the script runs is not known here.)
+                if (-not $value -or "$($pair.Item2.Extent.Text)".Trim() -ne "$($value.Extent.Text)".Trim()) { continue }
+                $set[$name] = "$($value.Value)"
+            }
+        }
+    } catch { }
+    $script:starterSets = @{ file = $file; at = $changed; set = $set }
+    $set
+}
+# (What a preparation was made with, as one text: kept with the fork, so that a preparation made
+# with other switches counts as not made.)
+function Get-PreparedKey { $s = Get-StarterSettings; @($s.Keys | Sort-Object | ForEach-Object { "$_=$($s[$_])" }) -join ';' }
+# Files in the fork's folder that hold settings of its own (lines `VICTORY_X = value`): a fork
+# with a menu of its own may keep there what was chosen in it, and take that over what it is
+# started with.
+function Get-OwnSettings {
+    if (-not $script:root -or -not (Test-Path -LiteralPath $script:root)) { return @() }
+    @(Get-ChildItem -LiteralPath $script:root -File -Filter '*.txt' -ErrorAction SilentlyContinue | Where-Object { $_.Length -lt 262144 } | Where-Object {
+        try { [bool](Select-String -LiteralPath $_.FullName -Pattern '^\s*VICTORY_[A-Z0-9_]+\s*=' -List -ErrorAction Stop) } catch { $false }
+    } | ForEach-Object { $_.Name })
+}
 function Show-Ready {
     $built = [bool]$script:victory
     $lines = @()
     if (-not $built) { $lines += T 'noBuildFound' }
     else {
-        if ($script:can.shaders) { $lines += $(if ("$($script:fork.translated)" -eq $script:version) { T 'shadersDone' @($script:version) } else { T 'shadersOpen' @($script:version) }) }
-        if ($script:can.warm) { $lines += $(if ("$($script:fork.warmed)" -eq $script:version) { T 'warmDone' } else { T 'warmOpen' }) }
+        # (A preparation made with other switches than the start script sets now is not this one's.)
+        $fits = "$($script:fork.prepared)" -eq (Get-PreparedKey)
+        if ($script:can.shaders) { $lines += $(if ($fits -and "$($script:fork.translated)" -eq $script:version) { T 'shadersDone' @($script:version) } else { T 'shadersOpen' @($script:version) }) }
+        if ($script:can.warm) { $lines += $(if ($fits -and "$($script:fork.warmed)" -eq $script:version) { T 'warmDone' } else { T 'warmOpen' }) }
         $files = Get-DriverFiles
         if ($files.Count) { $lines += T 'cacheSize' @(($files | Measure-Object Length -Sum).Sum / 1GB) }
         $lines += T 'startVia' @($(if ($script:starter -eq 'direct') { T 'startDirect' @("$($script:procName).exe $($script:verb)".Trim()) } else { "scripts\$($script:starter).ps1" }))
+        $own = @(Get-OwnSettings)
+        if ($own.Count) { $lines += T 'ownSettings' @($own -join ', ') }
     }
     # The game's files: what the last check of this folder found.
     $game = Get-Game
@@ -1810,7 +1863,7 @@ function Start-Title {
     $process = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $a -WorkingDirectory $script:root -WindowStyle Hidden -PassThru -RedirectStandardInput $nothing -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     $set = Get-RunSet
     $script:session = @{ process = $process; fork = $script:fork; name = $(if ($script:fork.name) { $script:fork.name } else { 'victory' }); set = $set; run = Get-RunKey $set
-        began = Get-Date; first = $null; log = $log; at = @{ seen = 0; rest = '' }; atErr = @{ seen = 0; rest = '' }; said = 0; samples = 0; sum = 0.0; last = 0.0; keep = [bool]$config.log }
+        began = Get-Date; first = $null; log = $log; at = @{ seen = 0; rest = '' }; atErr = @{ seen = 0; rest = '' }; said = 0; told = 0; runtimeSpoke = $false; samples = 0; sum = 0.0; last = 0.0; keep = [bool]$config.log }
     Show-Start
 }
 # One look at what the title said: frame rates to the readings, its first other lines to the box.
@@ -1828,10 +1881,18 @@ function Step-Session {
             $run = $f.runs[$x.run]
             if (-not $run) { $run = @{ set = $x.set; samples = 0; mean = 0.0; seconds = 0; played = '' }; $f.runs[$x.run] = $run }
             $run.samples = [int]$run.samples + 1; $run.mean = [double]$run.mean + ($fps - [double]$run.mean) / $run.samples
-        } elseif ($x.said -lt 40) {
-            $x.said++
+        } else {
             $plain = $line -replace ([char]27 + '\[[0-9;]*m'), ''
-            Say $(if ($x.said -eq 40) { T 'sessionMore' } else { $plain.Substring(0, [math]::Min(170, $plain.Length)) })
+            # (The runtime's own lines begin with their time; before the first of them the start
+            # script speaks: what it could not find, what it runs without.)
+            if ($plain -match '^\s*\d{4}-\d\d-\d\dT\d\d:') { $x.runtimeSpoke = $true }
+            if (-not $x.runtimeSpoke -and $script:starter -ne 'direct' -and $plain.Trim() -and $x.told -lt 12) {
+                $x.told++
+                Say (T 'starterSays' @("scripts\$($script:starter).ps1", $plain.Trim().Substring(0, [math]::Min(220, $plain.Trim().Length))))
+            } elseif ($x.said -lt 40) {
+                $x.said++
+                Say $(if ($x.said -eq 40) { T 'sessionMore' } else { $plain.Substring(0, [math]::Min(170, $plain.Length)) })
+            }
         }
     }
     if ($ended) { Complete-Session }
@@ -2069,18 +2130,27 @@ function Start-Step($step) {
     Get-ChildItem Env:VICTORY_* | Where-Object { $_.Name -notin 'VICTORY_CONFIG', 'VICTORY_GAME_DIR', 'VICTORY_CACHE_DIR', 'VICTORY_DATA_DIR' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
     foreach ($k in $step.env.Keys) { Set-Item "Env:$k" $step.env[$k] }
     $step.began = Get-Date; $step.said = $step.began
+    $fixed = Get-StarterSettings
+    if ($fixed.Count -and $step.kind -in 'shaders', 'warm') { Say (T 'preparedWith' @($fixed.Count, "scripts\$($script:starter).ps1")) }
     # (How many shaders there are is what the last translation counted, if there was one.)
     if ($step.kind -eq 'shaders') { $step.total = [int]$script:fork.shaderCount }
     $step.process = Start-Process -FilePath $script:victory -ArgumentList $step.args -WorkingDirectory $script:root -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
     # (Windows PowerShell forgets a process's exit code unless its handle was asked for while it ran.)
     $null = $step.process.Handle
 }
+# A preparation step's settings: what the start script sets whatever is chosen, then the step's own.
+function Get-StepSettings($own) {
+    $all = @{}; $fixed = Get-StarterSettings
+    foreach ($k in $fixed.Keys) { $all[$k] = $fixed[$k] }
+    foreach ($k in $own.Keys) { $all[$k] = $own[$k] }
+    $all
+}
 function Add-Step($kind) {
     $game = Split-Path $ui.Exe.Text.Trim()
     switch ($kind) {
         'clear' { $script:queue.Enqueue(@{ kind = 'clear'; title = T 'stepClear' }) }
-        'shaders' { $script:queue.Enqueue(@{ kind = 'shaders'; title = T 'stepShaders'; args = @('shaders', "`"$game`""); env = @{} }) }
-        'warm' { $script:queue.Enqueue(@{ kind = 'warm'; title = T 'stepWarm'; args = @('warm', '--used', '--again'); env = @{ VICTORY_PIPELINE_BOOK = '1' } }) }
+        'shaders' { $script:queue.Enqueue(@{ kind = 'shaders'; title = T 'stepShaders'; args = @('shaders', "`"$game`""); env = (Get-StepSettings @{}); prepared = (Get-PreparedKey) }) }
+        'warm' { $script:queue.Enqueue(@{ kind = 'warm'; title = T 'stepWarm'; args = @('warm', '--used', '--again'); env = (Get-StepSettings @{ VICTORY_PIPELINE_BOOK = '1' }); prepared = (Get-PreparedKey) }) }
         # (The check of the game's files is the launcher's own: see FileCheck above.)
         'verify' { $script:queue.Enqueue(@{ kind = 'check'; title = T 'stepVerify'; game = $game; record = $false }) }
         'record' { $script:queue.Enqueue(@{ kind = 'check'; title = T 'stepRecord'; game = $game; record = $true }) }
@@ -2239,7 +2309,8 @@ $timer.Add_Tick({
     if ($ended) {
         $ok = $s.process.ExitCode -eq 0
         Say $(if ($ok) { T 'done' @([int]((Get-Date) - $s.began).TotalSeconds) } else { T 'failed' @($s.process.ExitCode, $s.out) })
-        if ($ok -and $s.kind -eq 'shaders') { $script:fork.translated = $script:version; Save-Config }
+        # (A translation made with other switches than the last one starts the preparation anew.)
+        if ($ok -and $s.kind -eq 'shaders') { if ("$($script:fork.prepared)" -ne "$($s.prepared)") { $script:fork.warmed = '' }; $script:fork.translated = $script:version; $script:fork.prepared = "$($s.prepared)"; Save-Config }
         if ($ok -and $s.kind -eq 'warm') { $script:fork.warmed = $script:version; Find-DriverId $s.began; Save-Config }
         Add-History 'step' $(if ($ok) { 'hStepDone' } else { 'hStepFailed' }) @($s.title, $(if ($ok) { [int]((Get-Date) - $s.began).TotalSeconds } else { $s.process.ExitCode }))
         if ($ok -and $s.then) { & $s.then $s }
@@ -2384,7 +2455,7 @@ if ($Poke) {
 }
 if ($PrintStart) {
     Get-StartCommand; Get-Summary
-    if ($script:forkKey) { foreach ($line in @(Get-BuildRecipe $script:fork)) { "build: $line" }; "options: $(@($script:starterFlags) + @($script:starterNotes) -join '   ')" }
+    if ($script:forkKey) { foreach ($line in @(Get-BuildRecipe $script:fork)) { "build: $line" }; "options: $(@($script:starterFlags) + @($script:starterNotes) -join '   ')"; "prepared with: $(@((Get-StarterSettings).Keys) -join ' ')"; "own settings: $(@(Get-OwnSettings) -join ', ')" }
     exit 0
 }
 if ($PrintBuild) {

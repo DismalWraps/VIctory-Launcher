@@ -122,7 +122,7 @@ Der Launcher kann auch im Repository eines Forks liegen. Dazu `launcher.ps1`, di
 | Was | Wie |
 | --- | --- |
 | Das Programm | `target\diag`, `target\release` oder `target\debug\victory.exe` im Ordner (oder einen Ordner tiefer), oder `victory.exe` selbst; bei einem Projekt mit anders benanntem Programm das, was seine `Cargo.toml` startet |
-| Schritte der Vorbereitung | die Befehle `shaders` und `warm`, wenn `victory --help` sie nennt |
+| Schritte der Vorbereitung | die Befehle `shaders` und `warm`, wenn `victory --help` sie nennt; ausgeführt mit den festen Schaltern, die das Startskript des Forks setzt, weil der Shader-Cache eines Forks davon abhängen kann (ohne sie vorbereitet, würde das Spiel das Vorbereitete nicht benutzen) |
 | Wie gestartet wird | `scripts\play-nvidia.ps1` oder `scripts\play.ps1` des Forks mit den Parametern, die dieses Skript hat; ohne Skript der eigene Befehl des Programms, der ein Spiel startet (`run`, `play`, …), mit dem, was seine `--help`-Ausgabe nennt, und den Einstellungen als Umgebungsvariablen |
 | Welche Schalter es gibt | die Namen (`VICTORY_OUTPUT`, `VICTORY_DLSS`, …) werden im Programm des Forks gesucht |
 | DLSS und Frame Generation | die eigenen Schalter und Startskript-Parameter des Forks (`-Dlss`, `-FrameGen`), wenn er sie hat |
@@ -132,6 +132,8 @@ Der Launcher kann auch im Repository eines Forks liegen. Dazu `launcher.ps1`, di
 Ein Projekt muss also kein VIctory-Fork mit einer `victory.exe` sein: Eine Laufzeit mit eigenem Programm und eigenem Befehl wird so gebaut, verwendet und gestartet, wie sie es vorsieht. Was der Start eines Projekts über die Schalter des Fensters hinaus anbietet, steht bei ihm im Tab „Forks“, zusammen mit Feldern für weitere Argumente, weitere `VICTORY_…`-Schalter und eigene Build-Befehle.
 
 Ein heruntergeladener Fork bekommt einen eigenen Ordner für seinen Shader-Cache, damit sich Forks ihre Caches nicht gegenseitig überschreiben. Ein eigener Ordner behält, was er von sich aus tut.
+
+Ein Fork kann eigene Einstellungen aufbewahren und sie vor das stellen, womit er gestartet wird (etwa ein Fork mit einem Menü im Spiel, das seine Auswahl in eine Datei in seinem Ordner schreibt). Das kann der Launcher nicht übersteuern. Er sagt es im Tab „Spielen“, wenn er so eine Datei findet, und er zeigt, was das Startskript eines Forks vor dem Spiel meldet (fehlende Dateien, worauf es verzichtet), im Zeilenfeld mit `»` markiert. Wenn Frame Generation oder DLSS trotz Auswahl nicht angehen, zuerst dort nachsehen.
 
 ## Prüfsummenlisten
 
@@ -193,6 +195,8 @@ powershell -ExecutionPolicy Bypass -File launcher.ps1 -Shot -ShotOut play.png -S
 # die Zeile, die „Spiel starten“ ausführen würde, und die Zusammenfassung
 powershell -ExecutionPolicy Bypass -File launcher.ps1 -PrintStart -ConfigFile test.json -Poke "runtime=D:\forks\ein-fork,dlss=quality"
 ```
+
+Wer einen Fork dieses Launchers veröffentlicht, setzt `$selfRepo` oben in `launcher-update.ps1` auf das eigene Repository: Das Update fragt das dort genannte Projekt und würde den eigenen Nutzern sonst die Dateien von diesem hier anbieten.
 
 Hintergrund und Symbol sind in den Skripten aus Formen und Verläufen gezeichnet. In diesem Repository gibt es kein Bild, Logo oder Artwork von irgendwem. Hinter das Fenster lässt sich ein eigenes Bild legen („Eigenes Hintergrundbild…“); es bleibt auf dem eigenen PC.
 
