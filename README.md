@@ -18,8 +18,10 @@ It needs nothing installed to run: it is a script for the Windows PowerShell tha
 
 - Only switches the chosen fork really has are offered. The launcher looks them up in the fork's program and start script: DLSS and frame generation appear with a fork that has them, the picture sizes only with one that takes them.
 - **Prepare everything** translates the shaders and warms up the pipelines with the fork's own commands, with a progress bar.
+- Under **Preparation** only what still has to be done or looked at is shown, or one line that everything is ready; **Details** shows every line (what is translated and warmed up, the driver cache's size, how the fork is started, the last check of the game's files).
 - **Load**: how much of the computer preparing and building may take. *Full* uses every processor core; *Gentle* half of them at a lower priority; *In the background* a quarter at the lowest. It takes longer accordingly, and the computer stays usable meanwhile. The graphics card cannot be throttled from outside, but the warm-up is mostly its driver working on the processor.
 - **Verify game files** reads every file of your copy and compares its SHA-256 checksum with a list that comes with the launcher. It never writes into the game's folder and repairs nothing.
+- A runtime that is still running keeps the start button locked (closing the game's window does not always end its program). The launcher says so under the button, and **end it** there ends the program after a question.
 - **Save**: use the fork's own save, or one the launcher keeps, which every fork you start can then share (chosen here, managed on the Saves tab).
 - German and English, switchable at the top right.
 

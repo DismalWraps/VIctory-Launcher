@@ -54,6 +54,10 @@
 # How much of the computer the preparation and a build may take is chosen (full, gentle, in the
 # background): the launcher starts these programs, so it gives them fewer processors and a lower
 # priority itself, whichever fork they are of; what they start in turn inherits both.
+# What is prepared and verified is said in one place (PREPARATION): folded, only what still has to
+# be done or looked at, or one line that all is ready; "Details" shows every line.
+# A runtime left running (its window closed, its program still there) keeps the start locked: the
+# launcher says so under the start button and ends it there when asked to.
 # The PC check runs when its button is pressed, on a thread of its own with a bar that says how
 # far it is; what it found is kept and shown again without checking anew.
 # Which graphics card the runtime uses is chosen on the PC check's tab where the computer has
@@ -102,6 +106,7 @@
 #                          ask=install with -Shot renders the question's card and not the window;
 #                          self=3 shows the button of the launcher's own update, ask=self its question;
 #                          load=gentle sets the load of the preparation, card=<name> the graphics card,
+#                          ready=open shows every line under PREPARATION (ready=folded: what needs doing),
 #                          cards=<name> (after tab=pc) shows one more card than there is;
 #                          saves=new, saves=copy, saves=rename:<name>, saves=delete, saves=use:<name> do that to
 #                          the launcher's saves (with -ConfigFile they are the folder saves\ beside that file,
@@ -113,7 +118,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.2.0'
+$launcherVersion = '1.2.1'
 
 # What the launcher keeps is its own, whichever fork it starts.
 $state = Join-Path $env:LOCALAPPDATA 'VIctory-Launcher'
@@ -137,7 +142,7 @@ $config = @{
     profile = 'x4k'; rayTracing = $true; panel = $true; log = $false; safe = $false
     output = ''; renderScale = ''; upscaler = ''; frameInterval = ''; windowMax = 'screen'; dlss = ''; frameGen = ''
     ambient = '0.8'; ambientAir = '1.5'
-    language = ''; installDir = ''; save = ''; forks = @{}; pcSeen = $false; pcFacts = $null; lossless = $false; load = 'full'; adapter = ''
+    language = ''; installDir = ''; save = ''; forks = @{}; pcSeen = $false; pcFacts = $null; readyOpen = $false; lossless = $false; load = 'full'; adapter = ''
     verified = ''; verifiedState = ''; verifiedDir = ''; verifiedFiles = 0; verifiedBytes = 0; verifiedBad = ''; verifiedList = ''
 }
 $modes = '3840x2160', '2560x1440', '1920x1080', '1664x936', '1280x720'   # the title's own list
@@ -363,6 +368,10 @@ $script:texts = @{
         noteConsole = 'die der Konsole: {0}'; noteXOnly = 'nur Series X  ·  {0}'; noteNotFidelity = 'nicht mit FidelityFX  ·  {0}'
         noteHereFidelity = 'hier: AMD FidelityFX'; noteHereOwn = 'hier: der eigene'; noteAsBefore = 'wie bisher'; noteNoRt = 'nur ohne Raytracing'
         noBuildFound = '● Keine Laufzeit gefunden: bitte oben den Ordner eines VIctory-Forks wählen (darin target\…\victory.exe, oder victory.exe selbst).'
+        readyAll = '✓ Alles bereit.'; readyMore = 'Einzelheiten ▾'; readyLess = 'Weniger ▴'
+        endRuntime = 'beenden'; askEndTitle = 'Laufzeit beenden?'; askEndYes = 'Beenden'; ended = '{0} (Nummer {1}) wurde beendet.'
+        askEnd = 'Es läuft:{1}{0}{1}{1}Der Prozess wird sofort beendet. Was das Spiel seit dem letzten Speichern nicht gesichert hat, geht verloren.'
+        endOne = '  {0}  ·  Nummer {1}  ·  gestartet {2}  ·  {3:n1} GB Arbeitsspeicher'
         loadSay = 'Last:'; loadFull = 'Volle Kraft'; loadGentle = 'Schonend'; loadBackground = 'Im Hintergrund'
         loadFullTip = 'Vorbereiten und Bauen mit allen Prozessorkernen und normaler Priorität: am schnellsten, der Rechner ist währenddessen träge.'
         loadGentleTip = 'Vorbereiten und Bauen mit {0} von {1} Prozessorkernen und niedrigerer Priorität: dauert etwa doppelt so lang, der Rechner bleibt gut bedienbar.'
@@ -465,6 +474,10 @@ $script:texts = @{
         noteConsole = 'the console''s: {0}'; noteXOnly = 'Series X only  ·  {0}'; noteNotFidelity = 'not with FidelityFX  ·  {0}'
         noteHereFidelity = 'here: AMD FidelityFX'; noteHereOwn = 'here: its own'; noteAsBefore = 'as before'; noteNoRt = 'only without ray tracing'
         noBuildFound = '● No runtime found: please pick the folder of a VIctory fork above (with target\…\victory.exe in it, or victory.exe itself).'
+        readyAll = '✓ Everything is ready.'; readyMore = 'Details ▾'; readyLess = 'Less ▴'
+        endRuntime = 'end it'; askEndTitle = 'End the runtime?'; askEndYes = 'End it'; ended = '{0} (number {1}) was ended.'
+        askEnd = 'Running:{1}{0}{1}{1}The process is ended at once. What the game has not saved since its last save is lost.'
+        endOne = '  {0}  ·  number {1}  ·  started {2}  ·  {3:n1} GB of memory'
         loadSay = 'Load:'; loadFull = 'Full'; loadGentle = 'Gentle'; loadBackground = 'In the background'
         loadFullTip = 'Preparing and building with every processor core at normal priority: the fastest, and the computer is sluggish meanwhile.'
         loadGentleTip = 'Preparing and building with {0} of {1} processor cores at a lower priority: takes about twice as long, and the computer stays good to use.'
@@ -915,6 +928,7 @@ try {
               <RadioButton x:Name="PCustom" GroupName="p" Style="{StaticResource Pill}"/>
             </UniformGrid>
             <TextBlock x:Name="HPrep" Grid.Row="4" Style="{StaticResource Head}"/>
+            <TextBlock x:Name="ReadyMore" Grid.Row="4" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="#c9a6ff" Cursor="Hand"/>
             <TextBlock x:Name="Ready" Grid.Row="5" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Opacity="0.92"/>
             <StackPanel Grid.Row="6">
             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
@@ -1141,7 +1155,10 @@ try {
       </StackPanel>
       <StackPanel Grid.Column="1" VerticalAlignment="Center">
         <Button x:Name="Start" Style="{StaticResource Go}"/>
-        <TextBlock x:Name="Running" FontSize="11" Opacity="0.75" HorizontalAlignment="Center" Margin="0,4,0,0" Visibility="Collapsed"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
+          <TextBlock x:Name="Running" FontSize="11" Opacity="0.75" VerticalAlignment="Center" Visibility="Collapsed"/>
+          <TextBlock x:Name="EndRuntime" FontSize="11" Foreground="#ff8ac0" Cursor="Hand" TextDecorations="Underline" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed"/>
+        </StackPanel>
       </StackPanel>
     </Grid>
     <!-- Over everything while a question is asked (Show-Ask). -->
@@ -1864,7 +1881,10 @@ function Show-Ready {
     }
     # (What a list of checksums says is not for the owner to accept: only a state of their own.)
     $ui.Accept.Visibility = $(if ($differs) { 'Visible' } else { 'Collapsed' })
-    $ui.Ready.Text = $lines -join "`n"
+    # Folded: only what is still to be done or looked at (●, ⚠, ✗), or that all is ready.
+    $need = @($lines | Where-Object { "$_" -match '^[●⚠✗]' })
+    $ui.Ready.Text = if ($config.readyOpen) { $lines -join "`n" } elseif ($need.Count) { $need -join "`n" } else { T 'readyAll' }
+    if ($ui.ReadyMore) { $ui.ReadyMore.Text = T $(if ($config.readyOpen) { 'readyLess' } else { 'readyMore' }) }
     Show-Guide
     $ui.Foot.Text = T 'foot' @($(if ($built) { (Get-Item -LiteralPath $script:victory).LastWriteTime.ToString((T 'date')) } else { T 'missing' }), $script:version, $script:root, $launcherVersion)
 }
@@ -1873,8 +1893,22 @@ function Show-Start {
     $runs = (Test-Running)
     $ui.Start.IsEnabled = -not $ui.Stop.IsEnabled -and -not $runs -and [bool]$script:victory
     $ui.Running.Visibility = $(if ($runs) { 'Visible' } else { 'Collapsed' })
+    if ($ui.EndRuntime) { $ui.EndRuntime.Text = T 'endRuntime'; $ui.EndRuntime.Visibility = $ui.Running.Visibility }
     $x = $script:session
     $ui.Running.Text = if (-not $x) { T 'running' } elseif ($x.samples) { T 'runningNow' @($x.last, ($x.sum / $x.samples), (Format-Time ((Get-Date) - $x.first).TotalSeconds)) } else { T 'runningWait' }
+}
+# The runtime's programs that run (the fork's own name and victory.exe), ended when the question
+# is answered with yes: for a runtime whose window is gone and whose program is still there.
+function Stop-Runtime {
+    $names = @(@('victory', "$($script:procName)") | Where-Object { $_ } | Select-Object -Unique)
+    $found = @(Get-Process -Name $names -ErrorAction SilentlyContinue)
+    if (-not $found.Count) { Show-Start; return }
+    $said = @($found | ForEach-Object { T 'endOne' @("$($_.ProcessName).exe", $_.Id, $(try { $_.StartTime.ToString((T 'date')) } catch { '?' }), ($_.WorkingSet64 / 1GB)) }) -join "`n"
+    if (-not (Show-Ask (T 'askEndTitle') (T 'askEnd' @($said, "`n")) (T 'askEndYes') (T 'askNo'))) { return }
+    foreach ($one in $found) {
+        try { Stop-Process -Id $one.Id -Force -ErrorAction Stop; Say (T 'ended' @("$($one.ProcessName).exe", $one.Id)) } catch { Say "! $($_.Exception.Message)" }
+    }
+    Show-Start
 }
 function Format-Time($seconds) {
     $seconds = [int]$seconds
@@ -2471,7 +2505,9 @@ $ui.Stop.Add_Click({
 })
 $ui.Start.Add_Click({ Start-Title })
 $ui.Stop2.Add_Click({ $ui.Stop.RaiseEvent((New-Object Windows.RoutedEventArgs -ArgumentList ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) })
-foreach ($n in 'LoadSay', 'LoadFull', 'LoadGentle', 'LoadBackground') { $ui[$n] = $window.FindName($n) }
+foreach ($n in 'LoadSay', 'LoadFull', 'LoadGentle', 'LoadBackground', 'ReadyMore', 'EndRuntime') { $ui[$n] = $window.FindName($n) }
+$ui.ReadyMore.Add_MouseLeftButtonUp({ $config.readyOpen = -not [bool]$config.readyOpen; Show-Ready; Save-Config })
+$ui.EndRuntime.Add_MouseLeftButtonUp({ Stop-Runtime })
 foreach ($n in 'LoadFull', 'LoadGentle', 'LoadBackground') { $ui[$n].Add_Click({ param($from, $e) $config.load = "$($from.Tag)"; Save-Config }) }
 $ui.TabPlayPick.Add_Click({ Set-Tab 'play' })
 $ui.TabForksPick.Add_Click({ Set-Tab 'forks' })
@@ -2528,6 +2564,8 @@ if ($Poke) {
         if ($key -eq 'pick') { Select-Fork $value; continue }
         # (load=gentle or load=background: the choice under PREPARATION; card=<name>: the graphics card.)
         if ($key -eq 'load') { $config.load = $value; Show-Load; continue }
+        # (ready=open or ready=folded: the lines under PREPARATION.)
+        if ($key -eq 'ready') { $config.readyOpen = ($value -eq 'open'); Show-Ready; continue }
         if ($key -eq 'card') { $config.adapter = $value; Update-Form; Show-Pc; continue }
         # (cards=<name>, after tab=pc: one more card than this computer has, to see the choice of card.)
         if ($key -eq 'cards') { if ($script:pc) { $script:pc.cards = @($script:pc.cards) + @(@{ name = $value; memory = [double]2GB; driver = '' }); Show-Pc }; continue }

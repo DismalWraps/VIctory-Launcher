@@ -18,8 +18,10 @@ Es muss nichts installiert sein: Der Launcher ist ein Skript für die Windows Po
 
 - Angeboten werden nur Schalter, die der gewählte Fork wirklich hat. Der Launcher sieht dafür im Programm und im Startskript des Forks nach: DLSS und Frame Generation erscheinen bei einem Fork, der sie hat, die Bildgrößen nur bei einem, der sie annimmt.
 - **Alles vorbereiten** übersetzt die Shader und wärmt die Pipelines vor, mit den Befehlen des Forks selbst und einem Fortschrittsbalken.
+- Unter **Vorbereitung** steht nur, was noch zu tun oder anzusehen ist, oder eine Zeile, dass alles bereit ist; **Einzelheiten** zeigt jede Zeile (was übersetzt und vorgewärmt ist, die Größe des Treiber-Caches, wie der Fork gestartet wird, die letzte Prüfung der Spieldateien).
 - **Last**: wie viel vom Rechner das Vorbereiten und Bauen nehmen darf. *Volle Kraft* nutzt alle Prozessorkerne; *Schonend* die Hälfte bei niedrigerer Priorität; *Im Hintergrund* ein Viertel bei der niedrigsten. Es dauert entsprechend länger, dafür bleibt der Rechner währenddessen benutzbar. Die Grafikkarte lässt sich von außen nicht drosseln; beim Vorwärmen rechnet aber vor allem ihr Treiber auf dem Prozessor.
 - **Spieldateien prüfen** liest jede Datei des Exemplars und vergleicht ihre SHA-256-Prüfsumme mit einer Liste, die dem Launcher beiliegt. Es wird nie in den Spielordner geschrieben und nichts repariert.
+- Eine Laufzeit, die noch läuft, hält den Startknopf gesperrt (das Spielfenster zu schließen beendet ihr Programm nicht immer). Der Launcher sagt das unter dem Knopf, und **beenden** dort beendet das Programm nach einer Rückfrage.
 - **Spielstand**: den eigenen des Forks benutzen oder einen, den der Launcher verwaltet – den können dann alle Forks gemeinsam nutzen (hier gewählt, im Tab „Spielstände“ verwaltet).
 - Deutsch und Englisch, oben rechts umschaltbar.
 
