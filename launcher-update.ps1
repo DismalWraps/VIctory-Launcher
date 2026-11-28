@@ -24,6 +24,9 @@
 #     with changes of its own is left to its owner.
 #   - The launcher inside a fork (scripts\ of a checkout with a Cargo.toml): nothing; it comes
 #     with that fork.
+# What a release says of itself (its text on GitHub) is shown with the question, the part in the
+# language the window is in: a release's text has a part under "## Deutsch" and one under
+# "## English"; one without such parts is shown whole.
 # What is sent for it is the request itself: the project's name, nothing of this computer.
 # -SelfUpdate check says what there is without a window; -SelfUpdate apply does it without asking.
 
@@ -38,6 +41,7 @@ foreach ($language in 'de', 'en') {
             selfButton = 'Launcher-Update'; selfTipFiles = 'Im neuesten Stand auf GitHub sind {0} Dateien des Launchers anders als hier. Klicken, um sie zu holen.'; selfTipGit = 'Auf GitHub liegt ein neuerer Stand des Launchers ({0}). Klicken, um ihn zu holen.'
             askSelfTitle = 'Launcher aktualisieren?'
             askSelfFiles = 'Auf GitHub ({0}) sind {1} Dateien des Launchers anders als hier:{4}{2}{4}{4}Sie werden heruntergeladen, geprüft und in {3} ersetzt; eigene Änderungen an diesen Dateien gehen dabei verloren. Einstellungen, Spielstände, Verlauf und Forks bleiben, wie sie sind.'
+            askSelfNotes = '{0}{4}{4}{1}{4}{4}{2} Dateien werden heruntergeladen, geprüft und in {3} ersetzt; eigene Änderungen an ihnen gehen dabei verloren. Einstellungen, Spielstände, Verlauf und Forks bleiben, wie sie sind.'
             askSelfGit = 'Auf GitHub liegt ein neuerer Stand des Launchers ({0}). Er wird mit „git pull“ nach {1} geholt. Einstellungen, Spielstände, Verlauf und Forks bleiben, wie sie sind.'
             askSelfYes = 'Aktualisieren'; askSelfNo = 'Nicht jetzt'; selfMore = '… und {0} weitere'
             selfGet = 'Hole {0} …'; selfDone = 'Launcher aktualisiert: {0} Dateien ersetzt.'; selfFailed = 'Das Update des Launchers ist nicht gelungen: {0} Es wurde nichts verändert.'
@@ -50,6 +54,7 @@ foreach ($language in 'de', 'en') {
             selfButton = 'Launcher update'; selfTipFiles = '{0} of the launcher''s files are different in the latest state on GitHub. Click to fetch them.'; selfTipGit = 'GitHub has a newer state of the launcher ({0}). Click to fetch it.'
             askSelfTitle = 'Update the launcher?'
             askSelfFiles = 'On GitHub ({0}), {1} of the launcher''s files are different from those here:{4}{2}{4}{4}They are downloaded, checked and replaced in {3}; changes of your own to these files are lost. Settings, saves, history and forks stay as they are.'
+            askSelfNotes = '{0}{4}{4}{1}{4}{4}{2} files are downloaded, checked and replaced in {3}; changes of your own to them are lost. Settings, saves, history and forks stay as they are.'
             askSelfGit = 'GitHub has a newer state of the launcher ({0}). It is fetched with "git pull" into {1}. Settings, saves, history and forks stay as they are.'
             askSelfYes = 'Update'; askSelfNo = 'Not now'; selfMore = '… and {0} more'
             selfGet = 'Fetching {0} …'; selfDone = 'Launcher updated: {0} files replaced.'; selfFailed = 'The launcher''s update did not work: {0} Nothing was changed.'
@@ -192,6 +197,39 @@ function Get-SelfTreeUrl($ref) { "https://api.github.com/repos/$($script:selfRep
 function Get-SelfReleaseUrl { "https://api.github.com/repos/$($script:selfRepo)/releases/latest" }
 # The state to look at, from GitHub's answer about the latest release: its tag, or the newest
 # state of all (HEAD) where there is no release or no answer.
+# What the latest release says of itself, from the same answer ('' if nothing).
+function Read-SelfNotes($json) { try { "$((ConvertFrom-Json $json).body)" } catch { '' } }
+# A release's text for the question: the part in the language shown (under "## Deutsch" or
+# "## English"; all of it where it has no such parts), as plain lines, and not more than fits.
+function Format-SelfNotes($body) {
+    $text = "$body" -replace "`r", ''
+    if (-not $text.Trim()) { return '' }
+    $parts = [ordered]@{}; $name = ''
+    foreach ($line in $text -split "`n") {
+        if ($line -match '^\s*##\s+([^#].*?)\s*$') { $name = $matches[1] }
+        elseif ($parts.Contains($name)) { $parts[$name] += , $line }
+        else { $parts[$name] = @($line) }
+        if (-not $parts.Contains($name)) { $parts[$name] = @() }
+    }
+    $want = if ($config.language -eq 'de') { '^(deutsch|german)\b' } else { '^(english|englisch)\b' }
+    $pick = @($parts.Keys | Where-Object { $_ -match $want }) | Select-Object -First 1
+    $lines = if ($pick) { @($parts[$pick]) } else { @($parts.Keys | ForEach-Object { $parts[$_] }) }
+    $out = New-Object Collections.Generic.List[string]
+    foreach ($line in $lines) {
+        $plain = "$line" -replace '\*\*', '' -replace '`', '' -replace '^\s*#+\s*', '' -replace '^\s*[-*]\s+', '• ' -replace '\[([^\]]+)\]\([^)]+\)', '$1'
+        $plain = $plain.TrimEnd()
+        # (No two empty lines one after the other, none at the start.)
+        if (-not $plain -and (-not $out.Count -or -not $out[$out.Count - 1])) { continue }
+        $out.Add($plain)
+    }
+    while ($out.Count -and -not $out[$out.Count - 1]) { $out.RemoveAt($out.Count - 1) }
+    $cut = $false
+    while ($out.Count -gt 14) { $out.RemoveAt($out.Count - 1); $cut = $true }
+    $said = $out -join "`n"
+    if ($said.Length -gt 1100) { $said = $said.Substring(0, 1100).TrimEnd(); $cut = $true }
+    if ($cut) { $said += "`n…" }
+    $said
+}
 function Read-SelfRelease($json) {
     try { $tag = "$((ConvertFrom-Json $json).tag_name)" } catch { $tag = '' }
     if ($tag -match '^[A-Za-z0-9][A-Za-z0-9._-]*$' -and -not $tag.Contains('..')) { $tag } else { 'HEAD' }
@@ -235,14 +273,14 @@ function Step-Self {
     if ($a.kind -eq 'files') {
         if (-not (Step-Web $a.web)) { return }
         # (First which state, then that state's files.)
-        if (-not $a.ref) { $a.ref = Read-SelfRelease "$($a.web.text)"; $a.web = Start-Web (Get-SelfTreeUrl $a.ref); return }
+        if (-not $a.ref) { $a.ref = Read-SelfRelease "$($a.web.text)"; $a.notes = Read-SelfNotes "$($a.web.text)"; $a.web = Start-Web (Get-SelfTreeUrl $a.ref); return }
         if ($a.found) {
             # (The files here differ from the release: if they are the project's newest state,
             # they are ahead of that release, and there is nothing to fetch.)
             if ($null -ne $a.web.text) { try { if (-not @(Compare-Self $a.web.text).Count) { $a.found.files = @() } } catch { } }
             $script:selfAsk = $null; $script:self = $a.found
         } else {
-            $found = @{ kind = 'files'; files = @(); theirs = ''; error = $a.web.error; ref = $a.ref }
+            $found = @{ kind = 'files'; files = @(); theirs = ''; error = $a.web.error; ref = $a.ref; notes = "$($a.notes)" }
             if ($null -ne $a.web.text) { try { $found.files = @(Compare-Self $a.web.text) } catch { $found.error = $_.Exception.Message } }
             if ($found.files.Count -and $a.ref -ne 'HEAD') { $a.found = $found; $a.web = Start-Web (Get-SelfTreeUrl 'HEAD'); return }
             $script:selfAsk = $null; $script:self = $found
@@ -318,7 +356,10 @@ function Invoke-SelfUpdate {
     }
     $names = @($s.files | Select-Object -First 8 | ForEach-Object { "  $($_.path)" })
     if ($s.files.Count -gt 8) { $names += '  ' + (T 'selfMore' @($s.files.Count - 8)) }
-    if (-not (Show-Ask (T 'askSelfTitle') (T 'askSelfFiles' @($where, $s.files.Count, ($names -join "`n"), $PSScriptRoot, "`n")) (T 'askSelfYes') (T 'askSelfNo'))) { return }
+    # (With what the release says of itself, if it says something: that is why to update.)
+    $notes = Format-SelfNotes $s.notes
+    $asked = if ($notes) { T 'askSelfNotes' @($where, $notes, $s.files.Count, $PSScriptRoot, "`n") } else { T 'askSelfFiles' @($where, $s.files.Count, ($names -join "`n"), $PSScriptRoot, "`n") }
+    if (-not (Show-Ask (T 'askSelfTitle') $asked (T 'askSelfYes') (T 'askSelfNo'))) { return }
     $window.Cursor = [Windows.Input.Cursors]::Wait
     try {
         $n = Update-SelfFiles $s.files $s.ref { param($path) Say (T 'selfGet' @($path)); $window.Dispatcher.Invoke([Action] { }, [Windows.Threading.DispatcherPriority]::Background) }
@@ -342,7 +383,8 @@ function Invoke-SelfLine($what) {
         return
     }
     $source = Test-SelfSource
-    $ref = if ($source) { 'HEAD' } else { try { Read-SelfRelease ([Text.Encoding]::UTF8.GetString((Get-WebBytes (Get-SelfReleaseUrl)))) } catch { 'HEAD' } }
+    $release = if ($source) { '' } else { try { [Text.Encoding]::UTF8.GetString((Get-WebBytes (Get-SelfReleaseUrl))) } catch { '' } }
+    $ref = if ($release) { Read-SelfRelease $release } else { 'HEAD' }
     "the files here are $(if ($source) { 'the code: they follow the newest state' } else { 'the package of a release: they follow the latest release' })"
     $where = "github.com/$($script:selfRepo), $(if ($ref -eq 'HEAD') { 'its newest state' } else { "release $ref" })"
     try { $files = @(Compare-Self ([Text.Encoding]::UTF8.GetString((Get-WebBytes (Get-SelfTreeUrl $ref))))) } catch { "not checked: $($_.Exception.Message)"; return }
@@ -353,6 +395,7 @@ function Invoke-SelfLine($what) {
     }
     "against $where"
     foreach ($f in $files) { "differs: $($f.path)" }
+    foreach ($line in ((Format-SelfNotes (Read-SelfNotes $release)) -split "`n")) { if ($line) { "says: $line" } }
     if ($what -ne 'apply') { return }
     try { "replaced $(Update-SelfFiles $files $ref) files" } catch { "not updated, nothing changed: $($_.Exception.Message)" }
 }

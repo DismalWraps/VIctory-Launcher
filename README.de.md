@@ -18,6 +18,7 @@ Es muss nichts installiert sein: Der Launcher ist ein Skript für die Windows Po
 
 - Angeboten werden nur Schalter, die der gewählte Fork wirklich hat. Der Launcher sieht dafür im Programm und im Startskript des Forks nach: DLSS und Frame Generation erscheinen bei einem Fork, der sie hat, die Bildgrößen nur bei einem, der sie annimmt.
 - **Alles vorbereiten** übersetzt die Shader und wärmt die Pipelines vor, mit den Befehlen des Forks selbst und einem Fortschrittsbalken.
+- **Last**: wie viel vom Rechner das Vorbereiten und Bauen nehmen darf. *Volle Kraft* nutzt alle Prozessorkerne; *Schonend* die Hälfte bei niedrigerer Priorität; *Im Hintergrund* ein Viertel bei der niedrigsten. Es dauert entsprechend länger, dafür bleibt der Rechner währenddessen benutzbar. Die Grafikkarte lässt sich von außen nicht drosseln; beim Vorwärmen rechnet aber vor allem ihr Treiber auf dem Prozessor.
 - **Spieldateien prüfen** liest jede Datei des Exemplars und vergleicht ihre SHA-256-Prüfsumme mit einer Liste, die dem Launcher beiliegt. Es wird nie in den Spielordner geschrieben und nichts repariert.
 - **Spielstand**: den eigenen des Forks benutzen oder einen, den der Launcher verwaltet – den können dann alle Forks gemeinsam nutzen (hier gewählt, im Tab „Spielstände“ verwaltet).
 - Deutsch und Englisch, oben rechts umschaltbar.
@@ -47,7 +48,8 @@ Es muss nichts installiert sein: Der Launcher ist ein Skript für die Windows Po
 
 ![Der Tab „PC-Check“](docs/screenshots/pc-check.de.png)
 
-- Liest Windows, Prozessor, Arbeitsspeicher, Grafikkarte samt ihrem Speicher und den freien Platz und misst etwa eine Sekunde lang einen Prozessorkern.
+- Liest Windows, Prozessor, Arbeitsspeicher, Grafikkarte samt ihrem Speicher und den freien Platz und misst etwa eine Sekunde lang einen Prozessorkern. Er läuft, wenn man **PC prüfen** drückt, im Hintergrund und mit einem Balken, der zeigt, wie weit er ist; das Ergebnis wird aufbewahrt und beim nächsten Mal wieder gezeigt.
+- **Karte für die Laufzeit**: auf einem Rechner mit mehr als einer Grafikkarte, welche davon die Laufzeit benutzt – bei einem Fork, dessen Programm einen Schalter dafür hat. Hat er keinen, öffnet ein Knopf die Windows-eigene Einstellung dafür.
 - Sagt, was von außen Zwischenbilder dazurechnen kann, bei jedem Fork: die des Treibers für die eigene Karte (NVIDIA Smooth Motion, AMD Fluid Motion Frames) samt dem Ort, wo man sie einschaltet, und Lossless Scaling, das der Launcher zusammen mit dem Spiel öffnen kann, wenn es installiert ist.
 - Empfiehlt ein Profil, nennt grob die zu erwartenden Bildraten und stellt es mit einem Klick ein. Die Schätzung stammt aus einer Messreihe (im Fenster genannt) und sagt das auch. Sobald man gespielt hat, stehen an ihrer Stelle die eigenen Messwerte.
 
@@ -82,6 +84,12 @@ Das braucht nichts außer Windows: Es benutzt den C#-Compiler des .NET Framework
 
 Das Programm ist nicht signiert; Windows SmartScreen fragt deshalb beim ersten Mal womöglich nach („Weitere Informationen“, „Trotzdem ausführen“). Wer das nicht möchte, nimmt `launcher.cmd` ohne zu bauen.
 
+### Virenscanner und das Programm
+
+Manche Scanner, die eine Datei nach ihrer Form beurteilen, melden `VIctory-Launcher.exe` (eine Handvoll der Scanner bei VirusTotal; keiner nennt eine bekannte Bedrohung). Der Grund ist, was sie ist: ein sehr kleines, unsigniertes Programm, das nichts tut, als die Engine von Windows PowerShell zu laden und das Skript daneben auszuführen – so sieht auch eine Art von Schadsoftware aus. Ihr ganzer Quelltext ist [`launcher-host.cs`](launcher-host.cs), rund achtzig Zeilen, und [`build.ps1`](build.ps1) baut sie in zwei Sekunden auf dem eigenen PC, mit dem Compiler, den Windows mitbringt.
+
+Man braucht sie nicht. `launcher.cmd` startet denselben Launcher ohne sie, und zu jedem Release gibt es ein zweites Paket ohne das Programm (`…-scripts.zip`). Wenn der eigene Scanner anschlägt: dieses nehmen, oder die `.exe` löschen.
+
 ## Erster Start, Schritt für Schritt
 
 Der Launcher öffnet sich auf der Seite **Erste Schritte**; sie zeigt diese Schritte mit je einem Knopf:
@@ -92,7 +100,7 @@ Der Launcher öffnet sich auf der Seite **Erste Schritte**; sie zeigt diese Schr
    - Noch kein Fork da? Ein Projekt anklicken, **Herunterladen und bauen** drücken, bestätigen und den Build abwarten. Vorher unten den Installationsordner wählen, wenn es ein anderes Laufwerk sein soll.
    - Schon einer vorhanden? **+ Eigener Ordner…** drücken und seinen Ordner wählen (den mit `target\…\victory.exe`).
    - Dann **Verwenden** drücken.
-4. **PC-Check**: den Tab öffnen, lesen, und **Empfehlung übernehmen** drücken, wenn sie passt.
+4. **PC-Check**: den Tab öffnen, **PC prüfen** drücken, lesen, und **Empfehlung übernehmen** drücken, wenn sie passt.
 5. **Vorbereiten**: zurück im Tab „Spielen“ **Alles vorbereiten** drücken (einmal je Fork; der Balken zeigt, wie weit es ist).
 6. Wer mag: **Spieldateien prüfen**.
 7. **Spiel starten**. Die ersten sonstigen Zeilen der Laufzeit erscheinen im Kasten; unter dem Startknopf stehen währenddessen die Bildrate und der Durchschnitt.
@@ -108,6 +116,8 @@ In beiden Fällen vergleicht der Launcher jede seiner Dateien mit der Prüfsumme
 
 - **Mit Git geklont:** Das Update ist `git pull --ff-only`. Ein Klon, der GitHub voraus ist, bleibt, wie er ist, und einen mit eigenen Änderungen aktualisiert man selbst.
 - **In einem Fork** (`scripts\`): Der Launcher kommt mit diesem Fork und aktualisiert sich nicht selbst.
+
+Was das Release über sich sagt (sein Text auf GitHub, der Teil in der Sprache des Fensters), steht in der Rückfrage – so weiß man, was das Update bringt, bevor man es nimmt.
 
 Danach bietet er einen Neustart an. `VIctory-Launcher.exe` führt nur die Skripte aus und muss sich deshalb nicht ändern; sie wird bei diesem Neustart neu gebaut, wo `build.ps1` und `launcher-host.cs` daneben liegen.
 

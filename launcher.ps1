@@ -51,6 +51,13 @@
 # launcher-history.ps1): sessions with their time and frame rate, builds, checks, changes.
 # The save a start uses is chosen too: the fork's own (nothing passed), or one kept by the
 # launcher under %LOCALAPPDATA%\VIctory-Launcher\saves (VICTORY_DATA_DIR), a new one among them.
+# How much of the computer the preparation and a build may take is chosen (full, gentle, in the
+# background): the launcher starts these programs, so it gives them fewer processors and a lower
+# priority itself, whichever fork they are of; what they start in turn inherits both.
+# The PC check runs when its button is pressed, on a thread of its own with a bar that says how
+# far it is; what it found is kept and shown again without checking anew.
+# Which graphics card the runtime uses is chosen on the PC check's tab where the computer has
+# more than one, for a fork whose program has a switch for it.
 # The launcher updates itself when asked to (launcher-update.ps1): when the window opens it looks
 # whether its project on GitHub has another state than the files here (the latest release for a
 # release's package, the newest state for the code), shows a button if so, and fetches that state
@@ -94,6 +101,8 @@
 #                          lines=60 writes so many lines as a step would; runtime=<folder> sets the fork;
 #                          ask=install with -Shot renders the question's card and not the window;
 #                          self=3 shows the button of the launcher's own update, ask=self its question;
+#                          load=gentle sets the load of the preparation, card=<name> the graphics card,
+#                          cards=<name> (after tab=pc) shows one more card than there is;
 #                          saves=new, saves=copy, saves=rename:<name>, saves=delete, saves=use:<name> do that to
 #                          the launcher's saves (with -ConfigFile they are the folder saves\ beside that file,
 #                          and the history is history.json there);
@@ -101,6 +110,10 @@
 #                          dlss=quality and frameGen=2 are choices like the others)
 param([switch]$Shot, [string]$ShotOut = '', [switch]$Prepare, [switch]$Verify, [string]$MakeList = '', [string]$ListTitle = '', [string]$PcSpeed = '', [string]$Install = '', [switch]$Start, [string]$Run = '', [string]$PrintBuild = '', [switch]$PrintStart, [string]$ConfigFile = '', [string]$Poke = '', [string]$SelfUpdate = '', [string]$ShotSize = '')
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
+
+# The launcher's own version: said in the window's last line and written into the program by
+# build.ps1. Raised with every release (the release's tag is this with a v before it).
+$launcherVersion = '1.2.0'
 
 # What the launcher keeps is its own, whichever fork it starts.
 $state = Join-Path $env:LOCALAPPDATA 'VIctory-Launcher'
@@ -124,7 +137,7 @@ $config = @{
     profile = 'x4k'; rayTracing = $true; panel = $true; log = $false; safe = $false
     output = ''; renderScale = ''; upscaler = ''; frameInterval = ''; windowMax = 'screen'; dlss = ''; frameGen = ''
     ambient = '0.8'; ambientAir = '1.5'
-    language = ''; installDir = ''; save = ''; forks = @{}; pcSeen = $false; lossless = $false
+    language = ''; installDir = ''; save = ''; forks = @{}; pcSeen = $false; pcFacts = $null; lossless = $false; load = 'full'; adapter = ''
     verified = ''; verifiedState = ''; verifiedDir = ''; verifiedFiles = 0; verifiedBytes = 0; verifiedBad = ''; verifiedList = ''
 }
 $modes = '3840x2160', '2560x1440', '1920x1080', '1664x936', '1280x720'   # the title's own list
@@ -157,6 +170,8 @@ if (-not (Test-Number $config.frameInterval 0 1000)) { $config.frameInterval = '
 if ($config.windowMax -ne 'screen' -and $config.windowMax -notmatch '^[1-9]\d*x[1-9]\d*$') { $config.windowMax = 'screen' }
 if (-not (Test-Number $config.ambient 0 100)) { $config.ambient = '0.8' }
 if (-not (Test-Number $config.ambientAir 0 100)) { $config.ambientAir = '1.5' }
+if ("$($config.load)" -notin 'full', 'gentle', 'background') { $config.load = 'full' }
+$config.adapter = "$($config.adapter)"
 if ("$($config.language)" -notin 'de', 'en') { $config.language = if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'de') { 'de' } else { 'en' } }
 # What is known of each fork, by a key (`owner/name` of a repository, `local:<folder>` of a folder
 # of one's own): where it is, what was built and prepared of it, and what it ran at here (all
@@ -348,13 +363,18 @@ $script:texts = @{
         noteConsole = 'die der Konsole: {0}'; noteXOnly = 'nur Series X  ·  {0}'; noteNotFidelity = 'nicht mit FidelityFX  ·  {0}'
         noteHereFidelity = 'hier: AMD FidelityFX'; noteHereOwn = 'hier: der eigene'; noteAsBefore = 'wie bisher'; noteNoRt = 'nur ohne Raytracing'
         noBuildFound = '● Keine Laufzeit gefunden: bitte oben den Ordner eines VIctory-Forks wählen (darin target\…\victory.exe, oder victory.exe selbst).'
+        loadSay = 'Last:'; loadFull = 'Volle Kraft'; loadGentle = 'Schonend'; loadBackground = 'Im Hintergrund'
+        loadFullTip = 'Vorbereiten und Bauen mit allen Prozessorkernen und normaler Priorität: am schnellsten, der Rechner ist währenddessen träge.'
+        loadGentleTip = 'Vorbereiten und Bauen mit {0} von {1} Prozessorkernen und niedrigerer Priorität: dauert etwa doppelt so lang, der Rechner bleibt gut bedienbar.'
+        loadBackgroundTip = 'Vorbereiten und Bauen mit {0} von {1} Prozessorkernen und der niedrigsten Priorität: dauert am längsten und stört kaum. Die Grafikkarte lässt sich von außen nicht drosseln; beim Vorwärmen rechnet aber vor allem ihr Treiber auf dem Prozessor.'
+        loadSaid = 'Mit begrenzter Last: {0} von {1} Prozessorkernen, niedrige Priorität (Auswahl „{2}“).'; sumCard = 'Karte: {0}'
         preparedWith = 'Vorbereitet wird mit den {0} festen Schaltern aus {1}, damit der Cache zu dem passt, was beim Spielen läuft.'
         ownSettings = '⚠ Dieser Fork hat eigene gespeicherte Einstellungen ({0}). Sie können vor der Auswahl hier gelten: weicht das Spiel davon ab, diese Datei im Ordner des Forks ansehen oder löschen.'
         starterSays = '» {0}: {1}'
         shadersDone = '✓ Shader sind für Übersetzer {0} übersetzt.'; shadersOpen = '● Shader für Übersetzer {0} noch nicht übersetzt (einmal, etwa 1½ Minuten).'
         warmDone = '✓ Pipelines sind vorgewärmt.'; warmOpen = '● Pipelines noch nicht vorgewärmt (einmal, etwa 5 Minuten; sonst ruckelt die erste Sitzung).'
         cacheSize = 'Treiber-Cache der Laufzeit: {0:n1} GB.'
-        foot = 'Build: {0}   ·   Übersetzer {1}   ·   {2}'; missing = 'fehlt'; date = 'dd.MM.yyyy HH:mm'
+        foot = 'Build: {0}   ·   Übersetzer {1}   ·   {2}   ·   Launcher {3}'; missing = 'fehlt'; date = 'dd.MM.yyyy HH:mm'
         ownUnreadable = 'Das eigene Hintergrundbild ließ sich nicht lesen ({0}): {1}'; notTaken = 'Das Bild ließ sich nicht übernehmen ({0}): {1}'
         stillRunning = 'Die Laufzeit läuft noch: nichts gelöscht.'; nothingToDelete = 'Nichts zu löschen (noch kein Vorwärmen von hier aus, oder schon leer).'
         deleted = '{0} von {1} Dateien gelöscht. Danach einmal vorwärmen.'
@@ -445,13 +465,18 @@ $script:texts = @{
         noteConsole = 'the console''s: {0}'; noteXOnly = 'Series X only  ·  {0}'; noteNotFidelity = 'not with FidelityFX  ·  {0}'
         noteHereFidelity = 'here: AMD FidelityFX'; noteHereOwn = 'here: its own'; noteAsBefore = 'as before'; noteNoRt = 'only without ray tracing'
         noBuildFound = '● No runtime found: please pick the folder of a VIctory fork above (with target\…\victory.exe in it, or victory.exe itself).'
+        loadSay = 'Load:'; loadFull = 'Full'; loadGentle = 'Gentle'; loadBackground = 'In the background'
+        loadFullTip = 'Preparing and building with every processor core at normal priority: the fastest, and the computer is sluggish meanwhile.'
+        loadGentleTip = 'Preparing and building with {0} of {1} processor cores at a lower priority: takes about twice as long, and the computer stays good to use.'
+        loadBackgroundTip = 'Preparing and building with {0} of {1} processor cores at the lowest priority: takes the longest and hardly disturbs. The graphics card cannot be throttled from outside; but in the warm-up it is mostly its driver that works, on the processor.'
+        loadSaid = 'With limited load: {0} of {1} processor cores, low priority (choice "{2}").'; sumCard = 'card: {0}'
         preparedWith = 'Prepared with the {0} fixed switches of {1}, so that the cache fits what runs when you play.'
         ownSettings = '⚠ This fork has saved settings of its own ({0}). They may come before what is chosen here: if the game differs from it, look at that file in the fork''s folder, or delete it.'
         starterSays = '» {0}: {1}'
         shadersDone = '✓ Shaders are translated for translator {0}.'; shadersOpen = '● Shaders not translated for translator {0} yet (once, about 1½ minutes).'
         warmDone = '✓ Pipelines are warmed up.'; warmOpen = '● Pipelines not warmed up yet (once, about 5 minutes; otherwise the first session stutters).'
         cacheSize = 'The runtime''s driver cache: {0:n1} GB.'
-        foot = 'Build: {0}   ·   translator {1}   ·   {2}'; missing = 'missing'; date = 'yyyy-MM-dd HH:mm'
+        foot = 'Build: {0}   ·   translator {1}   ·   {2}   ·   launcher {3}'; missing = 'missing'; date = 'yyyy-MM-dd HH:mm'
         ownUnreadable = 'Your own background picture could not be read ({0}): {1}'; notTaken = 'The picture could not be taken over ({0}): {1}'
         stillRunning = 'The runtime is still running: nothing deleted.'; nothingToDelete = 'Nothing to delete (no warm-up from here yet, or already empty).'
         deleted = '{0} of {1} files deleted. Warm up once afterwards.'
@@ -541,7 +566,7 @@ function Get-ForkOf($root) {
     $config.forks[$script:forkKey]
 }
 # The switches the window sets, by name: a fork's program that does not have one is not given it.
-$switchNames = 'VICTORY_OUTPUT', 'VICTORY_RENDER_SCALE', 'VICTORY_UPSCALER', 'VICTORY_FRAME_INTERVAL_MS', 'VICTORY_WINDOW_MAX', 'VICTORY_PANEL', 'VICTORY_AMBIENT', 'VICTORY_AMBIENT_AIR',
+$switchNames = 'VICTORY_D3D12_ADAPTER', 'VICTORY_ADAPTER', 'VICTORY_OUTPUT', 'VICTORY_RENDER_SCALE', 'VICTORY_UPSCALER', 'VICTORY_FRAME_INTERVAL_MS', 'VICTORY_WINDOW_MAX', 'VICTORY_PANEL', 'VICTORY_AMBIENT', 'VICTORY_AMBIENT_AIR',
     'VICTORY_BVH_BUILDER', 'VICTORY_DLSS', 'VICTORY_FRAMEGEN', 'VICTORY_FSR_FRAMEGEN'
 # Takes `$folder` for the runtime's and looks up what it has: the program, the translator's
 # version (a change of it means everything is translated and made again; without the source the
@@ -675,7 +700,14 @@ function Get-Switches {
     }
     $more
 }
-$card = try { (Get-CimInstance Win32_VideoController | Sort-Object AdapterRAM -Descending | Select-Object -First 1).Name } catch { '' }
+$card = ''
+try {
+    $largest = -1.0
+    foreach ($k in Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue) {
+        $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
+        if ($p -and $p.DriverDesc -and $null -ne $p.'HardwareInformation.qwMemorySize' -and [double]$p.'HardwareInformation.qwMemorySize' -gt $largest) { $largest = [double]$p.'HardwareInformation.qwMemorySize'; $card = "$($p.DriverDesc)" }
+    }
+} catch { }
 
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -884,7 +916,14 @@ $card = try { (Get-CimInstance Win32_VideoController | Sort-Object AdapterRAM -D
             </UniformGrid>
             <TextBlock x:Name="HPrep" Grid.Row="4" Style="{StaticResource Head}"/>
             <TextBlock x:Name="Ready" Grid.Row="5" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Opacity="0.92"/>
-            <WrapPanel Grid.Row="6" Margin="0,0,-6,0">
+            <StackPanel Grid.Row="6">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+              <TextBlock x:Name="LoadSay" FontSize="12" Opacity="0.7" VerticalAlignment="Center" Margin="0,0,8,0"/>
+              <RadioButton x:Name="LoadFull" GroupName="load" Style="{StaticResource Chip}" Tag="full"/>
+              <RadioButton x:Name="LoadGentle" GroupName="load" Style="{StaticResource Chip}" Tag="gentle"/>
+              <RadioButton x:Name="LoadBackground" GroupName="load" Style="{StaticResource Chip}" Tag="background"/>
+            </StackPanel>
+            <WrapPanel Margin="0,0,-6,0">
               <Button x:Name="All" Style="{StaticResource Quiet}"/>
               <Button x:Name="Shaders" Style="{StaticResource Quiet}"/>
               <Button x:Name="Warm" Style="{StaticResource Quiet}"/>
@@ -893,6 +932,7 @@ $card = try { (Get-CimInstance Win32_VideoController | Sort-Object AdapterRAM -D
               <Button x:Name="Accept" Style="{StaticResource Quiet}" Visibility="Collapsed"/>
               <Button x:Name="Stop" Style="{StaticResource Quiet}" IsEnabled="False"/>
             </WrapPanel>
+            </StackPanel>
             <!-- How far the step that runs is: what it is and how much of it, and the bar. -->
             <StackPanel x:Name="Prog" Grid.Row="7" Margin="0,4,0,6" Visibility="Collapsed">
               <DockPanel Margin="0,0,0,5">
@@ -1005,7 +1045,10 @@ $card = try { (Get-CimInstance Win32_VideoController | Sort-Object AdapterRAM -D
       <Border Style="{StaticResource Card}">
         <DockPanel>
           <TextBlock x:Name="HPc" DockPanel.Dock="Top" Style="{StaticResource Head}"/>
-          <Button x:Name="PcAgain" DockPanel.Dock="Bottom" Style="{StaticResource Quiet}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+          <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
+            <Button x:Name="PcAgain" Style="{StaticResource Quiet}" Margin="0"/>
+            <TextBlock x:Name="PcWhen" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="11" Opacity="0.55"/>
+          </StackPanel>
           <StackPanel x:Name="PcFacts"/>
         </DockPanel>
       </Border>
@@ -1487,6 +1530,7 @@ function Set-Texts {
     $ui.LangDe.Opacity = $(if ($config.language -eq 'de') { 1 } else { 0.55 }); $ui.LangEn.Opacity = $(if ($config.language -eq 'en') { 1 } else { 0.55 })
     $ui.WinMin.ToolTip = T 'winMin'; $ui.WinClose.ToolTip = T 'winClose'
     if ($ui.SelfUpdate) { Show-Self }
+    if ($ui.LoadSay) { Show-Load }
     $ui.TabPlayPick.Content = T 'tabPlay'; $ui.TabForksPick.Content = T 'tabForks'; $ui.TabPcPick.Content = T 'tabPc'; $ui.Stop2.Content = T 'stop'
     $ui.TabSavesPick.Content = T 'tabSaves'; $ui.TabHistoryPick.Content = T 'tabHistory'
     Show-Saves
@@ -1611,6 +1655,8 @@ function Get-StartCommand {
         if ($script -and (& $has 'FrameGen')) { $said += ' -FrameGen'; if (& $has 'FrameGenX') { $said += " -FrameGenX $($plan.frameGen)" } }
         else { $more.VICTORY_FRAMEGEN = '1'; $more.VICTORY_FRAMEGEN_X = $plan.frameGen }
     }
+    $cardSwitch = Get-AdapterSwitch
+    if ($cardSwitch -and $config.adapter) { $more[$cardSwitch] = "$($config.adapter)" }
     foreach ($k in $extra.Keys) { $more[$k] = $extra[$k] }
     if ($script) {
         $a += "& $(& $q $script:starterFile) -Exe $(& $q $config.exe)"
@@ -1635,7 +1681,7 @@ function Get-StartCommand {
 # The settings a session's frame rates are kept by: those that change what the title has to do.
 function Get-RunSet {
     $set = @{}
-    foreach ($k in 'profile', 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'rayTracing', 'panel', 'safe', 'ambient', 'ambientAir', 'dlss', 'frameGen', 'lossless') { $set[$k] = $config[$k] }
+    foreach ($k in 'profile', 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'rayTracing', 'panel', 'safe', 'ambient', 'ambientAir', 'dlss', 'frameGen', 'lossless', 'adapter') { $set[$k] = $config[$k] }
     $set.switches = (@("$($script:fork.args)".Trim(), "$($script:fork.switches)".Trim()) | Where-Object { $_ }) -join '  '; $set.log = $false
     $set
 }
@@ -1672,6 +1718,7 @@ function Get-Summary {
     elseif ((-not $script:victory) -or $script:knows.VICTORY_AMBIENT -or $script:knows.VICTORY_BVH_BUILDER -or ($script:starterHas -contains 'RayTracing')) {
         $parts += $(if ($script:victory -and -not $script:knows.VICTORY_AMBIENT) { T 'sumRtOffPlain' } elseif (Test-Same $config.ambient '0') { T 'sumRtOffDark' } else { T 'sumRtOff' @(Format-Decimal $config.ambient) })
     }
+    if ($config.adapter -and ((-not $script:victory) -or (Get-AdapterSwitch))) { $parts += T 'sumCard' @("$($config.adapter)") }
     if (-not $config.panel) { $parts += T 'sumNoPanel' }
     if ($config.safe) { $parts += T 'sumSafe' }
     if ($config.log) { $parts += T 'sumLog' }
@@ -1819,7 +1866,7 @@ function Show-Ready {
     $ui.Accept.Visibility = $(if ($differs) { 'Visible' } else { 'Collapsed' })
     $ui.Ready.Text = $lines -join "`n"
     Show-Guide
-    $ui.Foot.Text = T 'foot' @($(if ($built) { (Get-Item -LiteralPath $script:victory).LastWriteTime.ToString((T 'date')) } else { T 'missing' }), $script:version, $script:root)
+    $ui.Foot.Text = T 'foot' @($(if ($built) { (Get-Item -LiteralPath $script:victory).LastWriteTime.ToString((T 'date')) } else { T 'missing' }), $script:version, $script:root, $launcherVersion)
 }
 # (Only one runtime at a time: while one runs there is nothing to start.)
 function Show-Start {
@@ -2101,7 +2148,7 @@ function Start-Step($step) {
         # (On threads of its own; the timer looks at how far it is.)
         $step.unit = T 'unitMb'
         $step.check = New-Object VIctoryLauncher.FileCheck
-        $step.check.Start($step.game, [math]::Min(8, [Environment]::ProcessorCount))
+        $step.check.Start($step.game, [math]::Min(8, (Get-Load).cores))
         return
     }
     $out = Join-Path $state "launcher-$($step.kind).out"
@@ -2121,6 +2168,7 @@ function Start-Step($step) {
         try {
             $step.process = Start-Process -FilePath $step.exe -ArgumentList $line -WorkingDirectory $dir -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err" -ErrorAction Stop
             $null = $step.process.Handle
+            Set-StepLoad $step.process
         } catch { Say "! $($_.Exception.Message)"; $script:queue.Clear(); $script:step = $null }
         return
     }
@@ -2137,13 +2185,57 @@ function Start-Step($step) {
     $step.process = Start-Process -FilePath $script:victory -ArgumentList $step.args -WorkingDirectory $script:root -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
     # (Windows PowerShell forgets a process's exit code unless its handle was asked for while it ran.)
     $null = $step.process.Handle
+    Set-StepLoad $step.process
 }
-# A preparation step's settings: what the start script sets whatever is chosen, then the step's own.
+# A preparation step's settings: what the start script sets whatever is chosen, the card chosen,
+# then the step's own.
 function Get-StepSettings($own) {
     $all = @{}; $fixed = Get-StarterSettings
     foreach ($k in $fixed.Keys) { $all[$k] = $fixed[$k] }
+    $cardSwitch = Get-AdapterSwitch
+    if ($cardSwitch -and $config.adapter) { $all[$cardSwitch] = "$($config.adapter)" }
     foreach ($k in $own.Keys) { $all[$k] = $own[$k] }
     $all
+}
+# The switch the fork's program has for which graphics card it uses ('' if it has none).
+function Get-AdapterSwitch { foreach ($name in 'VICTORY_D3D12_ADAPTER', 'VICTORY_ADAPTER') { if ($script:knows[$name]) { return $name } }; '' }
+# How much of the computer a step may take (what is chosen under PREPARATION): so many of the
+# processors, and a priority.
+function Get-Load {
+    $all = [Environment]::ProcessorCount
+    switch ("$($config.load)") {
+        'gentle' { @{ cores = [math]::Max(1, [int][math]::Floor($all / 2)); priority = 'BelowNormal'; all = $all; name = 'loadGentle' } }
+        'background' { @{ cores = [math]::Max(1, [int][math]::Floor($all / 4)); priority = 'Idle'; all = $all; name = 'loadBackground' } }
+        default { @{ cores = $all; priority = 'Normal'; all = $all; name = 'loadFull' } }
+    }
+}
+# A step's program is given that: the last so many processors (the first are where the rest of
+# the computer's work tends to be) and the priority. What it starts in turn (a build's compilers)
+# inherits both.
+function Set-StepLoad($process) {
+    $l = Get-Load
+    if (-not $process -or $l.cores -ge $l.all) { return }
+    try {
+        $process.PriorityClass = $l.priority
+        if ($l.all -le 64) {
+            $mask = [uint64]0
+            for ($i = $l.all - $l.cores; $i -lt $l.all; $i++) { $mask = $mask -bor ([uint64]1 -shl $i) }
+            $process.ProcessorAffinity = [IntPtr][long]$mask
+        }
+        Say (T 'loadSaid' @($l.cores, $l.all, (T $l.name)))
+    } catch { }
+}
+function Show-Load {
+    $ui.LoadSay.Text = T 'loadSay'
+    $all = [Environment]::ProcessorCount
+    foreach ($n in 'LoadFull', 'LoadGentle', 'LoadBackground') {
+        $key = $n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)
+        $ui[$n].Content = T $key
+        $ui[$n].IsChecked = ("$($ui[$n].Tag)" -eq $(if ("$($config.load)" -in 'gentle', 'background') { "$($config.load)" } else { 'full' }))
+    }
+    $ui.LoadFull.ToolTip = T 'loadFullTip'
+    $ui.LoadGentle.ToolTip = T 'loadGentleTip' @([math]::Max(1, [int][math]::Floor($all / 2)), $all)
+    $ui.LoadBackground.ToolTip = T 'loadBackgroundTip' @([math]::Max(1, [int][math]::Floor($all / 4)), $all)
 }
 function Add-Step($kind) {
     $game = Split-Path $ui.Exe.Text.Trim()
@@ -2379,6 +2471,8 @@ $ui.Stop.Add_Click({
 })
 $ui.Start.Add_Click({ Start-Title })
 $ui.Stop2.Add_Click({ $ui.Stop.RaiseEvent((New-Object Windows.RoutedEventArgs -ArgumentList ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) })
+foreach ($n in 'LoadSay', 'LoadFull', 'LoadGentle', 'LoadBackground') { $ui[$n] = $window.FindName($n) }
+foreach ($n in 'LoadFull', 'LoadGentle', 'LoadBackground') { $ui[$n].Add_Click({ param($from, $e) $config.load = "$($from.Tag)"; Save-Config }) }
 $ui.TabPlayPick.Add_Click({ Set-Tab 'play' })
 $ui.TabForksPick.Add_Click({ Set-Tab 'forks' })
 $ui.TabPcPick.Add_Click({ Set-Tab 'pc' })
@@ -2423,12 +2517,20 @@ if ($Poke) {
         if ($key -eq 'tab') { Set-Tab $value; continue }
         # (ask=install or ask=uninstall with -Shot: the question's card as a picture, in place of the window.)
         if ($key -eq 'ask' -and $Shot) {
-            if ($value -eq 'self') { $null = Show-Ask (T 'askSelfTitle') (T 'askSelfFiles' @("github.com/$($script:selfRepo), v1.2.0", 3, "  launcher.ps1`n  launcher-forks.ps1`n  README.md", 'D:\VIctory-Launcher', "`n")) (T 'askSelfYes') (T 'askSelfNo') $ShotOut }
+            if ($value -eq 'self') {
+                $sample = "## Deutsch`n**Neu in 1.3.0**`n- **Ein Beispiel.** So steht hier, was ein Release an Neuem bringt.`n- Und ein zweiter Punkt.`n## English`n**New in 1.3.0**`n- **An example.** This is where what a release brings is said.`n- And a second item."
+                $null = Show-Ask (T 'askSelfTitle') (T 'askSelfNotes' @("github.com/$($script:selfRepo), v1.3.0", (Format-SelfNotes $sample), 3, 'D:\VIctory-Launcher', "`n")) (T 'askSelfYes') (T 'askSelfNo') $ShotOut
+            }
             elseif ($value -eq 'uninstall') { $null = Show-Ask (T 'askUninstallTitle' @('Example')) (T 'askUninstall' @('D:\forks\owner-example', 'Example', "`n")) (T 'askUninstallYes') (T 'askNo') $ShotOut }
             else { $null = Show-Ask (T 'askInstallTitle' @('Example')) (T 'askInstall' @('Example', 'https://github.com/owner/example.git', "`n")) (T 'askInstallYes') (T 'askNo') $ShotOut }
             exit 0
         }
         if ($key -eq 'pick') { Select-Fork $value; continue }
+        # (load=gentle or load=background: the choice under PREPARATION; card=<name>: the graphics card.)
+        if ($key -eq 'load') { $config.load = $value; Show-Load; continue }
+        if ($key -eq 'card') { $config.adapter = $value; Update-Form; Show-Pc; continue }
+        # (cards=<name>, after tab=pc: one more card than this computer has, to see the choice of card.)
+        if ($key -eq 'cards') { if ($script:pc) { $script:pc.cards = @($script:pc.cards) + @(@{ name = $value; memory = [double]2GB; driver = '' }); Show-Pc }; continue }
         # (self=3: the button of the launcher's own update, as with so many files differing.)
         if ($key -eq 'self') { $script:self = @{ kind = 'files'; theirs = ''; error = ''; files = @(1..[int]$value | ForEach-Object { @{ path = "file-$_"; sha = '' } }) }; Show-Self; continue }
         if ($key -eq 'save') { $config.save = $value; Show-Saves; Update-Form; continue }

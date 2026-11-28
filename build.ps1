@@ -85,6 +85,25 @@ $w.Flush()
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $compiler)) { throw "The C# compiler of the .NET Framework was not found: $compiler" }
 $engine = [psobject].Assembly.Location
-& $compiler /nologo /target:winexe /platform:x64 /optimize+ "/out:$Out" "/win32icon:$icon" "/reference:$engine" (Join-Path $PSScriptRoot 'launcher-host.cs')
-if ($LASTEXITCODE -ne 0) { throw "The compiler ended with $LASTEXITCODE" }
-"built $Out ($((Get-Item $Out).Length) bytes), symbol $icon"
+# What the program says of itself (its file's properties): its name, what it is for and the
+# launcher's version, read from launcher.ps1. A program file that says nothing of itself is what
+# some scanners take for a reason to warn. Nothing of who built it is written into it.
+$version = '0.0.0'
+$script = Join-Path $PSScriptRoot 'launcher.ps1'
+if ((Test-Path -LiteralPath $script) -and ((Get-Content -LiteralPath $script -TotalCount 160) -join "`n") -match "(?m)^\`$launcherVersion = '(\d+\.\d+\.\d+)'") { $version = $matches[1] }
+$about = Join-Path $made 'launcher-about.cs'
+@"
+using System.Reflection;
+[assembly: AssemblyTitle("VIctory Launcher")]
+[assembly: AssemblyProduct("VIctory Launcher")]
+[assembly: AssemblyDescription("Runs launcher.ps1 beside it in a window of its own: prepares and starts a title with a VIctory runtime. Source: launcher-host.cs, built by build.ps1.")]
+[assembly: AssemblyCopyright("GPL-3.0-or-later")]
+[assembly: AssemblyVersion("$version.0")]
+[assembly: AssemblyFileVersion("$version.0")]
+[assembly: AssemblyInformationalVersion("$version")]
+"@ | Set-Content -LiteralPath $about -Encoding utf8
+try {
+    & $compiler /nologo /target:winexe /platform:x64 /optimize+ "/out:$Out" "/win32icon:$icon" "/reference:$engine" (Join-Path $PSScriptRoot 'launcher-host.cs') $about
+    if ($LASTEXITCODE -ne 0) { throw "The compiler ended with $LASTEXITCODE" }
+} finally { Remove-Item -LiteralPath $about -ErrorAction SilentlyContinue }
+"built $Out ($((Get-Item $Out).Length) bytes, version $version), symbol $icon"

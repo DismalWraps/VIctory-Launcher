@@ -18,6 +18,7 @@ It needs nothing installed to run: it is a script for the Windows PowerShell tha
 
 - Only switches the chosen fork really has are offered. The launcher looks them up in the fork's program and start script: DLSS and frame generation appear with a fork that has them, the picture sizes only with one that takes them.
 - **Prepare everything** translates the shaders and warms up the pipelines with the fork's own commands, with a progress bar.
+- **Load**: how much of the computer preparing and building may take. *Full* uses every processor core; *Gentle* half of them at a lower priority; *In the background* a quarter at the lowest. It takes longer accordingly, and the computer stays usable meanwhile. The graphics card cannot be throttled from outside, but the warm-up is mostly its driver working on the processor.
 - **Verify game files** reads every file of your copy and compares its SHA-256 checksum with a list that comes with the launcher. It never writes into the game's folder and repairs nothing.
 - **Save**: use the fork's own save, or one the launcher keeps, which every fork you start can then share (chosen here, managed on the Saves tab).
 - German and English, switchable at the top right.
@@ -47,7 +48,8 @@ It needs nothing installed to run: it is a script for the Windows PowerShell tha
 
 ![The PC check tab](docs/screenshots/pc-check.png)
 
-- Reads Windows, processor, memory, graphics card and its memory, and free disk space, and measures one processor core for about a second.
+- Reads Windows, processor, memory, graphics card and its memory, and free disk space, and measures one processor core for about a second. It runs when you press **Check the PC**, in the background with a bar that says how far it is; what it found is kept and shown again next time.
+- **Card for the runtime**: on a computer with more than one graphics card, which of them the runtime uses, for a fork whose program has a switch for it. For one that has none, a button opens Windows' own setting for it.
 - Says what can add frames in between from outside the runtime, with any fork: the driver's own for your card (NVIDIA Smooth Motion, AMD Fluid Motion Frames) and where to turn it on, and Lossless Scaling, which the launcher can open together with the game if it is installed.
 - Recommends a profile, says roughly what frame rates to expect, and sets it with one click. The estimate is derived from one set of measurements (named in the window) and says so. Once you have played, your own readings are shown in its place.
 
@@ -82,6 +84,12 @@ This needs nothing but Windows: it uses the C# compiler of the .NET Framework th
 
 The program is not signed, so Windows SmartScreen may ask the first time ("More info", "Run anyway"). If you would rather not, use `launcher.cmd` without building.
 
+### Virus scanners and the program
+
+Some scanners that judge a file by its shape flag `VIctory-Launcher.exe` (a handful of the engines on VirusTotal, none naming a known threat). The reason is what it is: a very small, unsigned program whose only job is to load Windows PowerShell's engine and run the script beside it, which is also the shape of a kind of malware. Its whole source is [`launcher-host.cs`](launcher-host.cs), about eighty lines, and [`build.ps1`](build.ps1) builds it on your own PC in two seconds with the compiler Windows brings.
+
+You do not need it. `launcher.cmd` starts the same launcher without it, and every release has a second package without the program (`…-scripts.zip`). If your scanner objects, take that one, or delete the `.exe`.
+
 ## First start, step by step
 
 The launcher opens on the **First steps** page, which shows these steps with a button for each:
@@ -92,7 +100,7 @@ The launcher opens on the **First steps** page, which shows these steps with a b
    - No fork yet? Pick a project, press **Download and build**, confirm, and wait for the build. Choose the install folder at the bottom first if you want it on another drive.
    - Already have one? Press **+ Folder of my own…** and pick its folder (the one with `target\…\victory.exe`).
    - Then press **Use**.
-4. **PC check**: open the tab, read what it says, press **Apply the recommendation** if you agree.
+4. **PC check**: open the tab, press **Check the PC**, read what it says, press **Apply the recommendation** if you agree.
 5. **Prepare**: back on the Play tab, press **Prepare everything** (once per fork; the bar shows how far it is).
 6. Optional: **Verify game files**.
 7. **Start game**. The first other lines the runtime prints appear in the box; the frame rate and the average are shown under the start button while it runs.
@@ -108,6 +116,8 @@ In both cases the launcher compares each of its files with the checksum GitHub h
 
 - **Cloned with Git:** the update is `git pull --ff-only`. A clone that is ahead of GitHub is left alone, and one with changes of its own is yours to update.
 - **Inside a fork** (`scripts\`): the launcher comes with that fork and does not update itself.
+
+What the release says of itself (its text on GitHub, the part in the language the window is in) is shown with the question, so you know what the update brings before you take it.
 
 Afterwards it offers to restart. `VIctory-Launcher.exe` only runs the scripts, so it need not change; it is rebuilt on that restart where `build.ps1` and `launcher-host.cs` lie beside it.
 

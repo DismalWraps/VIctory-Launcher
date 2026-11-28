@@ -49,6 +49,12 @@ foreach ($language in 'de', 'en') {
             outNoDriver = 'Für diese Karte hat der Treiber keine eigenen Zwischenbilder.'
             outLossless = 'Lossless Scaling (bei Steam, kostenpflichtig): Zwischenbilder und Hochskalieren für jedes Fenster, auf Karten aller Hersteller.'
             outLosslessNot = 'Auf diesem Rechner nicht gefunden.'
+            pcStart = 'PC prüfen'; pcWorking = 'Der Rechner wird geprüft …'; pcFrom = 'Stand der Prüfung: {0}'
+            pcNotYet = 'Der Rechner wurde noch nicht geprüft. „PC prüfen“ liest aus, was er hat (Windows, Prozessor, Arbeitsspeicher, Grafikkarte, freier Platz), und misst etwa eine Sekunde lang das Tempo eines Prozessorkerns. Es wird nichts verändert und nichts gesendet.'
+            adviceNone = 'Nach der Prüfung steht hier, welches Profil dieser Rechner voraussichtlich schafft.'; pcFailed = 'Die Prüfung ist nicht gelungen: {0}'
+            pcAt_type = 'Vorbereiten'; pcAt_windows = 'Windows'; pcAt_cpu = 'Prozessor'; pcAt_ram = 'Arbeitsspeicher'; pcAt_cards = 'Grafikkarten'; pcAt_disks = 'Laufwerke'; pcAt_speed = 'Tempo eines Prozessorkerns messen'
+            cardPick = 'Karte für die Laufzeit'; cardAuto = 'Automatisch'; cardSay = 'Die Laufzeit nimmt die gewählte Karte (Schalter {0} dieses Forks). Automatisch: sie sucht sich die stärkste selbst.'
+            cardNoSwitch = 'Dieser Fork hat keinen Schalter für die Wahl der Karte. Windows kann sie je Programm festlegen (Einstellungen › Anzeige › Grafik).'; cardOpen = 'Grafikeinstellungen von Windows öffnen'
             lossless = 'Lossless Scaling mit dem Spiel starten'; losslessTag = 'Der Launcher öffnet es vor dem Spiel. Skaliert wird mit seiner Tastenkombination (Standard: Strg+Alt+S), sobald das Spielfenster vorn ist, oder über ein Profil für victory.exe darin.'
             losslessStarted = 'Lossless Scaling geöffnet.'; outOpenNvidia = 'NVIDIA App öffnen'; outOpenAmd = 'AMD Software öffnen'
         }
@@ -85,6 +91,12 @@ foreach ($language in 'de', 'en') {
             outNoDriver = 'This card''s driver has no frames in between of its own.'
             outLossless = 'Lossless Scaling (on Steam, paid): frames in between and upscaling for any window, on any maker''s cards.'
             outLosslessNot = 'Not found on this computer.'
+            pcStart = 'Check the PC'; pcWorking = 'Checking the computer …'; pcFrom = 'Checked: {0}'
+            pcNotYet = 'The computer has not been checked yet. "Check the PC" reads what it has (Windows, processor, memory, graphics card, free room) and measures the speed of one processor core for about a second. Nothing is changed and nothing is sent.'
+            adviceNone = 'After the check, this is where the profile this computer is likely to manage is said.'; pcFailed = 'The check did not work: {0}'
+            pcAt_type = 'Getting ready'; pcAt_windows = 'Windows'; pcAt_cpu = 'Processor'; pcAt_ram = 'Memory'; pcAt_cards = 'Graphics cards'; pcAt_disks = 'Drives'; pcAt_speed = 'Measuring the speed of one processor core'
+            cardPick = 'Card for the runtime'; cardAuto = 'Automatic'; cardSay = 'The runtime takes the card chosen (this fork''s switch {0}). Automatic: it looks for the strongest itself.'
+            cardNoSwitch = 'This fork has no switch for choosing the card. Windows can set it for each program (Settings › Display › Graphics).'; cardOpen = 'Open Windows'' graphics settings'
             lossless = 'Start Lossless Scaling with the game'; losslessTag = 'The launcher opens it before the game. It scales with its key combination (Ctrl+Alt+S by default) once the game''s window is in front, or through a profile for victory.exe in it.'
             losslessStarted = 'Lossless Scaling opened.'; outOpenNvidia = 'Open the NVIDIA app'; outOpenAmd = 'Open AMD Software'
         }
@@ -124,16 +136,28 @@ function Find-Lossless {
     $script:losslessAt
 }
 
-function Get-Pc {
+# The check's work: what the computer has, and the measure of one core. It runs on a thread of its
+# own (a runspace: nothing of the window is touched in it) and says how far it is in `$say`, which
+# the window's timer reads. `$folders`: where the launcher writes; `$typeText`: the type above.
+$script:pcWork = {
+    param($say, $folders, $typeText, $speed)
+    $at = { param($part, $what) $say.part = $part; $say.at = $what }
+    & $at 0.04 'type'
+    if (-not ('VIctoryLauncher.Pc' -as [type])) { Add-Type -TypeDefinition $typeText }
     $pc = @{ cards = @(); disks = @() }
+    & $at 0.18 'windows'
     try { $os = Get-CimInstance Win32_OperatingSystem; $pc.os = "$($os.Caption) ($($os.Version))".Replace('Microsoft ', ''); $pc.build = [int]$os.BuildNumber } catch { $pc.os = [Environment]::OSVersion.VersionString; $pc.build = [Environment]::OSVersion.Version.Build }
     $pc.x64 = [Environment]::Is64BitOperatingSystem
+    & $at 0.34 'cpu'
     try {
         $cpus = @(Get-CimInstance Win32_Processor)
         $pc.cpu = "$($cpus[0].Name)".Trim() -replace '\s+', ' '
         $pc.cores = ($cpus | Measure-Object NumberOfCores -Sum).Sum; $pc.threads = ($cpus | Measure-Object NumberOfLogicalProcessors -Sum).Sum
     } catch { $pc.cpu = "$env:PROCESSOR_IDENTIFIER"; $pc.cores = [Environment]::ProcessorCount; $pc.threads = [Environment]::ProcessorCount }
+    $pc.avx2 = try { [VIctoryLauncher.Pc]::Has(40) } catch { $true }
+    & $at 0.5 'ram'
     try { $pc.ram = [double](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory } catch { $pc.ram = 0.0 }
+    & $at 0.6 'cards'
     # The cards, with the memory their drivers say (64 bits of it).
     try {
         foreach ($k in Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue) {
@@ -143,12 +167,22 @@ function Get-Pc {
     } catch { }
     if (-not $pc.cards.Count) { try { foreach ($v in Get-CimInstance Win32_VideoController) { $pc.cards += @{ name = "$($v.Name)"; memory = [double]$v.AdapterRAM; driver = "$($v.DriverVersion)" } } } catch { } }
     $pc.card = $pc.cards | Sort-Object { -$_.memory } | Select-Object -First 1
-    $pc.avx2 = try { [VIctoryLauncher.Pc]::Has(40) } catch { $true }
+    & $at 0.7 'disks'
     # The drives the launcher writes to: its own folder (caches, saves) and where forks are built.
     $seen = @{}
-    foreach ($folder in @($state, (Get-InstallDir))) {
+    foreach ($folder in $folders) {
         try { $root = [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($folder)); if (-not $seen[$root]) { $seen[$root] = $true; $pc.disks += @{ root = $root; free = [double](New-Object IO.DriveInfo $root).AvailableFreeSpace } } } catch { }
     }
+    & $at 0.78 'speed'
+    # (For a picture the measure is given, and nothing is run.)
+    if ($speed) { $pc.speed = [double]$speed }
+    else {
+        [VIctoryLauncher.Pc]::Measure()
+        while (-not [VIctoryLauncher.Pc]::Done) { Start-Sleep -Milliseconds 40 }
+        $pc.speed = [VIctoryLauncher.Pc]::Score
+    }
+    $pc.at = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+    & $at 1.0 'speed'
     $pc
 }
 
@@ -171,7 +205,30 @@ function Show-Pc {
     if ($script:tab -ne 'pc') { return }
     $facts = $ui.PcFacts; $facts.Children.Clear(); $advice = $ui.PcAdvice; $advice.Children.Clear()
     $pc = $script:pc
-    if (-not $pc) { return }
+    $ui.PcAgain.Content = T $(if ($pc) { 'pcAgain' } else { 'pcStart' }); $ui.PcAgain.IsEnabled = -not $script:pcWorking
+    $script:pcBar = $null
+    if (-not $ui.PcWhen) { $ui.PcWhen = $window.FindName('PcWhen') }
+    $ui.PcWhen.Text = ''
+    if ($script:pcWorking) {
+        # How far the check is: what it looks at, and a bar (Step-Pc moves it).
+        $what = New-Text (T 'pcWorking') 13 1 $null -Bold; $what.Margin = New-Edge 0 4 0 4
+        $stage = New-Text '' 11.5 0.72
+        $track = New-Object Windows.Controls.Border; $track.Height = 8; $track.CornerRadius = New-Object Windows.CornerRadius 4; $track.Background = Get-Brush '#2a1b4a'; $track.Margin = New-Edge 0 8 0 0
+        $fill = New-Object Windows.Controls.Border; $fill.CornerRadius = New-Object Windows.CornerRadius 4; $fill.Background = $window.FindResource('Glow'); $fill.HorizontalAlignment = 'Left'; $fill.Width = 0
+        $track.Child = $fill
+        foreach ($e in $what, $stage, $track) { [void]$facts.Children.Add($e) }
+        $script:pcBar = @{ track = $track; fill = $fill; stage = $stage; shown = -1.0 }
+        Show-PcProgress
+        [void]$advice.Children.Add((New-Text (T 'adviceNone') 12.5 0.7 $null -Wrap))
+        $ui.PcApply.IsEnabled = $false
+        return
+    }
+    if (-not $pc) {
+        [void]$facts.Children.Add((New-Text $(if ($script:pcFailed) { T 'pcFailed' @($script:pcFailed) } else { T 'pcNotYet' }) 12.5 0.85 $null -Wrap))
+        [void]$advice.Children.Add((New-Text (T 'adviceNone') 12.5 0.7 $null -Wrap))
+        $ui.PcApply.IsEnabled = $false
+        return
+    }
     # One fact: what it is, what this computer has, and what that means (✓, !, ✗).
     $fact = {
         param($name, $has, $mark, $note)
@@ -189,7 +246,7 @@ function Show-Pc {
     & $fact (T 'pcWindows') $pc.os $(if (-not $windows) { '✗' } elseif ($pc.build -lt 22000) { '!' } else { '✓' }) $(if (-not $windows) { T 'badWindows' } elseif ($pc.build -lt 22000) { T 'noteWindows10' } else { T 'okWindows' })
     $cpuNote = @($(if ($pc.avx2) { T 'okAvx2' } else { T 'badAvx2' })) + @($(if ($pc.threads -lt 8) { T 'noteThreads' })) | Where-Object { $_ }
     & $fact (T 'pcCpu') "$($pc.cpu)  ·  $(T 'pcCores' @($pc.cores, $pc.threads))" $(if (-not $pc.avx2) { '✗' } elseif ($pc.threads -lt 8) { '!' } else { '✓' }) ($cpuNote -join ' ')
-    & $fact (T 'pcSpeed') $(if ($pc.speed) { T 'pcSpeedSaid' @(100 * $pc.speed / $pcReference.speed) } else { T 'pcMeasuring' }) $(if (-not $pc.speed) { '…' } elseif ($pc.speed / $pcReference.speed -lt 0.6) { '!' } else { '✓' }) ''
+    & $fact (T 'pcSpeed') $(if ($pc.speed) { T 'pcSpeedSaid' @(100 * [double]$pc.speed / $pcReference.speed) } else { T 'pcMeasuring' }) $(if (-not $pc.speed) { '…' } elseif ($pc.speed / $pcReference.speed -lt 0.6) { '!' } else { '✓' }) ''
     $ram = $pc.ram / 1GB
     & $fact (T 'pcRam') (T 'pcGb' @([math]::Round($ram))) $(if ($ram -ge 46) { '✓' } elseif ($ram -ge 30) { '!' } else { '✗' }) $(if ($ram -ge 46) { T 'okRam' } elseif ($ram -ge 30) { T 'tightRam' } else { T 'badRam' })
     $a = Get-PcAdvice $pc; $script:pcAdvice = $a
@@ -198,7 +255,35 @@ function Show-Pc {
         $note = @((T $a.memory)) + @($(if ($pc.card.name -notmatch 'NVIDIA|GeForce|RTX|Quadro') { T 'noteAmd' })) | Where-Object { $_ }
         & $fact (T 'pcCard') "$($pc.card.name)  ·  $(T 'pcVram' @([math]::Round($gb)))$(if ($pc.card.driver) { '  ·  ' + (T 'pcDriver' @($pc.card.driver)) })" $(if ($gb -ge 30) { '✓' } elseif ($gb -ge 22) { '!' } else { '✗' }) ($note -join ' ')
     }
+    # Which card the runtime uses, where there is more than one to choose from.
+    if (@($pc.cards).Count -gt 1 -and $script:victory) {
+        $g = New-Object Windows.Controls.Grid; $g.Margin = New-Edge 0 0 0 9
+        foreach ($w in 26, 124, 0) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = if ($w) { New-Object Windows.GridLength $w } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $g.ColumnDefinitions.Add($c) }
+        $label = New-Text (T 'cardPick') 12 0.7; $label.VerticalAlignment = 'Top'; $label.Margin = New-Edge 0 6 0 0
+        $side = New-Object Windows.Controls.StackPanel
+        $switch = Get-AdapterSwitch
+        if ($switch) {
+            $wrap = New-Object Windows.Controls.WrapPanel
+            foreach ($name in @('') + @($pc.cards | ForEach-Object { "$($_.name)" } | Select-Object -Unique)) {
+                $chip = New-Object Windows.Controls.RadioButton
+                $chip.Style = $window.FindResource('Chip'); $chip.GroupName = 'card'; $chip.Tag = $name; $chip.Content = $(if ($name) { $name } else { T 'cardAuto' })
+                $chip.IsChecked = ("$($config.adapter)" -eq $name); $chip.ToolTip = T 'cardSay' @($switch)
+                $chip.Add_Click({ param($from, $e) $config.adapter = "$($from.Tag)"; Update-Form; Save-Config })
+                [void]$wrap.Children.Add($chip)
+            }
+            [void]$side.Children.Add($wrap)
+        } else {
+            # (Why it is only this button is said when the mouse is over it: the tab has no room to spare.)
+            $open = New-Object Windows.Controls.Button
+            $open.Style = $window.FindResource('Quiet'); $open.Content = T 'cardOpen'; $open.HorizontalAlignment = 'Left'; $open.Margin = New-Edge 0 0 0 0; $open.ToolTip = T 'cardNoSwitch'
+            $open.Add_Click({ try { Start-Process 'ms-settings:display-advancedgraphics' } catch { Say "! $($_.Exception.Message)" } })
+            [void]$side.Children.Add($open)
+        }
+        Add-Cell $g 1 $label; Add-Cell $g 2 $side
+        [void]$facts.Children.Add($g)
+    }
     foreach ($d in $pc.disks) { $free = $d.free / 1GB; & $fact (T 'pcDisk') (T 'pcDiskSaid' @($d.root, $free)) $(if ($free -ge 25) { '✓' } else { '!' }) $(if ($free -ge 25) { T 'okDisk' } else { T 'badDisk' }) }
+    if ($pc.at) { $ui.PcWhen.Text = T 'pcFrom' @($(try { [datetime]::ParseExact("$($pc.at)", 'yyyy-MM-dd HH:mm', $inv).ToString((T 'date')) } catch { "$($pc.at)" })) }
     # Frames in between from outside the runtime: what this card's driver has, and Lossless Scaling.
     $below = { param($element, $gap = 6) $element.Margin = New-Edge 0 0 0 $gap; [void]$facts.Children.Add($element) }
     $title = New-Object Windows.Controls.TextBlock; $title.Style = $window.FindResource('Head'); $title.Text = T 'hOutside'; $title.Margin = New-Edge 0 10 0 6; [void]$facts.Children.Add($title)
@@ -241,14 +326,12 @@ function Show-Pc {
 }
 function Set-PcTexts {
     foreach ($n in 'HPc', 'HAdvice', 'PcBasis') { $ui[$n].Text = T ($n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)) }
-    foreach ($n in 'PcAgain', 'PcApply') { $ui[$n].Content = T ($n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)) }
+    $ui.PcApply.Content = T 'pcApply'
     Show-Pc
 }
-# The measure of one core: a thread of its own copies and sums memory for about a second; the
-# window's timer looks whether it is done.
-function Add-PcType {
-    if (-not ('VIctoryLauncher.Pc' -as [type])) {
-        Add-Type -TypeDefinition @'
+# The measure of one core and the look for a processor feature, as a type of its own. Its text is
+# kept, since the check adds it on a thread of its own.
+$script:pcTypeText = @'
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -294,30 +377,67 @@ namespace VIctoryLauncher
     }
 }
 '@
-    }
+function Add-PcType { if (-not ('VIctoryLauncher.Pc' -as [type])) { Add-Type -TypeDefinition $script:pcTypeText } }
+# The check is begun: on a thread of its own, so that the window goes on answering.
+function Start-PcCheck {
+    if ($script:pcWorking) { return }
+    $say = [hashtable]::Synchronized(@{ part = 0.0; at = 'type' })
+    $folders = @($state, (Get-InstallDir))
+    $script:pcFailed = ''
+    # (For a picture it is done here and at once: the measure is given, no window waits.)
+    if ($PcSpeed) { Add-PcType; $script:pc = Use-PcResult (& $script:pcWork $say $folders $script:pcTypeText ([double]::Parse($PcSpeed, $inv))); Show-Pc; return }
+    try {
+        $shell = [powershell]::Create()
+        [void]$shell.AddScript($script:pcWork.ToString()).AddArgument($say).AddArgument($folders).AddArgument($script:pcTypeText).AddArgument($null)
+        $script:pcWorking = @{ shell = $shell; handle = $shell.BeginInvoke(); say = $say }
+        $script:pcMeasuring = $true
+    } catch { $script:pcFailed = $_.Exception.Message; $script:pcWorking = $null }
+    Show-Pc
 }
-function Start-PcMeasure {
-    Add-PcType
-    $script:pcMeasuring = $true
-    [VIctoryLauncher.Pc]::Measure()
+# What the check gave back, as the tab reads it (a table; from the file it is kept in, an object).
+function Use-PcResult($result) {
+    $pc = ConvertTo-Table $result
+    if (-not $pc.Count -or $null -eq $pc.cards) { return $null }
+    $pc.cards = @($pc.cards | ForEach-Object { ConvertTo-Table $_ }); $pc.disks = @($pc.disks | ForEach-Object { ConvertTo-Table $_ })
+    $pc.card = $pc.cards | Sort-Object { -[double]$_.memory } | Select-Object -First 1
+    foreach ($c in $pc.cards) { $c.memory = [double]$c.memory }
+    foreach ($d in $pc.disks) { $d.free = [double]$d.free }
+    $pc.ram = [double]$pc.ram; $pc.speed = [double]$pc.speed; $pc.build = [int]$pc.build
+    $pc
+}
+# The bar of the check, moved to where the check says it is.
+function Show-PcProgress {
+    $bar = $script:pcBar; $w = $script:pcWorking
+    if (-not $bar -or -not $w) { return }
+    $part = [double]$w.say.part
+    $bar.stage.Text = T "pcAt_$($w.say.at)"
+    if ($part -eq $bar.shown -or $bar.track.ActualWidth -le 0) { return }
+    $bar.shown = $part
+    $move = New-Object Windows.Media.Animation.DoubleAnimation
+    $move.To = $bar.track.ActualWidth * $part; $move.Duration = New-Object Windows.Duration ([TimeSpan]::FromMilliseconds(350))
+    $bar.fill.BeginAnimation([Windows.FrameworkElement]::WidthProperty, $move)
 }
 # (Each look of the window's timer.)
 function Step-Pc {
-    if (-not $script:pcMeasuring -or -not [VIctoryLauncher.Pc]::Done) { return }
-    $script:pcMeasuring = $false
-    if ($script:pc) { $script:pc.speed = [VIctoryLauncher.Pc]::Score }
+    $w = $script:pcWorking
+    if (-not $w) { return }
+    if (-not $w.handle.IsCompleted) { Show-PcProgress; return }
+    $script:pcWorking = $null; $script:pcMeasuring = $false
+    try {
+        $found = Use-PcResult (@($w.shell.EndInvoke($w.handle)) | Select-Object -Last 1)
+        if ($found) { $script:pc = $found; $config.pcFacts = $found; Save-Config }
+        elseif ($w.shell.Streams.Error.Count) { $script:pcFailed = "$($w.shell.Streams.Error[0])" }
+    } catch { $script:pcFailed = $_.Exception.Message } finally { $w.shell.Dispose() }
     Show-Pc
 }
+# The tab is shown: what the last check found, if there was one. Nothing is checked by itself.
 function Open-Pc {
-    if (-not $script:pc) {
-        Add-PcType
-        $script:pc = Get-Pc
-        # (For a picture the measure is given, and nothing is run.)
-        if ($PcSpeed) { $script:pc.speed = [double]::Parse($PcSpeed, $inv) } elseif ($keep) { Start-PcMeasure }
-    }
+    if (-not $script:pc -and $config.pcFacts) { $script:pc = Use-PcResult $config.pcFacts }
+    # (For a picture the check is made, with the measure given.)
+    if (-not $script:pc -and $PcSpeed) { Start-PcCheck; return }
     Show-Pc
 }
-$ui.PcAgain.Add_Click({ $script:pc = $null; Open-Pc })
+$ui.PcAgain.Add_Click({ Start-PcCheck })
 # The recommendation, set as the mouse would set it on the first tab.
 $ui.PcApply.Add_Click({
     $a = $script:pcAdvice; if (-not $a) { return }
