@@ -97,6 +97,16 @@ The launcher opens on the **First steps** page, which shows these steps with a b
 6. Optional: **Verify game files**.
 7. **Start game**. The first other lines the runtime prints appear in the box; the frame rate and the average are shown under the start button while it runs.
 
+## Updates
+
+When the launcher's files differ from this project on GitHub, a button **Launcher update** appears at the top right. Nothing is changed until you press it and answer the question with yes.
+
+- **Downloaded as a ZIP:** the launcher compares each of its files with the checksum GitHub has of it, fetches those that differ, checks every one against that checksum, and only then replaces them. Changes of your own to these files are lost; settings, saves, history and forks are not touched. A file the project no longer has is left where it is.
+- **Cloned with Git:** the update is `git pull --ff-only`. A clone that is ahead of GitHub is left alone, and one with changes of its own is yours to update.
+- **Inside a fork** (`scripts\`): the launcher comes with that fork and does not update itself.
+
+Afterwards it offers to restart; `VIctory-Launcher.exe` is rebuilt on that restart if you had built it.
+
 ## Use it inside a fork
 
 The launcher can also live in a fork's repository. Copy `launcher.ps1`, the five other `launcher-*.ps1`, `launcher-host.cs`, `launcher.cmd` and the folder `checksums` into the fork's `scripts\` folder, and `build.ps1` as `scripts\build-launcher.ps1`. Started from there it takes that fork by itself, and the build writes `VIctory-Launcher.exe` into the fork's folder.
@@ -149,6 +159,7 @@ To remove the launcher completely, delete that folder and the launcher's own.
 
 - Opening the Forks tab fetches the project list from portwatch-vi.xyz (at most every 15 minutes).
 - Git and winget run when you press the buttons that need them.
+- When the window opens, the launcher asks GitHub whether this project has another state than the files on your PC (one request, naming the project and nothing else). See [Updates](#updates).
 
 Nothing else is sent or fetched. Nothing about you or your PC leaves the computer.
 
@@ -163,12 +174,14 @@ Nothing else is sent or fetched. Nothing about you or your PC leaves the compute
 | `-Start` | starts the game with the last choices and closes when the session ends |
 | `-Install <owner/name or https link>` | puts a project on the list and does "Download and build" (it asks first) |
 | `-MakeList <file> [-ListTitle <text>]` | writes the checksum list of the chosen game |
+| `-SelfUpdate check` | says whether the launcher's files differ from this project on GitHub (no window) |
+| `-SelfUpdate apply` | fetches the differing files without asking (no window) |
 
 They work with `VIctory-Launcher.exe`, `launcher.cmd` and `launcher.ps1` alike.
 
 ## For whoever changes it
 
-The window is WPF, built from the XAML in `launcher.ps1`; `launcher-guide.ps1`, `launcher-forks.ps1`, `launcher-saves.ps1`, `launcher-pc.ps1` and `launcher-history.ps1` (one tab each) are read into it. Every text is in a table by key, in both languages. These switches show nothing and start nothing, so a change can be checked from a command line:
+The window is WPF, built from the XAML in `launcher.ps1`; `launcher-guide.ps1`, `launcher-forks.ps1`, `launcher-saves.ps1`, `launcher-pc.ps1` and `launcher-history.ps1` (one tab each) and `launcher-update.ps1` (the web and the update) are read into it. Every text is in a table by key, in both languages. These switches show nothing and start nothing, so a change can be checked from a command line:
 
 ```powershell
 # the window rendered to a picture (as on a desktop of that size), after "clicking" by name

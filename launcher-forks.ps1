@@ -28,7 +28,7 @@ foreach ($language in 'de', 'en') {
             stInstalled = '● installiert'; stLocal = '● eigener Ordner'; stAvailable = '○ verfügbar'; stUpdate = '● Update da'; stNotBuilt = '● nicht gebaut'; stUsed = '▶ in Verwendung'
             fSourceLive = 'Liste: PortWatch (portwatch-vi.xyz), Stand {0}. Die Projekte sind die Arbeit ihrer Autoren; ihre Angaben sind ihre eigenen oder die von PortWatch.'
             fSourceCached = 'Liste: PortWatch, gespeicherter Stand {0} (gerade nicht erreichbar: {1}).'
-            fSourceNone = 'Die Liste von PortWatch ist nicht geladen ({0}). Eigene Ordner und Git-Links gehen trotzdem.'; fSourceLoading = 'Die Liste von PortWatch wird geladen …'; fNever = 'noch nie abgerufen'
+            fSourceNone = 'Die Liste von PortWatch ist nicht geladen ({0}). Meist steht dann etwas zwischen diesem PC und portwatch-vi.xyz: ein Proxy, ein Schutzprogramm oder ein Filter im Netz. Eigene Ordner und Git-Links gehen trotzdem.'; fSourceLoading = 'Die Liste von PortWatch wird geladen …'; fNever = 'noch nie abgerufen'
             hTools = 'WERKZEUGE ZUM BAUEN'; toolMsvc = 'C++-Buildtools'; fTools = 'Fehlende installieren'
             fToolsTip = 'Installiert, was fehlt, mit winget, dem Paketmanager von Windows (Windows fragt jeweils um Erlaubnis): {0}.'
             noWinget = 'winget fehlt auf diesem Rechner: bitte Git, Rust (rustup) und die „Build Tools für Visual Studio“ (Arbeitslast C++) von Hand installieren.'
@@ -87,7 +87,7 @@ foreach ($language in 'de', 'en') {
             stInstalled = '● installed'; stLocal = '● own folder'; stAvailable = '○ available'; stUpdate = '● update'; stNotBuilt = '● not built'; stUsed = '▶ in use'
             fSourceLive = 'List: PortWatch (portwatch-vi.xyz), as of {0}. The projects are their authors'' work; what is said of them is their own or PortWatch''s.'
             fSourceCached = 'List: PortWatch, kept from {0} (cannot be reached now: {1}).'
-            fSourceNone = 'PortWatch''s list is not loaded ({0}). Folders of your own and Git links work all the same.'; fSourceLoading = 'Loading PortWatch''s list …'; fNever = 'never fetched'
+            fSourceNone = 'PortWatch''s list is not loaded ({0}). Mostly something then stands between this PC and portwatch-vi.xyz: a proxy, a security program or a filter in the network. Folders of your own and Git links work all the same.'; fSourceLoading = 'Loading PortWatch''s list …'; fNever = 'never fetched'
             hTools = 'TOOLS TO BUILD WITH'; toolMsvc = 'C++ build tools'; fTools = 'Install what is missing'
             fToolsTip = 'Installs what is missing with winget, Windows'' package manager (Windows asks for permission for each): {0}.'
             noWinget = 'There is no winget on this computer: please install Git, Rust (rustup) and the "Build Tools for Visual Studio" (C++ workload) by hand.'
@@ -212,30 +212,22 @@ function Read-Catalog($text) {
 function Start-Fetch {
     # (Not for a picture or a printed line: those show what is kept.)
     if ($script:fetch -or -not $keep -or $Shot) { return }
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-        $client = New-Object Net.WebClient
-        $client.Encoding = [Text.Encoding]::UTF8; $client.Headers['User-Agent'] = 'VIctory-Launcher'
-        $script:fetch = @{ client = $client; task = $client.DownloadStringTaskAsync($script:catalogUrl) }
-    } catch { $script:catalogError = $_.Exception.Message }
+    $script:fetched = Get-Date
+    $script:fetch = Start-Web $script:catalogUrl
     Show-Source
 }
 # (Each look of the window's timer.)
 function Step-Forks {
     $f = $script:fetch
-    if (-not $f -or -not $f.task.IsCompleted) { return }
+    if (-not $f -or -not (Step-Web $f)) { return }
     $script:fetch = $null; $script:fetched = Get-Date
-    if ($f.task.Status -eq 'RanToCompletion') {
+    if ($null -ne $f.text) {
         try {
-            Read-Catalog $f.task.Result
-            [IO.File]::WriteAllText($script:catalogFile, $f.task.Result, (New-Object Text.UTF8Encoding $false))
+            Read-Catalog $f.text
+            [IO.File]::WriteAllText($script:catalogFile, $f.text, (New-Object Text.UTF8Encoding $false))
             $script:catalogError = ''
         } catch { $script:catalogError = $_.Exception.Message }
-    } else {
-        $why = $f.task.Exception; while ($why.InnerException) { $why = $why.InnerException }
-        $script:catalogError = "$($why.Message)"
-    }
-    $f.client.Dispose()
+    } else { $script:catalogError = $f.error }
     Show-Forks; Show-Fork; Show-Source
 }
 function Show-Source {

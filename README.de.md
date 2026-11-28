@@ -97,6 +97,16 @@ Der Launcher öffnet sich auf der Seite **Erste Schritte**; sie zeigt diese Schr
 6. Wer mag: **Spieldateien prüfen**.
 7. **Spiel starten**. Die ersten sonstigen Zeilen der Laufzeit erscheinen im Kasten; unter dem Startknopf stehen währenddessen die Bildrate und der Durchschnitt.
 
+## Updates
+
+Weichen die Dateien des Launchers von diesem Projekt auf GitHub ab, erscheint oben rechts der Knopf **Launcher-Update**. Verändert wird nichts, bevor man ihn drückt und die Frage mit Ja beantwortet.
+
+- **Als ZIP heruntergeladen:** Der Launcher vergleicht jede seiner Dateien mit der Prüfsumme, die GitHub von ihr hat, holt die abweichenden, prüft jede gegen diese Prüfsumme und ersetzt sie erst dann. Eigene Änderungen an diesen Dateien gehen verloren; Einstellungen, Spielstände, Verlauf und Forks werden nicht angefasst. Eine Datei, die es im Projekt nicht mehr gibt, bleibt liegen.
+- **Mit Git geklont:** Das Update ist `git pull --ff-only`. Ein Klon, der GitHub voraus ist, bleibt, wie er ist, und einen mit eigenen Änderungen aktualisiert man selbst.
+- **In einem Fork** (`scripts\`): Der Launcher kommt mit diesem Fork und aktualisiert sich nicht selbst.
+
+Danach bietet er einen Neustart an; `VIctory-Launcher.exe` wird bei diesem Neustart neu gebaut, wenn man sie gebaut hatte.
+
 ## In einem Fork benutzen
 
 Der Launcher kann auch im Repository eines Forks liegen. Dazu `launcher.ps1`, die fünf anderen `launcher-*.ps1`, `launcher-host.cs`, `launcher.cmd` und den Ordner `checksums` in den Ordner `scripts\` des Forks kopieren, und `build.ps1` als `scripts\build-launcher.ps1`. Von dort gestartet nimmt er diesen Fork von selbst, und der Build schreibt `VIctory-Launcher.exe` in den Ordner des Forks.
@@ -149,6 +159,7 @@ Um den Launcher ganz zu entfernen, diesen Ordner und den des Launchers löschen.
 
 - Beim Öffnen des Tabs „Forks“ wird die Projektliste von portwatch-vi.xyz geholt (höchstens alle 15 Minuten).
 - Git und winget laufen, wenn man die Knöpfe drückt, die sie brauchen.
+- Beim Öffnen des Fensters fragt der Launcher GitHub, ob dieses Projekt einen anderen Stand hat als die Dateien auf dem eigenen PC (eine Anfrage, die das Projekt nennt und sonst nichts). Siehe [Updates](#updates).
 
 Sonst wird nichts gesendet oder geholt. Nichts über dich oder deinen PC verlässt den Rechner.
 
@@ -163,12 +174,14 @@ Sonst wird nichts gesendet oder geholt. Nichts über dich oder deinen PC verläs
 | `-Start` | startet das Spiel mit den letzten Einstellungen und schließt sich, wenn die Sitzung endet |
 | `-Install <owner/name oder https-Link>` | setzt ein Projekt auf die Liste und macht „Herunterladen und bauen“ (fragt vorher) |
 | `-MakeList <Datei> [-ListTitle <Text>]` | schreibt die Prüfsummenliste des gewählten Spiels |
+| `-SelfUpdate check` | sagt, ob die Dateien des Launchers von diesem Projekt auf GitHub abweichen (ohne Fenster) |
+| `-SelfUpdate apply` | holt die abweichenden Dateien, ohne zu fragen (ohne Fenster) |
 
 Sie gehen mit `VIctory-Launcher.exe`, `launcher.cmd` und `launcher.ps1` gleichermaßen.
 
 ## Für alle, die ihn ändern
 
-Das Fenster ist WPF, gebaut aus dem XAML in `launcher.ps1`; `launcher-guide.ps1`, `launcher-forks.ps1`, `launcher-saves.ps1`, `launcher-pc.ps1` und `launcher-history.ps1` (je ein Tab) werden dort eingelesen. Jeder Text steht in einer Tabelle, nach Schlüssel, in beiden Sprachen. Diese Schalter zeigen nichts an und starten nichts, sodass sich eine Änderung von der Kommandozeile prüfen lässt:
+Das Fenster ist WPF, gebaut aus dem XAML in `launcher.ps1`; `launcher-guide.ps1`, `launcher-forks.ps1`, `launcher-saves.ps1`, `launcher-pc.ps1` und `launcher-history.ps1` (je ein Tab) sowie `launcher-update.ps1` (das Netz und das Update) werden dort eingelesen. Jeder Text steht in einer Tabelle, nach Schlüssel, in beiden Sprachen. Diese Schalter zeigen nichts an und starten nichts, sodass sich eine Änderung von der Kommandozeile prüfen lässt:
 
 ```powershell
 # das Fenster als Bild (wie auf einem Desktop dieser Größe), nach „Klicks“ über Namen

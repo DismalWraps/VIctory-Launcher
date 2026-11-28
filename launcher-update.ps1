@@ -1,0 +1,317 @@
+﻿# The launcher's ways to the web, and its own update. Read into launcher.ps1 (it uses that file's
+# window, texts, question and steps; it is not run by itself).
+#
+# A text from the web is asked for without the window waiting (Start-Web, looked at on each tick
+# with Step-Web): first by .NET, and where that fails by Windows' own curl.exe, which does not go
+# through the proxy set for the system and does its own handshake.
+#
+# The update: when the window opens, the launcher looks whether its project on GitHub ($selfRepo)
+# has another state than the files here, and shows a button at the top right if so. Nothing is
+# changed before the question behind that button is answered with yes.
+#   - A folder of plain files (a download): GitHub's list of the project's files is fetched, with
+#     the checksum Git has of each; a file here that Git would give another checksum, or that is
+#     missing, is one to fetch. Each is fetched, checked against that checksum, and only when all
+#     of them are there and right are they put in place. A file the project no longer has is left.
+#   - A Git checkout (.git beside this file): its remote is asked for its newest commit, and the
+#     update is `git pull --ff-only`. A checkout that is ahead of its remote needs none, and one
+#     with changes of its own is left to its owner.
+#   - The launcher inside a fork (scripts\ of a checkout with a Cargo.toml): nothing; it comes
+#     with that fork.
+# What is sent for it is the request itself: the project's name, nothing of this computer.
+# -SelfUpdate check says what there is without a window; -SelfUpdate apply does it without asking.
+
+$script:selfRepo = 'DismalWraps/VIctory-Launcher'
+$script:self = $null      # what the last look found: kind, files (path and checksum each), theirs, error
+$script:selfAsk = $null   # the look on its way
+$script:selfDone = $null  # an update a step made, to be said once that step is over
+
+foreach ($language in 'de', 'en') {
+    $more = @{
+        de = @{
+            selfButton = 'Launcher-Update'; selfTipFiles = 'Auf GitHub sind {0} Dateien des Launchers anders als hier. Klicken, um sie zu holen.'; selfTipGit = 'Auf GitHub liegt ein neuerer Stand des Launchers ({0}). Klicken, um ihn zu holen.'
+            askSelfTitle = 'Launcher aktualisieren?'
+            askSelfFiles = 'Auf GitHub ({0}) sind {1} Dateien des Launchers anders als hier:{4}{2}{4}{4}Sie werden heruntergeladen, geprüft und in {3} ersetzt; eigene Änderungen an diesen Dateien gehen dabei verloren. Einstellungen, Spielstände, Verlauf und Forks bleiben, wie sie sind.'
+            askSelfGit = 'Auf GitHub liegt ein neuerer Stand des Launchers ({0}). Er wird mit „git pull“ nach {1} geholt. Einstellungen, Spielstände, Verlauf und Forks bleiben, wie sie sind.'
+            askSelfYes = 'Aktualisieren'; askSelfNo = 'Nicht jetzt'; selfMore = '… und {0} weitere'
+            selfGet = 'Hole {0} …'; selfDone = 'Launcher aktualisiert: {0} Dateien ersetzt.'; selfFailed = 'Das Update des Launchers ist nicht gelungen: {0} Es wurde nichts verändert.'
+            selfDirty = 'Der Launcher hier ist ein Git-Checkout mit eigenen Änderungen: bitte selbst mit Git aktualisieren.'; selfBusy = 'Das Update des Launchers geht erst, wenn kein Schritt und kein Spiel mehr läuft.'
+            selfNoGit = 'Git wurde nicht gefunden: der Launcher hier ist ein Git-Checkout und wird mit Git aktualisiert.'
+            askRestartTitle = 'Launcher neu starten?'; askRestart = 'Der neue Stand gilt ab dem nächsten Start des Launchers.'; askRestartYes = 'Jetzt neu starten'; askRestartNo = 'Später'
+            stepSelf = 'Launcher aktualisieren'; hSelf = 'Launcher aktualisiert: {0} Dateien ersetzt'; hSelfGit = 'Launcher aktualisiert (git pull)'
+        }
+        en = @{
+            selfButton = 'Launcher update'; selfTipFiles = '{0} of the launcher''s files are different on GitHub. Click to fetch them.'; selfTipGit = 'GitHub has a newer state of the launcher ({0}). Click to fetch it.'
+            askSelfTitle = 'Update the launcher?'
+            askSelfFiles = 'On GitHub ({0}), {1} of the launcher''s files are different from those here:{4}{2}{4}{4}They are downloaded, checked and replaced in {3}; changes of your own to these files are lost. Settings, saves, history and forks stay as they are.'
+            askSelfGit = 'GitHub has a newer state of the launcher ({0}). It is fetched with "git pull" into {1}. Settings, saves, history and forks stay as they are.'
+            askSelfYes = 'Update'; askSelfNo = 'Not now'; selfMore = '… and {0} more'
+            selfGet = 'Fetching {0} …'; selfDone = 'Launcher updated: {0} files replaced.'; selfFailed = 'The launcher''s update did not work: {0} Nothing was changed.'
+            selfDirty = 'The launcher here is a Git checkout with changes of its own: please update it with Git yourself.'; selfBusy = 'The launcher can be updated once no step and no game is running.'
+            selfNoGit = 'Git was not found: the launcher here is a Git checkout and is updated with Git.'
+            askRestartTitle = 'Restart the launcher?'; askRestart = 'The new state is used from the launcher''s next start.'; askRestartYes = 'Restart now'; askRestartNo = 'Later'
+            stepSelf = 'Update the launcher'; hSelf = 'Launcher updated: {0} files replaced'; hSelfGit = 'Launcher updated (git pull)'
+        }
+    }
+    foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
+}
+$historyColour.launcher = '#f6e9ff'
+
+# ---- The web ----
+function Set-WebClient($client) {
+    # TLS 1.2 and nothing older beside it: the servers asked take nothing older, and a system set
+    # to offer the old ones first is one thing less that can go wrong.
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $client.Headers['User-Agent'] = 'VIctory-Launcher'
+    if ($client.Proxy) { $client.Proxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
+}
+function Get-CurlLine($url, $file) {
+    @('--silent', '--fail', '--location', '--max-time', '60', '--user-agent', 'VIctory-Launcher', '--output', ('"{0}"' -f $file), ('"{0}"' -f $url))
+}
+function Get-Curl {
+    $curl = Join-Path ([Environment]::SystemDirectory) 'curl.exe'
+    if (Test-Path -LiteralPath $curl) { $curl }
+}
+# A text asked for: what Step-Web looks at. `done` once it is there (`text`) or is not (`error`).
+function Start-Web($url) {
+    $w = @{ url = $url; text = $null; error = ''; done = $false }
+    try {
+        $client = New-Object Net.WebClient
+        $client.Encoding = [Text.Encoding]::UTF8; Set-WebClient $client
+        $w.client = $client; $w.task = $client.DownloadStringTaskAsync($url)
+    } catch { $w.error = $_.Exception.Message; $w.client = $null; if (-not (Start-WebOther $w)) { $w.done = $true } }
+    $w
+}
+# The second way, where the first failed. Whether it was started.
+function Start-WebOther($w) {
+    $curl = Get-Curl
+    if (-not $curl) { return $false }
+    try {
+        $w.file = Join-Path $state ('web-' + [guid]::NewGuid().ToString('n') + '.tmp')
+        $p = Start-Process -FilePath $curl -ArgumentList (Get-CurlLine $w.url $w.file) -WindowStyle Hidden -PassThru
+        # (Asked for now, so that the exit code can be read once it has ended.)
+        $null = $p.Handle
+        $w.process = $p
+        return $true
+    } catch { return $false }
+}
+# Whether what was asked for with Start-Web has ended.
+function Step-Web($w) {
+    if ($w.done) { return $true }
+    if ($w.process) {
+        if (-not $w.process.HasExited) { return $false }
+        # (Its failure says less than the first way's did: that one is kept.)
+        if ($w.process.ExitCode -eq 0 -and (Test-Path -LiteralPath $w.file)) { try { $w.text = [IO.File]::ReadAllText($w.file); $w.error = '' } catch { $w.error = $_.Exception.Message } }
+        Remove-Item -LiteralPath $w.file -ErrorAction SilentlyContinue
+        $w.done = $true
+        return $true
+    }
+    if (-not $w.task.IsCompleted) { return $false }
+    if ($w.task.Status -eq 'RanToCompletion') { $w.text = $w.task.Result }
+    else { $e = $w.task.Exception; while ($e.InnerException) { $e = $e.InnerException }; $w.error = "$($e.Message)" }
+    $w.client.Dispose(); $w.client = $null
+    if ($null -eq $w.text -and (Start-WebOther $w)) { return $false }
+    $w.done = $true
+    $true
+}
+# A file's bytes, waited for (small ones: the launcher's own).
+function Get-WebBytes($url) {
+    $first = ''
+    try {
+        $client = New-Object Net.WebClient
+        try { Set-WebClient $client; return , $client.DownloadData($url) } finally { $client.Dispose() }
+    } catch { $first = $_.Exception.Message; if ($_.Exception.InnerException) { $first = $_.Exception.InnerException.Message } }
+    $curl = Get-Curl
+    if ($curl) {
+        $file = Join-Path $state ('web-' + [guid]::NewGuid().ToString('n') + '.tmp')
+        try {
+            $p = Start-Process -FilePath $curl -ArgumentList (Get-CurlLine $url $file) -WindowStyle Hidden -PassThru -Wait
+            if ($p.ExitCode -eq 0 -and (Test-Path -LiteralPath $file)) { return , [IO.File]::ReadAllBytes($file) }
+        } catch { } finally { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
+    }
+    throw $first
+}
+
+# ---- What there is ----
+# How the launcher lies here: 'fork' (a part of a fork), 'git' (a checkout of its own) or 'files'.
+function Get-SelfKind {
+    $above = Split-Path $PSScriptRoot
+    if ((Split-Path $PSScriptRoot -Leaf) -eq 'scripts' -and (Test-Path -LiteralPath (Join-Path $above 'Cargo.toml'))) { return 'fork' }
+    if (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git')) { return 'git' }
+    'files'
+}
+function Get-SelfGit {
+    if ($script:tools -and $script:tools.git) { return $script:tools.git }
+    $c = Get-Command 'git.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($c) { return $c.Source }
+    foreach ($p in "$env:ProgramFiles\Git\cmd\git.exe", "${env:ProgramFiles(x86)}\Git\cmd\git.exe", "$env:LOCALAPPDATA\Programs\Git\cmd\git.exe") { if (Test-Path -LiteralPath $p -PathType Leaf) { return $p } }
+}
+# The checksum Git has of a file with these bytes.
+function Get-BlobId([byte[]]$bytes) {
+    $head = [Text.Encoding]::ASCII.GetBytes("blob $($bytes.Length)`0")
+    $sha = [Security.Cryptography.SHA1]::Create()
+    try {
+        [void]$sha.TransformBlock($head, 0, $head.Length, $null, 0)
+        [void]$sha.TransformFinalBlock($bytes, 0, $bytes.Length)
+        -join ($sha.Hash | ForEach-Object { $_.ToString('x2') })
+    } finally { $sha.Dispose() }
+}
+# Which of the project's files (GitHub's list of them, as it answers) are not here as they are there.
+function Compare-Self($json) {
+    $tree = ConvertFrom-Json $json
+    if ($null -eq $tree.tree) { throw 'GitHub''s answer is not a list of files.' }
+    if ($tree.truncated) { throw 'GitHub''s list of files came cut off.' }
+    $differs = @()
+    foreach ($e in @($tree.tree)) {
+        if ($e.type -ne 'blob') { continue }
+        $path = "$($e.path)"
+        # (Plain paths inside the launcher's folder only.)
+        if ($path -notmatch '^[A-Za-z0-9_.][A-Za-z0-9_. /-]*$' -or $path.Contains('..') -or $path -match '(^|/)\.git(/|$)' -or "$($e.sha)" -notmatch '^[0-9a-f]{40}$') { continue }
+        $file = Join-Path $PSScriptRoot ($path -replace '/', '\')
+        $same = $false
+        if (Test-Path -LiteralPath $file -PathType Leaf) { try { $same = (Get-BlobId ([IO.File]::ReadAllBytes($file))) -eq "$($e.sha)" } catch { } }
+        if (-not $same) { $differs += @{ path = $path; sha = "$($e.sha)" } }
+    }
+    $differs
+}
+function Get-SelfTreeUrl { "https://api.github.com/repos/$($script:selfRepo)/git/trees/HEAD?recursive=1" }
+# A Git checkout against its remote's newest commit (`$theirs`): '' if there is nothing to fetch.
+function Compare-SelfGit($git, $theirs) {
+    if ($theirs -notmatch '^[0-9a-f]{40}$') { return '' }
+    $ours = "$(& $git -C $PSScriptRoot rev-parse HEAD 2>$null)".Trim()
+    if (-not $ours -or $ours -eq $theirs) { return '' }
+    # (A checkout that already has that commit behind it is ahead, not behind.)
+    & $git -C $PSScriptRoot merge-base --is-ancestor $theirs HEAD 2>$null
+    if ($LASTEXITCODE -eq 0) { return '' }
+    $theirs.Substring(0, 7)
+}
+# The look, when the window opens (not for a picture, a printed line or a run that closes by itself).
+function Start-SelfCheck {
+    if ($script:selfAsk -or -not $keep -or $Shot -or $Prepare -or $Verify -or $MakeList -or $Start -or $Install -or $Run) { return }
+    $kind = Get-SelfKind
+    if ($kind -eq 'files') { $script:selfAsk = @{ kind = 'files'; web = Start-Web (Get-SelfTreeUrl) } }
+    elseif ($kind -eq 'git') {
+        $git = Get-SelfGit
+        if (-not $git) { return }
+        try {
+            $out = Join-Path $state ('web-' + [guid]::NewGuid().ToString('n') + '.tmp')
+            $p = Start-Process -FilePath $git -ArgumentList '-C', ('"{0}"' -f $PSScriptRoot), 'ls-remote', 'origin', 'HEAD' -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+            $null = $p.Handle
+            $script:selfAsk = @{ kind = 'git'; git = $git; process = $p; out = $out }
+        } catch { }
+    }
+}
+# (Each look of the window's timer.)
+function Step-Self {
+    # (What a step that updated has to ask is asked once that step is over: the question waits
+    # for its answer while the timer goes on looking.)
+    if ($script:selfDone -and -not $script:step) { $d = $script:selfDone; $script:selfDone = $null; Complete-Self $d.key $d.values; return }
+    $a = $script:selfAsk
+    if (-not $a) { return }
+    if ($a.kind -eq 'files') {
+        if (-not (Step-Web $a.web)) { return }
+        $script:selfAsk = $null
+        $found = @{ kind = 'files'; files = @(); theirs = ''; error = $a.web.error }
+        if ($null -ne $a.web.text) { try { $found.files = @(Compare-Self $a.web.text) } catch { $found.error = $_.Exception.Message } }
+        $script:self = $found
+    } else {
+        if (-not $a.process.HasExited) { return }
+        $script:selfAsk = $null
+        $found = @{ kind = 'git'; files = @(); theirs = ''; error = ''; git = $a.git }
+        try { if ($a.process.ExitCode -eq 0) { $found.theirs = Compare-SelfGit $a.git ("$(Get-Content -LiteralPath $a.out -TotalCount 1)" -split '\s+')[0] } } catch { $found.error = $_.Exception.Message }
+        Remove-Item -LiteralPath $a.out, "$($a.out).err" -ErrorAction SilentlyContinue
+        $script:self = $found
+    }
+    Show-Self
+}
+function Test-SelfNews { $script:self -and ($script:self.files.Count -or $script:self.theirs) }
+function Show-Self {
+    $b = $ui.SelfUpdate
+    if (-not (Test-SelfNews)) { $b.Visibility = 'Collapsed'; return }
+    $b.Content = T 'selfButton'
+    $b.ToolTip = if ($script:self.kind -eq 'git') { T 'selfTipGit' @($script:self.theirs) } else { T 'selfTipFiles' @($script:self.files.Count) }
+    $b.Visibility = 'Visible'
+}
+
+# ---- The update ----
+# The files named are fetched and checked, and only then put in place. How many.
+function Update-SelfFiles($files, $say = $null) {
+    $new = Join-Path $state 'update'
+    Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue
+    try {
+        foreach ($f in $files) {
+            if ($say) { & $say $f.path }
+            $bytes = Get-WebBytes ("https://raw.githubusercontent.com/$($script:selfRepo)/HEAD/" + [Uri]::EscapeUriString($f.path))
+            if ((Get-BlobId $bytes) -ne $f.sha) { throw "$($f.path) came other than GitHub's list says (the project may just have changed: try again)." }
+            $to = Join-Path $new ($f.path -replace '/', '\')
+            New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+            [IO.File]::WriteAllBytes($to, $bytes)
+        }
+        foreach ($f in $files) {
+            $to = Join-Path $PSScriptRoot ($f.path -replace '/', '\')
+            New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+            [IO.File]::Copy((Join-Path $new ($f.path -replace '/', '\')), $to, $true)
+        }
+    } finally { Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue }
+    @($files).Count
+}
+# The launcher again, once this one has closed: its program is made anew first if there is one
+# (it cannot be while it runs), then launcher.cmd opens what there is.
+function Restart-Self {
+    $root = $PSScriptRoot -replace "'", "''"
+    $do = "Wait-Process -Id $PID -ErrorAction SilentlyContinue; "
+    if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'VIctory-Launcher.exe')) { $do += "try { & '$root\build.ps1' | Out-Null } catch { }; " }
+    $do += "Start-Process -FilePath '$root\launcher.cmd' -WindowStyle Hidden"
+    Start-Process -FilePath 'powershell' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command `"$do`"" -WindowStyle Hidden
+    $window.Close()
+}
+function Complete-Self($key, $values) {
+    $script:self = $null; Show-Self
+    Add-History 'launcher' $key $values
+    if (Show-Ask (T 'askRestartTitle') (T 'askRestart') (T 'askRestartYes') (T 'askRestartNo')) { Restart-Self }
+}
+# The button: asks, and does it.
+function Invoke-SelfUpdate {
+    if (-not (Test-SelfNews)) { return }
+    if ($script:session -or $script:step -or $script:queue.Count) { Say (T 'selfBusy'); return }
+    $s = $script:self
+    $where = "github.com/$($script:selfRepo)"
+    if ($s.kind -eq 'git') {
+        if ("$(& $s.git -C $PSScriptRoot status --porcelain --untracked-files=no 2>$null)".Trim()) { Say (T 'selfDirty'); return }
+        if (-not (Show-Ask (T 'askSelfTitle') (T 'askSelfGit' @($s.theirs, $PSScriptRoot)) (T 'askSelfYes') (T 'askSelfNo'))) { return }
+        $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepSelf'; exe = $s.git; args = @('pull', '--ff-only', '--progress'); dir = $PSScriptRoot; then = { param($step) $script:selfDone = @{ key = 'hSelfGit'; values = @() } } })
+        return
+    }
+    $names = @($s.files | Select-Object -First 8 | ForEach-Object { "  $($_.path)" })
+    if ($s.files.Count -gt 8) { $names += '  ' + (T 'selfMore' @($s.files.Count - 8)) }
+    if (-not (Show-Ask (T 'askSelfTitle') (T 'askSelfFiles' @($where, $s.files.Count, ($names -join "`n"), $PSScriptRoot, "`n")) (T 'askSelfYes') (T 'askSelfNo'))) { return }
+    $window.Cursor = [Windows.Input.Cursors]::Wait
+    try {
+        $n = Update-SelfFiles $s.files { param($path) Say (T 'selfGet' @($path)); $window.Dispatcher.Invoke([Action] { }, [Windows.Threading.DispatcherPriority]::Background) }
+        Say (T 'selfDone' @($n))
+    } catch { Say (T 'selfFailed' @($_.Exception.Message)); return } finally { $window.Cursor = $null }
+    Complete-Self 'hSelf' @($n)
+}
+# -SelfUpdate check | apply: the same without a window, said in lines.
+function Invoke-SelfLine($what) {
+    $kind = Get-SelfKind
+    if ($kind -eq 'fork') { 'part of a fork: it is updated with that fork'; return }
+    if ($kind -eq 'git') {
+        $git = Get-SelfGit
+        if (-not $git) { 'a Git checkout, and Git was not found'; return }
+        $theirs = Compare-SelfGit $git ("$(& $git -C $PSScriptRoot ls-remote origin HEAD 2>$null | Select-Object -First 1)" -split '\s+')[0]
+        if (-not $theirs) { 'up to date (a Git checkout)'; return }
+        "newer on the remote: $theirs"
+        if ($what -ne 'apply') { return }
+        if ("$(& $git -C $PSScriptRoot status --porcelain --untracked-files=no 2>$null)".Trim()) { 'not updated: the checkout has changes of its own'; return }
+        & $git -C $PSScriptRoot pull --ff-only 2>&1 | ForEach-Object { "$_" }
+        return
+    }
+    try { $files = @(Compare-Self ([Text.Encoding]::UTF8.GetString((Get-WebBytes (Get-SelfTreeUrl))))) } catch { "not checked: $($_.Exception.Message)"; return }
+    if (-not $files.Count) { "up to date with github.com/$($script:selfRepo)"; return }
+    foreach ($f in $files) { "differs: $($f.path)" }
+    if ($what -ne 'apply') { return }
+    try { "replaced $(Update-SelfFiles $files) files" } catch { "not updated, nothing changed: $($_.Exception.Message)" }
+}
+
+$ui.SelfUpdate = $window.FindName('SelfUpdate')
+$ui.SelfUpdate.Add_Click({ Invoke-SelfUpdate })

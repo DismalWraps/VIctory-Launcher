@@ -12,7 +12,7 @@ foreach ($language in 'de', 'en') {
         de = @{
             hHistory = 'VERLAUF'; hClear = 'Verlauf leeren'
             historyNone = 'Noch nichts. Hier steht, was du mit dem Launcher gemacht hast: Sitzungen mit Dauer und Bildrate, Downloads und Builds, Prüfungen, Wechsel von Fork und Spielstand.'
-            hSession = '{0}: {1} gespielt, Ø {2:n1} fps aus {3:n0} Messwerten'; hSessionNone = '{0}: Sitzung von {1}, die Laufzeit hat keine Bildrate gemeldet'; hWithSave = 'Spielstand „{0}“'
+            hSessionSaid = '{0}: {1} gespielt, Ø {2:n1} fps aus {3:n0} Messwerten'; hSessionNone = '{0}: Sitzung von {1}, die Laufzeit hat keine Bildrate gemeldet'; hWithSave = 'Spielstand „{0}“'
             hStepDone = '{0}: fertig nach {1}'; hStepFailed = '{0}: mit Fehler {1} beendet'
             hCheck_same = 'Spieldateien geprüft: alle {0:n0} Dateien ({1:n1} GB) stimmen'; hCheck_differs = 'Spieldateien geprüft: {3} verändert, {4} fehlen, {5} unlesbar (von {0:n0} Dateien)'
             hCheck_recorded = 'Stand der Spieldateien festgehalten: {0:n0} Dateien ({1:n1} GB)'; hWithList = 'Prüfsummenliste „{0}“'
@@ -24,7 +24,7 @@ foreach ($language in 'de', 'en') {
         en = @{
             hHistory = 'HISTORY'; hClear = 'Clear the history'
             historyNone = 'Nothing yet. This is where what you did with the launcher is kept: sessions with their time and frame rate, downloads and builds, checks, changes of fork and save.'
-            hSession = '{0}: played {1}, {2:n1} fps on average of {3:n0} readings'; hSessionNone = '{0}: a session of {1}, the runtime said no frame rate'; hWithSave = 'save "{0}"'
+            hSessionSaid = '{0}: played {1}, {2:n1} fps on average of {3:n0} readings'; hSessionNone = '{0}: a session of {1}, the runtime said no frame rate'; hWithSave = 'save "{0}"'
             hStepDone = '{0}: done after {1}'; hStepFailed = '{0}: ended with error {1}'
             hCheck_same = 'Game files verified: all {0:n0} files ({1:n1} GB) match'; hCheck_differs = 'Game files verified: {3} changed, {4} missing, {5} unreadable (of {0:n0} files)'
             hCheck_recorded = 'State of the game files written down: {0:n0} files ({1:n1} GB)'; hWithList = 'list of checksums "{0}"'
@@ -47,7 +47,7 @@ function Get-HistoryText($h) {
             if ($h.set) { try { $said += Get-SummaryOf (ConvertTo-Table $h.set) } catch { } }
             if ("$($v[4])") { $said += T 'hWithSave' @("$($v[4])") }
             $more = $said -join '  ·  '
-            T 'hSession' @($v[0], (Format-Time $v[1]), [double]$v[2], [int]$v[3])
+            T 'hSessionSaid' @($v[0], (Format-Time $v[1]), [double]$v[2], [int]$v[3])
         }
         'hSessionNone' { T 'hSessionNone' @($v[0], (Format-Time $v[1])) }
         'hStepDone' { T 'hStepDone' @($v[0], (Format-Time $v[1])) }

@@ -51,6 +51,9 @@
 # launcher-history.ps1): sessions with their time and frame rate, builds, checks, changes.
 # The save a start uses is chosen too: the fork's own (nothing passed), or one kept by the
 # launcher under %LOCALAPPDATA%\VIctory-Launcher\saves (VICTORY_DATA_DIR), a new one among them.
+# The launcher updates itself when asked to (launcher-update.ps1): when the window opens it looks
+# whether its project on GitHub has another state than the files here, shows a button if so, and
+# fetches that state after a question.
 #
 # Nothing but the box of lines scrolls: on a desktop too small for the window, all of it is drawn
 # smaller.
@@ -71,6 +74,8 @@
 #   "Download and build" at once (it asks as the button does), and closes when that is done.
 # -MakeList <file> [-ListTitle <text>]: writes the list of checksums of the game chosen (for
 #   whoever makes a list to go with the launcher) and closes.
+# -SelfUpdate check: says whether the launcher's project on GitHub has another state than the files
+#   here; -SelfUpdate apply: fetches it (without asking), and closes.
 # For whoever changes it (with -Shot or -PrintStart no window is shown, nothing is started and
 # launcher.json is not written):
 #   -Shot -ShotOut <png>   the window laid out and rendered to a picture (-ShotSize 1280x700: as on a
@@ -87,12 +92,13 @@
 #                          (language=en or language=de sets the language; progress=0.42 shows the bar;
 #                          lines=60 writes so many lines as a step would; runtime=<folder> sets the fork;
 #                          ask=install with -Shot renders the question's card and not the window;
+#                          self=3 shows the button of the launcher's own update, ask=self its question;
 #                          saves=new, saves=copy, saves=rename:<name>, saves=delete, saves=use:<name> do that to
 #                          the launcher's saves (with -ConfigFile they are the folder saves\ beside that file,
 #                          and the history is history.json there);
 #                          tab=forks or tab=pc shows that tab, pick=<key> one of the forks, save=<name> a save;
 #                          dlss=quality and frameGen=2 are choices like the others)
-param([switch]$Shot, [string]$ShotOut = '', [switch]$Prepare, [switch]$Verify, [string]$MakeList = '', [string]$ListTitle = '', [string]$PcSpeed = '', [string]$Install = '', [switch]$Start, [string]$Run = '', [string]$PrintBuild = '', [switch]$PrintStart, [string]$ConfigFile = '', [string]$Poke = '', [string]$ShotSize = '')
+param([switch]$Shot, [string]$ShotOut = '', [switch]$Prepare, [switch]$Verify, [string]$MakeList = '', [string]$ListTitle = '', [string]$PcSpeed = '', [string]$Install = '', [switch]$Start, [string]$Run = '', [string]$PrintBuild = '', [switch]$PrintStart, [string]$ConfigFile = '', [string]$Poke = '', [string]$SelfUpdate = '', [string]$ShotSize = '')
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # What the launcher keeps is its own, whichever fork it starts.
@@ -109,7 +115,7 @@ $savedFile = if ($ConfigFile) { $ConfigFile } else { Join-Path $state 'launcher.
 $ownPictures = (Join-Path $state 'launcher-background.jpg'), (Join-Path $state 'launcher-background.png')
 $inv = [Globalization.CultureInfo]::InvariantCulture
 # (A picture or a printed line is not a session: what is saved stays as it is.)
-$keep = -not ($PrintStart -or $PrintBuild -or ($Shot -and -not $ConfigFile))
+$keep = -not ($PrintStart -or $PrintBuild -or $SelfUpdate -or ($Shot -and -not $ConfigFile))
 
 # What is chosen. The picture's values are the runtime's own spellings ('' = not passed at all).
 $config = @{
@@ -832,6 +838,7 @@ $card = try { (Get-CimInstance Win32_VideoController | Sort-Object AdapterRAM -D
         <RadioButton x:Name="TabHistoryPick" GroupName="tab" Style="{StaticResource Tab}"/>
       </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,14,0">
+        <Button x:Name="SelfUpdate" Style="{StaticResource Ghost}" Visibility="Collapsed" Foreground="#ffd166" FontWeight="Bold" Margin="0,0,14,0"/>
         <Button x:Name="LangDe" Style="{StaticResource Ghost}" Content="Deutsch"/>
         <Button x:Name="LangEn" Style="{StaticResource Ghost}" Content="English" Margin="6,0,14,0"/>
         <Button x:Name="BgPick" Style="{StaticResource Ghost}"/>
@@ -1472,6 +1479,7 @@ function Set-Texts {
     }
     $ui.LangDe.Opacity = $(if ($config.language -eq 'de') { 1 } else { 0.55 }); $ui.LangEn.Opacity = $(if ($config.language -eq 'en') { 1 } else { 0.55 })
     $ui.WinMin.ToolTip = T 'winMin'; $ui.WinClose.ToolTip = T 'winClose'
+    if ($ui.SelfUpdate) { Show-Self }
     $ui.TabPlayPick.Content = T 'tabPlay'; $ui.TabForksPick.Content = T 'tabForks'; $ui.TabPcPick.Content = T 'tabPc'; $ui.Stop2.Content = T 'stop'
     $ui.TabSavesPick.Content = T 'tabSaves'; $ui.TabHistoryPick.Content = T 'tabHistory'
     Show-Saves
@@ -2172,6 +2180,7 @@ $timer.Add_Tick({
     Step-Session
     if ($Start -and $script:startedHere -and -not $script:session) { $window.Close(); return }
     Step-Forks
+    Step-Self
     Step-Pc
     $s = $script:step
     if ($null -eq $s) {
@@ -2314,6 +2323,8 @@ $window.Add_Closing({ $timer.Stop(); Read-Form; Complete-Session; Save-Config })
 # The saves' tab, and what was done.
 . (Join-Path $PSScriptRoot 'launcher-saves.ps1')
 . (Join-Path $PSScriptRoot 'launcher-history.ps1')
+# The web, and the launcher's own update.
+. (Join-Path $PSScriptRoot 'launcher-update.ps1')
 
 Set-Texts
 Show-Backdrop
@@ -2324,6 +2335,8 @@ Set-Busy $false
 Show-Start
 # (Opened on the steps as long as the game or a fork is missing.)
 Set-Tab $(if (Test-Ready) { 'play' } else { 'guide' })
+if ($SelfUpdate) { Invoke-SelfLine $SelfUpdate; exit 0 }
+Start-SelfCheck
 
 # For whoever changes it: clicks by name, as the mouse would make them (pills and switches, and
 # choices as key=value; background=<file> takes a picture, background= removes it). Nothing that
@@ -2338,11 +2351,14 @@ if ($Poke) {
         if ($key -eq 'tab') { Set-Tab $value; continue }
         # (ask=install or ask=uninstall with -Shot: the question's card as a picture, in place of the window.)
         if ($key -eq 'ask' -and $Shot) {
-            if ($value -eq 'uninstall') { $null = Show-Ask (T 'askUninstallTitle' @('Example')) (T 'askUninstall' @('D:\forks\owner-example', 'Example', "`n")) (T 'askUninstallYes') (T 'askNo') $ShotOut }
+            if ($value -eq 'self') { $null = Show-Ask (T 'askSelfTitle') (T 'askSelfFiles' @("github.com/$($script:selfRepo)", 3, "  launcher.ps1`n  launcher-forks.ps1`n  README.md", 'D:\VIctory-Launcher', "`n")) (T 'askSelfYes') (T 'askSelfNo') $ShotOut }
+            elseif ($value -eq 'uninstall') { $null = Show-Ask (T 'askUninstallTitle' @('Example')) (T 'askUninstall' @('D:\forks\owner-example', 'Example', "`n")) (T 'askUninstallYes') (T 'askNo') $ShotOut }
             else { $null = Show-Ask (T 'askInstallTitle' @('Example')) (T 'askInstall' @('Example', 'https://github.com/owner/example.git', "`n")) (T 'askInstallYes') (T 'askNo') $ShotOut }
             exit 0
         }
         if ($key -eq 'pick') { Select-Fork $value; continue }
+        # (self=3: the button of the launcher's own update, as with so many files differing.)
+        if ($key -eq 'self') { $script:self = @{ kind = 'files'; theirs = ''; error = ''; files = @(1..[int]$value | ForEach-Object { @{ path = "file-$_"; sha = '' } }) }; Show-Self; continue }
         if ($key -eq 'save') { $config.save = $value; Show-Saves; Update-Form; continue }
         if ($key -eq 'saves') { $what, $name = $value -split ':', 2; if ($what -eq 'use') { Use-Save "$name" } else { Invoke-Save $what $name }; continue }
         if ($key -eq 'language') { if ($value -in 'de', 'en') { Set-Language $value } else { throw "-Poke: language is de or en" }; continue }
