@@ -83,7 +83,7 @@ $w.Flush()
 [IO.File]::WriteAllBytes($icon, $file.ToArray())
 
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path $compiler)) { throw "The C# compiler of the .NET Framework was not found: $compiler" }
+if (-not (Test-Path -LiteralPath $compiler)) { throw "The C# compiler of the .NET Framework was not found: $compiler" }
 $engine = [psobject].Assembly.Location
 # What the program says of itself (its file's properties): its name, what it is for and the
 # launcher's version, read from launcher.ps1. A program file that says nothing of itself is what
@@ -106,4 +106,4 @@ try {
     & $compiler /nologo /target:winexe /platform:x64 /optimize+ "/out:$Out" "/win32icon:$icon" "/reference:$engine" (Join-Path $PSScriptRoot 'launcher-host.cs') $about
     if ($LASTEXITCODE -ne 0) { throw "The compiler ended with $LASTEXITCODE" }
 } finally { Remove-Item -LiteralPath $about -ErrorAction SilentlyContinue }
-"built $Out ($((Get-Item $Out).Length) bytes, version $version), symbol $icon"
+"built $Out ($((Get-Item -LiteralPath $Out).Length) bytes, version $version), symbol $icon"

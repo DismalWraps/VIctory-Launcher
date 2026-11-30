@@ -7,15 +7,18 @@
 #
 # The update: when the window opens, the launcher looks whether its project on GitHub ($selfRepo)
 # has another state than the files here, and shows a button at the top right if so. Nothing is
-# changed before the question behind that button is answered with yes.
+# changed before the question behind that button is answered with yes. The look at the start can
+# be turned off (the switch on the Forks tab, `updateCheck` in launcher.json): then nothing is
+# asked of the network when the window opens, and "Check for updates" on the Forks tab looks for
+# the launcher's own update too when it is pressed, whatever the switch says.
 #   - A folder of plain files (a download). Which state is looked at depends on what was
 #     downloaded: the finished package of a release (the program, without what it is built from)
 #     follows the project's latest release; the code (build.ps1 and launcher-host.cs are there)
 #     follows the project's newest state, as it does where there is no release. Files that are
 #     that newest state are ahead of the release and left alone. GitHub's list of that state's files is
 #     fetched, with the checksum Git has of each; a file here that Git would give another
-#     checksum is one to fetch, and so is a missing one that the launcher runs (launcher*.ps1,
-#     launcher.cmd, checksums\*). What a download need not have (pictures of the README, what the
+#     checksum is one to fetch, and so is a missing one that the launcher runs or reads
+#     (launcher*.ps1, its list launcher-forks.json, launcher.cmd, checksums\*). What a download need not have (pictures of the README, what the
 #     program is built from) is not missed. Each file is fetched, checked against that checksum,
 #     and only when all of them are there and right are they put in place. A file the project no
 #     longer has is left.
@@ -34,6 +37,7 @@ $script:selfRepo = 'DismalWraps/VIctory-Launcher'
 $script:self = $null      # what the last look found: kind, files (path and checksum each), theirs, error
 $script:selfAsk = $null   # the look on its way
 $script:selfDone = $null  # an update a step made, to be said once that step is over
+$script:selfAsked = $false  # the look on its way was asked for with a button: what it finds is said in the lines
 
 foreach ($language in 'de', 'en') {
     $more = @{
@@ -49,6 +53,10 @@ foreach ($language in 'de', 'en') {
             selfNoGit = 'Git wurde nicht gefunden: der Launcher hier ist ein Git-Checkout und wird mit Git aktualisiert.'
             askRestartTitle = 'Launcher neu starten?'; askRestart = 'Der neue Stand gilt ab dem nächsten Start des Launchers.'; askRestartYes = 'Jetzt neu starten'; askRestartNo = 'Später'
             stepSelf = 'Launcher aktualisieren'; hSelf = 'Launcher aktualisiert: {0} Dateien ersetzt'; hSelfGit = 'Launcher aktualisiert (git pull)'
+            hUpdates = 'LAUNCHER-UPDATES'; updateCheck = 'Beim Start nach Updates sehen'
+            updateCheckTag = 'Wenn das Fenster aufgeht, fragt der Launcher GitHub einmal, ob es von ihm einen neueren Stand gibt (er nennt dabei nur das Projekt). Aus: Beim Start geht nichts ins Netz; „Auf Updates prüfen“ oben sieht nach, wenn du es drückst.'
+            selfNews = 'Vom Launcher gibt es auf GitHub einen neueren Stand: Der Knopf „Launcher-Update“ oben rechts holt ihn.'; selfCurrent = 'Der Launcher ist auf dem Stand von GitHub.'
+            selfNotChecked = 'Ob es ein Update des Launchers gibt, ließ sich nicht prüfen: {0}'; selfInFork = 'Der Launcher liegt in einem Fork und kommt mit ihm: Er aktualisiert sich nicht selbst.'
         }
         en = @{
             selfButton = 'Launcher update'; selfTipFiles = '{0} of the launcher''s files are different in the latest state on GitHub. Click to fetch them.'; selfTipGit = 'GitHub has a newer state of the launcher ({0}). Click to fetch it.'
@@ -62,6 +70,10 @@ foreach ($language in 'de', 'en') {
             selfNoGit = 'Git was not found: the launcher here is a Git checkout and is updated with Git.'
             askRestartTitle = 'Restart the launcher?'; askRestart = 'The new state is used from the launcher''s next start.'; askRestartYes = 'Restart now'; askRestartNo = 'Later'
             stepSelf = 'Update the launcher'; hSelf = 'Launcher updated: {0} files replaced'; hSelfGit = 'Launcher updated (git pull)'
+            hUpdates = 'LAUNCHER UPDATES'; updateCheck = 'Look for updates at start'
+            updateCheckTag = 'When the window opens, the launcher asks GitHub once whether there is a newer state of it (naming the project and nothing else). Off: nothing goes to the network at the start; "Check for updates" above looks when you press it.'
+            selfNews = 'GitHub has a newer state of the launcher: the button "Launcher update" at the top right fetches it.'; selfCurrent = 'The launcher is at the state GitHub has.'
+            selfNotChecked = 'Whether there is an update of the launcher could not be looked up: {0}'; selfInFork = 'The launcher lies in a fork and comes with it: it does not update itself.'
         }
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
@@ -183,8 +195,8 @@ function Compare-Self($json) {
         if ($path -notmatch '^[A-Za-z0-9_.][A-Za-z0-9_. /-]*$' -or $path.Contains('..') -or $path -match '(^|/)\.git(/|$)' -or "$($e.sha)" -notmatch '^[0-9a-f]{40}$') { continue }
         $file = Join-Path $PSScriptRoot ($path -replace '/', '\')
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
-            # (Missing: fetched if the launcher runs it; a download need not have the rest.)
-            if ($path -match '^launcher[^/]*\.ps1$|^launcher\.cmd$|^checksums/[^/]+$') { $differs += @{ path = $path; sha = "$($e.sha)" } }
+            # (Missing: fetched if the launcher runs or reads it; a download need not have the rest.)
+            if ($path -match '^launcher[^/]*\.ps1$|^launcher-forks\.json$|^launcher\.cmd$|^checksums/[^/]+$') { $differs += @{ path = $path; sha = "$($e.sha)" } }
             continue
         }
         $same = $false
@@ -244,10 +256,18 @@ function Compare-SelfGit($git, $theirs) {
     if ($LASTEXITCODE -eq 0) { return '' }
     $theirs.Substring(0, 7)
 }
-# The look, when the window opens (not for a picture, a printed line or a run that closes by itself).
-function Start-SelfCheck {
-    if ($script:selfAsk -or -not $keep -or $Shot -or $Prepare -or $Verify -or $MakeList -or $Start -or $Install -or $Run) { return }
+# The look. When the window opens: not for a picture, a printed line or a run that closes by
+# itself, and not where it is turned off (`updateCheck` in launcher.json, the switch on the Forks
+# tab): nothing is asked of the network then. With -Asked ("Check for updates" was pressed) it
+# looks whatever that switch says, and what it finds is said in the lines as well (Step-Self).
+function Start-SelfCheck([switch]$Asked) {
+    if (-not $keep -or $Shot) { return }
+    # (A look that is on its way already is the one whose answer is said.)
+    if ($script:selfAsk) { if ($Asked) { $script:selfAsked = $true }; return }
+    if (-not $Asked -and (-not $config.updateCheck -or $Prepare -or $Verify -or $MakeList -or $Start -or $Install -or $Run)) { return }
     $kind = Get-SelfKind
+    if ($Asked -and $kind -eq 'fork') { Say (T 'selfInFork'); return }
+    if ($Asked -and $kind -eq 'git' -and -not (Get-SelfGit)) { Say (T 'selfNoGit'); return }
     if ($kind -eq 'files') {
         # (The code follows the newest state; a release's package is first asked which release is the latest.)
         $script:selfAsk = if (Test-SelfSource) { @{ kind = 'files'; ref = 'HEAD'; web = Start-Web (Get-SelfTreeUrl 'HEAD') } } else { @{ kind = 'files'; ref = ''; web = Start-Web (Get-SelfReleaseUrl) } }
@@ -257,11 +277,12 @@ function Start-SelfCheck {
         if (-not $git) { return }
         try {
             $out = Join-Path $state ('web-' + [guid]::NewGuid().ToString('n') + '.tmp')
-            $p = Start-Process -FilePath $git -ArgumentList '-C', ('"{0}"' -f $PSScriptRoot), 'ls-remote', 'origin', 'HEAD' -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+            $p = Start-Process -FilePath $git -ArgumentList '-C', ('"{0}"' -f (Get-Quotable $PSScriptRoot)), 'ls-remote', 'origin', 'HEAD' -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
             $null = $p.Handle
             $script:selfAsk = @{ kind = 'git'; git = $git; process = $p; out = $out }
         } catch { }
     }
+    $script:selfAsked = [bool]$Asked -and [bool]$script:selfAsk
 }
 # (Each look of the window's timer.)
 function Step-Self {
@@ -294,6 +315,16 @@ function Step-Self {
         $script:self = $found
     }
     Show-Self
+    # (Asked for with a button: what came of it is said, also where that is nothing new.)
+    if ($script:selfAsked) {
+        $script:selfAsked = $false
+        Say $(if (Test-SelfNews) { T 'selfNews' } elseif ($script:self.error) { T 'selfNotChecked' @($script:self.error) } else { T 'selfCurrent' })
+    }
+}
+# (The switch on the Forks tab: whether the launcher looks for its own update when the window opens.)
+function Show-UpdateCheck {
+    $ui.HUpdates.Text = T 'hUpdates'
+    $ui.UpdateCheck.Content = T 'updateCheck'; $ui.UpdateCheck.Tag = T 'updateCheckTag'; $ui.UpdateCheck.IsChecked = [bool]$config.updateCheck
 }
 function Test-SelfNews { $script:self -and ($script:self.files.Count -or $script:self.theirs) }
 function Show-Self {
@@ -333,7 +364,7 @@ function Restart-Self {
     $do = "Wait-Process -Id $PID -ErrorAction SilentlyContinue; "
     if (-not (@('VIctory-Launcher.exe', 'build.ps1', 'launcher-host.cs') | Where-Object { -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $_)) })) { $do += "try { & '$root\build.ps1' | Out-Null } catch { }; " }
     $do += "Start-Process -FilePath '$root\launcher.cmd' -WindowStyle Hidden"
-    Start-Process -FilePath 'powershell' -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command `"$do`"" -WindowStyle Hidden
+    Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command `"$do`"" -WindowStyle Hidden
     $window.Close()
 }
 function Complete-Self($key, $values) {
@@ -402,3 +433,4 @@ function Invoke-SelfLine($what) {
 
 $ui.SelfUpdate = $window.FindName('SelfUpdate')
 $ui.SelfUpdate.Add_Click({ Invoke-SelfUpdate })
+$ui.UpdateCheck.Add_Click({ param($from, $e) $config.updateCheck = [bool]$from.IsChecked; Save-Config })

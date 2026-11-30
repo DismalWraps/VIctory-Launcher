@@ -48,10 +48,13 @@ function Show-Guide {
     if ($script:tab -ne 'guide') { return }
     if (-not $script:tools) { Find-Tools }
     $panel = $ui.GuideSteps; $panel.Children.Clear(); $script:guideButtons = @{}
+    # (A settings file that could not be read and was moved aside: said here too, where the launcher then opens.)
+    if ($script:brokenAt) { $note = New-Text (Get-BrokenText) 12 1 '#ffd166' -Wrap; $note.Margin = New-Edge 0 0 0 14; [void]$panel.Children.Add($note) }
     $game = [bool](Get-Game); $fork = [bool]$script:victory
     $need = @(Get-Missing)
     $can = $fork -and ($script:can.shaders -or $script:can.warm)
-    $prepared = $fork -and (-not $script:can.shaders -or "$($script:fork.translated)" -eq $script:version) -and (-not $script:can.warm -or "$($script:fork.warmed)" -eq $script:version)
+    # (A warm-up with nothing to build yet, launcher.ps1's Test-PipelineBook, is not a step that is still open.)
+    $prepared = $fork -and (-not $script:can.shaders -or "$($script:fork.translated)" -eq $script:version) -and (-not $script:can.warm -or "$($script:fork.warmed)" -eq $script:version -or (Test-PipelineBook) -eq $false)
     $steps = @(
         @{ key = 'Game'; done = $game; say = $(if ($game) { $ui.Exe.Text.Trim() } else { T 'gGameSay' }); show = $true }
         # (With a fork already there, tools are for a later one: not a step that is in the way.)

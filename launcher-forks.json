@@ -1,0 +1,5 @@
+{
+  "schema": 1,
+  "about": "The launcher's own list of projects, read by launcher-forks.ps1 (README.md, 'The launcher's own list'). An entry of forks: repo (owner/name on GitHub) or url (an https Git link), and optionally name, branch, gpu (nvidia, amd, intel), minVramGb, maxVramGb, minRamGb, minBuild, note, build, pin (tag, asset and sha256 of a release, or commit). The launcher names no project by itself: the list is empty until it is filled.",
+  "forks": []
+}

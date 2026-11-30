@@ -3,9 +3,12 @@
 #
 # What it reads: Windows, the processor (its name, cores, whether it has AVX2, which the title's
 # code uses), the memory, the graphics card and its own memory (from the registry: Windows'
-# other figure stops at 4 GB), the room left on the drives the launcher writes to. It then runs
-# one thread for about a second (copying and summing memory, what the runtime's own threads
-# mostly do) to compare this processor with the one the figures below were measured on.
+# other figure stops at 4 GB), the room left on the drives the launcher writes to. It asks
+# Windows whether a Direct3D 12 device of feature level 12_0 could be made on the card it takes
+# first (asked with no place to put one, so none is made); the mesh shaders the runtime needs
+# beyond that are not asked for. It then runs one thread for about a second (copying and summing
+# memory, what the runtime's own threads mostly do) to compare this processor with the one the
+# figures below were measured on.
 #
 # What it says is an estimate from one set of measurements, and says so: the fork this launcher
 # was made in, on a GeForce RTX 5090 (32 GB) with a Ryzen 7 9800X3D, 2026-11-28. There the
@@ -57,6 +60,10 @@ foreach ($language in 'de', 'en') {
             cardNoSwitch = 'Dieser Fork hat keinen Schalter für die Wahl der Karte. Windows kann sie je Programm festlegen (Einstellungen › Anzeige › Grafik).'; cardOpen = 'Grafikeinstellungen von Windows öffnen'
             lossless = 'Lossless Scaling mit dem Spiel starten'; losslessTag = 'Der Launcher öffnet es vor dem Spiel. Skaliert wird mit seiner Tastenkombination (Standard: Strg+Alt+S), sobald das Spielfenster vorn ist, oder über ein Profil für victory.exe darin.'
             losslessStarted = 'Lossless Scaling geöffnet.'; outOpenNvidia = 'NVIDIA App öffnen'; outOpenAmd = 'AMD Software öffnen'
+            pcD3d = 'Direct3D 12'; pcAt_d3d = 'Direct3D 12'; okD3d = 'Funktionsebene 12_0 verfügbar'; badD3d = 'Funktionsebene 12_0 nicht verfügbar ({0})'; d3dNoDll = 'd3d12.dll fehlt'
+            noteD3d = 'Die Mesh-Shader, die die Laufzeit auch braucht, prüft das nicht.'
+            hintD3d = 'Grafiktreiber und Windows aktualisieren. Die Laufzeit braucht eine Karte, die Direct3D 12 mit Mesh-Shadern kann.'
+            d3dOpen = '✗ Direct3D 12 war beim PC-Check nicht verfügbar: Grafiktreiber und Windows aktualisieren, dann im Tab PC-CHECK neu prüfen.'
         }
         en = @{
             hPc = 'THIS COMPUTER'; hAdvice = 'RECOMMENDATION'; pcAgain = 'Check again'; pcApply = 'Apply the recommendation'; pcMeasuring = 'Measuring the processor for about a second …'
@@ -99,6 +106,10 @@ foreach ($language in 'de', 'en') {
             cardNoSwitch = 'This fork has no switch for choosing the card. Windows can set it for each program (Settings › Display › Graphics).'; cardOpen = 'Open Windows'' graphics settings'
             lossless = 'Start Lossless Scaling with the game'; losslessTag = 'The launcher opens it before the game. It scales with its key combination (Ctrl+Alt+S by default) once the game''s window is in front, or through a profile for victory.exe in it.'
             losslessStarted = 'Lossless Scaling opened.'; outOpenNvidia = 'Open the NVIDIA app'; outOpenAmd = 'Open AMD Software'
+            pcD3d = 'Direct3D 12'; pcAt_d3d = 'Direct3D 12'; okD3d = 'feature level 12_0 available'; badD3d = 'feature level 12_0 not available ({0})'; d3dNoDll = 'd3d12.dll is missing'
+            noteD3d = 'The mesh shaders the runtime needs as well are not checked by this.'
+            hintD3d = 'Update the graphics driver and Windows. The runtime needs a card that can do Direct3D 12 with mesh shaders.'
+            d3dOpen = '✗ Direct3D 12 was not available in the PC check: update the graphics driver and Windows, then check again on the PC CHECK tab.'
         }
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
@@ -167,6 +178,13 @@ $script:pcWork = {
     } catch { }
     if (-not $pc.cards.Count) { try { foreach ($v in Get-CimInstance Win32_VideoController) { $pc.cards += @{ name = "$($v.Name)"; memory = [double]$v.AdapterRAM; driver = "$($v.DriverVersion)" } } } catch { } }
     $pc.card = $pc.cards | Sort-Object { -$_.memory } | Select-Object -First 1
+    & $at 0.66 'd3d'
+    # Direct3D 12 on the card Windows takes first: 'yes', or 'no' with Windows' number for why
+    # (none where there is no d3d12.dll to ask); '' where it could not be asked at all. Only
+    # asked: no device is made.
+    $pc.d3d12 = ''; $pc.d3d12Why = ''
+    try { $answer = [VIctoryLauncher.Pc]::Direct3D12(); if ($answer -ge 0) { $pc.d3d12 = 'yes' } else { $pc.d3d12 = 'no'; $pc.d3d12Why = '0x' + $answer.ToString('X8') } }
+    catch { $why = $_.Exception; if ($why.InnerException) { $why = $why.InnerException }; if ($why -is [DllNotFoundException] -or $why -is [EntryPointNotFoundException]) { $pc.d3d12 = 'no' } }
     & $at 0.7 'disks'
     # The drives the launcher writes to: its own folder (caches, saves) and where forks are built.
     $seen = @{}
@@ -243,7 +261,11 @@ function Show-Pc {
         [void]$facts.Children.Add($g)
     }
     $windows = $pc.x64 -and $pc.build -ge 17763
-    & $fact (T 'pcWindows') $pc.os $(if (-not $windows) { '✗' } elseif ($pc.build -lt 22000) { '!' } else { '✓' }) $(if (-not $windows) { T 'badWindows' } elseif ($pc.build -lt 22000) { T 'noteWindows10' } else { T 'okWindows' })
+    # (Under Windows 10, of the fork in use: that the newer Direct3D 12 it needs is not beside its
+    # program, in place of the general note, and as short: the whole of it is said with the fork.
+    # Looked for now, not at the check: launcher-forks.ps1.)
+    $lacks = if ($windows -and $script:victory -and (Get-AgilityNote $script:victory)) { T 'w10Open' } else { '' }
+    & $fact (T 'pcWindows') $pc.os $(if (-not $windows) { '✗' } elseif ($pc.build -lt 22000 -or $lacks) { '!' } else { '✓' }) $(if (-not $windows) { T 'badWindows' } elseif ($lacks) { $lacks } elseif ($pc.build -lt 22000) { T 'noteWindows10' } else { T 'okWindows' })
     $cpuNote = @($(if ($pc.avx2) { T 'okAvx2' } else { T 'badAvx2' })) + @($(if ($pc.threads -lt 8) { T 'noteThreads' })) | Where-Object { $_ }
     & $fact (T 'pcCpu') "$($pc.cpu)  ·  $(T 'pcCores' @($pc.cores, $pc.threads))" $(if (-not $pc.avx2) { '✗' } elseif ($pc.threads -lt 8) { '!' } else { '✓' }) ($cpuNote -join ' ')
     & $fact (T 'pcSpeed') $(if ($pc.speed) { T 'pcSpeedSaid' @(100 * [double]$pc.speed / $pcReference.speed) } else { T 'pcMeasuring' }) $(if (-not $pc.speed) { '…' } elseif ($pc.speed / $pcReference.speed -lt 0.6) { '!' } else { '✓' }) ''
@@ -281,6 +303,11 @@ function Show-Pc {
         }
         Add-Cell $g 1 $label; Add-Cell $g 2 $side
         [void]$facts.Children.Add($g)
+    }
+    # Direct3D 12, as the check asked Windows (a result kept from before it asked says nothing of it).
+    if ("$($pc.d3d12)") {
+        $can = "$($pc.d3d12)" -eq 'yes'
+        & $fact (T 'pcD3d') $(if ($can) { T 'okD3d' } else { T 'badD3d' @($(if ("$($pc.d3d12Why)") { "$($pc.d3d12Why)" } else { T 'd3dNoDll' })) }) $(if ($can) { '✓' } else { '✗' }) $(if ($can) { T 'noteD3d' } else { T 'hintD3d' })
     }
     foreach ($d in $pc.disks) { $free = $d.free / 1GB; & $fact (T 'pcDisk') (T 'pcDiskSaid' @($d.root, $free)) $(if ($free -ge 25) { '✓' } else { '!' }) $(if ($free -ge 25) { T 'okDisk' } else { T 'badDisk' }) }
     if ($pc.at) { $ui.PcWhen.Text = T 'pcFrom' @($(try { [datetime]::ParseExact("$($pc.at)", 'yyyy-MM-dd HH:mm', $inv).ToString((T 'date')) } catch { "$($pc.at)" })) }
@@ -329,8 +356,8 @@ function Set-PcTexts {
     $ui.PcApply.Content = T 'pcApply'
     Show-Pc
 }
-# The measure of one core and the look for a processor feature, as a type of its own. Its text is
-# kept, since the check adds it on a thread of its own.
+# The measure of one core, the look for a processor feature and the question about Direct3D 12,
+# as a type of its own. Its text is kept, since the check adds it on a thread of its own.
 $script:pcTypeText = @'
 using System;
 using System.Diagnostics;
@@ -343,6 +370,16 @@ namespace VIctoryLauncher
     {
         [DllImport("kernel32.dll")] static extern bool IsProcessorFeaturePresent(uint feature);
         public static bool Has(uint feature) { return IsProcessorFeaturePresent(feature); }
+
+        // Whether a Direct3D 12 device of feature level 12_0 could be made on the card Windows takes
+        // first: asked with no place to put the device, so none is made. 0 or more says yes (1 is
+        // what Windows answers then), less than 0 is its number for why not.
+        [DllImport("d3d12.dll", ExactSpelling = true)] static extern int D3D12CreateDevice(IntPtr card, int level, ref Guid kind, IntPtr device);
+        public static int Direct3D12()
+        {
+            Guid device = new Guid("189819f1-1db6-4b57-be54-1821339b85f7");
+            return D3D12CreateDevice(IntPtr.Zero, 0xc000, ref device, IntPtr.Zero);
+        }
         public static volatile bool Done;
         public static double Score;
 
@@ -425,7 +462,8 @@ function Step-Pc {
     $script:pcWorking = $null; $script:pcMeasuring = $false
     try {
         $found = Use-PcResult (@($w.shell.EndInvoke($w.handle)) | Select-Object -Last 1)
-        if ($found) { $script:pc = $found; $config.pcFacts = $found; Save-Config }
+        # (PREPARATION says it too where Direct3D 12 is not to be had: its lines are made anew.)
+        if ($found) { $script:pc = $found; $config.pcFacts = $found; Save-Config; Show-Ready }
         elseif ($w.shell.Streams.Error.Count) { $script:pcFailed = "$($w.shell.Streams.Error[0])" }
     } catch { $script:pcFailed = $_.Exception.Message } finally { $w.shell.Dispose() }
     Show-Pc

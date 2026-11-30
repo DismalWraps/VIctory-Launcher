@@ -1,0 +1,59 @@
+# Third-party notices
+
+VIctory Launcher is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)). The parts named below follow work of others closely, and that work's own notice is given here as its licence asks.
+
+## Whiplash Launcher
+
+Copyright (c) 2026 JordanFromIT. MIT License.
+
+What follows it closely:
+
+| Here | Follows, in the Whiplash Launcher |
+| --- | --- |
+| `launcher-firewall.ps1` (the whole script, with its functions `Test-OwnRule` and `Get-OwnRules`) | `Set-WhiplashContainment.ps1`: the check for an administrator's rights and for a whole path, removing one's own rules by name and program, the two `New-NetFirewallRule` calls, the list of profiles |
+| `$script:netWork` in `launcher.ps1` (what the launcher reads of Windows Firewall) | `Get-ContainmentFromRules` and `Get-ContainmentState` in `lib\Machine.ps1`: which rules count as a block of a program, and whether the firewall is on for the current profiles |
+
+Other features took their ideas from it and are written anew, with a design of their own: the backup of the saves before a start (`launcher-saves.ps1`; its `lib\Backup.ps1`), the log package and its replacements (`launcher-history.ps1`; its `lib\Bundle.ps1`), and the memory guard (`launcher.ps1`; its `lib\Run.ps1`).
+
+```
+MIT License
+
+Copyright (c) 2026 JordanFromIT
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## XSEmu
+
+The launcher of XSEmu (https://github.com/zortos293/XSEmu, its folder `launcher\src`). GPL-3.0-or-later, the licence of this launcher too (see [LICENSE](LICENSE)). Its `LICENSE` and `README.md` name no copyright holder of their own: the copyright is its authors' (zortos293 and the contributors to XSEmu), and its README credits ivall and the XCL contributors for what XSEmu started from.
+
+Nothing of it is copied: it is C++ with Qt, and what follows it here is written anew in PowerShell (and in the C# that PowerShell compiles for the calls to Windows), on 2026-11-30. What follows it closely (the last five rows are ideas of its design taken over, with no line of its code):
+
+| Here | Follows, in XSEmu's launcher |
+| --- | --- |
+| `VIctoryLauncher.Session` (`$script:sessionText`) with `Join-Session`, `Get-SessionProcesses`, `Stop-Session` and `Stop-SessionNow` in `launcher.ps1`: a session's programs in a job object, the list of the job's processes, a close asked of the session's windows first and the job ended after a time given | `core\ProcessTree.cpp` (`ProcessTree`, `onStarted`, `killTree`, `pids`), `core\NativeWindow.cpp` (`requestClose`) and `stop` / `stopGraceMs` in `core\Runner.h`. Here the job is not ended when the launcher closes, and where there is no job the processes are found by their parents |
+| `Install-Release`, `Switch-Release` and `Restore-Release` in `launcher-forks.ps1`: a version unpacked into a folder beside the installed one, the step down into an archive's one top folder, the installed one renamed to `.old`, put back where a step fails, an install record, and the way back to the version before | `RunnerInstall::finishInstall` in `core\RunnerInstall.cpp`, and the rollback it names |
+| `ConvertFrom-GameConfig`, `ConvertFrom-XmlText` and `Read-GameConfig` in `launcher.ps1`: how `MicrosoftGame.config` is read (UTF-8, or UTF-16 with its mark; comments left out; a value found as text behind `Name="` in `<Tag ...>`; `ms-resource:` names not taken; which values are read) | `GameManifest::decode`, `attrs` and `findIn` in `core\GameManifest.cpp`, and `Library::readGame` in `core\Library.cpp` |
+| `Test-PlayStyle` and the `--set NAME=VALUE` arguments in `Get-StartCommand` in `launcher.ps1`: that a program started with `play` drops the `VICTORY_*` variables it inherits and takes its switches that way | the description of VIctory-NVIDIA and Whiplash (NVIDIA) in `core\Runner.cpp` |
+| `Get-PipelineBook` in `launcher.ps1`: that a warm-up builds from `pipelines\known-pipelines.bin` under the cache folder, and has nothing to do before a session has written it | the `precache` entries of the VIctory runners in `core\Runner.cpp` |
+| `launcher-forks.json` and `Read-Known`, `Read-KnownEntry`, `Import-Known` and `Get-Entries` in `launcher-forks.ps1`: a list of projects kept as data apart from the code, each entry with its repository, its branch, whose cards it is made for, what it needs at least, a note, how it is built and the version it is pinned to; what the user added by hand kept apart from it and put together with it when the list is shown | the fields of `RunnerSpec` in `core\Runner.h` and the list built in `core\Runner.cpp` (`Runners::curated`, `applyFeed`: a JSON file that re-pins entries); `CustomRunner::victory` in `core\CustomRunner.cpp` and `RunnerManager::specs` in `core\RunnerManager.cpp` (the user's own runners beside the curated ones). There the list is compiled in and moves with the launcher; here it is a file beside the scripts that moves with the launcher's update, it comes empty, and the user's settings go before it |
+| `Read-Pin`, `Get-Pin`, `Set-Pin`, `Clear-Pin` and the pinned release in `Get-ReleaseAsset` and `Install-Release` in `launcher-forks.ps1`: a release pinned by its tag, its file and that file's SHA-256, the file fetched from the release's download address, compared with the pinned SHA-256 before anything is unpacked and refused where it differs; a pin shown with the project | `releaseTag`, `assetName`, `assetSha256`, `pinnedVersion`, `isPinned` and `downloadUrl` in `core\Runner.h` and `core\Runner.cpp`; the check at the end of `RunnerInstall::download` in `core\RunnerInstall.cpp`; "pinned ..." in `RunnerUi::repoLine` in `pages\RunnerUi.cpp`. Pinning the installed version from its install record, and leaving a pin, are this launcher's own |
+| The pinned commit in `Install-Fork` in `launcher-forks.ps1`: the commit fetched by its whole checksum, the checkout set to it, and nothing built where the checkout is not at it | `commit` in `core\Runner.h`; `RunnerInstall::fetchFrom` and `RunnerInstall::pinMismatch` in `core\RunnerInstall.cpp` |
+| `Get-Recommended`, `Get-RecommendedText` and `Get-CardMaker` in `launcher-forks.ps1`: one entry at most marked as recommended for this PC, from hints kept with the entries (the card's maker, a window of the card's memory, the PC's memory) compared with what was read of the PC, with the reason said | `recommendFor`, `recommendMinRamBytes`, `recommendMinVramBytes`, `recommendMaxVramBytes` and `recommendWhy` in `core\Runner.h`, `Runners::recommend` there, `HardwareInfo::read` in `core\HardwareInfo.cpp`, and `RunnerUi::recommendation` and `recommendedBadge` in `pages\RunnerUi.cpp`. The order among several that fit (the most hints, then the most card memory asked for, then the file's order) is this launcher's own, and so is recommending nothing where nothing fits |
+| `Get-WindowsBuild`, `Test-Windows10`, `Find-Agility` and `Get-AgilityNote` in `launcher-forks.ps1`: Windows' build read where a program's own manifest does not change it, builds below 22000 taken as Windows 10, and under Windows 10 the look for `D3D12Core.dll` beside a runtime's program, with a warning where it is missing | `Runners::windowsBuild` and `onWindows10` in `core\Runner.cpp`, `runtimeFile`, `runtimeHint` and `RunnerSpec::runtimeProblem` in `core\Runner.h` and `core\Runner.cpp`, `RunnerUi::runtimeWarning` in `pages\RunnerUi.cpp`. There the file's place is named for each runner; here it is looked for in the program's folder and one folder below, and nothing is copied (XSEmu's `copyPlacedRuntime` has no counterpart here) |

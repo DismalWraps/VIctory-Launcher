@@ -25,6 +25,28 @@
 # installed with winget when the owner asks (Windows asks for permission for each).
 # What a fork ran at here is kept with it (launcher.ps1, Step-Session): shown in the list and,
 # by the settings chosen, with the fork.
+# With a fork's settings stands what Windows Firewall does with its program, and two buttons that
+# make and remove a block of it (launcher.ps1, Get-Net and Start-NetChange; the rules themselves
+# are launcher-firewall.ps1's, which Windows asks an administrator's rights for).
+# The launcher has a list of its own as well (launcher-forks.json beside this file, read at the
+# start: Import-Known): projects it names itself, with what it knows of each beyond the name:
+# whose cards it is made for and what it needs at least (hints), a note, how it is built, and
+# a version it is held at (a pin). A file that is missing or cannot be read is said under the
+# list, and the list built in here stands in for it; an entry that cannot be read is left out
+# and counted. What PortWatch says of a project stays what is shown of it; what the owner set
+# for a project (its branch, its build, its pin) goes before what this list says.
+# A pin is a release (its tag, its file, and that file's SHA-256) or a commit. A pinned
+# release's file is compared with the pinned SHA-256 before anything is unpacked, and one that
+# differs is not installed; a pinned commit is what the checkout is set to, and a checkout that
+# is not at it is not built. The owner pins the version that is installed, with the project
+# ("Pin this version"), and leaves a pin there.
+# From the hints and what the PC check found, one project at most is marked as recommended for
+# this PC (Get-Recommended). And under Windows 10 a fork's program that has no D3D12Core.dll
+# beside it is said so (Get-AgilityNote); the launcher fetches and copies no such file.
+# (The list as data with its pins, the check of a pinned file before it is unpacked and of a
+# pinned commit after the checkout, the recommendation from hints, and the look for the
+# Direct3D 12 runtime under Windows 10 follow XSEmu's launcher, core\Runner.h, core\Runner.cpp
+# and core\RunnerInstall.cpp: see THIRD-PARTY-NOTICES.md.)
 
 foreach ($language in 'de', 'en') {
     $more = @{
@@ -52,6 +74,14 @@ foreach ($language in 'de', 'en') {
             askReleaseTitle = 'Fertige Version von „{0}“ laden?'; askReleaseYes = 'Laden'
             askRelease = 'Das fertige Programm ({1}, {2:n1} MB) wird von{4}{3}{4}geladen. Es ist vom Projekt selbst gebaut, nicht auf diesem Rechner aus dem einsehbaren Quelltext; beim Starten läuft es hier mit deinen Rechten.{4}{4}Nur fortfahren, wenn du dem Projekt vertraust.'
             stepRelease = 'Fertige Version laden: {0}'; releaseDone = '{0}: Version {1} liegt in {2}.'; releaseBad = 'Die geladene Datei hat nicht die Prüfsumme, die GitHub für sie nennt: sie wurde nicht übernommen.'; releaseNone = 'In der geladenen Datei wurde kein Programm gefunden.'
+            askUnverifiedTitle = '„{0}“ ohne Prüfsumme installieren?'; askUnverifiedYes = 'Ungeprüft installieren'
+            askUnverified = 'GitHub nennt für {0} keine Prüfsumme. Der Launcher kann deshalb nicht prüfen, ob die geladene Datei die ist, die das Projekt veröffentlicht hat.{1}{1}Wird sie trotzdem installiert, steht ihre SHA-256 danach in den Zeilen und im Installationsvermerk, zum Vergleichen von Hand.'
+            releaseSha = 'Ungeprüft übernommen (GitHub nennt keine Prüfsumme). SHA-256 der geladenen Datei: {0}'
+            releaseKept = 'Die Version davor liegt in {0}; „Zur vorigen Version“ holt sie zurück.'
+            releaseFailed = 'Die fertige Version wurde nicht installiert: {0} Was vorher installiert war, liegt unverändert an seinem Platz.'
+            releaseUnsafe = 'das Archiv enthält einen Eintrag, der außerhalb seines Ordners landen würde ({0}).'
+            bBack = '↩  Zur vorigen Version'; bBackTip = 'Tauscht die installierte fertige Version gegen die davor ({0}). Die jetzige bleibt daneben liegen, der Tausch lässt sich wiederholen.'; bBackNone = 'Es liegt keine vorige Version daneben (sie entsteht, wenn eine fertige Version über eine andere installiert wird).'
+            backDone = '{0}: wieder Version {1}. Die bisherige liegt in {2}.'; backFailed = 'Die vorige Version ließ sich nicht zurückholen: {0} Es wurde nichts verändert.'; backUnknown = 'unbekannt'
             dRelease = 'Fertige Version {0} des Projekts (nicht hier gebaut).'; dSize = 'Belegt: {0}'; dSizeCache = 'Shader-Cache: {0}'; dSizing = 'Belegter Platz wird gezählt …'; dGb = '{0:n1} GB'; dMb = '{0:n0} MB'
             dBranch = 'Zweig {0}'; dStars = '★ {0:n0}'; dPushed = 'zuletzt geändert {0}'; dVerified = '✓ von PortWatch geprüft'; dSelf = 'Angaben des Projekts selbst'; dGpu = 'gemacht für {0}'
             dTheirs = 'PortWatch nennt {0} fps'; scores = 'lädt|startet|Menü|Welt|spielbar|Story|Bild|Stabilität'
@@ -97,6 +127,61 @@ foreach ($language in 'de', 'en') {
             markSure = 'Im gebauten Programm dieses Forks gefunden.'; markSaid = 'Laut der Beschreibung bei PortWatch; sicher weiß es der Launcher erst, wenn der Fork gebaut ist.'
             markNone = 'Kein DLSS und keine Frame Generation in diesem Fork.'
             toolsAgain = 'Werkzeuge neu gesucht.'; inUse = 'Dieser Fork ist gerade in Verwendung.'
+            hNet = 'NETZWERK (FREIWILLIG)'; netBlock = 'Netzwerkzugriff sperren (Administrator)'; netUnblock = 'Sperre aufheben'
+            netSay = 'Zum Starten ist das nie nötig. „Sperren“ legt zwei Regeln der Windows-Firewall an (ein- und ausgehend), die genau dieses eine Programm vom Netzwerk trennen: {0}. Windows fragt dafür einmal nach Administratorrechten. Ein Fork, der zur Laufzeit eigene Dateien nachlädt (etwa die DLSS-Dateien des Kartenherstellers), ist dann davon abgeschnitten. Die Regeln gelten nur für diesen einen Pfad: ein Build an anderer Stelle oder ein Programm anderen Namens ist nicht gesperrt.'
+            netBlockTip = 'Fragt nach Administratorrechten und legt zwei Firewall-Regeln nur für diesen einen Programmpfad an. Ein Fork, der zur Laufzeit Dateien nachlädt, ist danach davon abgeschnitten.'
+            netUnblockTip = 'Entfernt die Regeln, die dieser Launcher für dieses Programm angelegt hat (fragt nach Administratorrechten).'; netNotOurs = 'Für dieses Programm gibt es keine Regeln dieses Launchers.'
+            netReading = 'Die Regeln der Windows-Firewall werden gelesen …'
+            knownMissing = 'Die eigene Liste des Launchers (launcher-forks.json) liegt nicht bei seinen Skripten: es gilt die eingebaute.'
+            knownBroken = 'Die eigene Liste des Launchers (launcher-forks.json) lässt sich nicht lesen ({0}): es gilt die eingebaute.'
+            knownSkipped = 'Aus der eigenen Liste des Launchers (launcher-forks.json) wurden {0} Einträge ausgelassen: sie lassen sich nicht lesen.'
+            ovKnown = 'Dieser Eintrag steht in der eigenen Liste des Launchers; PortWatch nennt ihn nicht.'
+            tagRec = 'EMPFOHLEN'; tagRecTip = 'Für diesen PC empfohlen: {0}.'; tagPin = 'FEST · {0}'; tagPinTip = 'Auf {0} festgelegt.'
+            dRec = '✓ Für diesen PC empfohlen: {0}.'; recSource = 'Verglichen wurde, was die eigene Liste des Launchers zu diesem Projekt nennt, mit dem letzten PC-Check. Eine Empfehlung, keine Zusage.'
+            recGpu = 'gemacht für {0} (deine Karte: {1})'; recVram = 'ab {0:n0} GB Kartenspeicher (deine: {1:n0} GB)'; recVramMost = 'für Karten bis {0:n0} GB (deine: {1:n0} GB)'; recRam = 'ab {0:n0} GB Arbeitsspeicher (hier: {1:n0} GB)'; recBuild = 'ab Windows-Build {0} (hier: {1})'
+            dHints = 'Die Liste des Launchers nennt: {0}.'; hintGpu = 'gemacht für {0}'; hintVram = 'ab {0:n0} GB Kartenspeicher'; hintVramMost = 'für Karten bis {0:n0} GB'; hintRam = 'ab {0:n0} GB Arbeitsspeicher'; hintBuild = 'ab Windows-Build {0}'
+            dPin = 'Festgelegt auf {0}.'; dPinKnown = 'Von der eigenen Liste des Launchers festgelegt auf {0}.'; dPinSha = 'Die geladene Datei muss diese SHA-256 haben: {0}'
+            dPinTag = 'Die Festlegung gilt der fertigen Version; ein Build aus dem Quelltext folgt dem Zweig.'; dPinCommit = 'Herunterladen und Aktualisieren setzen die Kopie genau auf diesen Stand; eine fertige Version wird solange nicht angeboten.'
+            dPinOther = 'Installiert ist {0}, nicht die festgelegte Version.'
+            dPinBad = '✗ Die Festlegung dieses Projekts lässt sich nicht lesen. Solange wird für es nichts geladen und nichts gebaut: Festlegung aufheben oder berichtigen.'
+            bPinVersion = 'Diese Version festlegen ({0})'; bPinState = 'Diesen Stand festlegen'
+            bPinVersionTip = 'Hält das Projekt auf der fertigen Version, die jetzt installiert ist. Ihre Datei und deren SHA-256 kommen aus dem Installationsvermerk; beim nächsten Laden wird genau diese Datei verlangt.'
+            bPinStateTip = 'Hält das Projekt auf dem Stand (Commit), auf dem seine Kopie jetzt steht: Aktualisieren setzt sie genau darauf, und gebaut wird nur dieser Stand.'
+            bUnpinBranch = 'Wieder dem Zweig folgen'; bUnpinRelease = 'Wieder der neuesten Version folgen'; bUnpinTip = 'Hebt die Festlegung auf {0} auf. Was installiert ist, bleibt, wie es ist.'
+            bPinKnown = 'Festlegen wie die Liste ({0})'; bPinKnownTip = 'Nimmt wieder die Version, auf die die eigene Liste des Launchers dieses Projekt festlegt.'
+            pinSet = '{0}: festgelegt auf {1}.'; pinSetSha = '{0}: festgelegt auf {1}. Die Datei {2} muss beim Laden die SHA-256 {3} haben.'
+            pinNoRecord = '{0}: festgelegt auf {1}. Der Installationsvermerk dieser Version nennt keine Datei mit SHA-256: geprüft wird beim Laden wie ohne Festlegung.'
+            pinNoCommit = '{0}: Der Stand der Kopie lässt sich nicht lesen (Git fehlt, oder der Ordner ist kein Git-Klon). Nichts festgelegt.'
+            pinNoVersion = '{0}: Die installierte Version hat keinen Namen, auf den sich festlegen lässt. Nichts festgelegt.'
+            pinGone = '{0}: Festlegung aufgehoben.'; pinAgain = '{0}: wieder festgelegt wie in der Liste des Launchers ({1}).'
+            pinUnreadable = '{0}: Die Festlegung dieses Projekts lässt sich nicht lesen. Es wird nichts geladen und nichts gebaut, solange sie nicht aufgehoben oder berichtigt ist.'
+            pinBad = 'Die geladene Datei {0} hat nicht die festgelegte Prüfsumme: sie wurde weder entpackt noch übernommen. Festgelegt: {1}. Geladen: {2}. Entweder wurde die Datei beim Projekt ausgetauscht, oder der Download ist beschädigt. Was installiert war, liegt unverändert an seinem Platz.'
+            pinOk = 'Die geladene Datei hat die festgelegte SHA-256.'
+            bReleasePin = '⬇  Festgelegte Version laden ({0})'; bReleasePinTip = 'Lädt die fertige Version {0}, auf die das Projekt festgelegt ist ({1}). Vor dem Entpacken wird die Datei mit der festgelegten SHA-256 verglichen.'
+            bReleasePinTipNone = 'Lädt die fertige Version {0}, auf die das Projekt festgelegt ist ({1}). Eine SHA-256 ist für sie nicht festgelegt: geprüft wird wie ohne Festlegung.'
+            askReleasePin = 'Das fertige Programm ({1}, Version {2}) wird von{4}{3}{4}geladen. Es ist vom Projekt selbst gebaut, nicht auf diesem Rechner aus dem einsehbaren Quelltext; beim Starten läuft es hier mit deinen Rechten.{4}{4}{5}{4}{4}Nur fortfahren, wenn du dem Projekt vertraust.'
+            askPinChecked = 'Das Projekt ist auf diese Version festgelegt. Vor dem Entpacken wird die Datei mit der festgelegten SHA-256 verglichen ({0} …); stimmt sie nicht, wird nichts installiert.'
+            askPinUnchecked = 'Das Projekt ist auf diese Version festgelegt; eine SHA-256 ist für sie nicht festgelegt.'
+            stepPinFetch = 'Festgelegten Stand holen: {0}'; stepPinReset = 'Auf den festgelegten Stand setzen: {0}'; stepPinCheck = 'Festgelegten Stand prüfen: {0}'
+            pinAt = '{0}: Die Kopie steht auf dem festgelegten Stand {1}.'
+            pinNotThere = '{0}: Die Kopie steht nicht auf dem festgelegten Stand {1}, sondern auf {2}. Es wird nicht gebaut. „Aktualisieren“ setzt sie darauf; „Wieder dem Zweig folgen“ hebt die Festlegung auf.'
+            pinNoFetch = '{0}: Das Repository des Projekts hat den festgelegten Stand {1} nicht herausgegeben.'
+            pinKept = '{0}: festgelegt auf {1}, nicht auf Updates geprüft.'
+            hPin = 'Festgelegt: {0} auf {1}'; hUnpin = 'Festlegung aufgehoben: {0}'
+            sBuildKnown = 'aus der Liste des Launchers: {0}'
+            w10NoAgility = 'Windows 10: Bei {0} liegt keine D3D12Core.dll, weder im Ordner des Programms noch eine Ebene darunter. Die Laufzeit braucht ein neueres Direct3D 12, als Windows 10 mitbringt (Microsofts Agility SDK), in einem Ordner neben ihrem Programm. Der Launcher lädt und kopiert diese Datei nicht.'
+            w10Helper = 'Der Fork bringt dafür mit: {0} (unter „Was dieser Fork noch braucht“).'
+            w10Open = 'Windows 10: Beim Programm dieses Forks liegt keine D3D12Core.dll (Agility SDK), die die Laufzeit dort braucht. Mehr beim Fork im Tab FORKS.'
+            mineLast = 'Letzte Sitzung: Median {0:n1} fps · untere 5 % {1:n1} · schlechtester Wert {2:n1}'
+            mineRunLast = 'zuletzt: Median {0:n1} · untere 5 % {1:n1} · schlechtester Wert {2:n1}'
+            programChanged = '⚠ Das Programm dieses Forks ist nicht mehr die Datei, die der Launcher beim Installieren oder Bauen festgehalten hat: {0}. Ein Schutzprogramm kann sie verändert haben, ein Build kann unfertig sein, oder sie wurde außerhalb des Launchers neu gebaut.'
+            programGone = '⚠ Das Programm dieses Forks fehlt: {0}. Beim Installieren oder Bauen war es da. Ein Schutzprogramm kann es entfernt haben (in dessen Quarantäne nachsehen), oder ein Build ist unfertig.'
+            askProgramTitle = 'Das Programm von „{0}“ hat sich geändert. Trotzdem starten?'
+            askProgram = '{0}{1}{1}ist nicht mehr die Datei, die der Launcher festgehalten hat, als er diesen Fork installiert oder gebaut hat: Ihre SHA-256 ist jetzt eine andere.{1}{1}Ein Schutzprogramm kann sie verändert haben, ein Build kann unfertig sein, oder du hast sie selbst außerhalb des Launchers neu gebaut. Der Launcher repariert nichts.{1}{1}„Neuen Stand übernehmen“ hält die Datei fest, wie sie jetzt ist, und startet: das Richtige nach einem eigenen Build.{1}„Trotzdem starten“ startet, ohne etwas festzuhalten, und fragt beim nächsten Start wieder.'
+            askProgramYes = 'Trotzdem starten'; askProgramNo = 'Nicht starten'; askProgramTake = 'Neuen Stand übernehmen'
+            askGoneTitle = 'Das Programm von „{0}“ fehlt. Trotzdem starten?'
+            askGone = '{0}{1}{1}war da, als der Launcher diesen Fork installiert oder gebaut hat, und ist jetzt nicht mehr da. Ein Schutzprogramm kann es entfernt haben (in dessen Quarantäne nachsehen), oder ein Build ist unfertig.{1}{1}Ein Start wird sehr wahrscheinlich scheitern. Der Launcher repariert nichts: den Fork im Tab FORKS neu installieren oder neu bauen.'
+            programTaken = 'Der jetzige Stand des Programms ist als neuer festgehalten: {0}'; programNotStarted = 'Nicht gestartet.'
         }
         en = @{
             hForks = 'FORKS AND PROJECTS'; fReload = 'Reload the list'; fCheck = 'Check for updates'
@@ -122,6 +207,14 @@ foreach ($language in 'de', 'en') {
             askReleaseTitle = 'Get the ready-made version of "{0}"?'; askReleaseYes = 'Download'
             askRelease = 'The ready-made program ({1}, {2:n1} MB) is downloaded from{4}{3}{4}It was built by the project itself, not on this computer from the source you can read; when started it runs here with your rights.{4}{4}Go on only if you trust the project.'
             stepRelease = 'Get the ready-made version: {0}'; releaseDone = '{0}: version {1} is in {2}.'; releaseBad = 'The downloaded file does not have the checksum GitHub names for it: it was not taken.'; releaseNone = 'No program was found in the downloaded file.'
+            askUnverifiedTitle = 'Install "{0}" without a checksum?'; askUnverifiedYes = 'Install unverified'
+            askUnverified = 'GitHub names no checksum for {0}. So the launcher cannot check that the downloaded file is the one the project published.{1}{1}If it is installed all the same, its SHA-256 is said in the lines afterwards and kept in the install record, to compare by hand.'
+            releaseSha = 'Taken unverified (GitHub names no checksum). SHA-256 of the downloaded file: {0}'
+            releaseKept = 'The version before it is in {0}; "Back to the previous version" brings it back.'
+            releaseFailed = 'The ready-made version was not installed: {0} What was installed before is in its place, as it was.'
+            releaseUnsafe = 'the archive has an entry that would land outside its folder ({0}).'
+            bBack = '↩  Back to the previous version'; bBackTip = 'Swaps the installed ready-made version for the one before it ({0}). The present one stays beside it, so the swap can be made again.'; bBackNone = 'There is no previous version beside it (one is kept when a ready-made version is installed over another).'
+            backDone = '{0}: version {1} again. The one it replaced is in {2}.'; backFailed = 'The previous version could not be brought back: {0} Nothing was changed.'; backUnknown = 'unknown'
             dRelease = 'The project''s ready-made version {0} (not built here).'; dSize = 'Takes up: {0}'; dSizeCache = 'shader cache: {0}'; dSizing = 'Counting the room it takes …'; dGb = '{0:n1} GB'; dMb = '{0:n0} MB'
             dBranch = 'branch {0}'; dStars = '★ {0:n0}'; dPushed = 'last changed {0}'; dVerified = '✓ verified by PortWatch'; dSelf = 'the project''s own account'; dGpu = 'made for {0}'
             dTheirs = 'PortWatch says {0} fps'; scores = 'loads|boots|menu|world|playable|story|picture|stability'
@@ -135,7 +228,7 @@ foreach ($language in 'de', 'en') {
             bDownload = '⬇  Download'; bUpdateOnly = '⟳  Update'
             bDownloadTip = 'This project supplies a file apart from its source: it is downloaded, but built only once its own script has made that file ready.'
             bInstall = '⬇  Download and build'; bUpdate = '⟳  Update and build'; bBuild = 'Build again'; bUse = 'Use'; bPlay = '▶  Start'
-            bFolder = 'Open folder'; bWeb = 'Project page'; bFork = 'Fork on GitHub'; bRemove = 'Take off the list'; bUninstall = 'Uninstall'; bPin = '☆ Pin'; bPinned = '★ Pinned'
+            bFolder = 'Open folder'; bWeb = 'Project page'; bFork = 'Fork on GitHub'; bRemove = 'Take off the list'; bUninstall = 'Uninstall'; bPin = '☆ Star'; bPinned = '★ Starred'
             bUpdateTip = 'Fetches the newest version and builds it. The launcher''s copy is set to that version: changes of your own in it are lost (for work of your own: "Folder of my own").'
             askInstallTitle = 'Download and build "{0}"?'
             askInstall = 'The project is downloaded from{2}{1}{2}and built on this computer. While that happens and when it is started, this project''s code runs here, with your rights.{2}{2}Go on only if you trust the project.'
@@ -167,6 +260,61 @@ foreach ($language in 'de', 'en') {
             markSure = 'Found in this fork''s built program.'; markSaid = 'By what PortWatch says of it; the launcher knows for sure only once the fork is built.'
             markNone = 'No DLSS and no frame generation in this fork.'
             toolsAgain = 'Looked for the tools again.'; inUse = 'This fork is in use at the moment.'
+            hNet = 'NETWORK (OPTIONAL)'; netBlock = 'Block network access (administrator)'; netUnblock = 'Remove the block'
+            netSay = 'A start never needs this. "Block" makes two rules of Windows Firewall (incoming and outgoing) that cut exactly this one program off from the network: {0}. Windows asks for an administrator''s rights for it once. A fork that fetches files of its own while it runs (a card maker''s DLSS files, for instance) is then cut off from them. The rules hold for this one path only: a build in another place, or a program of another name, is not blocked.'
+            netBlockTip = 'Asks for an administrator''s rights and makes two firewall rules for this one program path only. A fork that fetches files while it runs is cut off from them afterwards.'
+            netUnblockTip = 'Removes the rules this launcher made for this program (asks for an administrator''s rights).'; netNotOurs = 'There are no rules of this launcher for this program.'
+            netReading = 'Reading the rules of Windows Firewall …'
+            knownMissing = 'The launcher''s own list (launcher-forks.json) is not beside its scripts: the built-in one is used.'
+            knownBroken = 'The launcher''s own list (launcher-forks.json) cannot be read ({0}): the built-in one is used.'
+            knownSkipped = '{0} entries of the launcher''s own list (launcher-forks.json) were left out: they cannot be read.'
+            ovKnown = 'This entry is in the launcher''s own list; PortWatch does not name it.'
+            tagRec = 'RECOMMENDED'; tagRecTip = 'Recommended for this PC: {0}.'; tagPin = 'PINNED · {0}'; tagPinTip = 'Pinned to {0}.'
+            dRec = '✓ Recommended for this PC: {0}.'; recSource = 'What the launcher''s own list says of this project was compared with the last PC check. A recommendation, not a promise.'
+            recGpu = 'made for {0} (your card: {1})'; recVram = 'from {0:n0} GB of card memory (yours: {1:n0} GB)'; recVramMost = 'for cards of up to {0:n0} GB (yours: {1:n0} GB)'; recRam = 'from {0:n0} GB of memory (here: {1:n0} GB)'; recBuild = 'from Windows build {0} (here: {1})'
+            dHints = 'The launcher''s list says: {0}.'; hintGpu = 'made for {0}'; hintVram = 'from {0:n0} GB of card memory'; hintVramMost = 'for cards of up to {0:n0} GB'; hintRam = 'from {0:n0} GB of memory'; hintBuild = 'from Windows build {0}'
+            dPin = 'Pinned to {0}.'; dPinKnown = 'Pinned to {0} by the launcher''s own list.'; dPinSha = 'The downloaded file must have this SHA-256: {0}'
+            dPinTag = 'The pin holds for the ready-made version; a build from the source follows the branch.'; dPinCommit = 'Download and Update set the copy to exactly this commit; no ready-made version is offered meanwhile.'
+            dPinOther = 'Installed is {0}, not the pinned version.'
+            dPinBad = '✗ This project''s pin cannot be read. Until then nothing is downloaded or built for it: leave the pin or put it right.'
+            bPinVersion = 'Pin this version ({0})'; bPinState = 'Pin this version'
+            bPinVersionTip = 'Keeps the project at the ready-made version that is installed now. Its file and that file''s SHA-256 are taken from the install record; the next download has to be exactly that file.'
+            bPinStateTip = 'Keeps the project at the commit its copy is at now: Update sets the copy to exactly that commit, and only that commit is built.'
+            bUnpinBranch = 'Follow the branch again'; bUnpinRelease = 'Follow the latest version again'; bUnpinTip = 'Leaves the pin to {0}. What is installed stays as it is.'
+            bPinKnown = 'Pin as the list does ({0})'; bPinKnownTip = 'Takes the version again that the launcher''s own list pins this project to.'
+            pinSet = '{0}: pinned to {1}.'; pinSetSha = '{0}: pinned to {1}. The file {2} must have the SHA-256 {3} when it is downloaded.'
+            pinNoRecord = '{0}: pinned to {1}. This version''s install record names no file with a SHA-256: a download is checked as without a pin.'
+            pinNoCommit = '{0}: the commit of the copy cannot be read (Git is missing, or the folder is not a Git clone). Nothing was pinned.'
+            pinNoVersion = '{0}: the installed version has no name it could be pinned to. Nothing was pinned.'
+            pinGone = '{0}: the pin was left.'; pinAgain = '{0}: pinned again as in the launcher''s list ({1}).'
+            pinUnreadable = '{0}: this project''s pin cannot be read. Nothing is downloaded or built until the pin is left or put right.'
+            pinBad = 'The downloaded file {0} does not have the pinned checksum: it was neither unpacked nor taken. Pinned: {1}. Downloaded: {2}. Either the project has replaced the file, or the download is damaged. What was installed before is in its place, as it was.'
+            pinOk = 'The downloaded file has the pinned SHA-256.'
+            bReleasePin = '⬇  Get the pinned version ({0})'; bReleasePinTip = 'Downloads the ready-made version {0} the project is pinned to ({1}). Before anything is unpacked the file is compared with the pinned SHA-256.'
+            bReleasePinTipNone = 'Downloads the ready-made version {0} the project is pinned to ({1}). No SHA-256 is pinned for it: it is checked as without a pin.'
+            askReleasePin = 'The ready-made program ({1}, version {2}) is downloaded from{4}{3}{4}It was built by the project itself, not on this computer from the source you can read; when started it runs here with your rights.{4}{4}{5}{4}{4}Go on only if you trust the project.'
+            askPinChecked = 'The project is pinned to this version. Before anything is unpacked the file is compared with the pinned SHA-256 ({0} …); if it differs, nothing is installed.'
+            askPinUnchecked = 'The project is pinned to this version; no SHA-256 is pinned for it.'
+            stepPinFetch = 'Fetch the pinned commit: {0}'; stepPinReset = 'Set to the pinned commit: {0}'; stepPinCheck = 'Check the pinned commit: {0}'
+            pinAt = '{0}: the copy is at the pinned commit {1}.'
+            pinNotThere = '{0}: the copy is not at the pinned commit {1} but at {2}. It is not built. "Update" sets it to that commit; "Follow the branch again" leaves the pin.'
+            pinNoFetch = '{0}: the project''s repository did not give the pinned commit {1}.'
+            pinKept = '{0}: pinned to {1}, not checked for updates.'
+            hPin = 'Pinned: {0} to {1}'; hUnpin = 'Pin left: {0}'
+            sBuildKnown = 'from the launcher''s list: {0}'
+            w10NoAgility = 'Windows 10: there is no D3D12Core.dll at {0}, neither in the program''s folder nor one folder below. The runtime needs a newer Direct3D 12 than Windows 10 has (Microsoft''s Agility SDK), in a folder beside its program. The launcher does not fetch or copy that file.'
+            w10Helper = 'The fork brings for that: {0} (under "What this fork also needs").'
+            w10Open = 'Windows 10: no D3D12Core.dll (Agility SDK) lies beside this fork''s program, where the runtime needs it. More with the fork on the FORKS tab.'
+            mineLast = 'Last session: median {0:n1} fps · 5 % low {1:n1} · worst {2:n1}'
+            mineRunLast = 'last: median {0:n1} · 5 % low {1:n1} · worst {2:n1}'
+            programChanged = '⚠ This fork''s program is no longer the file the launcher wrote down when it installed or built it: {0}. A virus scanner may have changed it, a build may be unfinished, or it was built anew outside the launcher.'
+            programGone = '⚠ This fork''s program is missing: {0}. It was there when it was installed or built. A virus scanner may have removed it (look into its quarantine), or a build is unfinished.'
+            askProgramTitle = 'The program of "{0}" has changed. Start anyway?'
+            askProgram = '{0}{1}{1}is no longer the file the launcher wrote down when it installed or built this fork: its SHA-256 is another one now.{1}{1}A virus scanner may have changed it, a build may be unfinished, or you built it anew yourself outside the launcher. The launcher repairs nothing.{1}{1}"Take as the new state" writes the file down as it is now, and starts: the right thing after a build of your own.{1}"Start anyway" starts without writing anything down, and asks again at the next start.'
+            askProgramYes = 'Start anyway'; askProgramNo = 'Do not start'; askProgramTake = 'Take as the new state'
+            askGoneTitle = 'The program of "{0}" is missing. Start anyway?'
+            askGone = '{0}{1}{1}was there when the launcher installed or built this fork, and is not there now. A virus scanner may have removed it (look into its quarantine), or a build is unfinished.{1}{1}A start will most likely fail. The launcher repairs nothing: install or build the fork again on the FORKS tab.'
+            programTaken = 'The program''s present state is written down as the new one: {0}'; programNotStarted = 'Not started.'
         }
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
@@ -178,6 +326,277 @@ $script:catalog = @(); $script:catalogAt = ''; $script:catalogError = ''; $scrip
 $script:pick = ''; $script:tools = $null; $script:forkParts = @{}; $script:forkTab = 'overview'
 # (Looks that run beside the window: the latest release of a project, and the room a folder takes.)
 $script:releaseAsk = $null; $script:sizeAsk = $null; $script:sizes = @{}
+
+# ---- The launcher's own list, and what it says of a project ----
+# launcher-forks.json beside this file: `schema` (1) and `forks`, a list of entries. An entry:
+#   repo        owner/name on GitHub (or `url`: an https Git link of a project that is not there)
+#   name        how it is called in the list (else the repository's name)
+#   branch      the branch that is downloaded (else the project's own)
+#   gpu         whose cards it is made for: "nvidia", "amd", "intel", one or several
+#   minVramGb, maxVramGb, minRamGb, minBuild
+#               what it needs: the card's memory from and up to, the PC's memory, Windows' build
+#   note        a line said with the project (one text, or { "de": ..., "en": ... })
+#   build       how it is built where its owner typed nothing (cargo ..., a .py, .ps1 or .cmd of
+#               its own; several with ; between), in place of what the launcher would read
+#   pin         the version it is held at: { "tag", "asset", "sha256" } of a release, or { "commit" }
+# Fields it does not know are passed over. An entry that cannot be read as this (no plain
+# repository, a value of another kind, a pin that is not whole) is left out, and how many were
+# is said; a file that is no such table is not taken at all.
+$script:knownFile = Join-Path $PSScriptRoot 'launcher-forks.json'
+$script:knownSchema = 1
+# (What stands in for a file that is missing or cannot be read: the launcher names no project by itself.)
+$script:knownDefault = '{ "schema": 1, "forks": [] }'
+$script:known = @(); $script:knownOf = @{}; $script:knownSaid = $null
+$script:makerName = @{ nvidia = 'NVIDIA'; amd = 'AMD'; intel = 'Intel' }
+# A pin as it is written (a table with `tag`, `asset` and `sha256`, or with `commit`), read:
+# nothing where it names nothing; `bad` where what it names cannot be a pin (a commit that is
+# not 40 signs of a checksum, a SHA-256 that is not 64, a tag or a file's name that is not a
+# plain one, a commit and a release at once). A pin that cannot be read never counts as none.
+function Read-Pin($p) {
+    if ($null -eq $p) { return $null }
+    $bad = @{ bad = $true; tag = ''; asset = ''; sha256 = ''; commit = '' }
+    if ($p -isnot [Collections.IDictionary] -and $p -isnot [Management.Automation.PSCustomObject]) { return $bad }
+    $t = ConvertTo-Table $p; $v = @{}
+    foreach ($name in 'tag', 'asset', 'sha256', 'commit') {
+        if ($null -eq $t[$name]) { $v[$name] = '' } elseif ($t[$name] -is [string]) { $v[$name] = $t[$name].Trim() } else { return $bad }
+    }
+    if (-not ($v.tag + $v.asset + $v.sha256 + $v.commit)) { return $null }
+    if ($v.commit) {
+        if ($v.tag -or $v.asset -or $v.sha256 -or $v.commit -notmatch '^[0-9a-f]{40}$') { return $bad }
+        return @{ bad = $false; tag = ''; asset = ''; sha256 = ''; commit = $v.commit.ToLowerInvariant() }
+    }
+    if ($v.tag -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$' -or $v.tag.Contains('..')) { return $bad }
+    if ($v.asset -and $v.asset -notmatch '^[A-Za-z0-9][A-Za-z0-9 ._+()-]*\.(exe|zip)$') { return $bad }
+    if ($v.sha256 -and $v.sha256 -notmatch '^[0-9a-f]{64}$') { return $bad }
+    @{ bad = $false; tag = $v.tag; asset = $v.asset; sha256 = $v.sha256.ToLowerInvariant(); commit = '' }
+}
+# One entry of the list as it is written, read; nothing where it cannot be read.
+function Read-KnownEntry($f) {
+    if ($f -isnot [Management.Automation.PSCustomObject]) { return $null }
+    $has = { param($name) $null -ne $f.PSObject.Properties[$name] -and $null -ne $f.$name }
+    # (A text: '' where it is not said, nothing where what is said is not a text.)
+    $text = { param($name) if (-not (& $has $name)) { '' } elseif ($f.$name -is [string]) { $f.$name.Trim() } else { $null } }
+    $e = @{ key = ''; name = ''; repo = ''; url = ''; branch = ''; gpu = @(); minVramGb = $null; maxVramGb = $null; minRamGb = $null; minBuild = $null; note = @{ de = ''; en = '' }; build = ''; pin = $null; at = 0 }
+    $repo = & $text 'repo'; $url = & $text 'url'; $name = & $text 'name'; $branch = & $text 'branch'; $build = & $text 'build'
+    if ($null -eq $repo -or $null -eq $url -or $null -eq $name -or $null -eq $branch -or $null -eq $build) { return $null }
+    if ($repo) {
+        # (As PortWatch's are taken: a plain owner/name, and not a link beside it.)
+        if ($url -or $repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or $repo.StartsWith('-') -or $repo.Contains('..')) { return $null }
+        $e.repo = $repo; $e.key = $repo.ToLowerInvariant(); $e.url = "https://github.com/$repo.git"; $e.name = ($repo -split '/')[-1]
+    } elseif ($url) {
+        if ($url -notmatch '^https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9_./~-]+$' -or $url.Contains('..')) { return $null }
+        $e.url = $url; $e.key = ($url -replace '^https://', '' -replace '\.git$', '').ToLowerInvariant(); $e.name = ($e.key -split '/')[-1]
+    } else { return $null }
+    if ($name) { $e.name = $name.Substring(0, [math]::Min(60, $name.Length)) }
+    if ($branch -and ($branch -notmatch '^[A-Za-z0-9_][A-Za-z0-9_./-]*$' -or $branch.Contains('..'))) { return $null }
+    $e.branch = $branch
+    if (& $has 'gpu') {
+        foreach ($g in @($f.gpu)) {
+            if ($g -isnot [string] -or -not $script:makerName.ContainsKey($g.Trim())) { return $null }
+            $maker = $g.Trim().ToLowerInvariant(); if ($e.gpu -notcontains $maker) { $e.gpu += $maker }
+        }
+    }
+    foreach ($pair in @('minVramGb', 4096), @('maxVramGb', 4096), @('minRamGb', 65536), @('minBuild', 999999)) {
+        if (-not (& $has $pair[0])) { continue }
+        $v = $f.($pair[0])
+        if ($v -isnot [ValueType] -or $v -is [bool] -or $v -is [char] -or [double]$v -lt 0 -or [double]$v -gt $pair[1]) { return $null }
+        # (0 says nothing, as not said.)
+        if ([double]$v -gt 0) { $e[$pair[0]] = [double]$v }
+    }
+    if ($null -ne $e.minBuild -and $e.minBuild -ne [math]::Floor($e.minBuild)) { return $null }
+    if ($null -ne $e.minVramGb -and $null -ne $e.maxVramGb -and $e.maxVramGb -lt $e.minVramGb) { return $null }
+    if (& $has 'note') {
+        $n = $f.note
+        if ($n -is [string]) { $e.note = @{ de = $n.Trim(); en = $n.Trim() } }
+        elseif ($n -is [Management.Automation.PSCustomObject]) {
+            foreach ($l in 'de', 'en') { if ($null -ne $n.$l) { if ($n.$l -isnot [string]) { return $null }; $e.note[$l] = $n.$l.Trim() } }
+            # (Said in one language only: that text stands for both.)
+            if (-not $e.note.de) { $e.note.de = $e.note.en }; if (-not $e.note.en) { $e.note.en = $e.note.de }
+        } else { return $null }
+        foreach ($l in 'de', 'en') { if ($e.note[$l].Length -gt 400) { $e.note[$l] = $e.note[$l].Substring(0, 400) } }
+    }
+    if ($build) {
+        # (Only what a build may be here: cargo, or a script of the project's own inside its folder.)
+        foreach ($line in @($build -split '\s*;\s*' | Where-Object { $_ })) {
+            if ($line.Contains('..') -or $line -notmatch '^(cargo(\s+[A-Za-z0-9_./\\=:,+-]+)+|(python3?|py)\s+[A-Za-z0-9_.-][A-Za-z0-9_./\\-]*\.py(\s+[A-Za-z0-9_./\\=:-]+)*|(\.[\\/])?[A-Za-z0-9_.-][A-Za-z0-9_.\\/-]*\.(ps1|cmd)(\s+[A-Za-z0-9_./\\=:-]+)*)$') { return $null }
+        }
+        $e.build = $build
+    }
+    if (& $has 'pin') { $pin = Read-Pin $f.pin; if (-not $pin -or $pin.bad) { return $null }; $e.pin = $pin }
+    $e
+}
+# The list as its file's text says it: `forks` (the entries that can be read, each once, in the
+# file's order: `at`) and `skipped` (how many were left out). A text that is no such table
+# throws, with why.
+function Read-Known($text) {
+    $data = ConvertFrom-Json "$text"
+    if ($data -isnot [Management.Automation.PSCustomObject] -or $null -eq $data.PSObject.Properties['forks'] -or ($null -ne $data.forks -and $data.forks -isnot [array])) { throw 'it is not a table with a list "forks"' }
+    if ($null -ne $data.PSObject.Properties['schema']) {
+        if ($data.schema -isnot [int] -or $data.schema -lt 1) { throw 'its "schema" is not a whole number from 1' }
+        if ($data.schema -gt $script:knownSchema) { throw "it is of schema $($data.schema), and this launcher reads up to $($script:knownSchema)" }
+    }
+    $list = @(); $skipped = 0; $have = @{}; $all = @()
+    if ($null -ne $data.forks) { $all = @($data.forks) }
+    foreach ($f in $all) {
+        $e = Read-KnownEntry $f
+        if (-not $e -or $have[$e.key]) { $skipped++; continue }
+        $e.at = $list.Count; $have[$e.key] = $true; $list += $e
+    }
+    @{ forks = $list; skipped = $skipped }
+}
+# The list is read from its file. Where there is no file, or one that cannot be read, the list
+# built in stands in for it, and which of the two it was is kept to be said under the list
+# (Show-Source); so is how many entries were left out. Nothing here throws.
+function Import-Known {
+    $script:knownSaid = $null; $read = $null
+    try {
+        if (-not (Test-Path -LiteralPath $script:knownFile -PathType Leaf)) { $script:knownSaid = @{ key = 'knownMissing'; values = @() } }
+        else { $read = Read-Known ([IO.File]::ReadAllText($script:knownFile)) }
+    } catch {
+        $why = $_.Exception; while ($why.InnerException) { $why = $why.InnerException }
+        $why = "$($why.Message)".Trim() -replace '\s+', ' '
+        $script:knownSaid = @{ key = 'knownBroken'; values = @($why.Substring(0, [math]::Min(140, $why.Length))) }
+        $read = $null
+    }
+    if (-not $read) { $read = try { Read-Known $script:knownDefault } catch { @{ forks = @(); skipped = 0 } } }
+    elseif ($read.skipped) { $script:knownSaid = @{ key = 'knownSkipped'; values = @([int]$read.skipped) } }
+    $script:known = @($read.forks); $script:knownOf = @{}
+    foreach ($k in $script:known) { $script:knownOf[$k.key] = $k }
+}
+Import-Known
+# What the list has of the project a record is of (by its repository, or its link); nothing for
+# a folder of the owner's own.
+function Get-KnownOf($r) {
+    if (-not $r -or $r.local) { return $null }
+    $key = if ("$($r.repo)") { "$($r.repo)".ToLowerInvariant() } elseif ("$($r.url)") { ("$($r.url)" -replace '^https://', '' -replace '\.git$', '').ToLowerInvariant() } else { '' }
+    if ($key) { $script:knownOf[$key] } else { $null }
+}
+# The version an entry is held at, or nothing: what its owner pinned it to (kept with its record:
+# pinTag, pinAsset and pinSha256, or pinCommit), else what the launcher's list pins it to, unless
+# its owner left that pin (pinOff). `kind`: 'tag' or 'commit'; `short`: the tag, or the commit's
+# first seven signs; `from`: 'own' or 'known'; `bad`: it is there and cannot be read.
+function Get-Pin($e) {
+    if (-not $e) { return $null }
+    $r = $e.rec; $read = $null; $from = ''
+    if ($r -and $r.local) { return $null }
+    if ($r -and "$($r.pinTag)$($r.pinAsset)$($r.pinSha256)$($r.pinCommit)") { $read = Read-Pin @{ tag = $r.pinTag; asset = $r.pinAsset; sha256 = $r.pinSha256; commit = $r.pinCommit }; $from = 'own' }
+    elseif ($e.known -and $e.known.pin -and -not ($r -and $r.pinOff)) { $read = $e.known.pin; $from = 'known' }
+    if (-not $read) { return $null }
+    $p = @{}; foreach ($k in $read.Keys) { $p[$k] = $read[$k] }
+    $p.from = $from
+    $p.kind = if ($p.bad) { '' } elseif ($p.commit) { 'commit' } else { 'tag' }
+    $p.short = if ($p.bad) { '?' } elseif ($p.commit) { $p.commit.Substring(0, 7) } else { $p.tag }
+    $p
+}
+# The maker of a graphics card, by its name as Windows says it: 'nvidia', 'amd', 'intel', or ''.
+function Get-CardMaker($name) {
+    $n = "$name"
+    if ($n -match 'NVIDIA|GeForce|RTX|GTX|Quadro') { 'nvidia' }
+    elseif ($n -match '\bAMD\b|Radeon|\bATI\b') { 'amd' }
+    elseif ($n -match '\bIntel\b|\bArc\b|\bIris\b') { 'intel' }
+    else { '' }
+}
+# What the PC check found, the last time it ran (nothing before the first).
+function Get-PcFacts {
+    if ($script:pc) { return $script:pc }
+    if ($config.pcFacts) { try { return Use-PcResult $config.pcFacts } catch { } }
+    $null
+}
+# The one entry to mark as recommended for this PC, or nothing: of the entries the launcher's
+# list gives hints for, those whose every hint fits what the PC check found (`$pc`): the card's
+# maker is one of `gpu`, the card's memory is within minVramGb and maxVramGb, the PC's memory is
+# at least minRamGb, Windows' build at least minBuild. An entry that says neither whose cards it
+# is for nor how much of a card's memory it wants is never one, and without a PC check there is
+# none. Of several that fit: the one that gives the most hints; of those, the one that asks for
+# the most memory of the card; of those, the first in the list's file. Nothing here knows any PC
+# or any project: only the list's hints and the check's figures are compared. The memories are
+# compared in whole GB, as the PC check shows them.
+function Get-Recommended($entries, $pc) {
+    if (-not $pc -or -not $pc.card) { return $null }
+    $maker = Get-CardMaker $pc.card.name
+    $vram = [math]::Round([double]$pc.card.memory / 1GB); $ram = [math]::Round([double]$pc.ram / 1GB); $build = [int]$pc.build
+    $best = $null
+    foreach ($e in @($entries)) {
+        $k = $e.known
+        if (-not $k) { continue }
+        $gpu = @($k.gpu)
+        if (-not $gpu.Count -and $null -eq $k.minVramGb -and $null -eq $k.maxVramGb) { continue }
+        if ($gpu.Count -and (-not $maker -or $gpu -notcontains $maker)) { continue }
+        if (($null -ne $k.minVramGb -or $null -ne $k.maxVramGb) -and $vram -le 0) { continue }
+        if ($null -ne $k.minVramGb -and $vram -lt $k.minVramGb) { continue }
+        if ($null -ne $k.maxVramGb -and $vram -gt $k.maxVramGb) { continue }
+        if ($null -ne $k.minRamGb -and ($ram -le 0 -or $ram -lt $k.minRamGb)) { continue }
+        if ($null -ne $k.minBuild -and ($build -le 0 -or $build -lt $k.minBuild)) { continue }
+        $said = [int]([bool]$gpu.Count) + [int]($null -ne $k.minVramGb) + [int]($null -ne $k.maxVramGb) + [int]($null -ne $k.minRamGb) + [int]($null -ne $k.minBuild)
+        $one = @{ key = $e.key; said = $said; wants = [double]$(if ($null -ne $k.minVramGb) { $k.minVramGb } else { 0 }); at = [int]$k.at; maker = $maker; card = "$($pc.card.name)"; vram = $vram; ram = $ram; build = $build }
+        if (-not $best -or $one.said -gt $best.said -or ($one.said -eq $best.said -and ($one.wants -gt $best.wants -or ($one.wants -eq $best.wants -and $one.at -lt $best.at)))) { $best = $one }
+    }
+    $best
+}
+# What the launcher's list says an entry needs, as short texts.
+function Get-HintTexts($k) {
+    $said = @()
+    if (-not $k) { return $said }
+    if (@($k.gpu).Count) { $said += T 'hintGpu' @((@($k.gpu | ForEach-Object { $script:makerName[$_] }) -join ', ')) }
+    if ($null -ne $k.minVramGb) { $said += T 'hintVram' @($k.minVramGb) }
+    if ($null -ne $k.maxVramGb) { $said += T 'hintVramMost' @($k.maxVramGb) }
+    if ($null -ne $k.minRamGb) { $said += T 'hintRam' @($k.minRamGb) }
+    if ($null -ne $k.minBuild) { $said += T 'hintBuild' @([int]$k.minBuild) }
+    $said
+}
+# Why an entry is the one recommended: each hint of it with what this PC has.
+function Get-RecommendedText($e) {
+    $k = $e.known; $why = $e.why; $said = @()
+    if (-not $k -or -not $why) { return '' }
+    if (@($k.gpu).Count) { $said += T 'recGpu' @((@($k.gpu | ForEach-Object { $script:makerName[$_] }) -join ', '), $why.card) }
+    if ($null -ne $k.minVramGb) { $said += T 'recVram' @($k.minVramGb, $why.vram) }
+    if ($null -ne $k.maxVramGb) { $said += T 'recVramMost' @($k.maxVramGb, $why.vram) }
+    if ($null -ne $k.minRamGb) { $said += T 'recRam' @($k.minRamGb, $why.ram) }
+    if ($null -ne $k.minBuild) { $said += T 'recBuild' @([int]$k.minBuild, $why.build) }
+    $said -join '; '
+}
+# Windows' build (22000 and up is Windows 11), read where it is written down whatever the
+# program this runs in tells Windows of itself; 0 where it cannot be read. (-Poke windows=<build>
+# gives another, for pictures.)
+$script:windowsBuild = $null
+function Get-WindowsBuild {
+    if ($null -eq $script:windowsBuild) {
+        $n = 0
+        try { [void][int]::TryParse("$((Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name CurrentBuildNumber -ErrorAction Stop).CurrentBuildNumber)", [ref]$n) } catch { $n = 0 }
+        if ($n -le 0) { try { $n = [int][Environment]::OSVersion.Version.Build } catch { $n = 0 } }
+        $script:windowsBuild = $n
+    }
+    [int]$script:windowsBuild
+}
+# (Windows 10's builds begin at 10240; a number below that is not a build that was read.)
+function Test-Windows10 { $b = Get-WindowsBuild; $b -ge 10240 -and $b -lt 22000 }
+# Where the Direct3D 12 runtime of Microsoft's Agility SDK lies beside a program: D3D12Core.dll
+# in the program's folder or one folder below it ('' where it is in neither).
+function Find-Agility($program) {
+    if (-not "$program" -or -not (Test-Path -LiteralPath $program -PathType Leaf)) { return '' }
+    $folder = [IO.Path]::GetDirectoryName("$program")
+    $here = Join-Path $folder 'D3D12Core.dll'
+    if (Test-Path -LiteralPath $here -PathType Leaf) { return $here }
+    foreach ($sub in @(Get-ChildItem -LiteralPath $folder -Directory -Force -ErrorAction SilentlyContinue)) {
+        $file = Join-Path $sub.FullName 'D3D12Core.dll'
+        if (Test-Path -LiteralPath $file -PathType Leaf) { return $file }
+    }
+    ''
+}
+# What is to be said of a fork's program under Windows 10: that this file is not beside it, where
+# it is not, and which of the fork's own scripts are named after it (`$r`: the fork's record, for
+# those); '' under Windows 11, without a program, or where the file is there. Only looked at and
+# said: the launcher fetches and copies no such file.
+function Get-AgilityNote($program, $r = $null) {
+    if (-not (Test-Windows10) -or -not "$program" -or -not (Test-Path -LiteralPath $program -PathType Leaf)) { return '' }
+    if (Find-Agility $program) { return '' }
+    $said = T 'w10NoAgility' @([IO.Path]::GetDirectoryName("$program"))
+    $own = @(if ($r) { Get-Helpers $r | Where-Object { $_ -match 'd3d12|agility' } })
+    if ($own.Count) { $said += ' ' + (T 'w10Helper' @($own -join ', ')) }
+    $said
+}
+# A text cut to so many signs, with a sign that it was.
+function Get-Short($text, $most) { $t = "$text"; if ($t.Length -gt $most) { $t.Substring(0, $most - 1) + '…' } else { $t } }
 
 # ---- Small pieces of the window, made here ----
 function New-Text($text, $size = 12, $opacity = 1.0, $colour = $null, [switch]$Bold, [switch]$Wrap) {
@@ -265,19 +684,37 @@ function Step-Forks {
     Show-Forks; Show-Fork; Show-Source
 }
 function Show-Source {
-    $ui.FSource.Text = if ($script:fetch) { T 'fSourceLoading' }
+    $said = if ($script:fetch) { T 'fSourceLoading' }
         elseif ($script:catalog.Count -and $script:catalogError) { T 'fSourceCached' @($script:catalogAt, $script:catalogError) }
         elseif ($script:catalog.Count) { T 'fSourceLive' @($script:catalogAt) }
         else { T 'fSourceNone' @($(if ($script:catalogError) { $script:catalogError } else { T 'fNever' })) }
+    # (The launcher's own list, where its file is not there or could not be read whole: Import-Known.)
+    if ($script:knownSaid) { $said += ' ' + (T $script:knownSaid.key @($script:knownSaid.values)) }
+    $ui.FSource.Text = $said
 }
-# Every entry: PortWatch's with what is known of them here, then the owner's own. First what is
-# here (pinned, downloaded, a folder), then the others by what PortWatch says of them.
+# Every entry: PortWatch's with what is known of them here, then what the launcher's own list
+# names beyond those, then the owner's own. Where the launcher's list has an entry too, its
+# hints, its note and its pin go with the entry (`known`); what PortWatch says of a project
+# stays what is shown of it, and what the owner set for it (its record: link, branch, build,
+# pin) goes before what either list says. First what is here (pinned, downloaded, a folder),
+# then the others: the one recommended for this PC, then by what PortWatch says of them.
 function Get-Entries {
     $seen = @{}; $mine = @(); $others = @()
     foreach ($c in $script:catalog) {
         $e = @{}; foreach ($k in $c.Keys) { $e[$k] = $c[$k] }
         $e.rec = $config.forks[$c.key]; $seen[$c.key] = $true
+        $known = $script:knownOf[$c.key]
+        if ($known) { $e.known = $known; if (-not $e.name) { $e.name = $known.name }; if (-not $e.branch) { $e.branch = $known.branch } }
         if ($e.rec -and ($e.rec.dir -or $e.rec.pinned)) { $mine += $e } else { $others += $e }
+    }
+    foreach ($known in $script:known) {
+        if ($seen[$known.key]) { continue }
+        $seen[$known.key] = $true
+        $r = $config.forks[$known.key]
+        $e = @{ key = $known.key; name = $known.name; repo = $known.repo; url = $(if ($r -and "$($r.url)") { "$($r.url)" } else { $known.url }); branch = $known.branch
+            gpu = @($known.gpu | ForEach-Object { $script:makerName[$_] }); approach = ''; summary = ''; highlights = @(); blockers = @()
+            verified = $false; scores = $null; fps = $null; render = $null; stars = $null; pushed = ''; rec = $r; known = $known; knownOnly = $true }
+        if ($r -and ($r.dir -or $r.pinned)) { $mine += $e } else { $others += $e }
     }
     foreach ($key in @($config.forks.Keys)) {
         if ($seen[$key]) { continue }
@@ -285,9 +722,12 @@ function Get-Entries {
         $mine += @{ key = $key; name = "$($r.name)"; repo = "$($r.repo)"; url = "$($r.url)"; branch = "$($r.branch)"; gpu = @(); approach = ''; summary = ''; highlights = @(); blockers = @()
             verified = $false; scores = $null; fps = $null; render = $null; stars = $null; pushed = ''; rec = $r; own = $true }
     }
+    # (Which one fits this PC, by the list's hints and what the PC check found.)
+    $why = Get-Recommended (@($mine) + @($others)) (Get-PcFacts)
+    if ($why) { foreach ($e in @($mine) + @($others)) { if ($e.key -eq $why.key) { $e.recommended = $true; $e.why = $why } } }
     $rank = { param($e) $(if ($e.key -eq $script:forkKey) { 0 } elseif ($e.rec.pinned) { 1 } else { 2 }) }
     $score = { param($e) [double]$e.render * 10 + [double]$e.fps + $(if ($e.verified) { 5 } else { 0 }) }
-    @($mine | Sort-Object @{ Expression = { & $rank $_ } }, @{ Expression = { $_.name } }) + @($others | Sort-Object @{ Expression = { & $score $_ }; Descending = $true }, @{ Expression = { $_.name } })
+    @($mine | Sort-Object @{ Expression = { & $rank $_ } }, @{ Expression = { $_.name } }) + @($others | Sort-Object @{ Expression = { [bool]$_.recommended }; Descending = $true }, @{ Expression = { & $score $_ }; Descending = $true }, @{ Expression = { $_.name } })
 }
 function Get-Entry($key) { foreach ($e in Get-Entries) { if ($e.key -eq $key) { return $e } }; $null }
 # The record of an entry (made if it has none yet: something of it is to be kept).
@@ -319,6 +759,11 @@ function Show-Forks {
         $sub = @($(if ($e.repo) { $e.repo } elseif ($e.rec) { $e.rec.dir })) + @($(if ($e.gpu.Count) { $e.gpu -join ', ' })) + @($e.approach) | Where-Object { $_ }
         # (What it can do about upscaling and frames in between stands before where it is from.)
         $second = New-Object Windows.Controls.DockPanel; $second.Margin = New-Edge 0 1 8 0
+        # (First: that it is the one recommended for this PC, and the version it is held at.)
+        $pin = Get-Pin $e; $tags = @()
+        if ($e.recommended) { $tags += , (New-Tag (T 'tagRec') '#9df0c0' (T 'tagRecTip' @((Get-RecommendedText $e)))) }
+        if ($pin) { $tags += , (New-Tag (T 'tagPin' @((Get-Short $pin.short 16))) $(if ($pin.bad) { '#ff6a8a' } else { '#8aecff' }) $(if ($pin.bad) { T 'dPinBad' } else { T 'tagPinTip' @($pin.short) })) }
+        foreach ($tag in $tags) { $tag.Margin = New-Edge 0 0 6 0; [Windows.Controls.DockPanel]::SetDock($tag, 'Left'); [void]$second.Children.Add($tag) }
         foreach ($mark in $has.marks) { $m = New-Mark $mark $has.sure; $m.Margin = New-Edge 0 0 6 0; [Windows.Controls.DockPanel]::SetDock($m, 'Left'); [void]$second.Children.Add($m) }
         [void]$second.Children.Add((New-Text ($sub -join '  ·  ') 11 0.62))
         [void]$names.Children.Add($second)
@@ -374,9 +819,31 @@ function Show-Fork {
             & $add (New-Text $(if ($has.sure) { T 'markSure' } else { T 'markSaid' }) 11 0.6 $null -Wrap) 8
         } elseif ($has.sure) { & $add (New-Text (T 'markNone') 11.5 0.6 $null -Wrap) 8 }
     }
+    $sayAbout = {
+        # What the launcher's own list says of it: whether it is the one recommended for this PC
+        # (and by which of its hints), its note, what it needs; and the version it is held at.
+        if ($e.recommended) { & $add (New-Text (T 'dRec' @((Get-RecommendedText $e))) 12 1 '#9df0c0' -Wrap) 2; & $add (New-Text (T 'recSource') 11 0.6 $null -Wrap) 6 }
+        if ($e.known) {
+            $note = "$($e.known.note[$config.language])"
+            if ($note) { & $add (New-Text $note 12 0.95 $null -Wrap) 4 }
+            $hints = @(Get-HintTexts $e.known)
+            if ($hints.Count -and -not $e.recommended) { & $add (New-Text (T 'dHints' @($hints -join ' · ')) 11.5 0.7 $null -Wrap) 6 }
+        }
+        $pin = Get-Pin $e
+        if ($pin -and $pin.bad) { & $add (New-Text (T 'dPinBad') 12 1 '#ff6a8a' -Wrap) 6 }
+        elseif ($pin) {
+            & $add (New-Text "$(T $(if ($pin.from -eq 'known') { 'dPinKnown' } else { 'dPin' }) @($pin.short)) $(T $(if ($pin.kind -eq 'commit') { 'dPinCommit' } else { 'dPinTag' }))" 12 1 '#8aecff' -Wrap) 2
+            if ($pin.sha256) { & $add (New-Text (T 'dPinSha' @($pin.sha256)) 11 0.7 $null -Wrap) 2 }
+            # (What is installed, where that is another version than the pinned one.)
+            $now = if ($st -eq 'Available' -or -not $r) { '' } elseif ($pin.kind -eq 'tag') { "$($r.release)" } elseif (-not $r.release) { "$($r.commit)" } else { '' }
+            $same = if ($pin.kind -eq 'tag') { $now -eq $pin.tag } else { $pin.commit.StartsWith($now) }
+            if ($now -and -not $same) { & $add (New-Text (T 'dPinOther' @($now)) 12 1 '#ffd166' -Wrap) 2 }
+            $gap = New-Object Windows.Controls.Border; $gap.Height = 4; [void]$panel.Children.Add($gap)
+        }
+    }
     $sayOverview = {
         # How far PortWatch says it is.
-        if ($e.own -or -not $e.scores) { & $add (New-Text (T 'ovNone') 12 0.7 $null -Wrap) 8; & $sayMarks; return }
+        if ($e.own -or -not $e.scores) { & $add (New-Text (T $(if ($e.knownOnly) { 'ovKnown' } else { 'ovNone' })) 12 0.7 $null -Wrap) 8; & $sayMarks; return }
         $badges = @($(if ($e.verified) { T 'dVerified' } else { T 'dSelf' })) + @($(if ($e.gpu.Count) { T 'dGpu' @($e.gpu -join ', ') })) + @($e.approach) | Where-Object { $_ }
         & $add (New-Text ($badges -join '  ·  ') 11.5 1 '#ff8ac0' -Wrap)
         if ($e.summary) { & $add (New-Text $e.summary 12.5 0.95 $null -Wrap) 6 }
@@ -437,12 +904,17 @@ function Show-Fork {
         if ($r -and [int]$r.samples) {
             $played = try { [datetime]::ParseExact("$($r.played)", 'yyyy-MM-dd HH:mm', $inv).ToString((T 'date')) } catch { '–' }
             & $add (New-Text (T 'mineAll' @([double]$r.mean, [int]$r.samples, [double]$r.last, (Format-Time $r.seconds), $played)) 12.5 1 '#ffb27a' -Bold -Wrap) 4
+            # (Beyond the mean, of its last session: the median, the low end and the worst reading. A
+            # record from before these were kept has none, and says nothing of them.)
+            if ([double]$r.lastMedian -gt 0) { & $add (New-Text (T 'mineLast' @([double]$r.lastMedian, [double]$r.lastLow, [double]$r.lastWorst)) 11.5 0.95 '#ffb27a' -Wrap) 4 }
             & $add (New-Text (T 'mineNote') 11 0.6 $null -Wrap) 4
             foreach ($k in @($r.runs.Keys | Sort-Object { -[double]$r.runs[$_].mean })) {
                 $run = $r.runs[$k]
                 if (-not [int]$run.samples) { continue }
                 $label = try { Get-SummaryOf $run.set } catch { $k }
-                & $add (New-Text ("$(T 'mineRun' @([double]$run.mean, (Format-Time $run.seconds)))   $label") 11.5 0.9 $null -Wrap) 3
+                & $add (New-Text ("$(T 'mineRun' @([double]$run.mean, (Format-Time $run.seconds)))   $label") 11.5 0.9 $null -Wrap) $(if ([double]$run.lastMedian -gt 0) { 0 } else { 3 })
+                # (And of the last session with these settings, the same three.)
+                if ([double]$run.lastMedian -gt 0) { & $add (New-Text (T 'mineRunLast' @([double]$run.lastMedian, [double]$run.lastLow, [double]$run.lastWorst)) 11 0.65 $null -Wrap) 4 }
             }
             $b = New-Button (T 'mineReset') 'reset'; $b.HorizontalAlignment = 'Left'; & $add $b 0
         } else { & $add (New-Text (T 'mineNone') 12 0.7 $null -Wrap) }
@@ -456,6 +928,9 @@ function Show-Fork {
             $program = Find-Program $r.dir
             if ($program) { & $add (New-Text (T 'dProgram' @($program.Substring($r.dir.TrimEnd('\').Length + 1))) 11.5 0.8 $null -Wrap) 3 } else { & $add (New-Text (T 'dNoProgram') 12 1 '#ffb27a') 3 }
             if ($program -and (Split-Path $program -Leaf) -ne 'victory.exe') { & $add (New-Text (T 'dOther') 11.5 1 '#8aecff' -Wrap) 3 }
+            # (Under Windows 10: whether the newer Direct3D 12 the runtime needs lies beside its program.)
+            $lacks = Get-AgilityNote $program $r
+            if ($lacks) { & $add (New-Text "⚠ $lacks" 12 1 '#ffd166' -Wrap) 3 }
             $needs = @(Get-BuildNeeds $r)
             if ($needs.Count) { & $add (New-Text "$(T 'dNeeds' @($needs -join ', '))$(if (@(Get-Helpers $r).Count) { ' ' + (T 'dNeedsHelp') })" 12 1 '#ffd166' -Wrap) 3 }
             if ($r.release) { & $add (New-Text (T 'dRelease' @($r.release)) 11.5 1 '#8aecff' -Wrap) 3 }
@@ -470,19 +945,21 @@ function Show-Fork {
         & $head 'hSettings'
         if (-not ($r -and $r.local)) { & $add (New-Field (T 'sBranch') $(if ($r) { $r.branch } else { $e.branch }) 'branch') 0 }
         $auto = if ($r -and $r.dir -and (Test-Path -LiteralPath $r.dir)) { @(Get-BuildRecipe $r -Automatic) -join '  ;  ' } else { '' }
-        & $add (New-Field $(if ($auto) { "$(T 'sBuild')  ·  $(T 'sBuildAuto' @($auto))" } else { T 'sBuild' }) $(if ($r) { $r.build }) 'build') 0
+        # (With nothing typed, what the launcher's list says of its build goes before what is read from the project.)
+        $listed = if ($e.known -and -not ($r -and "$($r.build)".Trim())) { "$($e.known.build)" } else { '' }
+        & $add (New-Field $(if ($listed) { "$(T 'sBuild')  ·  $(T 'sBuildKnown' @($listed))" } elseif ($auto) { "$(T 'sBuild')  ·  $(T 'sBuildAuto' @($auto))" } else { T 'sBuild' }) $(if ($r) { $r.build }) 'build') 0
         & $add (New-Field (T 'sArgs') $(if ($r) { $r.args }) 'args') 0
         if ($e.key -eq $script:forkKey) { & $add (New-Text $(if ($script:starterNotes.Count) { T 'sArgsHas' @($script:starterNotes -join '   ') } elseif ($script:starter -eq 'direct') { T 'sArgsNone' } else { '' }) 11 0.6 $null -Wrap) 6 }
         # (What its start takes as plain switches: one click each.)
         if ($e.key -eq $script:forkKey -and $script:starterFlags.Count) {
             $flags = New-Object Windows.Controls.WrapPanel; $flags.Margin = New-Edge 0 0 -6 6
-            $have = @("$($r.args)" -split '\s+' | Where-Object { $_ })
+            $have = @(Split-Arguments $r.args)
             foreach ($flag in $script:starterFlags) { [void]$flags.Children.Add((New-Button $(if ($have -contains $flag) { "✓ $flag" } else { $flag }) "flag:$flag" (T 'flagTip'))) }
             [void]$panel.Children.Add($flags)
         }
         # (What its start takes as one of several values: a row of them each.)
         if ($e.key -eq $script:forkKey -and $script:starterChoices.Count) {
-            $tokens = @("$($r.args)" -split '\s+' | Where-Object { $_ })
+            $tokens = @(Split-Arguments $r.args)
             foreach ($name in $script:starterChoices.Keys) {
                 $choice = $script:starterChoices[$name]
                 $at = [array]::IndexOf($tokens, "-$name"); $now = if ($at -ge 0 -and $at + 1 -lt $tokens.Count) { $tokens[$at + 1] } else { '' }
@@ -496,6 +973,18 @@ function Show-Fork {
             }
         }
         & $add (New-Field (T 'sSwitches') $(if ($r) { $r.switches }) 'switches') 0
+        # Its program and the network: what Windows Firewall does with it now (launcher.ps1,
+        # Get-Net), what a block would mean, and the two buttons that make and remove one.
+        $program = if ($r -and $r.dir) { Find-Program $r.dir } else { $null }
+        if ($program) {
+            & $head 'hNet'
+            $net = Get-Net $program
+            & $add (New-Text $(if ($net) { Get-NetLine $net } else { T 'netReading' }) 12 1 $(if ($net -and $net.in -and $net.out -and $net.on -and -not $net.error) { '#7ef0b0' } elseif ($net -and ($net.in -or $net.out) -and -not $net.error) { '#ffd166' } else { $null }) -Wrap) 4
+            & $add (New-Text (T 'netSay' @($program)) 11 0.6 $null -Wrap) 6
+            $buttons = New-Object Windows.Controls.WrapPanel; $buttons.Margin = New-Edge 0 0 -6 0
+            foreach ($pair in @('netBlock', 'block', 'netBlockTip'), @('netUnblock', 'unblock', 'netUnblockTip')) { $b = New-Button (T $pair[0]) $pair[1] (T $pair[2]); $script:forkParts["b:$($pair[1])"] = $b; [void]$buttons.Children.Add($b) }
+            [void]$panel.Children.Add($buttons)
+        }
     }
     $sayButtons = {
         # What can be done with it.
@@ -514,7 +1003,10 @@ function Show-Fork {
         # (A program the project publishes ready-made, if its latest release has one.)
         $asset = Get-ReleaseAsset $e $r
         if ($asset -and "$($r.release)" -ne $asset.tag) {
-            $b = New-Button (T 'bRelease' @($asset.tag)) 'release' (T 'bReleaseTip' @($asset.name, ($asset.size / 1MB))); $script:forkParts['b:release'] = $b; [void]$buttons.Children.Add($b)
+            # (A pinned version is offered as that, with what its file is compared with.)
+            $b = if ($asset.pinned) { New-Button (T 'bReleasePin' @($asset.tag)) 'release' (T $(if ($asset.pin) { 'bReleasePinTip' } else { 'bReleasePinTipNone' }) @($asset.tag, $asset.name)) }
+                else { New-Button (T 'bRelease' @($asset.tag)) 'release' (T 'bReleaseTip' @($asset.name, ($asset.size / 1MB))) }
+            $script:forkParts['b:release'] = $b; [void]$buttons.Children.Add($b)
         }
     }
         if ($st -ne 'Available') {
@@ -522,6 +1014,21 @@ function Show-Fork {
             if (Find-Program $r.dir) { & $put 'bUse' 'use'; & $put 'bPlay' 'play' }
             & $put 'bFolder' 'folder'
         }
+        # (A ready-made version: the one before it, kept beside it when this one was installed, can be put back.)
+        if ($r -and $r.release -and $r.dir -and $st -ne 'Available') {
+            $before = Get-ReleaseBefore $r
+            & $put 'bBack' 'back' $(if ($before) { T 'bBackTip' @($(if ($before.tag) { $before.tag } else { T 'backUnknown' })) } else { T 'bBackNone' })
+        }
+        # The version it is held at: the one installed can be pinned; a pin can be left; and one
+        # of the launcher's list that was left can be taken again.
+        $pin = Get-Pin $e
+        $say = { param($label, $tag, $tip) $b = New-Button $label $tag $tip; $script:forkParts["b:$tag"] = $b; [void]$buttons.Children.Add($b) }
+        if ($r -and -not $r.local -and $st -ne 'Available') {
+            if ($r.release) { if (-not ($pin -and $pin.from -eq 'own' -and $pin.tag -eq "$($r.release)")) { & $say (T 'bPinVersion' @($r.release)) 'pinversion' (T 'bPinVersionTip') } }
+            elseif ($git -and -not ($pin -and $pin.from -eq 'own' -and "$($r.commit)" -and $pin.commit.StartsWith("$($r.commit)"))) { & $say (T 'bPinState') 'pinversion' (T 'bPinStateTip') }
+        }
+        if ($pin) { & $say (T $(if ($pin.kind -eq 'tag') { 'bUnpinRelease' } else { 'bUnpinBranch' })) 'unpin' (T 'bUnpinTip' @($pin.short)) }
+        elseif ($r -and $r.pinOff -and $e.known -and $e.known.pin) { & $say (T 'bPinKnown' @($(if ($e.known.pin.commit) { $e.known.pin.commit.Substring(0, 7) } else { $e.known.pin.tag }))) 'pinknown' (T 'bPinKnownTip') }
         if ($e.repo) { & $put 'bWeb' 'web'; & $put 'bFork' 'fork' }
         & $put $(if ($r -and $r.pinned) { 'bPinned' } else { 'bPin' }) 'pin'
         if ($r -and $r.local) { & $put 'bRemove' 'remove' } elseif ($st -ne 'Available') { & $put 'bUninstall' 'uninstall' }
@@ -543,9 +1050,9 @@ function Show-Fork {
     # still needs, what it ran at, its settings, and last what is said of it; one that is not
     # here yet: what is said of it before the rest.
     switch ($script:forkTab) {
-        'general' { & $sayButtons; & $sayHelpers; & $sayState; & $sayMine }
+        'general' { & $sayButtons; & $sayAbout; & $sayHelpers; & $sayState; & $sayMine }
         'settings' { & $saySettings }
-        default { & $sayOverview }
+        default { & $sayAbout; & $sayOverview }
     }
     Show-ForkButtons
 }
@@ -573,7 +1080,7 @@ function Get-BuildNeeds($r, [switch]$Fresh) {
         $named = @()
         $folders = @('crates', 'apps', 'src', 'xtask' | ForEach-Object { Join-Path $ws $_ } | Where-Object { Test-Path -LiteralPath $_ })
         if ($folders.Count) {
-            foreach ($hit in @(Get-ChildItem -Path $folders -Recurse -Filter '*.rs' -File -ErrorAction SilentlyContinue | Select-String -Pattern 'include_(?:bytes|str)!\(\s*"([^"]+)"\s*\)' -AllMatches -ErrorAction SilentlyContinue)) {
+            foreach ($hit in @(Get-ChildItem -LiteralPath $folders -Recurse -Filter '*.rs' -File -ErrorAction SilentlyContinue | Select-String -Pattern 'include_(?:bytes|str)!\(\s*"([^"]+)"\s*\)' -AllMatches -ErrorAction SilentlyContinue)) {
                 foreach ($m in $hit.Matches) { $named += Join-Path (Split-Path $hit.Path) $m.Groups[1].Value.Replace('/', '\') }
             }
         }
@@ -624,11 +1131,19 @@ function New-Mark($mark, [bool]$sure) {
     $b.ToolTip = "$(T "markTip_$mark")  $(if ($sure) { T 'markSure' } else { T 'markSaid' })"
     $b
 }
+# A mark of the same shape with a text of its own (recommended; pinned to a version).
+function New-Tag($text, $colour, $tip = $null) {
+    $b = New-Object Windows.Controls.Border
+    $b.CornerRadius = 5; $b.BorderThickness = 1; $b.BorderBrush = Get-Brush $colour; $b.Padding = New-Edge 5 0 5 1; $b.VerticalAlignment = 'Center'
+    $b.Child = New-Text $text 9.5 1 $colour -Bold
+    if ($tip) { $b.ToolTip = $tip }
+    $b
+}
 # While a step runs (or the title), nothing that would start another or take a fork away.
 function Show-ForkButtons {
     $busy = $ui.Stop.IsEnabled
     $runs = (Test-Running)
-    foreach ($tag in 'install', 'download', 'release', 'build', 'uninstall', 'use') { $b = $script:forkParts["b:$tag"]; if ($b) { $b.IsEnabled = -not $busy -and -not ($runs -and $script:pick -eq $script:forkKey) } }
+    foreach ($tag in 'install', 'download', 'release', 'build', 'uninstall', 'use', 'pinversion', 'unpin', 'pinknown') { $b = $script:forkParts["b:$tag"]; if ($b) { $b.IsEnabled = -not $busy -and -not ($runs -and $script:pick -eq $script:forkKey) } }
     # (A checkout that lacks a file its source takes in is not built: only once the file is there.)
     $e = if ($script:pick) { Get-Entry $script:pick } else { $null }
     $b = $script:forkParts['b:build']
@@ -636,6 +1151,19 @@ function Show-ForkButtons {
     $b = $script:forkParts['b:play']; if ($b) { $b.IsEnabled = -not $busy -and -not $runs }
     $b = $script:forkParts['b:remove']; if ($b) { $b.IsEnabled = $script:pick -ne $script:forkKey; if (-not $b.IsEnabled) { $b.ToolTip = T 'inUse' } }
     $b = $script:forkParts['b:uninstall']; if ($b -and $script:pick -eq $script:forkKey -and $runs) { $b.IsEnabled = $false }
+    # (The version before: only where one lies beside the one installed, and not while that one runs.)
+    $b = $script:forkParts['b:back']
+    if ($b) { $b.IsEnabled = [bool](-not $busy -and -not ($runs -and $script:pick -eq $script:forkKey) -and $e -and $e.rec -and (Get-ReleaseBefore $e.rec)) }
+    # (The firewall's rules: not while a change of them is on its way, and nothing to remove
+    # where none of them is this launcher's.)
+    $b = $script:forkParts['b:block']; if ($b) { $b.IsEnabled = -not $script:netChange }
+    $b = $script:forkParts['b:unblock']
+    if ($b) {
+        $program = if ($e -and $e.rec -and $e.rec.dir) { Find-Program $e.rec.dir } else { $null }
+        $net = if ($program) { Get-Net $program } else { $null }
+        $b.IsEnabled = [bool](-not $script:netChange -and $net -and [int]$net.ours -gt 0)
+        if ($net -and -not [int]$net.ours) { $b.ToolTip = T 'netNotOurs' }
+    }
     foreach ($n in 'FCheck', 'FTools') { $ui[$n].IsEnabled = -not $busy }
 }
 function Set-ForkField($name, $value) {
@@ -763,6 +1291,8 @@ function Get-BuildArgs($r, [switch]$Automatic) {
 # (Get-BuildArgs). Only plain lines are taken: none with a placeholder or a variable in it.
 function Get-BuildRecipe($r, [switch]$Automatic) {
     $typed = "$($r.build)".Trim()
+    # (Nothing typed: how the launcher's own list says this project is built, where it says so.)
+    if (-not $typed -and -not $Automatic) { $listed = Get-KnownOf $r; if ($listed) { $typed = "$($listed.build)".Trim() } }
     if ($typed -and -not $Automatic) {
         return @($typed -split '\s*;\s*' | Where-Object { $_ } | ForEach-Object { if ($_ -match '^(cargo|python3?|py|powershell|pwsh)\s|^\.?[\\/]?[A-Za-z0-9_.\\/-]+\.(ps1|cmd|py)(\s|$)') { $_ } else { "cargo $_" } })
     }
@@ -824,7 +1354,7 @@ function Add-Build($e, $r) {
                 $exe = $tool
                 if ($tool -eq 'cargo') { $exe = $script:tools.cargo }
                 elseif ($tool -match '^(python3?|py)$') { $exe = $script:tools.python }
-                elseif ($tool -match '\.ps1$') { $exe = 'powershell.exe'; $rest = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $ws $tool)) + $rest }
+                elseif ($tool -match '\.ps1$') { $exe = (Join-Path $PSHOME 'powershell.exe'); $rest = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $ws $tool)) + $rest }
                 elseif ($tool -match '\.cmd$') { $exe = $env:ComSpec; $rest = @('/c', (Join-Path $ws $tool)) + $rest }
                 elseif ($tool -match '\.py$') { $exe = $script:tools.python; $rest = @((Join-Path $ws $tool)) + $rest }
                 $step = @{ kind = 'tool'; title = "$(T 'stepBuild' @($s.name))$(if ($recipe.Count -gt 1) { "  ·  $($recipe[$i])" })"; exe = $exe; args = $rest; dir = $ws; rec = $r; key = $s.key; name = $s.name
@@ -838,6 +1368,8 @@ function Add-Build($e, $r) {
                         $r.commit = $(if ($commit) { $commit.Substring(0, [math]::Min(7, $commit.Length)) } else { '' }); $r.built = (Get-Date).ToString((T 'date')); $r.newer = ''
                         $program = Find-Program $r.dir
                         Say $(if (-not $program) { T 'builtNot' @($s.name) } elseif ((Split-Path $program -Leaf) -ne 'victory.exe') { T 'builtOther' @($s.name, $program) } else { T 'builtSaid' @($s.name, $program) })
+                        # (The program as this build left it is written down, to be looked at again before a start.)
+                        $null = Set-ProgramRecord $r $program
                         Save-Config
                         # (The fork in use was built anew, or there was none yet: what its program has is looked up.)
                         if ($s.key -eq $script:forkKey -or -not $script:victory) { if (-not $script:victory -and $program) { $ui.Runtime.Text = $r.dir }; Use-Runtime; Save-Config }
@@ -856,6 +1388,13 @@ function Install-Fork($e, [switch]$BuildOnly, [switch]$DownloadOnly) {
     if ($DownloadOnly) { $need = @($need | Where-Object { $_ -eq 'Git' }) }
     if ($need.Count) { Say (T 'toolsMissing' @($need -join ', ')); return }
     $r = Get-Record $e
+    # A project pinned to a commit: its copy is set to exactly that commit, in place of the
+    # branch's newest, and nothing is built of a copy that is not at it (the look at the end).
+    $pin = Get-Pin $e
+    if ($pin -and $pin.bad) { Say (T 'pinUnreadable' @($e.name)); return }
+    $commit = if ($pin -and $pin.kind -eq 'commit' -and -not $r.local) { $pin.commit } else { '' }
+    # (The commit a copy is at is asked of Git, also where it is only built.)
+    if ($commit -and -not $script:tools.git) { Say (T 'toolsMissing' @('Git')); return }
     if (-not $r.local -and -not $BuildOnly) {
         if (-not $r.url -or $r.url -notmatch '^https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9_./~-]+$') { Say (T 'badLink'); return }
         # (A ready-made version had before: the source goes beside it, and is what is used from now on.)
@@ -869,12 +1408,28 @@ function Install-Fork($e, [switch]$BuildOnly, [switch]$DownloadOnly) {
             New-Item -ItemType Directory -Force (Get-InstallDir) | Out-Null
             $a = @('clone', '--depth', '1', '--progress'); if ($r.branch) { $a += '--branch', $r.branch }; $a += '--', $r.url, $r.dir
             $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepClone' @($e.name); exe = $script:tools.git; args = $a; dir = (Get-InstallDir) })
-        } else {
+        } elseif (-not $commit) {
             $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepFetch' @($e.name); exe = $script:tools.git; args = @('fetch', '--depth', '1', '--progress', 'origin', $(if ($r.branch) { $r.branch } else { 'HEAD' })); dir = $r.dir })
             $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepReset' @($e.name); exe = $script:tools.git; args = @('reset', '--hard', 'FETCH_HEAD'); dir = $r.dir })
         }
+        if ($commit) {
+            # (The pinned commit is asked of the repository by its whole checksum, and the copy set to it.)
+            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepPinFetch' @($e.name); exe = $script:tools.git; args = @('fetch', '--depth', '1', '--progress', 'origin', $commit); dir = $r.dir; name = $e.name; commit = $commit
+                fail = { param($s) Say (T 'pinNoFetch' @($s.name, $s.commit.Substring(0, 7))) } })
+            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepPinReset' @($e.name); exe = $script:tools.git; args = @('reset', '--hard', $commit); dir = $r.dir })
+        }
     }
     $r.release = ''
+    if ($commit) {
+        $script:queue.Enqueue(@{ kind = 'plan'; title = T 'stepPinCheck' @($e.name); rec = $r; name = $e.name; commit = $commit
+            make = {
+                param($s)
+                $at = Get-Commit $s.rec.dir
+                if ($at -eq $s.commit) { Say (T 'pinAt' @($s.name, $s.commit.Substring(0, 7))); return }
+                Say (T 'pinNotThere' @($s.name, $s.commit.Substring(0, 7), $(if ($at) { $at.Substring(0, [math]::Min(7, $at.Length)) } else { '?' })))
+                $script:queue.Clear(); Save-Config; Show-Forks; Show-Fork
+            } })
+    }
     if ($DownloadOnly) {
         # (Nothing is built: once it is here, the lists say so.)
         $script:queue.Enqueue(@{ kind = 'plan'; title = $e.name; make = { param($s) Show-Forks; Show-Fork } })
@@ -902,6 +1457,10 @@ function Read-Release($json) {
     $found
 }
 # What is known of a project's latest release (see Read-Release); asks for it where that is old.
+# A project pinned to a release is offered that release and no other: its file by the pin's
+# names, from where GitHub keeps a release's files, with the pinned SHA-256 to compare it with
+# (`pin`; `pinned`), so GitHub need not have answered for it. One pinned to a commit, or with a
+# pin that cannot be read, is offered no ready-made version.
 function Get-ReleaseAsset($e, $r) {
     if (-not $e.repo -or $e.repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or ($r -and $r.local)) { return $null }
     $seen = if ($r) { ConvertTo-Table $r.releaseSeen } else { ConvertTo-Table $script:releaseOf[$e.key] }
@@ -909,6 +1468,18 @@ function Get-ReleaseAsset($e, $r) {
     if ($seen.at) { try { $old = ((Get-Date) - [datetime]$seen.at).TotalHours -ge 6 } catch { } }
     if ($old -and -not $script:releaseAsk -and $keep -and -not $Shot) {
         $script:releaseAsk = @{ key = $e.key; web = Start-Web "https://api.github.com/repos/$($e.repo)/releases/latest" }
+    }
+    $pin = Get-Pin $e
+    if ($pin) {
+        if ($pin.kind -ne 'tag') { return $null }
+        # (The latest release is the pinned one: what GitHub says of its file is known as well.)
+        if ($seen.url -and "$($seen.tag)" -eq $pin.tag -and (-not $pin.asset -or "$($seen.name)" -eq $pin.asset)) {
+            $a = @{}; foreach ($k in $seen.Keys) { $a[$k] = $seen[$k] }
+            $a.pin = $pin.sha256; $a.pinned = $true
+            return $a
+        }
+        if (-not $pin.asset) { return $null }
+        return @{ tag = $pin.tag; name = $pin.asset; url = "https://github.com/$($e.repo)/releases/download/$([Uri]::EscapeDataString($pin.tag))/$([Uri]::EscapeDataString($pin.asset))"; size = 0.0; digest = ''; pin = $pin.sha256; pinned = $true }
     }
     if ($seen.url) { $seen } else { $null }
 }
@@ -923,18 +1494,197 @@ function Step-Release {
     $r = $config.forks[$a.key]
     if ($r) {
         $r.releaseSeen = $found
-        # (A ready-made version that is here and is no longer the latest.)
-        if ($r.release -and $found.tag -and $found.url -and $r.release -ne $found.tag) { $r.newer = $found.tag }
+        # (A ready-made version that is here and is no longer the latest; not said of a project that is pinned.)
+        if ($r.release -and $found.tag -and $found.url -and $r.release -ne $found.tag -and -not (Get-Pin (Get-Entry $a.key))) { $r.newer = $found.tag }
         Save-Config
     } else { $script:releaseOf[$a.key] = $found }
     if ($script:pick -eq $a.key -and $found.url) { Show-Fork }
 }
+# A ready-made version lies in a folder of its own, <key>-release, and is put there in one step:
+# it is unpacked into a folder beside it (<folder>.new; an archive that wraps everything in one
+# folder is taken from that folder), given a record of what it is, and then the folder that is
+# there is renamed to <folder>.old (an older one of that name goes) and the new one takes its
+# place. Where a step of that fails, what was there is put back and why is said. The version
+# before thus stays beside the one installed, and "Back to the previous version" swaps the two.
+# The record (launcher-install.json in the version's folder, written whole): the project, the
+# release's tag, the file and where it was fetched from, when, the SHA-256 of the file as it
+# arrived, the checksum GitHub published for it if it did, whether the two were compared, and
+# the SHA-256 the project was pinned to if it was (`pin`: the file had it, or it is not here).
+# (The folder beside, the step down into an archive's one folder, the .old and its way back
+# follow XSEmu's launcher, core\RunnerInstall.cpp: see THIRD-PARTY-NOTICES.md.)
+$script:installRecord = 'launcher-install.json'
+function Read-InstallRecord($folder) {
+    try { ConvertTo-Table (ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $folder $script:installRecord)))) } catch { @{} }
+}
+# ---- A fork's program, as it was when the launcher installed or built it ----
+# Written down with the fork in launcher.json (not in the fork's folder: an install replaces that
+# folder whole, and what is to be compared with a file should not lie beside it): `programFile`
+# (the program, from the fork's folder on), `programSize`, `programTime` (when it was last
+# written, in UTC, as ticks) and `programSha256`. It is written down when a ready-made version is
+# put in place or put back, and when a build the launcher ran has ended well. A folder of the
+# owner's own that the launcher never built has no such record and is never looked at.
+# Before a start (Confirm-Program, from launcher.ps1's Start-Title) the program that is about to
+# be started is held against it: its size and its time first, and only where one of them is
+# another (or the program is another file) its SHA-256. A program with other bytes, or one that
+# is gone, is said in the lines and asked about once: start anyway, do not start, or, of one
+# that changed, take it as the new state (what a build made outside the launcher wants). Nothing
+# is repaired, nothing is fetched, and without a "no" to that question the start goes on.
+# The size and the time of the file `$program` now ($null where it is not there).
+function Get-ProgramFacts($program) {
+    try {
+        $file = New-Object IO.FileInfo "$program"
+        if (-not $file.Exists) { return $null }
+        @{ size = [long]$file.Length; time = "$($file.LastWriteTimeUtc.Ticks)" }
+    } catch { $null }
+}
+# The record `$r`'s program written down as it is now (`$program`, else the one found in its
+# folder). Whether there is one written down afterwards: a fork without a program, or one whose
+# program cannot be read, is left without a record, and so without a check.
+function Set-ProgramRecord($r, $program = $null) {
+    if (-not $r) { return $false }
+    if (-not "$program") { $program = Find-Program $r.dir }
+    $r.programFile = ''; $r.programSize = 0; $r.programTime = ''; $r.programSha256 = ''
+    $facts = if ("$program") { Get-ProgramFacts $program } else { $null }
+    if (-not $facts) { return $false }
+    try { $sha = Get-Sha256 "$program" } catch { return $false }
+    $dir = "$($r.dir)".TrimEnd('\')
+    $r.programFile = if ($dir -and "$program".StartsWith("$dir\", [StringComparison]::OrdinalIgnoreCase)) { "$program".Substring($dir.Length + 1) } else { "$program" }
+    $r.programSize = $facts.size; $r.programTime = $facts.time; $r.programSha256 = $sha
+    $true
+}
+# The program `$program` of the record `$r`, against what was written down: 'none' (nothing was),
+# 'same', 'changed' (other bytes) or 'gone'. The same bytes with another time, or found at
+# another place in the fork's folder, are the same program: that is written down, and nothing said.
+function Test-ProgramRecord($r, $program) {
+    if (-not $r -or "$($r.programSha256)" -notmatch '^[0-9a-fA-F]{64}$') { return 'none' }
+    $dir = "$($r.dir)".TrimEnd('\')
+    $was = if ([IO.Path]::IsPathRooted("$($r.programFile)") -or -not $dir) { "$($r.programFile)" } else { Join-Path $dir "$($r.programFile)" }
+    $now = if ("$program") { "$program" } else { $was }
+    $facts = Get-ProgramFacts $now
+    if (-not $facts) { return 'gone' }
+    $there = [string]::Equals($now, $was, [StringComparison]::OrdinalIgnoreCase)
+    if ($there -and $facts.size -eq [long]$r.programSize -and $facts.time -eq "$($r.programTime)") { return 'same' }
+    try { $sha = Get-Sha256 $now } catch { return 'changed' }
+    if ($sha -ne "$($r.programSha256)".ToLowerInvariant()) { return 'changed' }
+    $r.programFile = if ($dir -and $now.StartsWith("$dir\", [StringComparison]::OrdinalIgnoreCase)) { $now.Substring($dir.Length + 1) } else { $now }
+    $r.programSize = $facts.size; $r.programTime = $facts.time
+    'same'
+}
+# Before a start: whether it goes on. The program of the fork in use, where one was written
+# down, is looked at (Test-ProgramRecord); one that changed or is gone is said and asked about.
+function Confirm-Program {
+    $r = $script:fork
+    $state = Test-ProgramRecord $r $script:victory
+    if ($state -in 'none', 'same') { return $true }
+    $name = if ($r.name) { "$($r.name)" } else { Split-Path "$($script:root)" -Leaf }
+    if ($state -eq 'gone') {
+        Say (T 'programGone' @("$($script:victory)"))
+        if (Show-Ask (T 'askGoneTitle' @($name)) (T 'askGone' @("$($script:victory)", "`n")) (T 'askProgramYes') (T 'askProgramNo')) { return $true }
+        Say (T 'programNotStarted')
+        return $false
+    }
+    Say (T 'programChanged' @("$($script:victory)"))
+    $answer = Show-Ask (T 'askProgramTitle' @($name)) (T 'askProgram' @("$($script:victory)", "`n")) (T 'askProgramYes') (T 'askProgramNo') '' (T 'askProgramTake')
+    if ("$answer" -eq 'other') {
+        # (As it is now, by the owner's word: after a build of their own it is the program they made.)
+        if (Set-ProgramRecord $r $script:victory) { Say (T 'programTaken' @("$($script:victory)")); Save-Config; Add-History 'fork' 'hProgramTaken' @($name) }
+        return $true
+    }
+    if ($answer) { return $true }
+    Say (T 'programNotStarted')
+    $false
+}
+# The version before the one installed, where it lies beside it: its `folder` and its `tag`
+# ('' where neither its record nor the project's own says); $null where there is none.
+function Get-ReleaseBefore($r) {
+    if (-not $r -or -not $r.release -or -not "$($r.dir)") { return $null }
+    $old = "$("$($r.dir)".TrimEnd('\')).old"
+    if (-not (Test-Path -LiteralPath $old -PathType Container) -or -not (Find-Program $old)) { return $null }
+    $tag = "$((Read-InstallRecord $old).tag)"
+    @{ folder = $old; tag = $(if ($tag) { $tag } else { "$($r.releaseOld)" }) }
+}
+# An archive unpacked into `$folder` (which is there and empty), with .NET's own ZipFile:
+# Expand-Archive reads [ and ] in the folder's name as a pattern. An archive with an entry that
+# would land outside the folder (a whole path, or a .. in it) is not unpacked at all.
+function Expand-Release($file, $folder) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($file)
+    try {
+        foreach ($entry in $zip.Entries) {
+            $name = "$($entry.FullName)"
+            if ($name -match '^[\\/]' -or $name.Contains(':') -or @($name -split '[\\/]' | Where-Object { $_ -eq '..' }).Count) { throw (T 'releaseUnsafe' @($name)) }
+        }
+    } finally { $zip.Dispose() }
+    [IO.Compression.ZipFile]::ExtractToDirectory($file, $folder)
+}
+# The folder `$from` takes the place of `$folder`; what was there is kept as <folder>.old, and an
+# older one of that name goes once the new one is in its place. Where a step fails, each folder
+# is put back where it was. '' if it is done, else why it is not.
+function Switch-Release($from, $folder) {
+    $old = "$folder.old"; $spare = "$folder.old.$PID"
+    $spared = $false; $moved = $false
+    try {
+        if (Test-Path -LiteralPath $spare) { Remove-Item -LiteralPath $spare -Recurse -Force -ErrorAction Stop }
+        if (Test-Path -LiteralPath $folder) {
+            if (Test-Path -LiteralPath $old) { [IO.Directory]::Move($old, $spare); $spared = $true }
+            [IO.Directory]::Move($folder, $old); $moved = $true
+        }
+        [IO.Directory]::Move($from, $folder)
+    } catch {
+        $why = $_.Exception; while ($why.InnerException) { $why = $why.InnerException }
+        try { if ($moved -and -not (Test-Path -LiteralPath $folder)) { [IO.Directory]::Move($old, $folder) } } catch { }
+        try { if ($spared -and -not (Test-Path -LiteralPath $old)) { [IO.Directory]::Move($spare, $old) } } catch { }
+        return "$($why.Message)".Trim()
+    }
+    if ($spared) { Remove-Item -LiteralPath $spare -Recurse -Force -ErrorAction SilentlyContinue }
+    ''
+}
+# "Back to the previous version": the folder installed and the one kept beside it change places
+# (so the way back can be gone again), and the project is the version it was before.
+function Restore-Release($e) {
+    $r = $e.rec
+    $before = Get-ReleaseBefore $r
+    if (-not $before) { return }
+    $folder = "$($r.dir)".TrimEnd('\'); $swap = "$folder.swap.$PID"
+    $at = 0
+    try {
+        if (Test-Path -LiteralPath $swap) { Remove-Item -LiteralPath $swap -Recurse -Force -ErrorAction Stop }
+        [IO.Directory]::Move($folder, $swap); $at = 1
+        [IO.Directory]::Move($before.folder, $folder); $at = 2
+        [IO.Directory]::Move($swap, $before.folder)
+    } catch {
+        $why = $_.Exception; while ($why.InnerException) { $why = $why.InnerException }
+        try { if ($at -eq 2) { [IO.Directory]::Move($folder, $before.folder); $at = 1 } } catch { }
+        try { if ($at -eq 1) { [IO.Directory]::Move($swap, $folder) } } catch { }
+        Say (T 'backFailed' @("$($why.Message)".Trim()))
+        Show-Forks; Show-Fork
+        return
+    }
+    $was = "$($r.release)"
+    $r.release = $(if ($before.tag) { $before.tag } else { '?' }); $r.releaseOld = $was
+    $r.newer = ''; $r.built = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv); $r.translated = ''; $r.warmed = ''
+    # (The program in its folder is the earlier version's now: that one is written down.)
+    $null = Set-ProgramRecord $r
+    Save-Config
+    Say (T 'backDone' @($e.name, $r.release, $before.folder))
+    if ($e.key -eq $script:forkKey) { Use-Runtime }
+    Show-Forks; Show-Fork
+}
 # The ready-made version is fetched (after a question), checked and put into a folder of its own.
 function Install-Release($e) {
     $r = Get-Record $e
+    $pin = Get-Pin $e
+    if ($pin -and $pin.bad) { Say (T 'pinUnreadable' @($e.name)); return }
     $asset = Get-ReleaseAsset $e $r
     if (-not $asset) { return }
-    if (-not (Show-Ask (T 'askReleaseTitle' @($e.name)) (T 'askRelease' @($e.name, $asset.name, ($asset.size / 1MB), $asset.url, "`n")) (T 'askReleaseYes') (T 'askNo'))) { return }
+    # (Of a pinned version the question says that it is, and what its file will be compared with.)
+    $asked = if ($asset.pinned) { T 'askReleasePin' @($e.name, $asset.name, $asset.tag, $asset.url, "`n", $(if ($asset.pin) { T 'askPinChecked' @("$($asset.pin)".Substring(0, 16)) } else { T 'askPinUnchecked' })) }
+        else { T 'askRelease' @($e.name, $asset.name, ($asset.size / 1MB), $asset.url, "`n") }
+    if (-not (Show-Ask (T 'askReleaseTitle' @($e.name)) $asked (T 'askReleaseYes') (T 'askNo'))) { return }
+    # (GitHub names a checksum for a file only where it has one: without it the file cannot be
+    # checked, and it is not installed unless that is said yes to as well. A pinned SHA-256 is
+    # such a check, and the stronger one: with it nothing more is asked.)
+    if (-not $asset.pin -and -not $asset.digest -and -not (Show-Ask (T 'askUnverifiedTitle' @($e.name)) (T 'askUnverified' @($asset.name, "`n")) (T 'askUnverifiedYes') (T 'askNo'))) { return }
     $curl = Get-Curl
     $folder = Join-Path (Get-InstallDir) (($e.key -replace '[^A-Za-z0-9_.-]+', '-') + '-release')
     New-Item -ItemType Directory -Force (Get-InstallDir) | Out-Null
@@ -942,24 +1692,50 @@ function Install-Release($e) {
     $done = {
         param($s)
         $r = $s.rec; $asset = $s.asset
+        $new = "$($s.folder).new"; $placed = $false
         try {
-            if ($asset.digest -and (Get-FileHash -LiteralPath $s.file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $asset.digest) { Say (T 'releaseBad'); return }
-            $new = "$($s.folder).new"
-            Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue
-            New-Item -ItemType Directory -Force $new | Out-Null
-            if ($s.file -match '\.zip$') { Expand-Archive -LiteralPath $s.file -DestinationPath $new -Force } else { Copy-Item -LiteralPath $s.file -Destination (Join-Path $new $asset.name) }
-            if (-not (Find-Program $new)) { Say (T 'releaseNone'); Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue; return }
-            # (What was there of an earlier version goes; what the runtime keeps lies elsewhere.)
-            if (Test-Path -LiteralPath $s.folder) { Remove-Item -LiteralPath $s.folder -Recurse -Force -ErrorAction Stop }
-            Rename-Item -LiteralPath $new -NewName (Split-Path $s.folder -Leaf) -ErrorAction Stop
+            $sha = (Get-FileHash -LiteralPath $s.file -Algorithm SHA256).Hash.ToLowerInvariant()
+            # (What the project is pinned to decides, before what GitHub names and before anything
+            # is unpacked: a file with another checksum is not the pinned one, whatever else says.)
+            if ($asset.pin) { if ($sha -ne "$($asset.pin)") { Say (T 'pinBad' @($asset.name, "$($asset.pin)", $sha)); return } }
+            elseif ($asset.digest -and $sha -ne $asset.digest) { Say (T 'releaseBad'); return }
+            if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction Stop }
+            [void][IO.Directory]::CreateDirectory($new)
+            if ($s.file -match '\.zip$') { Expand-Release $s.file $new } else { [IO.File]::Copy($s.file, (Join-Path $new $asset.name)) }
+            # (An archive that wraps everything in one folder: that folder is the version.)
+            $from = $new
+            if (-not (Find-Program $new)) {
+                $inside = @(Get-ChildItem -LiteralPath $new -Force)
+                if ($inside.Count -eq 1 -and $inside[0].PSIsContainer -and (Find-Program $inside[0].FullName)) { $from = $inside[0].FullName }
+                else { Say (T 'releaseNone'); return }
+            }
+            $record = [ordered]@{ project = "$($s.name)"; repository = "$($s.repo)"; tag = "$($asset.tag)"; file = "$($asset.name)"; from = "$($asset.url)"; installed = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', $inv)
+                sha256 = $sha; published = "$($asset.digest)"; verified = [bool]($asset.digest -and $sha -eq $asset.digest); pin = "$($asset.pin)" }
+            Write-Whole (Join-Path $from $script:installRecord) (($record | ConvertTo-Json) + "`r`n")
+            # (What the runtime keeps lies elsewhere: the folder holds the program only.)
+            $why = Switch-Release $from $s.folder
+            if ($why) { Say (T 'releaseFailed' @($why)); return }
+            $placed = $true
+            $was = "$($r.release)"
             if ($r.dir -and $r.dir -ne $s.folder -and (Test-Path -LiteralPath (Join-Path $r.dir '.git'))) { $r.sourceDir = $r.dir }
             $r.dir = $s.folder; $r.release = $asset.tag; $r.commit = ''; $r.newer = ''; $r.built = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv); $r.translated = ''; $r.warmed = ''
+            if (Test-Path -LiteralPath "$($s.folder).old") { $r.releaseOld = $was }
+            # (Its program as it was installed is written down, to be looked at again before a start.)
+            $null = Set-ProgramRecord $r
             Save-Config
             Say (T 'releaseDone' @($s.name, $asset.tag, $s.folder))
+            if ($asset.pin) { Say (T 'pinOk') } elseif (-not $asset.digest) { Say (T 'releaseSha' @($sha)) }
+            if (Test-Path -LiteralPath "$($s.folder).old") { Say (T 'releaseKept' @("$($s.folder).old")) }
             if ($s.key -eq $script:forkKey) { Use-Runtime }
-        } catch { Say "! $($_.Exception.Message)" } finally { Remove-Item -LiteralPath $s.file -ErrorAction SilentlyContinue; Show-Forks; Show-Fork }
+        } catch {
+            $why = $_.Exception; while ($why.InnerException) { $why = $why.InnerException }
+            Say $(if ($placed) { "! $($why.Message)" } else { T 'releaseFailed' @("$($why.Message)".Trim()) })
+        } finally {
+            if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue }
+            Remove-Item -LiteralPath $s.file -ErrorAction SilentlyContinue; Show-Forks; Show-Fork
+        }
     }
-    $step = @{ kind = 'tool'; title = T 'stepRelease' @($e.name); dir = (Get-InstallDir); rec = $r; asset = $asset; file = $file; folder = $folder; name = $e.name; key = $e.key; then = $done
+    $step = @{ kind = 'tool'; title = T 'stepRelease' @($e.name); dir = (Get-InstallDir); rec = $r; asset = $asset; file = $file; folder = $folder; name = $e.name; repo = "$($e.repo)"; key = $e.key; then = $done
         fail = { param($s) Remove-Item -LiteralPath $s.file -ErrorAction SilentlyContinue } }
     if ($curl) { $step.exe = $curl; $step.args = @('--silent', '--show-error', '--fail', '--location', '--max-time', '1800', '--user-agent', 'VIctory-Launcher', '--output', $file, $asset.url) }
     else {
@@ -1015,6 +1791,9 @@ function Find-Updates {
     foreach ($e in Get-Entries) {
         $r = $e.rec
         if (-not $r -or $r.local -or -not $r.url -or -not $r.dir -or -not (Test-Path -LiteralPath (Join-Path $r.dir '.git'))) { continue }
+        # (A project pinned to a commit stays at it: there is nothing to look for.)
+        $pin = Get-Pin $e
+        if ($pin -and $pin.kind -eq 'commit') { Say (T 'pinKept' @($e.name, $pin.short)); continue }
         $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepLs' @($e.name); exe = $script:tools.git; args = @('ls-remote', '--', $r.url, $(if ($r.branch) { $r.branch } else { 'HEAD' })); dir = $r.dir; rec = $r; name = $e.name
             then = {
                 param($s)
@@ -1035,17 +1814,62 @@ function Use-Fork($e) {
     Add-History 'fork' 'hUse' @($e.name)
     $true
 }
+# "Pin this version": the project is held at what is installed of it now. Of a ready-made
+# version that is its release, with the file and that file's SHA-256 as the version's install
+# record has them from when it was installed (launcher-install.json); of a checkout, the commit
+# it is at.
+function Set-Pin($e) {
+    $r = $e.rec
+    if (-not $r -or $r.local -or -not "$($r.dir)" -or -not (Test-Path -LiteralPath $r.dir)) { return }
+    $said = ''
+    if ($r.release) {
+        $record = Read-InstallRecord $r.dir
+        $tag = if ("$($record.tag)") { "$($record.tag)" } else { "$($r.release)" }
+        $plain = Read-Pin @{ tag = $tag }
+        if (-not $plain -or $plain.bad) { Say (T 'pinNoVersion' @($e.name)); return }
+        # (Only a file and a checksum that are both there and both as such are written.)
+        $whole = Read-Pin @{ tag = $tag; asset = "$($record.file)"; sha256 = "$($record.sha256)" }
+        $has = [bool]($whole -and -not $whole.bad -and $whole.asset -and $whole.sha256)
+        $r.pinTag = $tag; $r.pinAsset = $(if ($has) { $whole.asset } else { '' }); $r.pinSha256 = $(if ($has) { $whole.sha256 } else { '' }); $r.pinCommit = ''; $r.pinOff = $false
+        $said = $tag
+        Say $(if ($has) { T 'pinSetSha' @($e.name, $tag, $whole.asset, $whole.sha256) } else { T 'pinNoRecord' @($e.name, $tag) })
+    } else {
+        if (-not $script:tools) { Find-Tools }
+        $commit = "$(Get-Commit $r.dir)"
+        if ($commit -notmatch '^[0-9a-f]{40}$') { Say (T 'pinNoCommit' @($e.name)); return }
+        $r.pinCommit = $commit.ToLowerInvariant(); $r.pinTag = ''; $r.pinAsset = ''; $r.pinSha256 = ''; $r.pinOff = $false
+        $said = $commit.Substring(0, 7)
+        Say (T 'pinSet' @($e.name, $said))
+    }
+    Save-Config
+    Add-History 'fork' 'hPin' @($e.name, $said)
+    Show-Forks; Show-Fork
+}
+# A pin is left: the owner's own is taken away, and what the launcher's list pins the project to
+# is not followed any more either (kept with the project's record: the list is not the owner's
+# to change). What is installed stays as it is; the next update follows the branch again, or
+# the latest release.
+function Clear-Pin($e) {
+    $r = Get-Record $e
+    $r.pinTag = ''; $r.pinAsset = ''; $r.pinSha256 = ''; $r.pinCommit = ''
+    $r.pinOff = [bool]($e.known -and $e.known.pin)
+    Save-Config
+    Say (T 'pinGone' @($e.name)); Add-History 'fork' 'hUnpin' @($e.name)
+    Show-Forks; Show-Fork
+}
 # A button of the project shown.
 # What is passed to a project's start with one of its choices set to a value: `-Name value` put
 # in place of what was there for that name, or taken out where it was that value already.
+# (What is passed is taken apart and put together as it is read at a start: launcher.ps1's
+# Split-Arguments and Get-Argument, so that a piece in quotes stays the piece it was.)
 function Set-ArgChoice($passed, $name, $value) {
-    $tokens = @("$passed" -split '\s+' | Where-Object { $_ }); $kept = @(); $was = ''
+    $tokens = @(Split-Arguments $passed); $kept = @(); $was = ''
     for ($i = 0; $i -lt $tokens.Count; $i++) {
         if ($tokens[$i] -eq "-$name") { if ($i + 1 -lt $tokens.Count -and $tokens[$i + 1] -notlike '-*') { $was = $tokens[$i + 1]; $i++ }; continue }
         $kept += $tokens[$i]
     }
     if ($was -ne $value) { $kept += "-$name", $value }
-    $kept -join ' '
+    @($kept | ForEach-Object { Get-Argument $_ }) -join ' '
 }
 function Invoke-Fork($what) {
     $e = Get-Entry $script:pick; if (-not $e) { return }
@@ -1061,8 +1885,8 @@ function Invoke-Fork($what) {
     if ($what -like 'flag:*') {
         # (A switch of its start, put into or taken out of what is passed.)
         $flag = $what.Substring(5); $r = Get-Record $e
-        $have = @("$($r.args)" -split '\s+' | Where-Object { $_ })
-        $r.args = $(if ($have -contains $flag) { @($have | Where-Object { $_ -ne $flag }) } else { $have + $flag }) -join ' '
+        $have = @(Split-Arguments $r.args)
+        $r.args = @($(if ($have -contains $flag) { $have | Where-Object { $_ -ne $flag } } else { $have + $flag }) | ForEach-Object { Get-Argument $_ }) -join ' '
         Save-Config; Update-Form; Show-Fork
         return
     }
@@ -1071,14 +1895,15 @@ function Invoke-Fork($what) {
         $file = $what.Substring(7)
         if (@(Get-Helpers $e.rec) -notcontains $file) { return }
         $ws = Get-Workspace $e.rec.dir; $full = Join-Path $ws $file
-        if ($file -like '*.cmd') { Start-Process $env:ComSpec -ArgumentList '/k', "`"$full`"" -WorkingDirectory $ws }
-        else { Start-Process powershell -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', "`"$full`"" -WorkingDirectory $ws }
+        if ($file -like '*.cmd') { Start-Process $env:ComSpec -ArgumentList '/k', "`"$full`"" -WorkingDirectory (Get-Literal $ws) }
+        else { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', "`"$full`"" -WorkingDirectory (Get-Literal $ws) }
         return
     }
     switch ($what) {
         'install' { Install-Fork $e }
         'download' { Install-Fork $e -DownloadOnly }
         'release' { Install-Release $e }
+        'back' { if (-not $ui.Stop.IsEnabled -and -not ((Test-Running) -and $e.key -eq $script:forkKey)) { Restore-Release $e } }
         'build' { Install-Fork $e -BuildOnly }
         'use' { if (Use-Fork $e) { Show-Fork } }
         'play' { if (Use-Fork $e) { Show-Fork; Start-Title } }
@@ -1086,7 +1911,22 @@ function Invoke-Fork($what) {
         'web' { if ($e.repo -match '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { Start-Process "https://github.com/$($e.repo)" } }
         'fork' { if ($e.repo -match '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { Start-Process "https://github.com/$($e.repo)/fork" } }
         'pin' { $r = Get-Record $e; $r.pinned = -not $r.pinned; Save-Config; Show-Forks; Show-Fork }
-        'reset' { $r = $e.rec; if ($r) { $r.samples = 0; $r.mean = 0.0; $r.last = 0.0; $r.runs = @{}; Save-Config; Show-Forks; Show-Fork } }
+        # (The version it is held at: the one installed pinned, a pin left, the list's pin taken again. Not while a step runs.)
+        'pinversion' { if (-not $ui.Stop.IsEnabled) { Set-Pin $e } }
+        'unpin' { if (-not $ui.Stop.IsEnabled) { Clear-Pin $e } }
+        'pinknown' {
+            if (-not $ui.Stop.IsEnabled -and $e.known -and $e.known.pin) {
+                $r = Get-Record $e; $r.pinOff = $false; Save-Config
+                Say (T 'pinAgain' @($e.name, $(if ($e.known.pin.commit) { $e.known.pin.commit.Substring(0, 7) } else { $e.known.pin.tag })))
+                Show-Forks; Show-Fork
+            }
+        }
+        'reset' { $r = $e.rec; if ($r) { $r.samples = 0; $r.mean = 0.0; $r.last = 0.0; $r.lastMedian = 0.0; $r.lastLow = 0.0; $r.lastWorst = 0.0; $r.runs = @{}; Save-Config; Show-Forks; Show-Fork } }
+        # (Windows Firewall's block of this project's program, made or removed: only ever from these two buttons.)
+        { $_ -in 'block', 'unblock' } {
+            $program = if ($e.rec -and $e.rec.dir) { Find-Program $e.rec.dir } else { $null }
+            if ($program) { Start-NetChange $program ($what -eq 'unblock') }
+        }
         'remove' { if ($e.key -ne $script:forkKey) { $config.forks.Remove($e.key); $script:pick = ''; Save-Config; Show-Forks; Show-Fork } }
         'uninstall' {
             $r = $e.rec
@@ -1095,11 +1935,20 @@ function Invoke-Fork($what) {
             $source = $r -and $r.dir -and (Test-Path -LiteralPath (Join-Path $r.dir '.git')) -and (Split-Path $r.dir -Leaf) -eq $named
             $ready = $r -and $r.dir -and $r.release -and (Split-Path $r.dir -Leaf) -eq "$named-release"
             if (-not $r -or $r.local -or -not ($source -or $ready)) { return }
-            if (-not (Show-Ask (T 'askUninstallTitle' @($e.name)) (T 'askUninstall' @($r.dir, $e.name, "`n")) (T 'askUninstallYes') (T 'askNo'))) { return }
+            # (A ready-made version's folder, and with it the version before that lies beside it.)
+            $before = if ($ready -and (Test-Path -LiteralPath "$("$($r.dir)".TrimEnd('\')).old" -PathType Container)) { "$("$($r.dir)".TrimEnd('\')).old" } else { '' }
+            if (-not (Show-Ask (T 'askUninstallTitle' @($e.name)) (T 'askUninstall' @($(if ($before) { "$($r.dir)`n$before" } else { $r.dir }), $e.name, "`n")) (T 'askUninstallYes') (T 'askNo'))) { return }
             $gone = $r.dir
             if ($e.key -eq $script:forkKey) { $ui.Runtime.Text = ''; Use-Runtime }
-            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepDelete' @($e.name); exe = $env:ComSpec; args = @('/c', 'rmdir', '/s', '/q', $gone); dir = $state; rec = $r
-                then = { param($s) $r = $s.rec; $r.dir = ''; $r.commit = ''; $r.built = ''; $r.newer = ''; $r.translated = ''; $r.warmed = ''; $r.release = ''; Save-Config; Show-Forks; Show-Fork } })
+            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepDelete' @($e.name); exe = $env:ComSpec; args = @('/c', 'rmdir', '/s', '/q', $gone); dir = $state; rec = $r; before = $before
+                then = {
+                    param($s)
+                    if ($s.before -and (Test-Path -LiteralPath $s.before)) { Remove-Item -LiteralPath $s.before -Recurse -Force -ErrorAction SilentlyContinue }
+                    $r = $s.rec; $r.dir = ''; $r.commit = ''; $r.built = ''; $r.newer = ''; $r.translated = ''; $r.warmed = ''; $r.release = ''; $r.releaseOld = ''
+                    # (With its folder goes what was written down of its program.)
+                    $r.programFile = ''; $r.programSize = 0; $r.programTime = ''; $r.programSha256 = ''
+                    Save-Config; Show-Forks; Show-Fork
+                } })
         }
     }
 }
@@ -1128,7 +1977,8 @@ function Open-Forks {
 $script:texts.de.fpsOnly = '{0:n1}'; $script:texts.en.fpsOnly = '{0:n1}'
 
 $ui.FReload.Add_Click({ $script:fetched = [datetime]::MinValue; Start-Fetch })
-$ui.FCheck.Add_Click({ Find-Updates })
+# ("Check for updates" looks for the launcher's own as well, whether or not it does so at its start: launcher-update.ps1.)
+$ui.FCheck.Add_Click({ Start-SelfCheck -Asked; Find-Updates })
 $ui.FTools.Add_Click({ Install-Tools })
 $ui.FLink.Add_TextChanged({ $ui.FLinkHint.Visibility = $(if ($ui.FLink.Text) { 'Collapsed' } else { 'Visible' }) })
 # A project of one's own by its Git link: https only, or owner/name on GitHub. It is put on the

@@ -10,6 +10,25 @@
 # empty (the game begins anew), a copy is a copy, and a folder a runtime already has
 # (%LOCALAPPDATA%\<its name>\data) can be taken over as a copy. Deleting moves a save to
 # saves-deleted beside them, with the time in its name: nothing of a save is destroyed here.
+#
+# Before every start the saves of the fork chosen are kept (Invoke-Backup): what lies in a folder
+# `saves` of its data folder is copied to %LOCALAPPDATA%\VIctory-Launcher\save-backups\<fork>\
+# <yyyyMMdd-HHmmss>, with a manifest.json that names each file with its size and SHA-256. Nothing
+# is copied where the saves are as the newest backup has them. A copy is made under another name
+# (<time>.partial), read again and compared with its list, and only then given its name; one that
+# does not match, or that cannot be finished, is removed and said, and the start goes on without
+# it. Of each fork the newest so many are kept (ten, unless set otherwise).
+#
+# A backup is brought back on this tab ("Restore the backup chosen": Invoke-Restore), never by
+# itself and never while a runtime runs. The question says the folder the files go to and when
+# the backup was made. Then the saves as they are now are backed up in the same way (a backup
+# that fails stops it there), the backup's files are copied into a folder beside each `saves`
+# folder they belong in and each compared with the size and SHA-256 its manifest names, and only
+# when all of them match do the folders change places: the one that was there is renamed aside,
+# the new one renamed into its place (a rename each, which Windows does whole or not at all),
+# and the one from before removed when all are in place. Where a step fails, each folder is put
+# back where it was, and why is said (Restore-Saves). The files go to the data folder the
+# launcher knows the fork by (Get-ForkData); nothing is ever written under the game's folder.
 
 foreach ($language in 'de', 'en') {
     $more = @{
@@ -28,6 +47,32 @@ foreach ($language in 'de', 'en') {
             askDeleteTitle = '„{0}“ löschen?'; askDelete = 'Der Spielstand wird aus der Liste genommen und nach{1}{2}{1}verschoben. Dort lässt er sich wiederholen, bis du den Ordner selbst leerst.'; askDeleteYes = 'Löschen'
             saveMade = 'Neuer Spielstand: {0}'; saveCopied = 'Spielstand kopiert: {0}'; saveRenamed = 'Spielstand umbenannt: {0}'; saveDeleted = 'Spielstand verschoben nach {0}'; saveTaken = 'Spielstand übernommen: {0}'
             saveNow = 'Spielstand für den nächsten Start: {0}'
+            hBackup = 'SICHERUNG VOR JEDEM START'; backup = 'Spielstände vor jedem Start sichern'
+            backupTag = 'Bevor eine Sitzung beginnt, werden die Speicherstände des gewählten Forks nach {0} kopiert, mit einer Liste ihrer Prüfsummen (SHA-256); die Kopie wird danach noch einmal gelesen und verglichen. Sind sie seit der letzten Sicherung unverändert, wird nichts kopiert. Zurückgeholt wird eine Sicherung darunter, bei beendetem Spiel.'
+            hRestore = 'SICHERUNG ZURÜCKHOLEN'
+            restoreSay = 'Die Sicherungen des gewählten Forks, die neueste zuerst. Eine anklicken, dann „Gewählte Sicherung zurückholen“: Ihre Speicherstände kommen wieder in den Datenordner des Forks. Was dort jetzt liegt, wird vorher selbst gesichert.'
+            restoreNone = 'Vom gewählten Fork gibt es noch keine Sicherung.'
+            restoreRow = '{0}  ·  {1:n0} Dateien  ·  {2}'; restoreDo = 'Gewählte Sicherung zurückholen'
+            restoreRuns = 'Eine Laufzeit läuft: Solange sie läuft, wird keine Sicherung zurückgeholt. Erst das Spiel beenden.'
+            restoreNoData = 'Der Launcher kennt den Ordner noch nicht, in dem dieser Fork seine Spielstände ablegt (er lernt ihn in der ersten Sitzung): nichts zurückgeholt.'
+            restoreInGame = 'Der Ordner {0} liegt im Ordner des Spiels, und dorthin schreibt der Launcher nie: nichts zurückgeholt.'
+            restoreGone = 'Die Sicherung {0} ist nicht mehr da, oder ihre Liste lässt sich nicht lesen: nichts zurückgeholt.'
+            askRestoreTitle = 'Sicherung vom {0} zurückholen?'
+            askRestore = 'Die {0:n0} Speicherstand-Dateien dieser Sicherung ({1}) kommen zurück nach{3}{2}{3}{3}Was dort jetzt liegt, wird zuerst selbst gesichert und erst ersetzt, wenn jede Datei der Sicherung kopiert und mit ihrer Prüfsumme verglichen ist. Geht dabei etwas schief, bleibt alles, wie es ist.{4}'
+            askRestoreFrom = '{1}{1}Diese Sicherung stammt aus einem anderen Ordner: {0}'; askRestoreYes = 'Zurückholen'
+            restoreDone = 'Sicherung {0} zurückgeholt: {1:n0} Dateien nach {2}'
+            restoreFailed = '! Die Sicherung wurde nicht zurückgeholt: {0} Die Spielstände sind, wie sie waren.'
+            restoreStuck = '! Die Sicherung wurde nicht zurückgeholt: {0} Auch das Zurücklegen der bisherigen Spielstände ist nicht ganz gelungen ({1}): Sie liegen in {2}'
+            restoreNoBackup = 'Die Spielstände, wie sie jetzt sind, ließen sich vorher nicht sichern ({0}).'
+            restoreBad = '{0} stimmt nicht mit Größe und Prüfsumme in der Liste der Sicherung überein.'
+            restoreBadPath = '„{0}“ in der Liste der Sicherung ist nicht der Pfad eines Speicherstands.'
+            restoreLeft = 'Die Spielstände von vorher ließen sich danach nicht entfernen und liegen noch in {0}'
+            backupKeep = 'Behalten je Fork:'; backupKeepTip = 'So viele Sicherungen eines Forks bleiben liegen, ältere werden gelöscht (1 bis 50; in launcher.json: backupKeep).'
+            backupCount = 'Sicherungen des gewählten Forks bisher: {0}'; backupOpen = 'Sicherungen öffnen'
+            backupMade = 'Spielstände gesichert ({0} Dateien): {1}'; backupSame = 'Spielstände seit der Sicherung {0} unverändert: nichts kopiert.'
+            backupFailed = '! Die Sicherung der Spielstände ist nicht gelungen: {0} Was davon schon kopiert war, wurde entfernt. Die Sitzung startet trotzdem, ohne neue Sicherung.'
+            backupDiffers = 'Die Kopie von {0} stimmt nicht mit ihrer Liste überein.'
+            backupRemoved = 'Ältere Sicherungen entfernt: {0}'; backupPruneFailed = 'Ältere Sicherungen ließen sich nicht entfernen: {0}'
         }
         en = @{
             hSaves = 'SAVES'; sNew = '+ New save'; sFolder = 'Open folder'
@@ -44,11 +89,37 @@ foreach ($language in 'de', 'en') {
             askDeleteTitle = 'Delete "{0}"?'; askDelete = 'The save is taken off the list and moved to{1}{2}{1}From there it can be brought back until you empty that folder yourself.'; askDeleteYes = 'Delete'
             saveMade = 'New save: {0}'; saveCopied = 'Save copied: {0}'; saveRenamed = 'Save renamed: {0}'; saveDeleted = 'Save moved to {0}'; saveTaken = 'Save taken over: {0}'
             saveNow = 'Save for the next start: {0}'
+            hBackup = 'BACKUP BEFORE EACH START'; backup = 'Back up the saves before each start'
+            backupTag = 'Before a session begins, the save files of the fork chosen are copied to {0}, with a list of their checksums (SHA-256); the copy is then read once more and compared. If they are unchanged since the last backup, nothing is copied. A backup is brought back below, with the game closed.'
+            hRestore = 'BRING A BACKUP BACK'
+            restoreSay = 'The backups of the fork chosen, newest first. Click one, then "Restore the backup chosen": its save files go back into the fork''s data folder. What is there now is backed up first.'
+            restoreNone = 'There is no backup of the fork chosen yet.'
+            restoreRow = '{0}  ·  {1:n0} files  ·  {2}'; restoreDo = 'Restore the backup chosen'
+            restoreRuns = 'A runtime is running: no backup is brought back while it runs. End the game first.'
+            restoreNoData = 'The launcher does not know the folder this fork keeps its saves in yet (it learns it in the first session): nothing was brought back.'
+            restoreInGame = 'The folder {0} lies in the game''s folder, and the launcher never writes there: nothing was brought back.'
+            restoreGone = 'The backup {0} is not there any more, or its list cannot be read: nothing was brought back.'
+            askRestoreTitle = 'Bring the backup of {0} back?'
+            askRestore = 'The {0:n0} save files of this backup ({1}) go back to{3}{2}{3}{3}What is there now is backed up first, and is replaced only when every file of the backup has been copied and compared with its checksum. If anything goes wrong on the way, everything stays as it is.{4}'
+            askRestoreFrom = '{1}{1}This backup was made from another folder: {0}'; askRestoreYes = 'Restore'
+            restoreDone = 'Backup {0} brought back: {1:n0} files to {2}'
+            restoreFailed = '! The backup was not brought back: {0} The saves are as they were.'
+            restoreStuck = '! The backup was not brought back: {0} Putting the saves from before back did not wholly work either ({1}): they lie in {2}'
+            restoreNoBackup = 'The saves as they are now could not be backed up first ({0}).'
+            restoreBad = '{0} does not match the size and checksum in the backup''s list.'
+            restoreBadPath = '"{0}" in the backup''s list is not the path of a save file.'
+            restoreLeft = 'The saves from before could not be removed afterwards and still lie in {0}'
+            backupKeep = 'Keep per fork:'; backupKeepTip = 'So many backups of a fork stay, older ones are deleted (1 to 50; in launcher.json: backupKeep).'
+            backupCount = 'Backups of the fork chosen so far: {0}'; backupOpen = 'Open the backups'
+            backupMade = 'Saves backed up ({0} files): {1}'; backupSame = 'Saves unchanged since the backup {0}: nothing copied.'
+            backupFailed = '! The backup of the saves did not work: {0} What was copied of it already was removed. The session starts all the same, without a new backup.'
+            backupDiffers = 'The copy of {0} does not match its list.'
+            backupRemoved = 'Older backups removed: {0}'; backupPruneFailed = 'Older backups could not be removed: {0}'
         }
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
 }
-$script:savePick = $null; $script:saveParts = @{}
+$script:savePick = $null; $script:saveParts = @{}; $script:backupPick = ''
 
 # How large a save is and when it last changed.
 function Get-SaveInfo($dir) {
@@ -94,7 +165,15 @@ function Invoke-Save($what, $name = '') {
     $picked = "$($script:savePick)"
     switch ($what) {
         'folder' { Start-Process explorer.exe -ArgumentList "`"$savesDir`"" }
+        'backups' {
+            # (The backups of the fork chosen if it has any, else the folder they all lie in.)
+            New-Item -ItemType Directory -Force $backupsDir | Out-Null
+            $place = Get-BackupPlace
+            Start-Process explorer.exe -ArgumentList "`"$(if (Test-Path -LiteralPath $place -PathType Container) { $place } else { $backupsDir })`""
+        }
         'open' { if ($picked) { Start-Process explorer.exe -ArgumentList "`"$(Join-Path $savesDir $picked)`"" } }
+        # (The backup chosen in the list below, brought back: asked first, and not while a runtime runs.)
+        'restore' { if ("$($script:backupPick)") { Invoke-Restore "$($script:backupPick)" } }
         'use' { Use-Save $(if ($name) { $name } else { $picked }) }
         'new' {
             $n = 1; while (@(Get-Saves) -contains (T 'saveName' @($n))) { $n++ }
@@ -210,6 +289,403 @@ function Show-SaveDetail {
         [void]$line.Children.Add((New-Text (Get-SaveSub $o.dir) 11.5 0.65))
         [void]$panel.Children.Add($line)
     }
+    # The backup before a start: whether, how many are kept of a fork, and where they are.
+    $head = New-Object Windows.Controls.TextBlock; $head.Style = $window.FindResource('Head'); $head.Text = T 'hBackup'; $head.Margin = New-Edge 0 18 0 8; [void]$panel.Children.Add($head)
+    $switch = New-Object Windows.Controls.CheckBox
+    $switch.Style = $window.FindResource('Switch'); $switch.Content = T 'backup'; $switch.Tag = T 'backupTag' @($backupsDir); $switch.IsChecked = [bool]$config.backup
+    $switch.Add_Click({ param($from, $e) $config.backup = [bool]$from.IsChecked; Save-Config })
+    [void]$panel.Children.Add($switch)
+    $row = New-Object Windows.Controls.WrapPanel; $row.Margin = New-Edge 0 0 -6 2
+    $label = New-Text (T 'backupKeep') 12 0.7; $label.Margin = New-Edge 0 0 8 6; [void]$row.Children.Add($label)
+    # (A number written into launcher.json by hand gets a chip of its own.)
+    foreach ($n in @(5, 10, 20, 50, [int]$config.backupKeep | Sort-Object -Unique)) {
+        $chip = New-Object Windows.Controls.RadioButton
+        $chip.Style = $window.FindResource('Chip'); $chip.GroupName = 'backupKeep'; $chip.Tag = $n; $chip.Content = "$n"; $chip.ToolTip = T 'backupKeepTip'; $chip.IsChecked = ([int]$config.backupKeep -eq $n)
+        $chip.Add_Click({ param($from, $e) $config.backupKeep = [int]$from.Tag; Save-Config })
+        [void]$row.Children.Add($chip)
+    }
+    [void]$panel.Children.Add($row)
+    $line = New-Object Windows.Controls.DockPanel; $line.Margin = New-Edge 0 2 0 0
+    $open = & $button (T 'backupOpen') 'backups'; $open.Margin = New-Edge 0 0 12 0; $open.VerticalAlignment = 'Center'
+    [Windows.Controls.DockPanel]::SetDock($open, 'Left'); [void]$line.Children.Add($open)
+    [void]$line.Children.Add((New-Text (T 'backupCount' @((Get-BackupCount))) 11.5 0.65))
+    [void]$panel.Children.Add($line)
+    # A backup brought back: those of the fork chosen, newest first, one of them to choose, and the
+    # button that asks and does it (Invoke-Restore). Not while a runtime runs.
+    $head = New-Object Windows.Controls.TextBlock; $head.Style = $window.FindResource('Head'); $head.Text = T 'hRestore'; $head.Margin = New-Edge 0 18 0 6; [void]$panel.Children.Add($head)
+    $backups = @(Get-Backups (Get-BackupPlace))
+    if (@($backups | Where-Object { $_.name -eq "$($script:backupPick)" }).Count -eq 0) { $script:backupPick = '' }
+    & $add (New-Text $(if ($backups.Count) { T 'restoreSay' } else { T 'restoreNone' }) 11.5 0.7 $null -Wrap) 8
+    $script:saveParts.backups = @()
+    foreach ($b in $backups) {
+        $bytes = 0.0; foreach ($f in @($b.files)) { $bytes += [double]$f.size }
+        $row = New-Object Windows.Controls.Border
+        $row.CornerRadius = 8; $row.Padding = New-Edge 10 5 10 6; $row.Margin = New-Edge 0 0 0 4; $row.BorderThickness = 1; $row.Cursor = 'Hand'; $row.Tag = $b.name
+        $row.Child = New-Text (T 'restoreRow' @((Get-BackupDate $b), @($b.files).Count, (T 'sMb' @($bytes / 1MB)))) 12 0.95 $null -Wrap
+        $row.Add_MouseLeftButtonUp({ param($from, $e) $script:backupPick = [string]$from.Tag; Show-BackupPick })
+        $script:saveParts.backups += $row
+        [void]$panel.Children.Add($row)
+    }
+    if ($backups.Count) {
+        $restore = & $button (T 'restoreDo') 'restore'; $restore.HorizontalAlignment = 'Left'; $restore.Margin = New-Edge 0 4 0 0
+        $script:saveParts.restore = $restore
+        [void]$panel.Children.Add($restore)
+        if (Test-Running) { $note = New-Text (T 'restoreRuns') 11.5 1 '#ffd166' -Wrap; $note.Margin = New-Edge 0 8 0 0; [void]$panel.Children.Add($note) }
+    }
+    Show-BackupPick
+}
+# (Which of the backups listed is chosen, and whether there is one to bring back now.)
+function Show-BackupPick {
+    foreach ($row in @($script:saveParts.backups)) {
+        $on = [string]$row.Tag -eq "$($script:backupPick)"
+        $row.Background = Get-Brush $(if ($on) { '#3a2466' } else { '#1e1338' }); $row.BorderBrush = Get-Brush $(if ($on) { '#ff5ea8' } else { '#352256' })
+    }
+    if ($script:saveParts.restore) { $script:saveParts.restore.IsEnabled = [bool]"$($script:backupPick)" -and -not (Test-Running) }
+}
+
+# ---- The backup of the saves before a start ----
+# (Beside what the launcher keeps: with another settings file than launcher.json, beside that one.)
+$backupsDir = Join-Path $kept 'save-backups'
+$script:dataOf = @{ program = ''; at = ''; dir = '' }
+# The folder the fork chosen keeps its data in, as far as the launcher knows it ('' where it does
+# not): the save chosen here; else what the fork is told by a variable Windows has of its own
+# (VICTORY_DATA_DIR); else the folder it was seen to write into in a session (Find-ForkData);
+# else, of the folders under %LOCALAPPDATA% that hold a runtime's saves, the one whose name its
+# program has in it (the longest such name: a fork's name often begins with the upstream's).
+function Get-ForkData {
+    if ($config.save) { return Join-Path $savesDir $config.save }
+    if ("$env:VICTORY_DATA_DIR".Trim()) { return "$env:VICTORY_DATA_DIR".Trim() }
+    if (-not $script:victory -or -not (Test-Path -LiteralPath $script:victory -PathType Leaf)) { return '' }
+    $seen = "$($script:fork.data)"
+    if ($seen -and (Test-Path -LiteralPath $seen -PathType Container)) { return $seen }
+    $others = @(Get-OtherSaves)
+    $file = Get-Item -LiteralPath $script:victory
+    $at = "$($file.LastWriteTimeUtc.Ticks)|$($file.Length)|" + (@($others | ForEach-Object { $_.name }) -join '|')
+    # (Its program is read once, and again when it or the folders there are others.)
+    if ($script:dataOf.program -ne $script:victory -or $script:dataOf.at -ne $at) {
+        $dir = ''
+        if ($others.Count) {
+            try {
+                $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($script:victory))
+                $long = 3
+                foreach ($o in $others) { if ($o.name.Length -gt $long -and $text.Contains($o.name)) { $dir = $o.dir; $long = $o.name.Length } }
+                $text = $null
+            } catch { }
+        }
+        $script:dataOf = @{ program = $script:victory; at = $at; dir = $dir }
+    }
+    $script:dataOf.dir
+}
+# After a session in which the fork used its own save: where it kept it. Of the folders that hold
+# a runtime's saves, the one in which something was written since the session began, if it is
+# one alone; kept with the fork.
+function Find-ForkData($fork, [datetime]$since) {
+    if (-not $fork -or "$env:VICTORY_DATA_DIR".Trim()) { return }
+    try {
+        $wrote = @(Get-OtherSaves | Where-Object { Get-ChildItem -LiteralPath $_.dir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $since } | Select-Object -First 1 })
+        if ($wrote.Count -eq 1) { $fork.data = $wrote[0].dir }
+    } catch { }
+}
+# The save files under a data folder: all that lies in a folder `saves`, in the data folder itself
+# or one folder down (a title's), as paths from the data folder on. What else a runtime keeps
+# there (its settings, its logs) is not a save.
+function Get-SaveFiles($data) {
+    # (The folder as Windows writes it whole, so that what lies in it can be named from it on.)
+    try { $data = [IO.Path]::GetFullPath("$data").TrimEnd('\') } catch { return }
+    if (-not (Test-Path -LiteralPath $data -PathType Container)) { return }
+    $found = @()
+    foreach ($place in @($data) + @(Get-ChildItem -LiteralPath $data -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'saves' } | ForEach-Object { $_.FullName })) {
+        $saves = Join-Path $place 'saves'
+        if (-not (Test-Path -LiteralPath $saves -PathType Container)) { continue }
+        foreach ($file in [IO.Directory]::GetFiles($saves, '*', 'AllDirectories')) { $found += $file.Substring($data.Length + 1) }
+    }
+    $found | Sort-Object
+}
+function Get-Sha256($file) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        # (Opened as a file that another program has open can still be read.)
+        $from = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite')
+        try { [BitConverter]::ToString($sha.ComputeHash($from)).Replace('-', '').ToLowerInvariant() } finally { $from.Dispose() }
+    } finally { $sha.Dispose() }
+}
+# The list of files under `$root`: of each its path from there, its size and its SHA-256.
+function Get-SaveList($root, $paths) {
+    foreach ($path in $paths) {
+        $file = [IO.Path]::Combine("$root", "$path")
+        @{ path = "$path"; size = [long](New-Object IO.FileInfo $file).Length; sha256 = (Get-Sha256 $file) }
+    }
+}
+# Whether two such lists are of the same files (a path without regard to case, as Windows takes it).
+function Test-SameList($one, $other) {
+    $one = @($one); $other = @($other)
+    if ($one.Count -ne $other.Count) { return $false }
+    $of = @{}
+    foreach ($f in $one) { $of["$($f.path)".ToLowerInvariant()] = "$([long]$f.size)|$("$($f.sha256)".ToLowerInvariant())" }
+    foreach ($f in $other) { if ($of["$($f.path)".ToLowerInvariant()] -ne "$([long]$f.size)|$("$($f.sha256)".ToLowerInvariant())") { return $false } }
+    $of.Count -eq $other.Count
+}
+# What a backup's manifest.json says: its `number` and its `files` (path, size and sha256 of
+# each), and when and of which folder it says it was `made` and `from` ('' where it does not);
+# $null where there is none, or none that reads as that.
+function Read-Backup($dir) {
+    $file = Join-Path $dir 'manifest.json'
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $null }
+    try {
+        $read = ConvertFrom-Json ([IO.File]::ReadAllText($file))
+        if ($read -isnot [Management.Automation.PSCustomObject] -or $null -eq $read.PSObject.Properties['files']) { return $null }
+        $files = @($read.files)
+        foreach ($f in $files) { if ($null -eq $f -or -not "$($f.path)" -or "$($f.sha256)" -notmatch '^[0-9a-fA-F]{64}$' -or "$($f.size)" -notmatch '^\d+$') { return $null } }
+        $number = 0; [void][int]::TryParse("$($read.number)", [ref]$number)
+        @{ number = $number; files = $files; made = "$($read.made)"; from = "$($read.from)" }
+    } catch { $null }
+}
+# The backups in `$place`, the newest first: the folders named <yyyyMMdd-HHmmss> (with -2, -3
+# where a second had more than one) that hold a manifest.json which can be read. Anything else
+# there is no backup and is left alone. The newest is the one made last, and that is not always
+# the one with the latest name: a computer's clock can be set back. So each backup carries a
+# number, one more than the highest there was when it was made, and they are put in order by
+# that; where two have the same (or none), by their names, then by when their folders were made.
+function Get-Backups($place) {
+    if (-not (Test-Path -LiteralPath $place -PathType Container)) { return }
+    $found = @()
+    foreach ($dir in Get-ChildItem -LiteralPath $place -Directory -ErrorAction SilentlyContinue) {
+        if ($dir.Name -notmatch '^\d{8}-\d{6}(-\d+)?$') { continue }
+        $said = Read-Backup $dir.FullName
+        if ($said) { $found += @{ name = $dir.Name; dir = $dir.FullName; number = [int]$said.number; files = $said.files; made = $dir.CreationTimeUtc; said = "$($said.made)"; from = "$($said.from)" } }
+    }
+    $found | Sort-Object @{ Expression = { $_.number }; Descending = $true }, @{ Expression = { $_.name }; Descending = $true }, @{ Expression = { $_.made }; Descending = $true }
+}
+# All but the newest `$most` backups in `$place` removed. `$protect` (by name: the one just made,
+# or the one the saves are still as; several where one more is to stay, as the one that is about
+# to be brought back) is never removed, and is one of those kept. The names removed.
+function Remove-OldBackups($place, [int]$most, $protect = '') {
+    $all = @(Get-Backups $place)
+    $room = [math]::Max(1, $most)
+    $stay = @(@($protect) | Where-Object { "$_" } | ForEach-Object { "$_" })
+    $room -= @($all | Where-Object { $stay -contains $_.name }).Count
+    foreach ($b in $all) {
+        if ($stay -contains $b.name) { continue }
+        if ($room -gt 0) { $room--; continue }
+        Remove-Item -LiteralPath $b.dir -Recurse -Force -ErrorAction Stop
+        $b.name
+    }
+}
+# The saves under `$data` kept in `$place`. What came of it: `state` ('none': there are no saves;
+# 'same': they are as the newest backup has them; 'made'; 'failed', with `why`), the backup's
+# `name`, how many `files`, the names of older ones `removed`, and `pruneWhy` where those could
+# not be removed. A backup that cannot be finished, or whose copies do not read as its list
+# says, is removed again. `$of`: the fork's name, for the list; `$now`: the time it is named by;
+# `$spare`: a backup (by name) that is not removed as an older one, whatever its age.
+function Backup-Saves($data, $place, [int]$most, $of = '', [datetime]$now = (Get-Date), $spare = '') {
+    $result = @{ state = 'none'; name = ''; files = 0; removed = @(); why = ''; pruneWhy = '' }
+    $paths = @(Get-SaveFiles $data)
+    if (-not $paths.Count) { return $result }
+    $data = [IO.Path]::GetFullPath("$data").TrimEnd('\')
+    $part = ''
+    try {
+        $list = @(Get-SaveList $data $paths)
+        $all = @(Get-Backups $place)
+        if ($all.Count -and (Test-SameList $all[0].files $list)) { $result.state = 'same'; $result.name = $all[0].name }
+        else {
+            [void][IO.Directory]::CreateDirectory($place)
+            # (What a launcher that was ended while it copied left there.)
+            foreach ($old in @(Get-ChildItem -LiteralPath $place -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d{8}-\d{6}(-\d+)?\.partial$' })) { try { Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction Stop } catch { } }
+            $number = 1
+            foreach ($b in $all) { if ($b.number -ge $number) { $number = $b.number + 1 } }
+            $stamp = $now.ToString('yyyyMMdd-HHmmss', $inv); $name = $stamp; $n = 1
+            while (Test-Path -LiteralPath (Join-Path $place $name)) { $n++; $name = "$stamp-$n" }
+            $part = Join-Path $place "$name.partial"
+            foreach ($f in $list) {
+                $to = [IO.Path]::Combine($part, $f.path)
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
+                [IO.File]::Copy([IO.Path]::Combine($data, $f.path), $to)
+            }
+            $said = [ordered]@{ fork = "$of"; from = $data; made = $now.ToString('yyyy-MM-dd HH:mm:ss', $inv); number = $number; files = @($list) }
+            [IO.File]::WriteAllText((Join-Path $part 'manifest.json'), (ConvertTo-Json -InputObject $said -Depth 4) + "`r`n", (New-Object Text.UTF8Encoding $false))
+            # The copy as it now lies there, against the list as it now lies there.
+            $back = Read-Backup $part
+            if (-not $back -or -not (Test-SameList $back.files $list)) { throw (T 'backupDiffers' @('manifest.json')) }
+            foreach ($f in $back.files) {
+                $copy = [IO.Path]::Combine($part, "$($f.path)")
+                if ((New-Object IO.FileInfo $copy).Length -ne [long]$f.size -or (Get-Sha256 $copy) -ne "$($f.sha256)".ToLowerInvariant()) { throw (T 'backupDiffers' @("$($f.path)")) }
+            }
+            [IO.Directory]::Move($part, (Join-Path $place $name))
+            $part = ''
+            $result.state = 'made'; $result.name = $name; $result.files = $list.Count
+        }
+    } catch {
+        $why = $_.Exception; if ($why.InnerException) { $why = $why.InnerException }
+        $result.state = 'failed'; $result.why = "$($why.Message)".Trim()
+        if ($part -and (Test-Path -LiteralPath $part)) { try { Remove-Item -LiteralPath $part -Recurse -Force -ErrorAction Stop } catch { $result.why += " ($($_.Exception.Message))" } }
+        return $result
+    }
+    try { $result.removed = @(Remove-OldBackups $place $most @($result.name, "$spare")) } catch { $result.pruneWhy = "$($_.Exception.Message)".Trim() }
+    $result
+}
+# ---- A backup brought back ----
+# The save files of the backup `$backup` (one of Get-Backups: its `dir` and the `files` of its
+# manifest) put back under the data folder `$data`. A backup holds what lay in the folders `saves`
+# of a data folder (in it, or one folder down), so each such folder is brought back whole: its
+# files are copied into a folder beside it and each compared with the size and SHA-256 the
+# manifest names; then, for every such folder, the one that is there is renamed aside and the new
+# one renamed into its place; and when all are in place, those from before are removed. A file
+# that does not match stops it before anything is renamed. A rename that fails (a file there is
+# open in another program) stops it too, and each folder already changed is put back. A `saves`
+# folder the backup has nothing of is not touched.
+# What came of it: `state` ('done' or 'failed', with `why`), how many `files`, `stuck` (why the
+# way back failed, where it did) and `left` (folders with the saves from before that are still
+# there: after a way back that failed, or where they could not be removed at the end).
+function Restore-Saves($backup, $data, [datetime]$now = (Get-Date)) {
+    $result = @{ state = 'failed'; files = 0; why = ''; stuck = ''; left = @() }
+    $folders = @()
+    try {
+        $data = [IO.Path]::GetFullPath("$data").TrimEnd('\')
+        $files = @($backup.files)
+        if (-not $files.Count) { throw (T 'restoreGone' @("$($backup.name)")) }
+        # Which `saves` folders the files belong in. (Only what a backup can hold is taken: a path
+        # from the data folder on, through `saves` or `<folder>\saves`, with nothing in it that
+        # leads elsewhere.)
+        $of = [ordered]@{}; $unfit = [IO.Path]::GetInvalidFileNameChars()
+        foreach ($f in $files) {
+            $parts = @("$($f.path)" -split '[\\/]')
+            $at = if ($parts[0] -eq 'saves') { 0 } elseif ($parts.Count -gt 1 -and $parts[1] -eq 'saves' -and $parts[0] -ne 'saves') { 1 } else { -1 }
+            if ($at -lt 0 -or $parts.Count -lt $at + 2 -or @($parts | Where-Object { -not "$_".Trim() -or "$_".Trim('.') -eq '' -or "$_".IndexOfAny($unfit) -ge 0 }).Count) { throw (T 'restoreBadPath' @("$($f.path)")) }
+            $root = ($parts[0..$at] -join '\')
+            if (-not $of.Contains($root.ToLowerInvariant())) { $of[$root.ToLowerInvariant()] = @{ root = $root; files = @() } }
+            $of[$root.ToLowerInvariant()].files += @{ from = ($parts -join '\'); rest = ($parts[($at + 1)..($parts.Count - 1)] -join '\'); size = [long]$f.size; sha256 = "$($f.sha256)".ToLowerInvariant() }
+        }
+        # Beside each of them a folder with the backup's files, read again once they lie there.
+        $stamp = $now.ToString('yyyyMMdd-HHmmss', $inv)
+        foreach ($one in $of.Values) {
+            $target = [IO.Path]::Combine($data, $one.root)
+            $n = 1; $mark = $stamp
+            while ((Test-Path -LiteralPath "$target.restoring-$mark") -or (Test-Path -LiteralPath "$target.before-$mark")) { $n++; $mark = "$stamp-$n" }
+            $folder = @{ target = $target; new = "$target.restoring-$mark"; before = "$target.before-$mark"; moved = $false; placed = $false }
+            $folders += $folder
+            [void][IO.Directory]::CreateDirectory($folder.new)
+            foreach ($f in $one.files) {
+                $to = [IO.Path]::Combine($folder.new, $f.rest)
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
+                [IO.File]::Copy([IO.Path]::Combine("$($backup.dir)", $f.from), $to)
+                if ((New-Object IO.FileInfo $to).Length -ne $f.size -or (Get-Sha256 $to) -ne $f.sha256) { throw (T 'restoreBad' @($f.from)) }
+            }
+        }
+        # All of them match: the folders change places.
+        foreach ($folder in $folders) {
+            if ([IO.Directory]::Exists($folder.target)) { [IO.Directory]::Move($folder.target, $folder.before); $folder.moved = $true }
+            [IO.Directory]::Move($folder.new, $folder.target); $folder.placed = $true
+        }
+    } catch {
+        $why = $_.Exception; while ($why.InnerException) { $why = $why.InnerException }
+        $result.why = "$($why.Message)".Trim()
+        # The way back, the last one changed first; then what was copied goes.
+        for ($i = $folders.Count - 1; $i -ge 0; $i--) {
+            $folder = $folders[$i]
+            try {
+                if ($folder.placed) { [IO.Directory]::Move($folder.target, $folder.new); $folder.placed = $false }
+                if ($folder.moved) { [IO.Directory]::Move($folder.before, $folder.target); $folder.moved = $false }
+            } catch {
+                $back = $_.Exception; while ($back.InnerException) { $back = $back.InnerException }
+                $result.stuck = "$($back.Message)".Trim(); $result.left += $folder.before
+            }
+        }
+        foreach ($folder in $folders) { if (-not $folder.placed -and (Test-Path -LiteralPath $folder.new)) { try { Remove-Item -LiteralPath $folder.new -Recurse -Force -ErrorAction Stop } catch { } } }
+        return $result
+    }
+    $result.state = 'done'; $result.files = $files.Count
+    foreach ($folder in $folders) { if ($folder.moved) { try { Remove-Item -LiteralPath $folder.before -Recurse -Force -ErrorAction Stop } catch { $result.left += $folder.before } } }
+    $result
+}
+# Whether the folder `$inner` is the folder `$outer` or lies in it.
+function Test-Within($inner, $outer) {
+    if (-not "$inner" -or -not "$outer") { return $false }
+    try { $in = [IO.Path]::GetFullPath("$inner").TrimEnd('\'); $out = [IO.Path]::GetFullPath("$outer").TrimEnd('\') } catch { return $false }
+    $in.Equals($out, [StringComparison]::OrdinalIgnoreCase) -or $in.StartsWith("$out\", [StringComparison]::OrdinalIgnoreCase)
+}
+# When a backup was made, as the language shown writes a time: what its manifest says, else what
+# its folder is named by.
+function Get-BackupDate($backup) {
+    foreach ($pair in @("$($backup.said)", 'yyyy-MM-dd HH:mm:ss'), @(("$($backup.name)" -replace '-\d+$', ''), 'yyyyMMdd-HHmmss')) {
+        try { return [datetime]::ParseExact($pair[0], $pair[1], $inv).ToString((T 'date')) } catch { }
+    }
+    "$($backup.name)"
+}
+# "Restore the backup chosen": the backup `$name` of the fork chosen, brought back after a
+# question. Not while a runtime runs (asked before the question and again after it: a game may
+# have been started while it waited), not without a data folder the launcher knows, and never
+# into the game's folder. The saves as they are now are backed up first, as before a start but
+# whether or not that is turned on, and with the backup that is to be brought back spared from
+# the removal of older ones; where that backup fails, nothing is brought back.
+function Invoke-Restore($name) {
+    if (Test-Running) { Say (T 'restoreRuns'); return }
+    $data = Get-ForkData
+    if (-not $data) { Say (T 'restoreNoData'); return }
+    if (Test-Within $data (Get-Game)) { Say (T 'restoreInGame' @($data)); return }
+    $place = Get-BackupPlace
+    $backup = @(Get-Backups $place | Where-Object { $_.name -eq "$name" }) | Select-Object -First 1
+    if (-not $backup) { Say (T 'restoreGone' @("$name")); Show-SaveDetail; return }
+    $bytes = 0.0; foreach ($f in @($backup.files)) { $bytes += [double]$f.size }
+    # (Where the backup says it was made of another folder than the one its files now go to, the question says so.)
+    $same = (Test-Within $backup.from $data) -and (Test-Within $data $backup.from)
+    $other = if ($backup.from -and -not $same) { T 'askRestoreFrom' @($backup.from, "`n") } else { '' }
+    if (-not (Show-Ask (T 'askRestoreTitle' @((Get-BackupDate $backup))) (T 'askRestore' @(@($backup.files).Count, (T 'sMb' @($bytes / 1MB)), $data, "`n", $other)) (T 'askRestoreYes') (T 'askNo'))) { return }
+    if (Test-Running) { Say (T 'restoreRuns'); return }
+    $made = Backup-Saves $data $place ([int]$config.backupKeep) $(if ($script:fork.name) { $script:fork.name } else { Split-Path $script:root -Leaf }) (Get-Date) $backup.name
+    switch ($made.state) {
+        'made' { Say (T 'backupMade' @($made.files, (Join-Path $place $made.name))) }
+        'same' { Say (T 'backupSame' @($made.name)) }
+        'failed' { Say (T 'restoreFailed' @((T 'restoreNoBackup' @($made.why)))); Show-SaveDetail; return }
+    }
+    if (@($made.removed).Count) { Say (T 'backupRemoved' @(@($made.removed) -join ', ')) }
+    if ($made.pruneWhy) { Say (T 'backupPruneFailed' @($made.pruneWhy)) }
+    $did = Restore-Saves $backup $data
+    if ($did.state -eq 'done') {
+        Say (T 'restoreDone' @((Get-BackupDate $backup), $did.files, $data))
+        foreach ($left in @($did.left)) { Say (T 'restoreLeft' @($left)) }
+        Add-History 'save' 'hSaveRestore' @($(if ($backup.said) { "$($backup.said)" } else { "$($backup.name)" }), $did.files)
+    }
+    elseif (@($did.left).Count) { Say (T 'restoreStuck' @($did.why, $did.stuck, (@($did.left) -join ', '))) }
+    else { Say (T 'restoreFailed' @($did.why)) }
+    Show-SaveList; Show-SaveDetail
+}
+# The folder the backups of the fork chosen lie in: named by its key, as its cache folder is. A
+# folder of one's own has its whole path for a key, which is too long to name a folder by: that
+# one is named by the fork's name, with a few signs of the key's checksum behind it to tell two
+# of the same name apart.
+function Get-BackupPlace {
+    $name = "$($script:forkKey)"
+    if (-not $name -or $script:fork.local) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $mark = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($name)), 0, 4).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+        $name = "$(if ($script:fork.name) { $script:fork.name } else { 'fork' })-$mark"
+    }
+    Join-Path $backupsDir ($name -replace '[^A-Za-z0-9_.-]+', '-')
+}
+function Get-BackupCount {
+    $place = Get-BackupPlace
+    if (-not (Test-Path -LiteralPath $place -PathType Container)) { return 0 }
+    @(Get-ChildItem -LiteralPath $place -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d{8}-\d{6}(-\d+)?$' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'manifest.json') -PathType Leaf) }).Count
+}
+# Before a start (Start-Title): the saves of the fork chosen, kept, if that is not turned off.
+# Where there are none yet, nothing happens and nothing is said. Whatever goes wrong is said in
+# the lines and stops nothing: the session starts all the same.
+function Invoke-Backup {
+    if (-not $config.backup) { return }
+    try {
+        $data = Get-ForkData
+        if (-not $data) { return }
+        $place = Get-BackupPlace
+        $made = Backup-Saves $data $place ([int]$config.backupKeep) $(if ($script:fork.name) { $script:fork.name } else { Split-Path $script:root -Leaf })
+        switch ($made.state) {
+            'made' { Say (T 'backupMade' @($made.files, (Join-Path $place $made.name))) }
+            'same' { Say (T 'backupSame' @($made.name)) }
+            'failed' { Say (T 'backupFailed' @($made.why)) }
+        }
+        if (@($made.removed).Count) { Say (T 'backupRemoved' @(@($made.removed) -join ', ')) }
+        if ($made.pruneWhy) { Say (T 'backupPruneFailed' @($made.pruneWhy)) }
+    } catch { try { Say (T 'backupFailed' @($_.Exception.Message)) } catch { } }
+    Show-SaveDetail
 }
 function Set-SaveTexts {
     $ui.HSaves.Text = T 'hSaves'; $ui.SavesSay.Text = T 'savesSay'; $ui.SNew.Content = T 'sNew'; $ui.SFolder.Content = T 'sFolder'

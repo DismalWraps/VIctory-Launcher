@@ -11,9 +11,10 @@
 #   - the preparation's steps are the runtime's commands `shaders` and `warm`, if it has them
 #     (`victory --help` says); the bar reads how far they are from what they print;
 #   - the title is started through scripts\play-nvidia.ps1 if the fork has it (the fork this was
-#     made in), else through scripts\play.ps1 with the parameters that script has, else by
-#     `victory run <exe> --execute` with the settings as variables. A switch a fork does not know
-#     does nothing there; the line that will be run is shown.
+#     made in), else through scripts\play.ps1 with the parameters that script has, else by the
+#     program's own command that runs a title: `play` where it has that one (the start with the
+#     fork's own settings), else `victory run <exe> --execute`, with the settings as variables.
+#     A switch a fork does not know does nothing there; the line that will be run is shown.
 # The game's files are checked here (every file read and hashed, SHA-256) against a list of
 # checksums beside this file (checksums\*.txt: `<sha256> <bytes> <path>` a line), or, where no
 # list fits the copy, against what the first check wrote down in the launcher's own folder.
@@ -58,14 +59,79 @@
 # be done or looked at, or one line that all is ready; "Details" shows every line.
 # A runtime left running (its window closed, its program still there) keeps the start locked: the
 # launcher says so under the start button and ends it there when asked to.
+# The launcher ends only what it started: a session's programs are kept in a job object of
+# Windows' (by their parents where Windows gives none), and are ended in two steps: their windows
+# are asked to close, and what still runs after a few seconds (stopGrace in launcher.json: 5, 1
+# to 30) is ended. A runtime found running that this window did not start is ended only by a
+# question of its own that says so (Stop-Session, Stop-Runtime).
+# What is typed as more arguments of a fork's start is never read as a command: it is cut into
+# pieces as Windows cuts a command line, and each piece is passed as the text it is
+# (Get-StartCommand). A program that is started as `<program> play <game>` and takes switches as
+# `--set NAME=VALUE` is given them that way, since it drops the variables it is started with.
+# Beside the game's path stands what the title's own MicrosoftGame.config says of it (its name
+# and version; and if the file chosen is not the executable it names), with the time played of
+# that title and when last, both read from the sessions the history holds (Show-Game). A
+# session's time is taken by a clock of its own, which setting the computer's time does not move,
+# from the first frame rate the runtime says to the end the launcher sees (the start line's, or
+# this window's closing while the session runs); it is written down once, when that end is seen.
+# A session that runs is said under the start button and is in no total yet. One whose end is
+# never seen (the launcher ended, the computer switched off) leaves no entry and no time. More
+# than a day in one session is not counted, and where the start line comes back at once while
+# its program runs on, the launcher says that it cannot see that session's end and counts nothing.
+# The launcher's own list of projects, the pins and what is recommended for this PC are the
+# second tab's (launcher-forks.ps1).
+# A fork's ready-made version is put in its place in one step, with the one before it kept
+# beside it and a way back to it (launcher-forks.ps1, Install-Release).
+# A session that ends by itself with another code than 0 is said so, with what the code means
+# where it is one of Windows' own (a DLL that is missing or does not fit, a crash): the line that
+# starts the title passes the runtime's code on. A step that fails is said the same way. What the
+# launcher ended itself (the runtime when asked to, a step that was cancelled) did not fail.
+# Before a start the saves of the fork chosen are copied (launcher-saves.ps1) to
+# %LOCALAPPDATA%\VIctory-Launcher\save-backups\<fork>\<time>, with a list of them and their
+# checksums, unless they are as the newest copy has them. The copy is read again and compared; one
+# that does not match is removed, and that is said. The start goes on either way. The newest ten
+# of a fork are kept (how many, and whether at all, is set on the Saves tab). A copy is brought
+# back on that tab, after a question that names the folder and the copy's date, and never while a
+# runtime runs (launcher-saves.ps1, Restore-Saves).
+# While a session runs the launcher looks once a second at the memory that is free and at what is
+# left of the commit limit (Step-Guard). Under the first pair of limits it says so, once; under
+# the second it does what is chosen under DISPLAY AND SESSION: it says so (the default), it asks,
+# or it ends the session. It ends nothing by itself unless that was chosen.
+# The same choice holds for the freeze watch beside it (Step-Stall): a runtime of this family
+# writes a warning with a time when a submission to the graphics driver takes long ("slow host
+# submission"), and several long ones in a row are what a desktop that stands still looks like in
+# its lines. Three of a second or more within thirty seconds are said, once an episode.
+# Of a session the frame rates the runtime said are kept while it runs, and with its entry in the
+# history stand, beside the mean: the median, the low end (the mean of the worst twentieth of the
+# readings), the worst reading, and how long the runtime took to say its first (Get-SessionFigures).
+# Whether Windows Firewall keeps the fork's program off the network is read (that needs no
+# rights) and said under PREPARATION. The block itself is made only when its button with the
+# fork's settings is pressed, by launcher-firewall.ps1 with an administrator's rights; a start
+# never needs it and never asks for them. What then runs with those rights is the text of that
+# file as the launcher read it, and only if it is still the file the launcher found at its own
+# start (by its SHA-256): the text is passed in the command line, and no file that could be
+# changed meanwhile is named to the program that has the rights (Start-NetChange).
+# Every start of Windows PowerShell from here names its program whole (in $PSHOME), not by a
+# name that is looked for along PATH.
+# A fork's program the launcher installed or built is written down with its size, its time and
+# its SHA-256, and looked at again before each start: one that is gone or is another file by now
+# is said before the start, with a question (launcher-forks.ps1, Confirm-Program). Nothing is
+# repaired, and a start is never refused without that question.
+# The logs can be packed for someone else to read (History tab, launcher-history.ps1): a zip on
+# the desktop with the launcher's and the runtime's lines, in which the user's folder and name,
+# the computer's name and the game's folder are replaced.
 # The PC check runs when its button is pressed, on a thread of its own with a bar that says how
-# far it is; what it found is kept and shown again without checking anew.
+# far it is; what it found is kept and shown again without checking anew. It asks Windows too
+# whether Direct3D 12 is to be had on the card it takes first (no device is made for that); if
+# it is not, PREPARATION says so as well.
 # Which graphics card the runtime uses is chosen on the PC check's tab where the computer has
 # more than one, for a fork whose program has a switch for it.
 # The launcher updates itself when asked to (launcher-update.ps1): when the window opens it looks
 # whether its project on GitHub has another state than the files here (the latest release for a
 # release's package, the newest state for the code), shows a button if so, and fetches that state
-# after a question.
+# after a question. That look at the start can be turned off (the Forks tab, `updateCheck` in
+# launcher.json): nothing then goes to the network when the window opens, and "Check for updates"
+# on that tab looks when it is pressed.
 #
 # Nothing but the box of lines scrolls: on a desktop too small for the window, all of it is drawn
 # smaller.
@@ -74,9 +140,14 @@
 # by the sea at sunset) is drawn from shapes and gradients; there is no artwork, logo or picture
 # of anyone's in it. Who wants a picture of their own behind it picks one in the window: it is
 # copied to %LOCALAPPDATA%\VIctory-Launcher\launcher-background.jpg (or .png) and shown instead.
-# What it remembers is in %LOCALAPPDATA%\VIctory-Launcher\launcher.json. Its texts are German or
-# English ("Deutsch" / "English" at the top right; at first what Windows shows its own texts in):
-# every text is in the table $texts below, by a key. Nothing in it is one computer's.
+# What it remembers is in %LOCALAPPDATA%\VIctory-Launcher\launcher.json (written beside itself
+# first and put in its place in one step; a file there that cannot be read is not written over
+# but moved aside as launcher.json.broken-<time>, and the window says so; history.json is written
+# and kept the same way). Its texts are German or English ("Deutsch" / "English" at the top right;
+# at first what Windows shows its own texts in): every text is in the table $texts below, by a
+# key. Nothing in it is one computer's.
+# Folders are taken as they are written: one may have [ and ] in its name, and the game may lie
+# in a drive's root.
 #
 # -Prepare: does "Prepare everything" at once and closes when it is done.
 # -Verify: does "Verify game files" at once and closes when it is done.
@@ -109,33 +180,50 @@
 #                          load=gentle sets the load of the preparation, card=<name> the graphics card,
 #                          ready=open shows every line under PREPARATION (ready=folded: what needs doing),
 #                          cards=<name> (after tab=pc) shows one more card than there is;
+#                          windows=19045 takes that for Windows' build (what is said under Windows 10);
 #                          saves=new, saves=copy, saves=rename:<name>, saves=delete, saves=use:<name> do that to
 #                          the launcher's saves (with -ConfigFile they are the folder saves\ beside that file,
 #                          and the history is history.json there);
 #                          tab=forks or tab=pc shows that tab, pick=<key> one of the forks, save=<name> a save;
+#                          guard=ask sets what the memory guard does (warn, ask, end), ask=guard with -Shot
+#                          renders its question, memory=1.4/2.6 shows its two readings as a session would;
+#                          ask=end, ask=endother and ask=unverified render the questions before a session is
+#                          ended, before a runtime not started here is, and before a version without a checksum;
+#                          ask=pinned renders the one before a pinned ready-made version is fetched;
+#                          ask=restore, ask=program, ask=gone and ask=stall render the questions before a
+#                          backup of the saves is brought back, before a start with a program that changed
+#                          or is gone, and of the freeze watch; stall=3/2.4 writes the freeze watch's line
+#                          (so many long submissions, the longest of so many seconds), figures=28.4/21/14.2/41
+#                          a session's line of figures (median, low end, worst, seconds to the first reading);
+#                          backup=<name> (after tab=saves) chooses one of the backups listed there;
+#                          detail=end with -Shot renders the parts of the Saves and Forks tab that scroll at their end;
+#                          updates=off sets the look for updates at the start (on, off);
 #                          dlss=quality and frameGen=2 are choices like the others)
 param([switch]$Shot, [string]$ShotOut = '', [switch]$Prepare, [switch]$Verify, [string]$MakeList = '', [string]$ListTitle = '', [string]$PcSpeed = '', [string]$Install = '', [switch]$Start, [string]$Run = '', [string]$PrintBuild = '', [switch]$PrintStart, [string]$ConfigFile = '', [string]$Poke = '', [string]$SelfUpdate = '', [string]$ShotSize = '')
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.3.0'
+$launcherVersion = '1.4.0'
 
 # What the launcher keeps is its own, whichever fork it starts.
 $state = Join-Path $env:LOCALAPPDATA 'VIctory-Launcher'
 New-Item -ItemType Directory -Force $state | Out-Null
 # (It kept it beside one fork's state at first: taken over from there once.)
 $earlier = Join-Path $env:LOCALAPPDATA 'VIctory-7900XTX'
-if (-not $ConfigFile -and -not (Test-Path (Join-Path $state 'launcher.json')) -and (Test-Path (Join-Path $earlier 'launcher.json'))) {
+if (-not $ConfigFile -and -not (Test-Path -LiteralPath (Join-Path $state 'launcher.json')) -and (Test-Path -LiteralPath (Join-Path $earlier 'launcher.json'))) {
     foreach ($f in 'launcher.json', 'launcher-background.jpg', 'launcher-background.png') {
-        if (Test-Path (Join-Path $earlier $f)) { Copy-Item (Join-Path $earlier $f) $state -Force }
+        if (Test-Path -LiteralPath (Join-Path $earlier $f)) { Copy-Item -LiteralPath (Join-Path $earlier $f) -Destination $state -Force }
     }
 }
-$savedFile = if ($ConfigFile) { $ConfigFile } else { Join-Path $state 'launcher.json' }
+# (Another file is named whole here, from the folder PowerShell is in: it is written without PowerShell.)
+$savedFile = if ($ConfigFile) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ConfigFile) } else { Join-Path $state 'launcher.json' }
 $ownPictures = (Join-Path $state 'launcher-background.jpg'), (Join-Path $state 'launcher-background.png')
 $inv = [Globalization.CultureInfo]::InvariantCulture
 # (A picture or a printed line is not a session: what is saved stays as it is.)
 $keep = -not ($PrintStart -or $PrintBuild -or $SelfUpdate -or ($Shot -and -not $ConfigFile))
+# (A clock that setting the computer's time does not move, for what is looked at every so often.)
+$script:clock = [Diagnostics.Stopwatch]::StartNew()
 
 # What is chosen. The picture's values are the runtime's own spellings ('' = not passed at all).
 $config = @{
@@ -144,6 +232,9 @@ $config = @{
     output = ''; renderScale = ''; upscaler = ''; frameInterval = ''; windowMax = 'screen'; dlss = ''; frameGen = ''
     ambient = '0.8'; ambientAir = '1.5'
     language = ''; installDir = ''; save = ''; forks = @{}; pcSeen = $false; pcFacts = $null; readyOpen = $false; lossless = $false; load = 'full'; adapter = ''
+    backup = $true; backupKeep = 10
+    guard = 'warn'; guardWarnRam = 2.0; guardWarnCommit = 3.0; guardActRam = 0.6; guardActCommit = 1.0
+    stopGrace = 5; updateCheck = $true
     verified = ''; verifiedState = ''; verifiedDir = ''; verifiedFiles = 0; verifiedBytes = 0; verifiedBad = ''; verifiedList = ''
 }
 $modes = '3840x2160', '2560x1440', '1920x1080', '1664x936', '1280x720'   # the title's own list
@@ -156,9 +247,124 @@ function Test-Same($a, $b) {
     $x = 0.0; $y = 0.0
     [double]::TryParse("$a", [Globalization.NumberStyles]::Float, $inv, [ref]$x) -and [double]::TryParse("$b", [Globalization.NumberStyles]::Float, $inv, [ref]$y) -and $x -eq $y
 }
-if (Test-Path $savedFile) {
+# A folder as it can stand in quotes in a command line: a backslash at its end would take the
+# closing quote with it (`"D:\"`), so it goes; a drive's root, which is nothing without it, gets
+# a point behind it (`D:\.` is the same folder).
+function Get-Quotable($folder) {
+    $f = "$folder".TrimEnd('\')
+    if ($f.Length -lt "$folder".Length -and ($f -eq '' -or $f.EndsWith(':'))) { return "$f\." }
+    $f
+}
+# A folder as Start-Process takes it for the folder to work in: it reads [ and ] in a name as a
+# pattern there, and then finds no folder.
+function Get-Literal($folder) { [Management.Automation.WildcardPattern]::Escape("$folder") }
+# What is typed as more arguments of a start, in pieces, as Windows cuts a command line: blanks
+# (and line ends) part them, double quotes hold a piece with blanks in it together, and a
+# backslash before a quote makes that quote a sign of the piece (two backslashes before a quote
+# are one backslash). Nothing else in it means anything: no ; | & ` $( ) is ever read as more
+# than itself. A quote that is not closed holds to the end; "" is a piece with nothing in it.
+function Split-Arguments($text) {
+    $pieces = New-Object Collections.Generic.List[string]
+    $piece = New-Object Text.StringBuilder; $open = $false; $any = $false; $slashes = 0
+    $typed = "$text"
+    for ($i = 0; $i -lt $typed.Length; $i++) {
+        $c = $typed[$i]
+        if ($c -eq [char]92) { $slashes++; continue }
+        if ($c -eq [char]34) {
+            [void]$piece.Append([char]92, [int][math]::Floor($slashes / 2))
+            if ($slashes % 2) { [void]$piece.Append([char]34) }
+            # (A quote right behind the closing one is a quote of the piece, as Windows has it.)
+            elseif ($open -and $i + 1 -lt $typed.Length -and $typed[$i + 1] -eq [char]34) { [void]$piece.Append([char]34); $i++; $open = $false }
+            else { $open = -not $open }
+            $slashes = 0; $any = $true; continue
+        }
+        if ($slashes) { [void]$piece.Append([char]92, $slashes); $slashes = 0; $any = $true }
+        if (-not $open -and [char]::IsWhiteSpace($c)) {
+            if ($any) { $pieces.Add($piece.ToString()); $piece.Length = 0; $any = $false }
+            continue
+        }
+        [void]$piece.Append($c); $any = $true
+    }
+    if ($slashes) { [void]$piece.Append([char]92, $slashes); $any = $true }
+    if ($any) { $pieces.Add($piece.ToString()) }
+    $pieces.ToArray()
+}
+# One argument as it stands in a Windows command line so that the program started gets it as it
+# is: in double quotes where it has a blank or a quote in it or is empty, a quote in it with a
+# backslash before it, and the backslashes before a quote (the closing one too) doubled.
+function Get-Argument($text) {
+    $t = "$text"
+    if ($t -ne '' -and $t -notmatch '[\s"]') { return $t }
+    $made = New-Object Text.StringBuilder; [void]$made.Append([char]34); $slashes = 0
+    foreach ($c in $t.ToCharArray()) {
+        if ($c -eq [char]92) { $slashes++; continue }
+        if ($c -eq [char]34) { [void]$made.Append([char]92, 2 * $slashes + 1) } else { [void]$made.Append([char]92, $slashes) }
+        [void]$made.Append($c); $slashes = 0
+    }
+    [void]$made.Append([char]92, 2 * $slashes).Append([char]34)
+    $made.ToString()
+}
+# A text as PowerShell reads it for what it is and nothing else: in single quotes, with every
+# single quote in it doubled. (The curled ones too: PowerShell takes each of them for a single
+# quote, and one left alone would end the text there.)
+function Get-Quoted($text) { "'" + ("$text" -replace "(['\u2018\u2019\u201A\u201B])", '$1$1') + "'" }
+# The pieces typed, as they are passed to a start script of PowerShell's: a piece that is the
+# name of a parameter (-Name, or -Name:value) stays one, so that the script takes it for that;
+# every other piece, and what stands behind such a colon, is passed as the text it is.
+# (-Name:$true and -Name:$false stay what they are: a switch set or not.)
+function Get-ScriptArguments($pieces) {
+    @(foreach ($piece in @($pieces)) {
+            if ($piece -cmatch '^-[A-Za-z_][A-Za-z0-9_]*$') { $piece }
+            elseif ($piece -cmatch '(?s)^(-[A-Za-z_][A-Za-z0-9_]*):(.*)$') { "$($matches[1]):$(if ($matches[2] -in '$true', '$false') { $matches[2].ToLowerInvariant() } else { Get-Quoted $matches[2] })" }
+            else { Get-Quoted $piece }
+        }) -join ' '
+}
+# A file of the launcher's own (its settings, what was done) written whole: beside itself first
+# and then put in its place in one step. A launcher that is ended while it writes, or a drive
+# that is full, leaves the file as it was and not a part of it. (UTF-8 with its mark at the
+# start, as these files always were.) What goes wrong is the caller's to say.
+function Write-Whole($file, $text) {
+    $new = "$file.$PID.new"
     try {
-        $saved = Get-Content $savedFile -Raw | ConvertFrom-Json
+        [IO.File]::WriteAllText($new, $text, (New-Object Text.UTF8Encoding $true))
+        if ([IO.File]::Exists($file)) {
+            # ([NullString]: no copy of the old file is asked for; a plain $null would be taken for a name.
+            # A drive that cannot swap two files gets the new one copied over the old.)
+            try { [IO.File]::Replace($new, $file, [NullString]::Value) } catch { [IO.File]::Copy($new, $file, $true) }
+        } else { [IO.File]::Move($new, $file) }
+    } finally { try { if ([IO.File]::Exists($new)) { [IO.File]::Delete($new) } } catch { } }
+}
+# Such a file that cannot be read as what it is, is not written over later: it is moved aside,
+# beside itself, with the time in its name. Where it is now ('' if it could not even be copied).
+function Move-Aside($file) {
+    $aside = "$file.broken-$((Get-Date).ToString('yyyyMMdd-HHmmss', $inv))"
+    try { [IO.File]::Move($file, $aside); return $aside } catch { }
+    try { [IO.File]::Copy($file, $aside, $true); return $aside } catch { }
+    ''
+}
+# The settings file as it is read: nothing where there is none, or an empty one. A file that
+# cannot be read is moved aside (Move-Aside), and where it is now is kept for the window to say
+# (Show-Broken).
+$script:brokenAt = ''; $script:brokenAnew = $false; $script:brokenSaid = $false; $script:saveFailed = $false
+function Read-Saved {
+    if (-not (Test-Path -LiteralPath $savedFile)) { return $null }
+    try {
+        $text = "$(Get-Content -LiteralPath $savedFile -Raw -ErrorAction Stop)"
+        if (-not $text.Trim()) { return $null }
+        $read = ConvertFrom-Json $text
+        if ($read -isnot [Management.Automation.PSCustomObject]) { throw 'not a table of settings' }
+        return $read
+    } catch {
+        # (A picture or a printed line writes nothing, so it moves nothing either.)
+        if ($keep) { $aside = Move-Aside $savedFile; if ($aside) { $script:brokenAt = $aside; $script:brokenSaid = $false } }
+    }
+    $null
+}
+$saved = Read-Saved
+# (Read at the start, such a file leaves nothing chosen: said with it.)
+$script:brokenAnew = [bool]$script:brokenAt
+if ($saved) {
+    try {
         foreach ($p in $saved.PSObject.Properties) { $config[$p.Name] = $p.Value }
         # (A file from before the picture's settings: "smaller" was play-nvidia.ps1 -Smaller.)
         if ($config.profile -eq 'small' -and -not ($saved.PSObject.Properties.Name -contains 'output')) { $config.output = '2560x1440'; $config.renderScale = '0.75' }
@@ -178,10 +384,32 @@ if (-not (Test-Number $config.ambient 0 100)) { $config.ambient = '0.8' }
 if (-not (Test-Number $config.ambientAir 0 100)) { $config.ambientAir = '1.5' }
 if ("$($config.load)" -notin 'full', 'gentle', 'background') { $config.load = 'full' }
 $config.adapter = "$($config.adapter)"
+# (The saves' backup: on unless turned off; so many copies a fork, 1 to 50.)
+if ($config.backup -isnot [bool]) { $config.backup = $true }
+$n = 0
+$config.backupKeep = if ([int]::TryParse("$($config.backupKeep)", [ref]$n)) { [math]::Max(1, [math]::Min(50, $n)) } else { 10 }
+# (The memory guard: what it does, and its four limits in GB; a first limit is never under its second.)
+if ("$($config.guard)" -notin 'warn', 'ask', 'end') { $config.guard = 'warn' }
+foreach ($pair in @('guardWarnRam', 2.0), @('guardWarnCommit', 3.0), @('guardActRam', 0.6), @('guardActCommit', 1.0)) {
+    $was = "$($config[$pair[0]])"
+    $config[$pair[0]] = if (Test-Number $was 0 4096) { [double]::Parse($was, [Globalization.NumberStyles]::Float, $inv) } else { $pair[1] }
+}
+foreach ($k in 'Ram', 'Commit') { if ($config["guardWarn$k"] -lt $config["guardAct$k"]) { $config["guardWarn$k"] = $config["guardAct$k"] } }
+# (How long a session that is asked to end is given to close by itself, in seconds: 1 to 30.)
+$n = 0
+$config.stopGrace = if ([int]::TryParse("$($config.stopGrace)", [ref]$n)) { [math]::Max(1, [math]::Min(30, $n)) } else { 5 }
+# (The look for the launcher's own update when the window opens: on unless turned off.)
+if ($config.updateCheck -isnot [bool]) { $config.updateCheck = $true }
 if ("$($config.language)" -notin 'de', 'en') { $config.language = if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'de') { 'de' } else { 'en' } }
 # What is known of each fork, by a key (`owner/name` of a repository, `local:<folder>` of a folder
 # of one's own): where it is, what was built and prepared of it, and what it ran at here (all
-# readings, and `runs`: the same by the settings chosen).
+# readings, and `runs`: the same by the settings chosen); `data`: the folder it was seen to keep
+# its own data in (launcher-saves.ps1); `pinTag`, `pinAsset` and `pinSha256`, or `pinCommit`: the
+# version its owner holds it at, and `pinOff`: that the pin of the launcher's own list was left
+# (launcher-forks.ps1, Get-Pin); `programFile`, `programSize`, `programTime` and `programSha256`:
+# its program as it was when the launcher installed or built it (launcher-forks.ps1,
+# Set-ProgramRecord); `lastMedian`, `lastLow` and `lastWorst`: the figures of its last session
+# (and of each of its `runs`, of the last session with those settings).
 function ConvertTo-Table($o) {
     $t = @{}
     if ($o -is [Collections.IDictionary]) { foreach ($k in @($o.Keys)) { $t["$k"] = $o[$k] } }
@@ -190,7 +418,9 @@ function ConvertTo-Table($o) {
 }
 function New-Fork($from = @{}) {
     $f = @{ name = ''; repo = ''; url = ''; branch = ''; dir = ''; local = $false; pinned = $false; commit = ''; built = ''; newer = ''; build = ''; switches = ''; args = ''; has = ''; hasAt = ''; needs = $false
-        translated = ''; warmed = ''; prepared = ''; release = ''; releaseSeen = $null; sourceDir = ''; shaderCount = 0; driverCache = ''; samples = 0; mean = 0.0; last = 0.0; seconds = 0; played = ''; runs = @{} }
+        pinTag = ''; pinAsset = ''; pinSha256 = ''; pinCommit = ''; pinOff = $false
+        programFile = ''; programSize = 0; programTime = ''; programSha256 = ''; lastMedian = 0.0; lastLow = 0.0; lastWorst = 0.0
+        translated = ''; warmed = ''; prepared = ''; release = ''; releaseOld = ''; releaseSeen = $null; sourceDir = ''; shaderCount = 0; driverCache = ''; data = ''; samples = 0; mean = 0.0; last = 0.0; seconds = 0; played = ''; runs = @{} }
     foreach ($k in @($from.Keys)) { $f[$k] = $from[$k] }
     $runs = @{}; $were = ConvertTo-Table $f.runs
     foreach ($k in $were.Keys) { $run = ConvertTo-Table $were[$k]; $run.set = ConvertTo-Table $run.set; $runs[$k] = $run }
@@ -203,23 +433,41 @@ $config.save = "$($config.save)"; $config.installDir = "$($config.installDir)".T
 # What was prepared is taken from the file again if another window wrote it since this one last
 # read or wrote it (two launchers open, or a preparation made from a command line): a window that
 # was open meanwhile does not put the older state back when it closes.
-$script:savedAt = if (Test-Path $savedFile) { (Get-Item $savedFile).LastWriteTimeUtc } else { [datetime]::MinValue }
+$script:savedAt = if (Test-Path -LiteralPath $savedFile) { (Get-Item -LiteralPath $savedFile).LastWriteTimeUtc } else { [datetime]::MinValue }
 function Save-Config {
     if (-not $keep) { return }
-    if ((Test-Path $savedFile) -and (Get-Item $savedFile).LastWriteTimeUtc -gt $script:savedAt) {
-        try {
-            $there = Get-Content $savedFile -Raw | ConvertFrom-Json
-            foreach ($k in 'verified', 'verifiedState', 'verifiedDir', 'verifiedFiles', 'verifiedBytes', 'verifiedBad', 'verifiedList') { if ($null -ne $there.$k) { $config[$k] = $there.$k } }
-            $theirs = ConvertTo-Table $there.forks
-            foreach ($key in $theirs.Keys) {
-                $their = ConvertTo-Table $theirs[$key]
-                if (-not $config.forks[$key]) { $config.forks[$key] = New-Fork $their }
-                else { foreach ($k in 'translated', 'warmed', 'driverCache', 'shaderCount') { if ($null -ne $their[$k]) { $config.forks[$key][$k] = $their[$k] } } }
-            }
-        } catch { }
+    if ((Test-Path -LiteralPath $savedFile) -and (Get-Item -LiteralPath $savedFile).LastWriteTimeUtc -gt $script:savedAt) {
+        $there = Read-Saved
+        if ($there) {
+            try {
+                foreach ($k in 'verified', 'verifiedState', 'verifiedDir', 'verifiedFiles', 'verifiedBytes', 'verifiedBad', 'verifiedList') { if ($null -ne $there.$k) { $config[$k] = $there.$k } }
+                $theirs = ConvertTo-Table $there.forks
+                foreach ($key in $theirs.Keys) {
+                    $their = ConvertTo-Table $theirs[$key]
+                    if (-not $config.forks[$key]) { $config.forks[$key] = New-Fork $their }
+                    else { foreach ($k in 'translated', 'warmed', 'driverCache', 'shaderCount') { if ($null -ne $their[$k]) { $config.forks[$key][$k] = $their[$k] } } }
+                }
+            } catch { }
+        }
     }
-    $config | ConvertTo-Json -Depth 6 | Set-Content $savedFile -Encoding utf8
-    $script:savedAt = (Get-Item $savedFile).LastWriteTimeUtc
+    # (Written beside itself first and then put in its place in one step: Write-Whole.)
+    try { Write-Whole $savedFile (($config | ConvertTo-Json -Depth 6) + "`r`n"); $script:saveFailed = $false }
+    catch {
+        # (Said once, not with every click that saves.)
+        $why = $_.Exception; if ($why.InnerException) { $why = $why.InnerException }
+        if (-not $script:saveFailed) { $script:saveFailed = $true; try { Say (T 'saveFailed' @($savedFile, $why.Message)) } catch { } }
+    }
+    if (Test-Path -LiteralPath $savedFile) { $script:savedAt = (Get-Item -LiteralPath $savedFile).LastWriteTimeUtc }
+    Show-Broken
+}
+# A settings file that was moved aside is said once in the lines (and on the first tab, as long
+# as this window is open: launcher-guide.ps1).
+function Get-BrokenText { T $(if ($script:brokenAnew) { 'savedBrokenAnew' } else { 'savedBroken' }) @($script:brokenAt) }
+function Show-Broken {
+    if (-not $ui -or -not $ui.Out) { return }
+    if ($script:brokenAt -and -not $script:brokenSaid) { $script:brokenSaid = $true; Say (Get-BrokenText) }
+    # (The file of what was done, where that was the one: Read-History.)
+    if ($script:historyBrokenAt -and -not $script:historyBrokenSaid) { $script:historyBrokenSaid = $true; Say (T 'historyBroken' @($script:historyBrokenAt)) }
 }
 
 # The check of a game's files: every file under a folder read and hashed (SHA-256, the system's own,
@@ -345,6 +593,8 @@ $script:texts = @{
         sessionEnd = 'Sitzung beendet: {0}, Ø {1:n1} fps aus {2:n0} Messwerten.'; sessionEndNone = 'Sitzung beendet nach {0}; die Laufzeit hat keine Bildrate gemeldet.'
         sessionLog = 'Protokoll: {0}'; sessionMore = '… weitere Zeilen der Laufzeit stehen nur im Protokoll (Schalter „Sitzung protokollieren“).'
         hours = '{0} h {1} min'
+        sessionTooLong = 'Diese Sitzung lief länger als {0} am Stück: ihre Zeit wird nicht zur Spielzeit gezählt.'
+        sessionUnseen = 'Die Startzeile kam sofort zurück, während ihr Programm weiterläuft ({0}): der Launcher sieht das Ende dieser Sitzung nicht und zählt für sie keine Spielzeit.'
         safe = 'Sicherer Modus'; safeTag = 'Ohne die neueren, schnelleren Wege. Das Erste, was man probiert, wenn etwas falsch aussieht.'
         start = '▶  Spiel starten'; running = 'Die Laufzeit läuft gerade.'
         'output.title' = 'Ausgabegröße'
@@ -367,11 +617,20 @@ $script:texts = @{
         sumRtOn = 'Raytracing an'; sumRtOffDark = 'Raytracing aus, kein Ersatzlicht'; sumRtOff = 'Raytracing aus, Ersatzlicht {0}'
         sumNoPanel = 'ohne Leistungsanzeige'; sumSafe = 'sicherer Modus'; sumLog = 'mit Protokoll'
         noteConsole = 'die der Konsole: {0}'; noteXOnly = 'nur Series X  ·  {0}'; noteNotFidelity = 'nicht mit FidelityFX  ·  {0}'
-        noteHereFidelity = 'hier: AMD FidelityFX'; noteHereOwn = 'hier: der eigene'; noteAsBefore = 'wie bisher'; noteNoRt = 'nur ohne Raytracing'
+        noteHereFidelity = 'hier: AMD FidelityFX'; noteHereOwn = 'hier: der eigene'; noteFidelityS = '⚠ als Series S nur bei 1920×1080: sonst endet das Spiel beim Laden der Welt'; noteAsBefore = 'wie bisher'; noteNoRt = 'nur ohne Raytracing'
         noBuildFound = '● Keine Laufzeit gefunden: bitte oben den Ordner eines VIctory-Forks wählen (darin target\…\victory.exe, oder victory.exe selbst).'
         readyAll = '✓ Alles bereit.'; readyMore = 'Einzelheiten ▾'; readyLess = 'Weniger ▴'
         endRuntime = 'beenden'; askEndTitle = 'Laufzeit beenden?'; askEndYes = 'Beenden'; ended = '{0} (Nummer {1}) wurde beendet.'
-        askEnd = 'Es läuft:{1}{0}{1}{1}Der Prozess wird sofort beendet. Was das Spiel seit dem letzten Speichern nicht gesichert hat, geht verloren.'
+        askEndOwn = 'Diese Sitzung hat der Launcher gestartet.{1}{0}Ihr Fenster wird gebeten, sich zu schließen, wie bei einem Klick auf sein ×. Läuft die Laufzeit nach {2} s noch, wird sie beendet; was das Spiel bis dahin nicht gesichert hat, geht dann verloren.'
+        askEndForeignTitle = 'Laufzeit beenden, die nicht von hier gestartet wurde?'
+        askEndForeign = 'Diese Laufzeit hat der Launcher nicht gestartet (sondern jemand von Hand, ein anderes Programm oder ein Launcher-Fenster, das inzwischen geschlossen ist):{1}{0}{1}{1}Der Launcher kennt deshalb nur ihren Namen und kann ihr Fenster nicht um das Schließen bitten. Der Prozess wird sofort beendet. Was das Spiel seit dem letzten Speichern nicht gesichert hat, geht verloren.'
+        runningStops = 'wird beendet …'
+        stopAsked = 'Die Fenster der Sitzung wurden gebeten, sich zu schließen. Was in {0} s noch läuft, wird beendet.'
+        stopEnded = 'Die Prozesse der Sitzung wurden beendet.'
+        warmNothing = 'ⓘ Pipelines: noch nichts aufgezeichnet. Einmal mit diesem Fork spielen, danach vorwärmen.'
+        gameVersion = 'Version {0}'; gamePlayed = 'gespielt {0}'; gameLast = 'zuletzt {0}'
+        gameOtherExe = '⚠ Laut MicrosoftGame.config ist die ausführbare Datei des Spiels {0}, nicht {1}.'
+        gameFolder = '⚠ Das ist ein Ordner. Bitte die ausführbare Datei darin wählen: {0}'
         endOne = '  {0}  ·  Nummer {1}  ·  gestartet {2}  ·  {3:n1} GB Arbeitsspeicher'
         loadSay = 'Last:'; loadFull = 'Volle Kraft'; loadGentle = 'Schonend'; loadBackground = 'Im Hintergrund'
         loadFullTip = 'Vorbereiten und Bauen mit allen Prozessorkernen und normaler Priorität: am schnellsten, der Rechner ist währenddessen träge.'
@@ -388,7 +647,48 @@ $script:texts = @{
         ownUnreadable = 'Das eigene Hintergrundbild ließ sich nicht lesen ({0}): {1}'; notTaken = 'Das Bild ließ sich nicht übernehmen ({0}): {1}'
         stillRunning = 'Die Laufzeit läuft noch: nichts gelöscht.'; nothingToDelete = 'Nichts zu löschen (noch kein Vorwärmen von hier aus, oder schon leer).'
         deleted = '{0} von {1} Dateien gelöscht. Danach einmal vorwärmen.'
-        done = 'fertig nach {0} s'; failed = 'beendet mit Fehler {0}; siehe {1}.err'; cancelled = 'abgebrochen'
+        done = 'fertig nach {0} s'; failed = 'beendet mit Fehler {0} Siehe {1}.err'; cancelled = 'abgebrochen'
+        sessionFailed = 'Die Sitzung endete von selbst mit Fehler {0}'
+        exitKnown = '{0}: {1}'; exitHigh = '{0} (dezimal {1}).'; exitLow = '{0} ({1}).'
+        exitC0000135 = 'eine DLL fehlt. Meist wurde das Programm der Laufzeit von der falschen Stelle gestartet (ohne die Dateien, die neben ihm liegen), oder als Laufzeit ist die ausführbare Datei des Spiels gewählt.'
+        exitC000007B = 'eine DLL passt nicht (32 statt 64 Bit) oder ist beschädigt.'
+        exitC0000142 = 'eine DLL ließ sich nicht initialisieren.'
+        exitC0000005 = 'Zugriffsverletzung: ein Absturz in der Laufzeit oder im Spiel.'
+        savedBroken = 'Die Einstellungsdatei ließ sich nicht lesen. Sie wurde nicht überschrieben, sondern beiseitegelegt: {0}'
+        savedBrokenAnew = 'Die Einstellungsdatei ließ sich nicht lesen; der Launcher beginnt deshalb mit den Voreinstellungen. Sie wurde nicht überschrieben, sondern beiseitegelegt: {0}'
+        saveFailed = 'Die Einstellungen ließen sich nicht speichern ({0}): {1}'
+        historyBroken = 'Der Verlauf ließ sich nicht lesen. Er wurde nicht überschrieben, sondern beiseitegelegt: {0}'
+        historyFailed = 'Der Verlauf ließ sich nicht speichern ({0}): {1}'
+        guardSay = 'Speicherwächter:'; guardWarn = 'Nur warnen'; guardAsk = 'Fragen'; guardEnd = 'Sitzung beenden'
+        guardSayTip = 'Während einer Sitzung sieht der Launcher jede Sekunde nach, wie viel Arbeitsspeicher frei ist und wie viel Windows noch zusagen kann (Commit: Arbeitsspeicher und Auslagerungsdatei zusammen). Unter {0} GB frei oder {1} GB Commit sagt er das einmal in den Zeilen. Unter {2} GB frei oder {3} GB Commit, zwei Sekunden hintereinander, gilt die Wahl hier. Die vier Schwellen stehen in launcher.json (guardWarnRam, guardWarnCommit, guardActRam, guardActCommit; 0 schaltet eine ab).'
+        guardWarnTip = 'Unter der zweiten Schwelle nur eine weitere Zeile schreiben. Der Launcher beendet nichts (Voreinstellung).'
+        guardAskTip = 'Unter der zweiten Schwelle fragen, ob die Sitzung beendet werden soll. Ohne Antwort läuft das Spiel weiter.'
+        guardEndTip = 'Unter der zweiten Schwelle die Sitzung ohne Rückfrage beenden, bevor Windows selbst Programme abbricht: Ihr Fenster wird gebeten, sich zu schließen, und was nach der Frist (stopGrace in launcher.json, sonst 5 s) noch läuft, wird beendet. Was das Spiel nicht gespeichert hat, geht verloren.'
+        guardLowRam = '⚠ Der Arbeitsspeicher wird knapp: noch {0:n1} GB frei (Schwelle {1:n1} GB). Andere Programme schließen: Browser, Aufnahme- und Chatprogramme, weitere Spiele.'
+        guardLowCommit = '⚠ Windows kann kaum noch Speicher zusagen: noch {0:n1} GB Commit (Schwelle {1:n1} GB). Andere Programme schließen oder Windows die Auslagerungsdatei vergrößern lassen.'
+        guardAct = '⚠ Der Speicher ist fast aufgebraucht: {0:n1} GB frei, {1:n1} GB Commit. Windows kann jetzt Programme von sich aus abbrechen: im Spiel speichern und andere Programme schließen. Der Launcher beendet nichts (Speicherwächter: „Nur warnen“).'
+        guardEnds = '⚠ Der Speicherwächter beendet die Sitzung: nur noch {0:n1} GB frei, {1:n1} GB Commit (Schwellen: {2:n1} GB frei, {3:n1} GB Commit).'
+        guardKept = 'Speicherwächter: Die Sitzung läuft weiter ({0:n1} GB frei, {1:n1} GB Commit).'
+        askGuardTitle = 'Der Speicher ist fast aufgebraucht. Sitzung beenden?'
+        askGuard = 'Frei sind noch {0:n1} GB Arbeitsspeicher und {1:n1} GB Commit. Wird es weniger, bricht Windows Programme von sich aus ab.{2}{2}„Beenden“ bittet das Fenster der Sitzung, sich zu schließen, und beendet die Laufzeit, wenn sie nach {3} s noch läuft: Was das Spiel bis dahin nicht gesichert hat, geht verloren.{2}„Weiterspielen“ lässt sie laufen: dann gleich im Spiel speichern und andere Programme schließen.'
+        askGuardYes = 'Beenden'; askGuardNo = 'Weiterspielen'
+        guardStallTip = 'Dieselbe Wahl gilt für den Einfrier-Wächter: Meldet die Laufzeit innerhalb von {1} s {0} Übergaben an den Grafiktreiber, die eine Sekunde oder länger gedauert haben („slow host submission“), sagt der Launcher das in den Zeilen und tut, was hier gewählt ist.'
+        stallWarn = '⚠ Einfrier-Wächter: Die Laufzeit meldet {0} lange Übergaben an den Grafiktreiber innerhalb von {1} s, die längste {2:n1} s. Mehrere hintereinander können den ganzen Desktop anhalten: jetzt im Spiel speichern. Bleibt das Bild stehen, beendet „beenden“ unter dem Startknopf die Sitzung. Der Launcher beendet nichts (Speicherwächter: „Nur warnen“).'
+        stallEnds = '⚠ Der Einfrier-Wächter beendet die Sitzung: {0} lange Übergaben an den Grafiktreiber innerhalb von {1} s, die längste {2:n1} s.'
+        stallKept = 'Einfrier-Wächter: Die Sitzung läuft weiter.'
+        askStallTitle = 'Der Grafiktreiber stockt. Sitzung beenden?'
+        askStall = 'Die Laufzeit meldet {0} Übergaben an den Grafiktreiber, die eine Sekunde oder länger gedauert haben, innerhalb von {1} s; die längste {2:n1} s. Mehrere hintereinander können den ganzen Desktop anhalten.{3}{3}„Beenden“ bittet das Fenster der Sitzung, sich zu schließen, und beendet die Laufzeit, wenn sie nach {4} s noch läuft: Was das Spiel bis dahin nicht gesichert hat, geht verloren.{3}„Weiterspielen“ lässt sie laufen: dann gleich im Spiel speichern.'
+        figures = 'Median {0:n1} fps  ·  untere 5 % {1:n1}  ·  schlechtester Wert {2:n1}  ·  erste Bildrate nach {3}'
+        footMemory = 'frei {0:n1} GB  ·  Commit {1:n1} GB'; footMemoryTip = 'Freier Arbeitsspeicher und was Windows noch zusagen kann (Commit), jede Sekunde gelesen, solange die Sitzung läuft.'
+        netBlocked = '✓ Netzwerk: Das Programm dieses Forks ist durch die Windows-Firewall blockiert (ein- und ausgehend).'
+        netOff = '⚠ Netzwerk: Die Sperrregeln für das Programm dieses Forks sind da, aber die Windows-Firewall ist für das aktuelle Netzwerk ausgeschaltet: blockiert ist nichts.'
+        netHalf = '⚠ Netzwerk: Durch die Windows-Firewall ist nur {0} blockiert, nicht beide Richtungen.'; netIn = 'eingehend'; netOut = 'ausgehend'
+        netOpen = 'ⓘ Netzwerk: nicht blockiert (die Sperre ist freiwillig: Tab FORKS › Einstellungen).'
+        netUnknown = 'ⓘ Netzwerk: Die Windows-Firewall ließ sich nicht lesen ({0}).'
+        netAsked = 'Windows fragt jetzt nach Administratorrechten, um die Firewall-Regeln für {0} zu ändern …'
+        netRefused = 'Die Firewall-Regeln wurden nicht geändert: {0}'
+        netFailed = 'Die Firewall-Regeln ließen sich nicht ändern (launcher-firewall.ps1 endete mit {0}).'
+        netChanged = 'Die Firewall-Regeln wurden nicht geändert: {0} ist nicht mehr die Datei, die der Launcher bei seinem Start vorgefunden hat (seitdem geändert oder ersetzt). Mit Administratorrechten läuft nur, was der Launcher selbst geprüft hat. Nach einer eigenen Änderung oder einem Update des Launchers: den Launcher schließen und neu öffnen.'
         notFound = 'Nicht gefunden: {0}'; noBuild = 'Kein Build: {0}'
         stepNothing = 'Für diesen Schritt gibt es hier nichts zu tun (kein Programm oder kein Projekt, das sich bauen lässt).'
         stepClear = 'Treiber-Cache der Laufzeit leeren'; stepShaders = 'Shader übersetzen'; stepWarm = 'Pipelines vorwärmen'
@@ -451,6 +751,8 @@ $script:texts = @{
         sessionEnd = 'Session over: {0}, {1:n1} fps on average of {2:n0} readings.'; sessionEndNone = 'Session over after {0}; the runtime said no frame rate.'
         sessionLog = 'Log: {0}'; sessionMore = '… more lines of the runtime are in the log only (switch "Log the session").'
         hours = '{0} h {1} min'
+        sessionTooLong = 'This session ran for more than {0} in one go: its time is not added to the time played.'
+        sessionUnseen = 'The start line came back at once while its program runs on ({0}): the launcher cannot see this session''s end and counts no time played for it.'
         safe = 'Safe mode'; safeTag = 'Without the newer, faster paths. The first thing to try when something looks wrong.'
         start = '▶  Start game'; running = 'The runtime is running.'
         'output.title' = 'Output size'
@@ -473,11 +775,20 @@ $script:texts = @{
         sumRtOn = 'ray tracing on'; sumRtOffDark = 'ray tracing off, no substitute light'; sumRtOff = 'ray tracing off, substitute light {0}'
         sumNoPanel = 'no performance overlay'; sumSafe = 'safe mode'; sumLog = 'with log'
         noteConsole = 'the console''s: {0}'; noteXOnly = 'Series X only  ·  {0}'; noteNotFidelity = 'not with FidelityFX  ·  {0}'
-        noteHereFidelity = 'here: AMD FidelityFX'; noteHereOwn = 'here: its own'; noteAsBefore = 'as before'; noteNoRt = 'only without ray tracing'
+        noteHereFidelity = 'here: AMD FidelityFX'; noteHereOwn = 'here: its own'; noteFidelityS = '⚠ as Series S only at 1920×1080: else the game ends when it loads the world'; noteAsBefore = 'as before'; noteNoRt = 'only without ray tracing'
         noBuildFound = '● No runtime found: please pick the folder of a VIctory fork above (with target\…\victory.exe in it, or victory.exe itself).'
         readyAll = '✓ Everything is ready.'; readyMore = 'Details ▾'; readyLess = 'Less ▴'
         endRuntime = 'end it'; askEndTitle = 'End the runtime?'; askEndYes = 'End it'; ended = '{0} (number {1}) was ended.'
-        askEnd = 'Running:{1}{0}{1}{1}The process is ended at once. What the game has not saved since its last save is lost.'
+        askEndOwn = 'The launcher started this session.{1}{0}Its window is asked to close, as a click on its × asks. If the runtime still runs after {2} s, it is ended; what the game has not saved by then is lost.'
+        askEndForeignTitle = 'End a runtime that was not started from here?'
+        askEndForeign = 'The launcher did not start this runtime (someone did by hand, or another program, or a window of the launcher that is closed by now):{1}{0}{1}{1}So the launcher knows it only by its name and cannot ask its window to close. The process is ended at once. What the game has not saved since its last save is lost.'
+        runningStops = 'being ended …'
+        stopAsked = 'The session''s windows were asked to close. What still runs in {0} s is ended.'
+        stopEnded = 'The session''s processes were ended.'
+        warmNothing = 'ⓘ Pipelines: nothing written down yet. Play once with this fork, then warm up.'
+        gameVersion = 'version {0}'; gamePlayed = 'played {0}'; gameLast = 'last {0}'
+        gameOtherExe = '⚠ MicrosoftGame.config names {0} as the game''s executable, not {1}.'
+        gameFolder = '⚠ This is a folder. Please pick the executable in it: {0}'
         endOne = '  {0}  ·  number {1}  ·  started {2}  ·  {3:n1} GB of memory'
         loadSay = 'Load:'; loadFull = 'Full'; loadGentle = 'Gentle'; loadBackground = 'In the background'
         loadFullTip = 'Preparing and building with every processor core at normal priority: the fastest, and the computer is sluggish meanwhile.'
@@ -494,7 +805,48 @@ $script:texts = @{
         ownUnreadable = 'Your own background picture could not be read ({0}): {1}'; notTaken = 'The picture could not be taken over ({0}): {1}'
         stillRunning = 'The runtime is still running: nothing deleted.'; nothingToDelete = 'Nothing to delete (no warm-up from here yet, or already empty).'
         deleted = '{0} of {1} files deleted. Warm up once afterwards.'
-        done = 'done after {0} s'; failed = 'ended with error {0}; see {1}.err'; cancelled = 'cancelled'
+        done = 'done after {0} s'; failed = 'ended with error {0} See {1}.err'; cancelled = 'cancelled'
+        sessionFailed = 'The session ended by itself with error {0}'
+        exitKnown = '{0}: {1}'; exitHigh = '{0} (decimal {1}).'; exitLow = '{0} ({1}).'
+        exitC0000135 = 'a DLL is missing. Mostly the runtime''s program was started from the wrong place (without the files that lie beside it), or the game''s executable was chosen as the runtime.'
+        exitC000007B = 'a DLL does not fit (32-bit in place of 64-bit) or is damaged.'
+        exitC0000142 = 'a DLL could not be initialised.'
+        exitC0000005 = 'access violation: a crash in the runtime or in the game.'
+        savedBroken = 'The settings file could not be read. It was not written over but moved aside: {0}'
+        savedBrokenAnew = 'The settings file could not be read, so the launcher starts from its defaults. It was not written over but moved aside: {0}'
+        saveFailed = 'The settings could not be saved ({0}): {1}'
+        historyBroken = 'The history could not be read. It was not written over but moved aside: {0}'
+        historyFailed = 'The history could not be saved ({0}): {1}'
+        guardSay = 'Memory guard:'; guardWarn = 'Only warn'; guardAsk = 'Ask'; guardEnd = 'End the session'
+        guardSayTip = 'While a session runs, the launcher looks once a second at how much memory is free and how much Windows can still promise (commit: memory and page file together). Under {0} GB free or {1} GB of commit it says so once in the lines. Under {2} GB free or {3} GB of commit, two seconds in a row, the choice here applies. The four limits are in launcher.json (guardWarnRam, guardWarnCommit, guardActRam, guardActCommit; 0 turns one off).'
+        guardWarnTip = 'Under the second limit, only write one more line. The launcher ends nothing (the default).'
+        guardAskTip = 'Under the second limit, ask whether the session is to be ended. Without an answer the game goes on.'
+        guardEndTip = 'Under the second limit, end the session without asking, before Windows ends programs itself: its window is asked to close, and what still runs after the time given (stopGrace in launcher.json, else 5 s) is ended. What the game has not saved is lost.'
+        guardLowRam = '⚠ Memory is running low: {0:n1} GB still free (limit {1:n1} GB). Close other programs: browsers, recording and chat programs, other games.'
+        guardLowCommit = '⚠ Windows can promise hardly any more memory: {0:n1} GB of commit left (limit {1:n1} GB). Close other programs, or let Windows enlarge its page file.'
+        guardAct = '⚠ Memory is almost used up: {0:n1} GB free, {1:n1} GB of commit. Windows may now end programs by itself: save in the game and close other programs. The launcher ends nothing (memory guard: "Only warn").'
+        guardEnds = '⚠ The memory guard ends the session: only {0:n1} GB free, {1:n1} GB of commit (limits: {2:n1} GB free, {3:n1} GB of commit).'
+        guardKept = 'Memory guard: the session goes on ({0:n1} GB free, {1:n1} GB of commit).'
+        askGuardTitle = 'Memory is almost used up. End the session?'
+        askGuard = '{0:n1} GB of memory are still free, and {1:n1} GB of commit. With less, Windows ends programs by itself.{2}{2}"End it" asks the session''s window to close, and ends the runtime if it still runs after {3} s: what the game has not saved by then is lost.{2}"Keep playing" lets it run: then save in the game right away and close other programs.'
+        askGuardYes = 'End it'; askGuardNo = 'Keep playing'
+        guardStallTip = 'The same choice applies to the freeze watch: when the runtime reports {0} submissions to the graphics driver that took a second or more within {1} s ("slow host submission"), the launcher says so in the lines and does what is chosen here.'
+        stallWarn = '⚠ Freeze watch: the runtime reports {0} long submissions to the graphics driver within {1} s, the longest {2:n1} s. Several in a row can bring the whole desktop to a halt: save in the game now. If the picture stands still, "end it" under the start button ends the session. The launcher ends nothing (memory guard: "Only warn").'
+        stallEnds = '⚠ The freeze watch ends the session: {0} long submissions to the graphics driver within {1} s, the longest {2:n1} s.'
+        stallKept = 'Freeze watch: the session goes on.'
+        askStallTitle = 'The graphics driver is stalling. End the session?'
+        askStall = 'The runtime reports {0} submissions to the graphics driver that took a second or more within {1} s, the longest {2:n1} s. Several in a row can bring the whole desktop to a halt.{3}{3}"End it" asks the session''s window to close, and ends the runtime if it still runs after {4} s: what the game has not saved by then is lost.{3}"Keep playing" lets it run: then save in the game right away.'
+        figures = 'median {0:n1} fps  ·  5 % low {1:n1}  ·  worst {2:n1}  ·  first frame rate after {3}'
+        footMemory = 'free {0:n1} GB  ·  commit {1:n1} GB'; footMemoryTip = 'Free memory and what Windows can still promise (commit), read once a second while the session runs.'
+        netBlocked = '✓ Network: this fork''s program is blocked by Windows Firewall (in and out).'
+        netOff = '⚠ Network: the block rules for this fork''s program are there, but Windows Firewall is off for the current network: nothing is blocked.'
+        netHalf = '⚠ Network: Windows Firewall blocks only {0}, not both directions.'; netIn = 'incoming'; netOut = 'outgoing'
+        netOpen = 'ⓘ Network: not blocked (the block is optional: FORKS tab › Settings).'
+        netUnknown = 'ⓘ Network: Windows Firewall could not be read ({0}).'
+        netAsked = 'Windows now asks for an administrator''s rights to change the firewall rules for {0} …'
+        netRefused = 'The firewall rules were not changed: {0}'
+        netFailed = 'The firewall rules could not be changed (launcher-firewall.ps1 ended with {0}).'
+        netChanged = 'The firewall rules were not changed: {0} is no longer the file the launcher found when it started (changed or replaced since). Only what the launcher checked itself is run with an administrator''s rights. After a change of your own, or an update of the launcher: close the launcher and open it again.'
         notFound = 'Not found: {0}'; noBuild = 'No build: {0}'
         stepNothing = 'There is nothing to do for this step here (no program, or no project that can be built).'
         stepClear = 'Clear the runtime''s driver cache'; stepShaders = 'Translate shaders'; stepWarm = 'Warm up pipelines'
@@ -535,6 +887,19 @@ function T($key, [object[]]$values = @()) {
 }
 # A number as the language writes it (a comma in German).
 function Format-Decimal($value) { if ($config.language -eq 'de') { "$value".Replace('.', ',') } else { "$value" } }
+# The code a program ended with, to be said: `name` as it is looked up (Windows' own codes, which
+# are large, in sixteens), `means` what it means where Windows has a meaning for it (a program
+# that could not begin, or crashed: the texts exit<code>), and `text` both, or the number both ways.
+function Get-Exit($code) {
+    $n = 0L
+    if (-not [long]::TryParse("$code", [ref]$n) -or $n -gt [uint32]::MaxValue -or $n -lt [int]::MinValue) { return @{ name = "$code"; means = ''; text = "$code." } }
+    if ($n -gt [int]::MaxValue) { $n -= 4294967296 }
+    $hex = ([int]$n).ToString('X8')
+    $means = if ($script:texts.de.ContainsKey("exit$hex")) { T "exit$hex" } else { '' }
+    if ($means) { @{ name = "0x$hex"; means = $means; text = (T 'exitKnown' @("0x$hex", $means)) } }
+    elseif ($n -lt 0) { @{ name = "0x$hex"; means = ''; text = (T 'exitHigh' @("0x$hex", "$n")) } }
+    else { @{ name = "$n"; means = ''; text = (T 'exitLow' @("$n", ('0x' + ([int]$n).ToString('X')))) } }
+}
 
 # The translator's version: a change of it means everything is translated and made again.
 # The runtime: a fork's folder with its program in it (a checkout's build, the one with
@@ -580,8 +945,8 @@ function Get-ForkOf($root) {
     $config.forks[$script:forkKey]
 }
 # The switches the window sets, by name: a fork's program that does not have one is not given it.
-$switchNames = 'VICTORY_D3D12_ADAPTER', 'VICTORY_ADAPTER', 'VICTORY_OUTPUT', 'VICTORY_RENDER_SCALE', 'VICTORY_UPSCALER', 'VICTORY_FRAME_INTERVAL_MS', 'VICTORY_WINDOW_MAX', 'VICTORY_PANEL', 'VICTORY_AMBIENT', 'VICTORY_AMBIENT_AIR',
-    'VICTORY_BVH_BUILDER', 'VICTORY_DLSS', 'VICTORY_FRAMEGEN', 'VICTORY_FSR_FRAMEGEN'
+$switchNames = 'VICTORY_D3D12_ADAPTER', 'VICTORY_ADAPTER', 'VICTORY_OUTPUT', 'VICTORY_RENDER_SCALE', 'VICTORY_UPSCALER', 'VICTORY_FRAME_INTERVAL_MS', 'VICTORY_FRAME_INTERVAL_US', 'VICTORY_WINDOW_MAX', 'VICTORY_PANEL', 'VICTORY_AMBIENT', 'VICTORY_AMBIENT_AIR',
+    'VICTORY_BVH_BUILDER', 'VICTORY_DLSS', 'VICTORY_FRAMEGEN', 'VICTORY_FRAMEGEN_X', 'VICTORY_FSR_FRAMEGEN', 'VICTORY_PIPELINE_BOOK'
 # Takes `$folder` for the runtime's and looks up what it has: the program, the translator's
 # version (a change of it means everything is translated and made again; without the source the
 # program's own date stands for it), the commands of the preparation, and how the title is started.
@@ -591,8 +956,8 @@ function Set-Runtime($folder) {
     $script:version = ''
     $script:can = @{ shaders = $false; warm = $false }
     $script:starter = 'direct'; $script:starterHas = @(); $script:starterNotes = @(); $script:starterFlags = @(); $script:starterChoices = [ordered]@{}; $script:starterBuild = ''; $script:ours = $false
-    $script:knows = @{}; $script:kind = 'victory'; $script:procName = 'victory'
-    $script:verb = ''; $script:verbHas = @{ exe = $false; execute = $false; console = $false }
+    $script:knows = @{}; $script:kind = 'victory'; $script:procName = 'victory'; $script:keepsBook = $false
+    $script:verb = ''; $script:verbHas = @{ exe = $false; execute = $false; console = $false; set = $false }
     $script:forkKey = ''; $script:fork = New-Fork
     if (-not $script:victory) { return }
     # The switches its program has: their names are in it as they are written.
@@ -601,11 +966,13 @@ function Set-Runtime($folder) {
     $script:procName = [IO.Path]::GetFileNameWithoutExtension($script:victory)
     if ($script:procName -ne 'victory') { $script:kind = 'other' }
     $beside = Split-Path $script:victory
-    $programs = @($script:victory) + @(Get-ChildItem -Path @($beside, (Join-Path $beside 'native') | Where-Object { Test-Path -LiteralPath $_ }) -Filter '*.exe' -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $script:victory } | Select-Object -First 6 | ForEach-Object { $_.FullName })
+    $programs = @($script:victory) + @(Get-ChildItem -LiteralPath @($beside, (Join-Path $beside 'native') | Where-Object { Test-Path -LiteralPath $_ }) -Filter '*.exe' -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $script:victory } | Select-Object -First 6 | ForEach-Object { $_.FullName })
     foreach ($program in $programs) {
         try {
             $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($program))
             foreach ($name in $switchNames) { if ($text.Contains($name)) { $script:knows[$name] = $true } }
+            # (And whether it keeps the file a warm-up builds from: Get-PipelineBook.)
+            if ($text.Contains('known-pipelines.bin')) { $script:keepsBook = $true }
             $text = $null
         } catch { }
     }
@@ -622,16 +989,21 @@ function Set-Runtime($folder) {
         $help = (& $script:victory --help 2>$null | Out-String)
         $script:can.shaders = $help -match '(?m)^\s+shaders\s'
         $script:can.warm = $help -match '(?m)^\s+warm\s'
-        foreach ($v in 'run', 'play', 'launch', 'start') { if ($help -match "(?m)^\s+$v\s") { $script:verb = $v; break } }
+        # (`play` before `run` where a program has both: `play` is the start with the fork's own
+        # settings, as a double-click on the program is; `run` is the bare one.)
+        foreach ($v in 'play', 'run', 'launch', 'start') { if ($help -match "(?m)^\s+$v\s") { $script:verb = $v; break } }
         if ($script:verb) {
             $said = (& $script:victory $script:verb --help 2>$null | Out-String)
-            $script:verbHas.exe = $said -match '(?m)^\s*Usage:.*<[A-Za-z_]+>'
+            # (The title's executable: a place it has to be given at, or one it may be: `[EXE]`.)
+            $script:verbHas.exe = $said -match '(?m)^\s*Usage:.*(<[A-Za-z_]+>|\[(EXE|GAME|IMAGE|TITLE|TARGET|FILE)\])'
             $script:verbHas.execute = $said -match '--execute\b'; $script:verbHas.console = $said -match '--console\b'
+            # (`--set <NAME=VALUE>`: how a program that drops the switches it inherits is given them, see Get-StartCommand.)
+            $script:verbHas.set = $said -match '(?m)^\s+(?:-\w,\s+)?--set[ =]<'
             $options = @([regex]::Matches($said, '(?m)^\s+(?:-\w,\s+)?(--[a-z][a-z0-9-]+)(?:[ =]<([^>]+)>)?') | ForEach-Object { @{ name = $_.Groups[1].Value; value = $_.Groups[2].Value } } | Where-Object { $_.name -notin '--help', '--version', '--console', '--execute' })
         }
     } catch { }
     # (A victory.exe that does not say: as upstream's is run.)
-    if (-not $script:verb -and $script:kind -eq 'victory') { $script:verb = 'run'; $script:verbHas = @{ exe = $true; execute = $true; console = $true } }
+    if (-not $script:verb -and $script:kind -eq 'victory') { $script:verb = 'run'; $script:verbHas = @{ exe = $true; execute = $true; console = $true; set = $false } }
     foreach ($name in 'play-nvidia', 'play') {
         $file = Join-Path $script:root "scripts\$name.ps1"
         if (-not (Test-Path -LiteralPath $file)) { continue }
@@ -690,16 +1062,40 @@ $kept = if ($ConfigFile) { Split-Path ([IO.Path]::GetFullPath($ConfigFile)) } el
 $savesDir = Join-Path $kept 'saves'; $savesGone = Join-Path $kept 'saves-deleted'; $historyFile = Join-Path $kept 'history.json'
 # What was done, oldest first: when, what kind of thing, and a text by its key with what is put in.
 $script:history = New-Object Collections.ArrayList
-if (Test-Path -LiteralPath $historyFile) {
+# Its file is kept as the settings' is: one that cannot be read as a list of such entries is not
+# written over by the next entry but moved aside (Move-Aside), and the window says so
+# (Show-Broken, and the History tab); it is written whole or not at all (Write-Whole).
+$script:historyBrokenAt = ''; $script:historyBrokenSaid = $false; $script:historyFailed = $false
+function Read-History {
+    $script:history.Clear()
+    if (-not (Test-Path -LiteralPath $historyFile)) { return }
     try {
-        $were = Get-Content -LiteralPath $historyFile -Raw | ConvertFrom-Json
-        foreach ($h in $were) { if ($h.at -and $h.key) { [void]$script:history.Add(@{ at = "$($h.at)"; kind = "$($h.kind)"; key = "$($h.key)"; values = @($h.values); set = $h.set }) } }
-    } catch { }
+        $text = "$(Get-Content -LiteralPath $historyFile -Raw -ErrorAction Stop)"
+        if (-not $text.Trim()) { return }
+        $were = ConvertFrom-Json $text
+        if ($were -isnot [array]) { throw 'not a list of entries' }
+        foreach ($h in @($were)) { if ($h -isnot [Management.Automation.PSCustomObject]) { throw 'not a list of entries' } }
+        foreach ($h in @($were)) { if ($h.at -and $h.key) { [void]$script:history.Add(@{ at = "$($h.at)"; kind = "$($h.kind)"; key = "$($h.key)"; values = @($h.values); set = $h.set }) } }
+    } catch {
+        $script:history.Clear()
+        # (A picture or a printed line writes nothing, so it moves nothing either.)
+        if ($keep) { $aside = Move-Aside $historyFile; if ($aside) { $script:historyBrokenAt = $aside; $script:historyBrokenSaid = $false } }
+    }
+}
+Read-History
+function Save-History {
+    if (-not $keep) { return }
+    try { Write-Whole $historyFile ((ConvertTo-Json -InputObject @($script:history) -Depth 5) + "`r`n"); $script:historyFailed = $false }
+    catch {
+        # (Said once, not with every entry.)
+        $why = $_.Exception; if ($why.InnerException) { $why = $why.InnerException }
+        if (-not $script:historyFailed) { $script:historyFailed = $true; try { Say (T 'historyFailed' @($historyFile, $why.Message)) } catch { } }
+    }
 }
 function Add-History($kind, $key, [object[]]$values = @(), $set = $null) {
     [void]$script:history.Add(@{ at = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss', $inv); kind = $kind; key = $key; values = @($values); set = $set })
     while ($script:history.Count -gt 400) { $script:history.RemoveAt(0) }
-    if ($keep) { try { ConvertTo-Json -InputObject @($script:history) -Depth 5 | Set-Content -LiteralPath $historyFile -Encoding utf8 } catch { } }
+    Save-History
     Show-History
 }
 function Get-PathSettings {
@@ -918,6 +1314,9 @@ try {
               <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBox x:Name="Exe" Background="#1a1030" Foreground="#f2eaff" BorderBrush="#4a2f7a" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
                 <Button x:Name="Browse" Grid.Column="1" Style="{StaticResource Quiet}" Content="…" Margin="8,0,0,0" Width="44"/></Grid>
+              <!-- What MicrosoftGame.config beside the executable says of the title, and the time played of it (Show-Game). -->
+              <TextBlock x:Name="GameSay" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,-4,0,8" Visibility="Collapsed"/>
+              <TextBlock x:Name="GameWarn" FontSize="11" Foreground="#ffd166" TextWrapping="Wrap" Margin="0,-4,0,8" Visibility="Collapsed"/>
               <TextBlock x:Name="HRuntime" Style="{StaticResource Head}"/>
               <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <TextBox x:Name="Runtime" Background="#1a1030" Foreground="#f2eaff" BorderBrush="#4a2f7a" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
@@ -1000,9 +1399,17 @@ try {
             <CheckBox x:Name="Panel" Style="{StaticResource Switch}"/>
             <CheckBox x:Name="Log" Style="{StaticResource Switch}"/>
             <CheckBox x:Name="Safe" Style="{StaticResource Switch}"/>
-            <TextBlock x:Name="HSave" Style="{StaticResource Head}" Margin="0,4,0,8"/>
+            <!-- What the memory guard does when memory runs out during a session (Step-Guard). (Close
+                 to what is above and below it: the card has no room to spare in German.) -->
+            <WrapPanel Margin="0,-4,-6,-6">
+              <TextBlock x:Name="GuardSay" FontSize="12" Opacity="0.7" VerticalAlignment="Center" Margin="0,0,8,6"/>
+              <RadioButton x:Name="GuardWarn" GroupName="guard" Style="{StaticResource Chip}" Tag="warn"/>
+              <RadioButton x:Name="GuardAsk" GroupName="guard" Style="{StaticResource Chip}" Tag="ask"/>
+              <RadioButton x:Name="GuardEnd" GroupName="guard" Style="{StaticResource Chip}" Tag="end"/>
+            </WrapPanel>
+            <TextBlock x:Name="HSave" Style="{StaticResource Head}" Margin="0,4,0,6"/>
             <WrapPanel x:Name="Saves"/>
-            <TextBlock x:Name="SaveNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap"/>
+            <TextBlock x:Name="SaveNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,-2,0,0"/>
           </StackPanel>
         </Border>
       </Grid>
@@ -1037,6 +1444,7 @@ try {
         <DockPanel>
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <Button x:Name="HClear" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Margin="6,0,0,0"/>
+            <Button x:Name="HPack" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Margin="6,0,0,0"/>
             <TextBlock x:Name="HHistory" Style="{StaticResource Head}" VerticalAlignment="Center"/>
           </DockPanel>
           <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
@@ -1084,7 +1492,7 @@ try {
       <Border Style="{StaticResource Card}">
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
               <Button x:Name="FReload" Style="{StaticResource Quiet}" Margin="6,0,0,6"/>
@@ -1112,6 +1520,11 @@ try {
             <TextBlock x:Name="HInstall" Style="{StaticResource Head}" VerticalAlignment="Center" Margin="0,0,12,0" MinWidth="150"/>
             <Button x:Name="FDirPick" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="…" Margin="8,0,0,0" Width="44"/>
             <TextBox x:Name="FDir" Background="#1a1030" Foreground="#f2eaff" BorderBrush="#4a2f7a" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
+          </DockPanel>
+          <!-- Whether the launcher looks for its own update when the window opens (launcher-update.ps1). -->
+          <DockPanel Grid.Row="7" Margin="0,10,0,0">
+            <TextBlock x:Name="HUpdates" Style="{StaticResource Head}" VerticalAlignment="Top" Margin="0,5,12,0" MinWidth="150"/>
+            <CheckBox x:Name="UpdateCheck" Style="{StaticResource Switch}" Margin="0"/>
           </DockPanel>
         </Grid>
       </Border>
@@ -1154,7 +1567,11 @@ try {
       <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
         <TextBlock x:Name="Summary" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         <TextBlock x:Name="Cmd" FontFamily="Consolas" FontSize="11" Foreground="#cdbdf0" TextWrapping="Wrap" MaxHeight="28" TextTrimming="CharacterEllipsis" Margin="0,3,0,3"/>
-        <TextBlock x:Name="Foot" FontSize="11" Opacity="0.6" TextTrimming="CharacterEllipsis"/>
+        <!-- (At its end, while a session runs: the two readings of the memory guard.) -->
+        <DockPanel>
+          <TextBlock x:Name="FootMemory" DockPanel.Dock="Right" FontSize="11" Opacity="0.75" Foreground="#ffb27a" Margin="16,0,0,0"/>
+          <TextBlock x:Name="Foot" FontSize="11" Opacity="0.6" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
       </StackPanel>
       <StackPanel Grid.Column="1" VerticalAlignment="Center">
         <Button x:Name="Start" Style="{StaticResource Go}"/>
@@ -1173,10 +1590,10 @@ try {
 '@
 $window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
 $ui = @{}
-foreach ($n in 'TabSavesPick', 'TabSaves', 'HSaves', 'SNew', 'SFolder', 'SavesSay', 'SList', 'SDetail', 'TabHistoryPick', 'TabHistory', 'HHistory', 'HClear', 'HList', 'Shade', 'TabGuidePick', 'TabGuide', 'HGuide', 'GuideIntro', 'GuideNote', 'GuideSteps', 'TabPcPick', 'TabPc', 'HPc', 'PcAgain', 'PcFacts', 'HAdvice', 'PcBasis', 'PcApply', 'PcAdvice', 'RowDlss', 'RowFg', 'TabPlayPick', 'TabForksPick', 'TabPlay', 'TabForks', 'HSave', 'Saves', 'SaveNote', 'FReload', 'FCheck', 'HForks', 'FLink', 'FLinkHint', 'FAdd', 'FAddFolder', 'FHead', 'FScroll', 'FList', 'FSource',
-    'HTools', 'FTools', 'FToolsText', 'HInstall', 'FDirPick', 'FDir', 'FDetail', 'Prog2', 'ProgNote2', 'ProgText2', 'ProgTrack2', 'ProgFill2', 'Stop2', 'Out2',
+foreach ($n in 'TabSavesPick', 'TabSaves', 'HSaves', 'SNew', 'SFolder', 'SavesSay', 'SList', 'SDetail', 'TabHistoryPick', 'TabHistory', 'HHistory', 'HClear', 'HPack', 'HList', 'Shade', 'GuardSay', 'GuardWarn', 'GuardAsk', 'GuardEnd', 'FootMemory', 'TabGuidePick', 'TabGuide', 'HGuide', 'GuideIntro', 'GuideNote', 'GuideSteps', 'TabPcPick', 'TabPc', 'HPc', 'PcAgain', 'PcFacts', 'HAdvice', 'PcBasis', 'PcApply', 'PcAdvice', 'RowDlss', 'RowFg', 'TabPlayPick', 'TabForksPick', 'TabPlay', 'TabForks', 'HSave', 'Saves', 'SaveNote', 'FReload', 'FCheck', 'HForks', 'FLink', 'FLinkHint', 'FAdd', 'FAddFolder', 'FHead', 'FScroll', 'FList', 'FSource',
+    'HTools', 'FTools', 'FToolsText', 'HInstall', 'FDirPick', 'FDir', 'HUpdates', 'UpdateCheck', 'FDetail', 'Prog2', 'ProgNote2', 'ProgText2', 'ProgTrack2', 'ProgFill2', 'Stop2', 'Out2',
     'HRuntime', 'Runtime', 'BrowseRuntime', 'Verify', 'Accept', 'WinMin', 'WinClose', 'Prog', 'ProgNote', 'ProgText', 'ProgTrack', 'ProgFill', 'LangDe', 'LangEn', 'HGame', 'HProfile', 'HPrep', 'HPicture', 'HLight', 'HSession', 'NoDlss', 'Root', 'SceneBox', 'Scene', 'Photo', 'PhotoShade', 'Sub', 'BgPick', 'BgReset', 'Exe', 'Browse', 'P4k', 'PSmall', 'PS', 'PCustom', 'Ready', 'All', 'Shaders', 'Warm', 'Clear', 'Stop', 'Out',
-    'RowOutput', 'RowScale', 'RowUpscaler', 'RowRate', 'RowWindow', 'Rt', 'RowAmbient', 'RowAir', 'Panel', 'Log', 'Safe', 'Summary', 'Cmd', 'Foot', 'Start', 'Running') { $ui[$n] = $window.FindName($n) }
+    'RowOutput', 'RowScale', 'RowUpscaler', 'RowRate', 'RowWindow', 'Rt', 'RowAmbient', 'RowAir', 'Panel', 'Log', 'Safe', 'Summary', 'Cmd', 'Foot', 'Start', 'Running', 'GameSay', 'GameWarn') { $ui[$n] = $window.FindName($n) }
 
 # The window is as large as its content and stands in the middle of the primary screen's free
 # area (a little room is left around it); on a desktop with less room the content is made
@@ -1199,7 +1616,11 @@ $window.Dispatcher.add_UnhandledException({ param($from, $e) $e.Handled = $true;
 $ui.WinMin.Add_Click({ $window.WindowState = 'Minimized' })
 # (Back in the window, from a script of a fork's that ran in its own for instance: what the Forks
 # tab says of the projects is looked up anew.)
-$window.Add_Activated({ if ($script:tab -eq 'forks' -and -not $ui.Stop.IsEnabled -and -not $ui.FDetail.IsKeyboardFocusWithin) { Show-Forks; Show-Fork } })
+$window.Add_Activated({
+    if ($script:tab -eq 'forks' -and -not $ui.Stop.IsEnabled -and -not $ui.FDetail.IsKeyboardFocusWithin) { Show-Forks; Show-Fork }
+    # (And what Windows Firewall says of the fork's program, where that is old: it may have been changed outside.)
+    if ($script:victory) { $null = Get-Net $script:victory }
+})
 $ui.WinClose.Add_Click({ $window.Close() })
 $symbol = @((Join-Path $PSScriptRoot 'launcher.ico'), (Join-Path (Split-Path $PSScriptRoot) 'target\launcher\launcher.ico')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if ($symbol) { try { $window.Icon = [Windows.Media.Imaging.BitmapFrame]::Create((New-Object Uri $symbol)) } catch { } }
@@ -1411,7 +1832,7 @@ function Build-Scene {
 Build-Scene
 
 function Show-Backdrop {
-    $file = $ownPictures | Where-Object { Test-Path $_ } | Select-Object -First 1
+    $file = $ownPictures | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     $shown = $false
     if ($file) {
         try {
@@ -1432,10 +1853,10 @@ function Set-OwnBackdrop($from) {
     try {
         $stream = [IO.File]::OpenRead($from)
         try { $frame = [Windows.Media.Imaging.BitmapDecoder]::Create($stream, [Windows.Media.Imaging.BitmapCreateOptions]::None, [Windows.Media.Imaging.BitmapCacheOption]::OnLoad).Frames[0] } finally { $stream.Close() }
-        Remove-Item $ownPictures -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $ownPictures -Force -ErrorAction SilentlyContinue
         $kind = [IO.Path]::GetExtension($from).ToLowerInvariant()
-        if ($kind -in '.jpg', '.jpeg') { Copy-Item -LiteralPath $from $ownPictures[0] -Force }
-        elseif ($kind -eq '.png') { Copy-Item -LiteralPath $from $ownPictures[1] -Force }
+        if ($kind -in '.jpg', '.jpeg') { Copy-Item -LiteralPath $from -Destination $ownPictures[0] -Force }
+        elseif ($kind -eq '.png') { Copy-Item -LiteralPath $from -Destination $ownPictures[1] -Force }
         else {
             $png = New-Object Windows.Media.Imaging.PngBitmapEncoder; $png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($frame))
             $to = [IO.File]::Create($ownPictures[1]); try { $png.Save($to) } finally { $to.Close() }
@@ -1443,7 +1864,7 @@ function Set-OwnBackdrop($from) {
     } catch { Say (T 'notTaken' $from, $_.Exception.Message) }
     Show-Backdrop
 }
-function Clear-OwnBackdrop { Remove-Item $ownPictures -Force -ErrorAction SilentlyContinue; Show-Backdrop }
+function Clear-OwnBackdrop { Remove-Item -LiteralPath $ownPictures -Force -ErrorAction SilentlyContinue; Show-Backdrop }
 
 # ---- The choices of PICTURE and LIGHT: a title, what it really does, one chip a value. ----
 # The chips that say a word and not their value: the key of the word.
@@ -1511,6 +1932,8 @@ $rowSwitch = [ordered]@{ output = 'VICTORY_OUTPUT'; renderScale = 'VICTORY_RENDE
     dlss = 'VICTORY_DLSS'; frameGen = 'VICTORY_FRAMEGEN'; ambient = 'VICTORY_AMBIENT'; ambientAir = 'VICTORY_AMBIENT_AIR' }
 function Test-Row($key) {
     if (-not $script:victory) { return $key -notin 'dlss', 'frameGen' }
+    # (The time between frames: a program may take it in milliseconds or in microseconds.)
+    if ($key -eq 'frameInterval') { return [bool]($script:knows.VICTORY_FRAME_INTERVAL_MS -or $script:knows.VICTORY_FRAME_INTERVAL_US) }
     if ($key -eq 'frameGen') { return [bool]($script:knows.VICTORY_FRAMEGEN -or $script:knows.VICTORY_FSR_FRAMEGEN -or $script:starterHas -contains 'FrameGen') }
     if ($key -eq 'dlss') { return [bool]($script:knows.VICTORY_DLSS -or $script:starterHas -contains 'Dlss') }
     [bool]$script:knows[$rowSwitch[$key]]
@@ -1542,15 +1965,16 @@ function Set-Texts {
     }
     foreach ($n in 'All', 'Shaders', 'Warm', 'Clear', 'Verify', 'Accept', 'Stop', 'Start') { $ui[$n].Content = T $n.ToLowerInvariant() }
     $ui.Verify.ToolTip = T 'verifyTip'; $ui.Accept.ToolTip = T 'acceptTip'
-    if (-not (Test-Path $driverCache)) { $ui.Clear.ToolTip = T 'clearNone' }
+    if (-not (Test-Path -LiteralPath $driverCache)) { $ui.Clear.ToolTip = T 'clearNone' }
     foreach ($row in $rows.Values) {
         $row.name.Text = T "$($row.key).title"; $row.say.Text = T "$($row.key).text"
         foreach ($c in $row.wrap.Children) { $c.Content = Get-ChipLabel $row.key $c.Tag }
     }
     $ui.LangDe.Opacity = $(if ($config.language -eq 'de') { 1 } else { 0.55 }); $ui.LangEn.Opacity = $(if ($config.language -eq 'en') { 1 } else { 0.55 })
     $ui.WinMin.ToolTip = T 'winMin'; $ui.WinClose.ToolTip = T 'winClose'
-    if ($ui.SelfUpdate) { Show-Self }
+    if ($ui.SelfUpdate) { Show-Self; Show-UpdateCheck }
     if ($ui.LoadSay) { Show-Load }
+    Show-Guard; $ui.FootMemory.ToolTip = T 'footMemoryTip'
     $ui.TabPlayPick.Content = T 'tabPlay'; $ui.TabForksPick.Content = T 'tabForks'; $ui.TabPcPick.Content = T 'tabPc'; $ui.Stop2.Content = T 'stop'
     $ui.TabSavesPick.Content = T 'tabSaves'; $ui.TabHistoryPick.Content = T 'tabHistory'
     Show-Saves
@@ -1622,7 +2046,11 @@ function Get-Plan {
     $seriesS = $config.profile -eq 's'
     $own = if ($seriesS) { '1920x1080' } else { '3840x2160' }
     $output = if ($config.output) { $config.output } else { $own }
-    $upscaler = if ($config.upscaler) { [int]$config.upscaler } elseif ($seriesS) { 7 } else { 6 }
+    # (As Series S the game takes FidelityFX, whose tables in it are for 1920x1080 alone: with
+    # another output size it gives the game nothing to divide by, and the game stops on entering
+    # the world. So there its own upscaler is taken unless one is chosen, and said to the fork.)
+    $ownForS = $seriesS -and $output -ne '1920x1080' -and -not $config.upscaler
+    $upscaler = if ($config.upscaler) { [int]$config.upscaler } elseif ($seriesS -and -not $ownForS) { 7 } else { 6 }
     # (The scale is the title's own upscaler's, 2/3; FidelityFX's is 1 as Series X and 2/3 as
     # Series S: crates\victory-loader\src\resolution.rs.)
     $scaled = (-not $seriesS) -and $upscaler -eq 6
@@ -1634,8 +2062,13 @@ function Get-Plan {
     $put = { param($name, $value) if ($script:knows[$name]) { $more[$name] = $value } }
     if ($output -ne $own) { & $put 'VICTORY_OUTPUT' $output }
     if ($scaled -and $config.renderScale) { & $put 'VICTORY_RENDER_SCALE' $config.renderScale }
-    if ($config.upscaler) { & $put 'VICTORY_UPSCALER' $config.upscaler }
-    if ($config.frameInterval) { & $put 'VICTORY_FRAME_INTERVAL_MS' $config.frameInterval }
+    if ($config.upscaler) { & $put 'VICTORY_UPSCALER' $config.upscaler } elseif ($ownForS) { & $put 'VICTORY_UPSCALER' '6' }
+    if ($config.frameInterval) {
+        # (To a program that takes the time between frames in microseconds, the same time in those;
+        # to one that has both switches, both.)
+        & $put 'VICTORY_FRAME_INTERVAL_MS' $config.frameInterval
+        & $put 'VICTORY_FRAME_INTERVAL_US' ([long][math]::Round([double]::Parse($config.frameInterval, $inv) * 1000)).ToString($inv)
+    }
     $ours = $script:ours
     if (-not $ours -or $limit -ne '2560x1440') { & $put 'VICTORY_WINDOW_MAX' $limit }
     if (-not $ours) { & $put 'VICTORY_PANEL' $(if ($config.panel) { '1' } else { '0' }) } elseif (-not $config.panel) { & $put 'VICTORY_PANEL' '0' }
@@ -1650,21 +2083,31 @@ function Get-Plan {
         rayTracing = [bool]$config.rayTracing -and ((-not $script:victory) -or ($script:starterHas -contains 'RayTracing') -or [bool]$script:knows.VICTORY_BVH_BUILDER)
         drawn = ('{0}x{1}' -f [int][math]::Round([int]$w * $scale), [int][math]::Round([int]$h * $scale)) }
 }
+# Whether the fork's program is started in the way of `<program> play <game>` and takes its
+# switches as `--set NAME=VALUE` (what its own `play --help` says: Set-Runtime). Such a program
+# drops every VICTORY_* variable it is started with but those of its folders, and begins from a
+# set of its own: a switch that is only a variable never arrives.
+function Test-PlayStyle { $script:starter -eq 'direct' -and $script:verb -eq 'play' -and [bool]$script:verbHas.set }
 # The line that starts the title, as PowerShell runs it: through the fork's own script where it
 # has one (with the parameters that script has), else the runtime itself with the settings as
-# variables of its process.
+# variables of its process, or as `--set NAME=VALUE` behind its command where it is started in
+# that way (Test-PlayStyle).
+# What is typed as more arguments is never read as PowerShell: it is cut into pieces as Windows
+# cuts a command line (Split-Arguments) and each piece is passed as the text it is (to a script,
+# a piece that is a parameter's name stays that: Get-ScriptArguments). Every other text that
+# goes into the line is put in single quotes the same way (Get-Quoted).
 function Get-StartCommand {
     if (-not $script:victory) { return '' }
     $plan = Get-Plan
-    $q = { param($t) "'" + "$t".Replace("'", "''") + "'" }
     $more = [ordered]@{}; foreach ($k in $plan.more.Keys) { $more[$k] = $plan.more[$k] }
     $extra = Get-Switches
-    $table = { param($m) '@{ ' + (@($m.Keys | ForEach-Object { "$_ = $(& $q $m[$_])" }) -join '; ') + ' }' }
+    $table = { param($m) '@{ ' + (@($m.Keys | ForEach-Object { "$_ = $(Get-Quoted $m[$_])" }) -join '; ') + ' }' }
     $has = { param($name) $script:starterHas -contains $name }
     $paths = Get-PathSettings
-    $a = (@($paths.Keys | ForEach-Object { "`$env:$_ = $(& $q $paths[$_])" }) -join '; ')
+    $a = (@($paths.Keys | ForEach-Object { "`$env:$_ = $(Get-Quoted $paths[$_])" }) -join '; ')
     if ($a) { $a += '; ' }
     $script = $script:starter -ne 'direct'
+    $typed = @(Split-Arguments $script:fork.args)
     # (The runtime's lines are read here while it runs, for the frame rates: no script is asked to
     # put them in a file of its own.)
     $said = ''
@@ -1673,31 +2116,57 @@ function Get-StartCommand {
     elseif ($plan.dlss) { $more.VICTORY_DLSS = '1'; $more.VICTORY_DLSS_MODE = $plan.dlss }
     if ($plan.frameGen) {
         if ($script -and (& $has 'FrameGen')) { $said += ' -FrameGen'; if (& $has 'FrameGenX') { $said += " -FrameGenX $($plan.frameGen)" } }
-        else { $more.VICTORY_FRAMEGEN = '1'; $more.VICTORY_FRAMEGEN_X = $plan.frameGen }
+        else {
+            $more.VICTORY_FRAMEGEN = '1'
+            # (How many frames for one: only to a program that has that switch.)
+            if ($script:knows.VICTORY_FRAMEGEN_X) { $more.VICTORY_FRAMEGEN_X = $plan.frameGen }
+        }
     }
     $cardSwitch = Get-AdapterSwitch
     if ($cardSwitch -and $config.adapter) { $more[$cardSwitch] = "$($config.adapter)" }
+    # (The pipelines the title makes are written down while it is played: a warm-up builds what
+    # was written down. Asked of a program that has a warm-up or knows the switch, unless its own
+    # start script sets it already; the fork's own switches below have the last word.)
+    if (($script:can.warm -or $script:knows.VICTORY_PIPELINE_BOOK) -and -not (Get-StarterSettings).Contains('VICTORY_PIPELINE_BOOK')) { $more.VICTORY_PIPELINE_BOOK = '1' }
     foreach ($k in $extra.Keys) { $more[$k] = $extra[$k] }
     if ($script) {
-        $a += "& $(& $q $script:starterFile) -Exe $(& $q $config.exe)"
+        $a += "& $(Get-Quoted $script:starterFile) -Exe $(Get-Quoted $config.exe)"
         # (The build that is there, where the script would take another by itself.)
         if ((& $has 'Build') -and $script:victory -match '\\target\\(diag|release)\\victory\.exe$') { $a += " -Build $($matches[1])" }
         if ($plan.seriesS) { if (& $has 'SeriesS') { $a += ' -SeriesS' } elseif (& $has 'Console') { $a += ' -Console series-s' } }
         if ($config.safe -and (& $has 'Safe')) { $a += ' -Safe' }
         $a += $said
-        if ("$($script:fork.args)".Trim()) { $a += " $("$($script:fork.args)".Trim())" }
+        if ($typed.Count) { $a += ' ' + (Get-ScriptArguments $typed) }
         if ($more.Count -and (& $has 'More')) { $a += ' -More ' + (& $table $more) }
     } else {
-        foreach ($k in $more.Keys) { $a += "`$env:$k = $(& $q $more[$k]); " }
-        $a += "Set-Location $(& $q $script:root); & $(& $q $script:victory)"
-        if ($script:verb) { $a += " $($script:verb)" }
-        if (-not $script:verb -or $script:verbHas.exe) { $a += " $(& $q $config.exe)" }
-        if ($script:verbHas.execute) { $a += ' --execute' }
-        if ($plan.seriesS -and $script:verbHas.console) { $a += ' --console series-s' }
-        if ("$($script:fork.args)".Trim()) { $a += " $("$($script:fork.args)".Trim())" }
+        # What the program is given, piece by piece (`$list`), and each piece as it stands in the
+        # line (`$shown`: the launcher's own words bare, every other text in single quotes).
+        $list = New-Object Collections.Generic.List[string]; $shown = New-Object Collections.Generic.List[string]
+        $own = { param($word) $list.Add("$word"); $shown.Add("$word") }
+        $text = { param($word) $list.Add("$word"); $shown.Add((Get-Quoted $word)) }
+        if ($script:verb) { & $own $script:verb }
+        if (-not $script:verb -or $script:verbHas.exe) { & $text $config.exe }
+        if ($script:verbHas.execute) { & $own '--execute' }
+        if ($plan.seriesS -and $script:verbHas.console) { & $own '--console'; & $own 'series-s' }
+        if (Test-PlayStyle) { foreach ($k in $more.Keys) { & $own '--set'; & $text "$k=$($more[$k])" } }
+        else { foreach ($k in $more.Keys) { $a += "`$env:$k = $(Get-Quoted $more[$k]); " } }
+        foreach ($piece in $typed) { & $text $piece }
+        $a += "Set-Location -LiteralPath $(Get-Quoted $script:root); "
+        # (Windows PowerShell passes a piece on wrongly that is empty, has a double quote in it, or
+        # has a blank in it and a backslash at its end: with such a piece the program is started
+        # with its command line written out here, by Windows' own rules: Get-Argument.)
+        if (@($list | Where-Object { $_ -eq '' -or $_.Contains('"') -or ($_ -match '\s' -and $_.EndsWith('\')) }).Count) {
+            $line = @($list | ForEach-Object { Get-Argument $_ }) -join ' '
+            $a += "`$p = [Diagnostics.Process]::Start((New-Object Diagnostics.ProcessStartInfo -Property @{ FileName = $(Get-Quoted $script:victory); Arguments = $(Get-Quoted $line); WorkingDirectory = $(Get-Quoted $script:root); UseShellExecute = `$false })); `$p.WaitForExit(); `$global:LASTEXITCODE = `$p.ExitCode"
+        } else { $a += "& $(Get-Quoted $script:victory) $($shown -join ' ')".TrimEnd() }
     }
     $a
 }
+# The whole line as powershell.exe is given it for a start. It is given an end that passes on
+# the code its last program ended with, the runtime's: PowerShell itself would say no more of it
+# than 0 or 1. And a beginning that goes to the fork's folder: started in a folder with [ or ] in
+# its name, PowerShell goes to its own instead.
+function Get-StartLine($a) { "Set-Location -LiteralPath $(Get-Quoted $script:root); $a; exit `$LASTEXITCODE" }
 # The settings a session's frame rates are kept by: those that change what the title has to do.
 function Get-RunSet {
     $set = @{}
@@ -1730,7 +2199,7 @@ function Get-Summary {
     if ($plan.frameGen) { $parts += T 'sumFg' @($plan.frameGen) }
     if ($config.lossless) { $parts += 'Lossless Scaling' }
     # (The title's own pace is said of the fork this was made in; another one may set its own.)
-    if ($config.frameInterval -and ((-not $script:victory) -or $script:knows.VICTORY_FRAME_INTERVAL_MS)) { $parts += T 'sumUpTo' @([int][math]::Round(1000 / [math]::Max(1.0, [double]::Parse($config.frameInterval, $inv)))) }
+    if ($config.frameInterval -and ((-not $script:victory) -or (Test-Row 'frameInterval'))) { $parts += T 'sumUpTo' @([int][math]::Round(1000 / [math]::Max(1.0, [double]::Parse($config.frameInterval, $inv)))) }
     elseif ((-not $script:victory) -or $script:ours) { $parts += T 'sum30' }
     if ((-not $script:victory) -or $script:knows.VICTORY_WINDOW_MAX) { $parts += T 'sumWindow' @(& $x $plan.window) }
     # (The light is said of a project that can be told about it.)
@@ -1759,7 +2228,7 @@ function Update-Form {
     if ($plan.seriesS) { Set-Row 'renderScale' $false (T 'noteXOnly' @($drawn)) }
     elseif (-not $plan.scaled) { Set-Row 'renderScale' $false (T 'noteNotFidelity' @($drawn)) }
     else { Set-Row 'renderScale' $true $drawn }
-    Set-Row 'upscaler' $true $(if ($config.upscaler) { '' } elseif ($plan.upscaler -eq 7) { T 'noteHereFidelity' } else { T 'noteHereOwn' })
+    Set-Row 'upscaler' $true $(if ($config.upscaler -eq '7' -and $config.profile -eq 's' -and $plan.output -ne '1920x1080') { T 'noteFidelityS' } elseif ($config.upscaler) { '' } elseif ($plan.upscaler -eq 7) { T 'noteHereFidelity' } else { T 'noteHereOwn' })
     Set-Row 'frameInterval' $true ''
     Set-Row 'windowMax' $true ''
     Set-Row 'dlss' $true ''
@@ -1788,12 +2257,12 @@ function Update-Form {
 # digits the driver gives the executable).
 $driverCache = Join-Path $env:LOCALAPPDATA 'NVIDIA\DXCache'
 function Get-DriverFiles {
-    if (-not $script:fork.driverCache -or -not (Test-Path $driverCache)) { return @() }
-    @(Get-ChildItem $driverCache -File -Filter '*.nvph' | Where-Object { $_.Name -match ('^[0-9a-f]{4}' + [regex]::Escape($script:fork.driverCache)) })
+    if (-not $script:fork.driverCache -or -not (Test-Path -LiteralPath $driverCache)) { return @() }
+    @(Get-ChildItem -LiteralPath $driverCache -File -Filter '*.nvph' | Where-Object { $_.Name -match ('^[0-9a-f]{4}' + [regex]::Escape($script:fork.driverCache)) })
 }
 function Find-DriverId([datetime]$since) {
-    if (-not (Test-Path $driverCache)) { return }
-    $ids = Get-ChildItem $driverCache -File -Filter '*.nvph' | Where-Object { $_.LastWriteTime -ge $since -and $_.Name -match '^[0-9a-f]{4}([0-9a-f]{11})[0-9a-f]\.nvph$' } |
+    if (-not (Test-Path -LiteralPath $driverCache)) { return }
+    $ids = Get-ChildItem -LiteralPath $driverCache -File -Filter '*.nvph' | Where-Object { $_.LastWriteTime -ge $since -and $_.Name -match '^[0-9a-f]{4}([0-9a-f]{11})[0-9a-f]\.nvph$' } |
         ForEach-Object { $_.Name.Substring(4, 11) } | Group-Object | Sort-Object Count -Descending
     if ($ids) { $script:fork.driverCache = $ids[0].Name; Save-Config }
 }
@@ -1807,6 +2276,127 @@ function Get-Game {
 function Test-Game {
     if (Get-Game) { return $true }
     Say (T 'notFound' @("$($ui.Exe.Text)".Trim())); $false
+}
+# ---- The title, as its own MicrosoftGame.config names it ----
+# That file lies beside the game's executable and is only ever read: UTF-8, or UTF-16 where it
+# begins with that mark. What is read of it: the name the title is shown by (ShellVisuals
+# DefaultDisplayName; the Identity's Name where that is none or only points at a resource), its
+# version (Identity Version), its id (TitleId; the Identity's Name where there is none) and the
+# executables it names (every Executable Name). Comments are left out first; a value is the text
+# between the quotes behind `Name="` in `<Tag ...>`, found as text, with XML's own references
+# put back, which is how the runtimes read the file themselves.
+# (This way of reading it follows XSEmu's launcher, core\GameManifest.cpp and core\Library.cpp:
+# see THIRD-PARTY-NOTICES.md.)
+function ConvertFrom-XmlText($value) {
+    [regex]::Replace("$value", '&(amp|lt|gt|quot|apos|#x[0-9A-Fa-f]{1,6}|#[0-9]{1,7});', {
+            param($found)
+            $name = $found.Groups[1].Value
+            switch -CaseSensitive ($name) { 'amp' { return '&' } 'lt' { return '<' } 'gt' { return '>' } 'quot' { return '"' } 'apos' { return "'" } }
+            $n = if ($name.StartsWith('#x')) { [Convert]::ToInt32($name.Substring(2), 16) } else { [int]$name.Substring(1) }
+            if ($n -gt 0 -and $n -le 0x10FFFF -and -not ($n -ge 0xD800 -and $n -le 0xDFFF)) { [char]::ConvertFromUtf32($n) } else { $found.Value }
+        })
+}
+# The file's bytes as what they say ($null where they are not such a text).
+function ConvertFrom-GameConfig([byte[]]$bytes) {
+    $text = $null
+    try {
+        if ($bytes.Count -ge 2 -and (($bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) -or ($bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF))) {
+            if ($bytes.Count % 2) { return $null }
+            $text = (New-Object Text.UnicodeEncoding ($bytes[0] -eq 0xFE), $false, $true).GetString($bytes, 2, $bytes.Count - 2)
+        } else {
+            $skip = if ($bytes.Count -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { 3 } else { 0 }
+            $text = (New-Object Text.UTF8Encoding $false, $true).GetString($bytes, $skip, $bytes.Count - $skip)
+        }
+    } catch { return $null }
+    $text = [regex]::Replace($text, '(?s)<!--.*?(?:-->|$)', '')
+    # (`<Executable` is not `<ExecutableList`, and `Name=` not `DisplayName=`.)
+    $values = {
+        param($tag, $name)
+        foreach ($one in [regex]::Matches($text, '<' + [regex]::Escape($tag) + '(?=[\s/>])([^>]*)>')) {
+            $found = [regex]::Match($one.Groups[1].Value, '(?:^|\s)' + [regex]::Escape($name) + '="([^"]*)"')
+            if ($found.Success) { ConvertFrom-XmlText $found.Groups[1].Value }
+        }
+    }
+    $first = { param($tag, $name) "$(@(& $values $tag $name) | Select-Object -First 1)".Trim() }
+    $identity = & $first 'Identity' 'Name'
+    $shown = & $first 'ShellVisuals' 'DefaultDisplayName'
+    if ($shown -like 'ms-resource:*') { $shown = '' }
+    $id = [regex]::Match($text, '<TitleId(?:\s[^>]*)?>\s*([^<]*?)\s*</TitleId>').Groups[1].Value
+    @{ id = $(if ($id) { ConvertFrom-XmlText $id } else { $identity }); name = $(if ($shown) { $shown } else { $identity }); version = (& $first 'Identity' 'Version')
+        executables = @(& $values 'Executable' 'Name' | ForEach-Object { "$_".Trim() } | Where-Object { $_ }) }
+}
+# What the file in `$folder` says ($null where there is none or it cannot be read). Read once
+# per file and its last change.
+$script:gameConfig = @{ file = ''; at = [datetime]::MinValue; read = $null }
+function Read-GameConfig($folder) {
+    try {
+        if (-not "$folder" -or -not (Test-Path -LiteralPath $folder -PathType Container)) { return $null }
+        $file = Join-Path $folder 'MicrosoftGame.config'
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $null }
+        $item = Get-Item -LiteralPath $file -Force
+        if ($script:gameConfig.file -eq $file -and $script:gameConfig.at -eq $item.LastWriteTimeUtc) { return $script:gameConfig.read }
+        # (Such a file is a few thousand signs: one far larger is something else.)
+        $read = if ($item.Length -le 4MB) { ConvertFrom-GameConfig ([IO.File]::ReadAllBytes($file)) } else { $null }
+        $script:gameConfig = @{ file = $file; at = $item.LastWriteTimeUtc; read = $read }
+        $read
+    } catch { $null }
+}
+# What is known of the game chosen (the executable, or a folder typed in its place): its
+# `folder`, the `file` chosen, and from MicrosoftGame.config there (`known`) the title's `id`,
+# `name` and `version`, the executables it `names`, and whether the file chosen `fits` them.
+function Get-GameTitle {
+    $t = @{ folder = ''; file = ''; isFolder = $false; known = $false; id = ''; name = ''; version = ''; names = @(); fits = $true }
+    $typed = "$($ui.Exe.Text)".Trim()
+    try {
+        if (-not $typed) { return $t }
+        if (Test-Path -LiteralPath $typed -PathType Leaf) { $t.folder = Split-Path -LiteralPath $typed; $t.file = [IO.Path]::GetFileName($typed) }
+        elseif (Test-Path -LiteralPath $typed -PathType Container) { $t.folder = $typed; $t.isFolder = $true }
+        else { return $t }
+    } catch { return $t }
+    $read = Read-GameConfig $t.folder
+    if (-not $read) { return $t }
+    $t.known = $true; $t.id = "$($read.id)"; $t.name = "$($read.name)"; $t.version = "$($read.version)"; $t.names = @($read.executables)
+    if ($t.file -and $t.names.Count) { $t.fits = [bool]@($t.names | Where-Object { [string]::Equals("$_".Replace('/', '\').TrimStart('\'), $t.file, [StringComparison]::OrdinalIgnoreCase) }).Count }
+    $t
+}
+# The time played of the title `$id` and when it was played last, from the sessions the history
+# holds (each is kept with the title it played: Complete-Session). Nothing is kept of it apart: read
+# again, the same entries give the same time, and a session that still runs is not among them.
+function Get-TitlePlayed($id) {
+    $played = @{ seconds = 0; last = '' }
+    if (-not "$id") { return $played }
+    foreach ($h in $script:history) {
+        $v = @($h.values)
+        if ($h.key -ne 'hSession' -or $v.Count -lt 8 -or "$($v[7])" -ne "$id") { continue }
+        if ("$($h.at)" -gt $played.last) { $played.last = "$($h.at)" }
+        # (Only a time that can be one session's: a file written by hand, or by a launcher from
+        # before, may say anything.)
+        if (Test-SessionTime $v[1]) { $played.seconds += [int][double]::Parse("$($v[1])", [Globalization.NumberStyles]::Float, $inv) }
+    }
+    $played
+}
+# Under the game's path: the title and its version, the time played of it and when last; or,
+# in another colour and in its place, that the file chosen is not the one the title's own file names.
+function Show-Game {
+    if (-not $ui.GameSay) { return }
+    $t = Get-GameTitle
+    $said = ''; $warn = ''
+    if ($t.known) {
+        $parts = @(@($t.name, $(if ($t.version) { T 'gameVersion' @($t.version) })) | Where-Object { $_ })
+        $played = Get-TitlePlayed $t.id
+        if ($played.seconds -gt 0) {
+            $parts += T 'gamePlayed' @((Format-Time $played.seconds))
+            $when = try { [datetime]::ParseExact($played.last, 'yyyy-MM-dd HH:mm:ss', $inv).ToString((T 'date')) } catch { '' }
+            if ($when) { $parts += T 'gameLast' @($when) }
+        }
+        $said = $parts -join '  ·  '
+        if ($t.isFolder) { if ($t.names.Count) { $warn = T 'gameFolder' @($t.names[0]) } }
+        elseif (-not $t.fits) { $warn = T 'gameOtherExe' @(($t.names -join ', '), $t.file) }
+    }
+    # (The card has little room: while there is something to put right, that alone is said; the
+    # title is then what the mouse is told when it rests there.)
+    $ui.GameSay.Text = $said; $ui.GameSay.ToolTip = $(if ($said) { $said } else { $null }); $ui.GameSay.Visibility = $(if ($said -and -not $warn) { 'Visible' } else { 'Collapsed' })
+    $ui.GameWarn.Text = $warn; $ui.GameWarn.ToolTip = $(if ($warn -and $said) { $said } else { $null }); $ui.GameWarn.Visibility = $(if ($warn) { 'Visible' } else { 'Collapsed' })
 }
 # The switches a fork's start script sets whatever is chosen: `VICTORY_X = 'value'` in the tables
 # its body assigns at its top (what it sets under a condition is not among them). A fork's
@@ -1839,6 +2429,25 @@ function Get-StarterSettings {
     $script:starterSets = @{ file = $file; at = $changed; set = $set }
     $set
 }
+# The file the fork's program writes the pipelines down in that a title makes while it is played
+# (known-pipelines.bin, with VICTORY_PIPELINE_BOOK=1), and which its `warm --used` builds from:
+# in pipelines\ under its cache folder. Known only of a program that has that file's name in it
+# (Set-Runtime), and only where the launcher knows the cache folder: the one it gives a fork it
+# downloaded, or the one named by VICTORY_CACHE_DIR when the launcher was started. A folder of
+# the owner's own keeps its cache where its program does by itself: '' then.
+function Get-PipelineBook {
+    if (-not $script:victory -or -not $script:keepsBook) { return '' }
+    $cache = "$((Get-PathSettings).VICTORY_CACHE_DIR)"
+    if (-not $cache) { $cache = "$($script:cacheWas)" }
+    if (-not $cache) { return '' }
+    Join-Path $cache 'pipelines\known-pipelines.bin'
+}
+# Whether a session has written pipelines down yet ($null where the launcher cannot know).
+function Test-PipelineBook {
+    $file = Get-PipelineBook
+    if (-not $file) { return $null }
+    try { (Test-Path -LiteralPath $file -PathType Leaf) -and (Get-Item -LiteralPath $file -Force).Length -gt 0 } catch { $null }
+}
 # (What a preparation was made with, as one text: kept with the fork, so that a preparation made
 # with other switches counts as not made.)
 function Get-PreparedKey { $s = Get-StarterSettings; @($s.Keys | Sort-Object | ForEach-Object { "$_=$($s[$_])" }) -join ';' }
@@ -1851,18 +2460,187 @@ function Get-OwnSettings {
         try { [bool](Select-String -LiteralPath $_.FullName -Pattern '^\s*VICTORY_[A-Z0-9_]+\s*=' -List -ErrorAction Stop) } catch { $false }
     } | ForEach-Object { $_.Name })
 }
+# ---- The network: whether Windows Firewall keeps a fork's program off it ----
+# Only read here, which needs no rights (the firewall's own object, HNetCfg.FwPolicy2). A program
+# counts as blocked if there is a rule for incoming and one for outgoing connections that is on,
+# blocks, holds in every profile, is not narrowed to some ports, addresses or kinds of
+# connection, and names this very file (compared without regard to case); and if the firewall is
+# on for the networks the computer is in. `ours`: how many rules on that file are this
+# launcher's own, by what their names begin with. Those are made and removed by
+# launcher-firewall.ps1, with an administrator's rights, when a button with the fork's settings
+# is pressed (Start-NetChange): nothing here asks for those rights by itself, and a start never
+# needs the block.
+# The look runs beside the window (a runspace: the firewall's list is long), once a program and
+# again when it is two minutes old. `$policy` stands in for the firewall where the look is tried.
+# (Which rules count follows the Whiplash Launcher's lib\Machine.ps1, (c) 2026 JordanFromIT, MIT:
+# see THIRD-PARTY-NOTICES.md.)
+$script:netPrefix = 'VIctory-Launcher block'
+$script:netWork = {
+    param($exe, $prefix, $policy)
+    $found = @{ exe = "$exe"; in = $false; out = $false; on = $true; ours = 0; error = '' }
+    try {
+        # (The file as Windows writes its path whole, which is how a rule names it.)
+        try { $exe = [IO.Path]::GetFullPath("$exe") } catch { }
+        if ($null -eq $policy) { $policy = New-Object -ComObject HNetCfg.FwPolicy2 }
+        $any = { param($value) "$value".Trim() -in '', '*' }
+        # (PowerShell gives nothing where asking for the list fails, as with the firewall's service
+        # stopped: it is then asked for once more in a way that says why.)
+        $rules = $policy.Rules
+        if ($null -eq $rules) { $rules = $policy.GetType().InvokeMember('Rules', [Reflection.BindingFlags]::GetProperty, $null, $policy, $null) }
+        if ($null -eq $rules) { throw 'HNetCfg.FwPolicy2.Rules' }
+        foreach ($rule in $rules) {
+            $program = "$($rule.ApplicationName)"
+            if (-not $program -or -not [string]::Equals([Environment]::ExpandEnvironmentVariables($program), "$exe", [StringComparison]::OrdinalIgnoreCase)) { continue }
+            # (As launcher-firewall.ps1 knows its own: the words alone, or the words and more behind a blank.)
+            if ("$($rule.Name)" -eq "$prefix" -or "$($rule.Name)".StartsWith("$prefix ", [StringComparison]::OrdinalIgnoreCase)) { $found.ours++ }
+            # (0: it blocks. 7: the three profiles, domain, private and public. 256: every protocol.)
+            if (-not $rule.Enabled -or [int]$rule.Action -ne 0 -or ([int]$rule.Profiles -band 7) -ne 7) { continue }
+            if ($null -ne $rule.Protocol -and [int]$rule.Protocol -ne 256) { continue }
+            if (-not ((& $any $rule.LocalPorts) -and (& $any $rule.RemotePorts) -and (& $any $rule.LocalAddresses) -and (& $any $rule.RemoteAddresses))) { continue }
+            if ("$($rule.InterfaceTypes)" -notin '', 'All' -or "$($rule.serviceName)") { continue }
+            if ([int]$rule.Direction -eq 1) { $found.in = $true } elseif ([int]$rule.Direction -eq 2) { $found.out = $true }
+        }
+        $current = [int]$policy.CurrentProfileTypes
+        foreach ($bit in 1, 2, 4) { if (($current -band $bit) -and -not $policy.FirewallEnabled($bit)) { $found.on = $false } }
+    } catch {
+        $why = $_.Exception; while ($why.InnerException) { $why = $why.InnerException }
+        $found.error = "$($why.Message)".Trim()
+    }
+    $found
+}
+$script:net = @{}; $script:netLook = $null; $script:netChange = $null; $script:netSay = ''
+# What is known of the program `$exe` ($null while nothing is yet). A look is begun where there
+# was none, or where the last one is old.
+function Get-Net($exe) {
+    if (-not "$exe") { return $null }
+    $key = "$exe".ToLowerInvariant()
+    $known = $script:net[$key]
+    if ((-not $known -or $script:clock.Elapsed.TotalSeconds - $known.at -ge 120) -and -not $script:netLook) {
+        # (For a picture it is read here and at once: no timer runs that would take it up.)
+        if ($Shot) { $known = @{ at = $script:clock.Elapsed.TotalSeconds; found = (& $script:netWork "$exe" $script:netPrefix $null) }; $script:net[$key] = $known }
+        # (A printed line is gone before a look would be over.)
+        elseif ($keep) {
+            try {
+                $shell = [powershell]::Create()
+                [void]$shell.AddScript($script:netWork.ToString()).AddArgument("$exe").AddArgument($script:netPrefix).AddArgument($null)
+                $script:netLook = @{ key = $key; exe = "$exe"; shell = $shell; handle = $shell.BeginInvoke() }
+            } catch { }
+        }
+    }
+    if ($known) { $known.found } else { $null }
+}
+# What a look found, as one line (✓ blocked; ⚠ what looks like a block and is none; ⓘ not blocked).
+function Get-NetLine($found) {
+    if ($found.error) { return T 'netUnknown' @($found.error) }
+    if ($found.in -and $found.out) { return T $(if ($found.on) { 'netBlocked' } else { 'netOff' }) }
+    if ($found.in -or $found.out) { return T 'netHalf' @((T $(if ($found.in) { 'netIn' } else { 'netOut' }))) }
+    T 'netOpen'
+}
+# A script of the launcher's own that is run with an administrator's rights, read once: its text
+# and the SHA-256 of its bytes. (The text as Windows PowerShell reads such a file: UTF-8 where it
+# begins with that mark, else in the system's own code page.)
+function Read-OwnScript($name) {
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot $name))
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $sum = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+    $marked = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+    @{ sha256 = $sum; text = $(if ($marked) { (New-Object Text.UTF8Encoding $false).GetString($bytes, 3, $bytes.Length - 3) } else { [Text.Encoding]::Default.GetString($bytes) }) }
+}
+# What such a script is at the launcher's own start, by its SHA-256 (nothing where it is not
+# there or cannot be read): the launcher's folder is one its owner can write to, so a file there
+# may be another one by the time a button is pressed. Only what is still the file found here is
+# ever run with those rights.
+$script:ownSha = @{}
+foreach ($name in @('launcher-firewall.ps1')) { try { $script:ownSha[$name] = (Read-OwnScript $name).sha256 } catch { } }
+# The text of such a script, to be run with those rights: read once, now, and given only if these
+# very bytes have the SHA-256 taken at the start. Else `text` is nothing and `why` says so.
+function Get-OwnScript($name) {
+    $file = Join-Path $PSScriptRoot $name
+    if (-not $script:ownSha[$name]) { return @{ text = ''; why = (T 'notFound' @($file)) } }
+    try { $read = Read-OwnScript $name } catch { return @{ text = ''; why = (T 'notFound' @($file)) } }
+    if ($read.sha256 -ne $script:ownSha[$name] -or -not "$($read.text)".Trim()) { return @{ text = ''; why = (T 'netChanged' @($name)) } }
+    @{ text = $read.text; why = '' }
+}
+# What is started with an administrator's rights for the block: Windows PowerShell by its whole
+# path (`file`), and what it is given (`arguments`). The script's text itself is in the command
+# (`command`, passed as -EncodedCommand), run as a block that is given the program's path as a
+# text and nothing else: no file's name is passed that could be another file by the time the
+# program with the rights reads it. (An `exit` in the text ends that PowerShell with its code.)
+function Get-NetStart($text, $exe, [bool]$remove) {
+    $command = "& {`r`n$text`r`n} -Exe $(Get-Quoted $exe)$(if ($remove) { ' -Remove' })"
+    @{ file = (Join-Path $PSHOME 'powershell.exe'); command = $command
+        arguments = '-NoProfile -ExecutionPolicy Bypass -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command)) }
+}
+# The block made or removed (`$remove`): the text of launcher-firewall.ps1 beside this file, run
+# with an administrator's rights. Windows asks for them; said no to, nothing is changed. Only
+# ever called by the two buttons with a fork's settings. A file that is not the one the launcher
+# found at its start is not run, and that is said.
+function Start-NetChange($exe, [bool]$remove) {
+    if ($script:netChange -or -not "$exe") { return }
+    $own = Get-OwnScript 'launcher-firewall.ps1'
+    if (-not $own.text) { Say $own.why; return }
+    $start = Get-NetStart $own.text "$exe" $remove
+    Say (T 'netAsked' @("$exe"))
+    try {
+        $process = Start-Process -FilePath $start.file -ArgumentList $start.arguments -Verb RunAs -WindowStyle Hidden -PassThru -ErrorAction Stop
+        try { $null = $process.Handle } catch { }
+        $script:netChange = @{ process = $process; exe = "$exe"; key = "$exe".ToLowerInvariant(); since = $script:clock.Elapsed.TotalSeconds }
+    } catch { Say (T 'netRefused' @($_.Exception.Message)) }
+    Show-Fork
+}
+# (Each look of the window's timer.) A change that is over: what holds now is read anew and said.
+# A look that is over: kept, and shown where it differs from what was known.
+function Step-Net {
+    $c = $script:netChange
+    if ($c) {
+        $over = $true
+        try { $over = $c.process.HasExited } catch { }
+        # (A program that never says it ended is not waited for longer than two minutes.)
+        if ($over -or $script:clock.Elapsed.TotalSeconds - $c.since -gt 120) {
+            $script:netChange = $null
+            $code = $null
+            if ($over) { try { $code = $c.process.ExitCode } catch { } }
+            if ($null -ne $code -and $code -ne 0) { Say (T 'netFailed' @($code)) }
+            $script:net.Remove($c.key); $script:netSay = $c.key
+            $null = Get-Net $c.exe
+            Show-Fork
+        }
+    }
+    $l = $script:netLook
+    if (-not $l -or -not $l.handle.IsCompleted) { return }
+    $script:netLook = $null
+    $found = $null
+    try { $found = ConvertTo-Table (@($l.shell.EndInvoke($l.handle)) | Select-Object -Last 1) } catch { } finally { $l.shell.Dispose() }
+    if (-not $found -or -not $found.ContainsKey('ours')) { $found = @{ exe = $l.exe; in = $false; out = $false; on = $true; ours = 0; error = '?' } }
+    $was = $script:net[$l.key]
+    $script:net[$l.key] = @{ at = $script:clock.Elapsed.TotalSeconds; found = $found }
+    if ($script:netSay -eq $l.key) { $script:netSay = ''; Say (Get-NetLine $found) }
+    if (-not $was -or (Get-NetLine $was.found) -ne (Get-NetLine $found) -or [int]$was.found.ours -ne [int]$found.ours) {
+        Show-Ready
+        if (-not $ui.FDetail.IsKeyboardFocusWithin) { Show-Fork }
+    }
+}
 function Show-Ready {
     $built = [bool]$script:victory
     $lines = @()
+    # (What the PC check found of Direct3D 12, where it found that it is not to be had.)
+    $checked = if ($script:pc) { $script:pc } else { ConvertTo-Table $config.pcFacts }
+    if ("$($checked.d3d12)" -eq 'no') { $lines += T 'd3dOpen' }
     if (-not $built) { $lines += T 'noBuildFound' }
     else {
+        # (Under Windows 10: the newer Direct3D 12 the runtime needs is not beside its program. Only said.)
+        if (Get-AgilityNote $script:victory) { $lines += "⚠ $(T 'w10Open')" }
         # (A preparation made with other switches than the start script sets now is not this one's.)
         $fits = "$($script:fork.prepared)" -eq (Get-PreparedKey)
         if ($script:can.shaders) { $lines += $(if ($fits -and "$($script:fork.translated)" -eq $script:version) { T 'shadersDone' @($script:version) } else { T 'shadersOpen' @($script:version) }) }
-        if ($script:can.warm) { $lines += $(if ($fits -and "$($script:fork.warmed)" -eq $script:version) { T 'warmDone' } else { T 'warmOpen' }) }
+        # (A warm-up builds what sessions wrote down: with nothing written down yet there is nothing to warm up.)
+        if ($script:can.warm) { $lines += $(if ((Test-PipelineBook) -eq $false) { T 'warmNothing' } elseif ($fits -and "$($script:fork.warmed)" -eq $script:version) { T 'warmDone' } else { T 'warmOpen' }) }
         $files = Get-DriverFiles
         if ($files.Count) { $lines += T 'cacheSize' @(($files | Measure-Object Length -Sum).Sum / 1GB) }
         $lines += T 'startVia' @($(if ($script:starter -eq 'direct') { T 'startDirect' @("$($script:procName).exe $($script:verb)".Trim()) } else { "scripts\$($script:starter).ps1" }))
+        # (Whether Windows Firewall keeps its program off the network, once that is read.)
+        $net = Get-Net $script:victory
+        if ($net) { $lines += Get-NetLine $net }
         $own = @(Get-OwnSettings)
         if ($own.Count) { $lines += T 'ownSettings' @($own -join ', ') }
     }
@@ -1888,6 +2666,7 @@ function Show-Ready {
     $need = @($lines | Where-Object { "$_" -match '^[●⚠✗]' })
     $ui.Ready.Text = if ($config.readyOpen) { $lines -join "`n" } elseif ($need.Count) { $need -join "`n" } else { T 'readyAll' }
     if ($ui.ReadyMore) { $ui.ReadyMore.Text = T $(if ($config.readyOpen) { 'readyLess' } else { 'readyMore' }) }
+    Show-Game
     Show-Guide
     $ui.Foot.Text = T 'foot' @($(if ($built) { (Get-Item -LiteralPath $script:victory).LastWriteTime.ToString((T 'date')) } else { T 'missing' }), $script:version, $script:root, $launcherVersion)
 }
@@ -1898,25 +2677,341 @@ function Show-Start {
     $ui.Running.Visibility = $(if ($runs) { 'Visible' } else { 'Collapsed' })
     if ($ui.EndRuntime) { $ui.EndRuntime.Text = T 'endRuntime'; $ui.EndRuntime.Visibility = $ui.Running.Visibility }
     $x = $script:session
-    $ui.Running.Text = if (-not $x) { T 'running' } elseif ($x.samples) { T 'runningNow' @($x.last, ($x.sum / $x.samples), (Format-Time ((Get-Date) - $x.first).TotalSeconds)) } else { T 'runningWait' }
+    $ui.Running.Text = if (-not $x) { T 'running' } elseif ($x.stopping) { T 'runningStops' } elseif ($x.samples) { T 'runningNow' @($x.last, ($x.sum / $x.samples), (Format-Time (Get-SessionSeconds $x))) } else { T 'runningWait' }
 }
-# The runtime's programs that run (the fork's own name and victory.exe), ended when the question
-# is answered with yes: for a runtime whose window is gone and whose program is still there.
+# ---- A session's own processes, and its end ----
+# The launcher ends only what it started. The program it starts a session with (PowerShell, which
+# runs the line) is put into a job object of Windows' right after its start, and all that program
+# starts in turn is in that job with it: the job's list is the session's processes, whatever
+# their names, and no other program's of the same name is ever among them. Where Windows does
+# not take the program into a job, the session's processes are that program and what it started,
+# and what those started (by the number of each one's parent, and only what began after its
+# parent did: a number is given anew once its program is gone). Never by a name.
+# A session is ended in two steps: every window of its processes that is shown is asked to
+# close, as a click on its × asks (WM_CLOSE), so that the title can end as it does by itself;
+# what is still there after the time in launcher.json (stopGrace: 5 seconds, 1 to 30) is ended.
+# Windows is asked through a type of its own, made when it is first needed. Without it there are
+# no windows to ask: the session's first program and what it started are then ended at once.
+# (The job, the list of its processes, and a window's close asked before the end, follow XSEmu's
+# launcher, core\ProcessTree.cpp and core\Runner.h: see THIRD-PARTY-NOTICES.md.)
+$script:sessionText = @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+namespace VIctoryLauncher
+{
+    public static class Session
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct Entry
+        {
+            public uint Size, Usage;
+            public int Id;
+            public IntPtr Heap;
+            public uint Module, Threads;
+            public int Parent, Priority;
+            public uint Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string File;
+        }
+
+        delegate bool EachWindow(IntPtr window, IntPtr more);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern IntPtr CreateJobObjectW(IntPtr attributes, string name);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool QueryInformationJobObject(IntPtr job, int kind, IntPtr list, int length, IntPtr needed);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool TerminateJobObject(IntPtr job, uint code);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool CloseHandle(IntPtr handle);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, int id);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool TerminateProcess(IntPtr process, uint code);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool GetProcessTimes(IntPtr process, out long began, out long ended, out long kernel, out long user);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr CreateToolhelp32Snapshot(uint what, int id);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool Process32FirstW(IntPtr snapshot, ref Entry entry);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool Process32NextW(IntPtr snapshot, ref Entry entry);
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool EnumWindows(EachWindow each, IntPtr more);
+        [DllImport("user32.dll")]
+        static extern uint GetWindowThreadProcessId(IntPtr window, out int id);
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool PostMessageW(IntPtr window, uint message, IntPtr first, IntPtr second);
+
+        // A job with `process` in it (what that process starts from now on is in it too);
+        // nothing where Windows makes none or does not take the process into it.
+        public static IntPtr Join(IntPtr process)
+        {
+            IntPtr job = CreateJobObjectW(IntPtr.Zero, null);
+            if (job == IntPtr.Zero) return IntPtr.Zero;
+            if (AssignProcessToJobObject(job, process)) return job;
+            CloseHandle(job);
+            return IntPtr.Zero;
+        }
+
+        // The numbers of the processes in the job that run (JobObjectBasicProcessIdList).
+        public static int[] Processes(IntPtr job)
+        {
+            if (job == IntPtr.Zero) return new int[0];
+            for (int room = 256; room <= 65536; room *= 4)
+            {
+                int length = 8 + room * IntPtr.Size;
+                IntPtr list = Marshal.AllocHGlobal(length);
+                try
+                {
+                    if (QueryInformationJobObject(job, 3, list, length, IntPtr.Zero))
+                    {
+                        int count = Marshal.ReadInt32(list, 4);
+                        int[] ids = new int[count];
+                        for (int i = 0; i < count; i++) ids[i] = (int)(long)Marshal.ReadIntPtr(list, 8 + i * IntPtr.Size);
+                        return ids;
+                    }
+                    // (234: the list is longer than the room given.)
+                    if (Marshal.GetLastWin32Error() != 234) return new int[0];
+                }
+                finally { Marshal.FreeHGlobal(list); }
+            }
+            return new int[0];
+        }
+
+        // Every process of the job ended at once.
+        public static bool End(IntPtr job) { return job != IntPtr.Zero && TerminateJobObject(job, 1); }
+
+        public static void Close(IntPtr job) { if (job != IntPtr.Zero) CloseHandle(job); }
+
+        // When a process began (0 where Windows does not say), read through `handle`.
+        static long Began(IntPtr handle)
+        {
+            long began, ended, kernel, user;
+            return GetProcessTimes(handle, out began, out ended, out kernel, out user) ? began : 0;
+        }
+
+        // The process `root` and what it started, and what those started: each opened (to be
+        // asked when it began, and with `end` to be ended), and taken only if it began no earlier
+        // than its parent. The handles, to be closed by the caller, and their numbers in `ids`.
+        static List<IntPtr> Open(int root, bool end, List<int> ids)
+        {
+            List<IntPtr> handles = new List<IntPtr>();
+            List<long> times = new List<long>();
+            List<int> all = new List<int>(), parents = new List<int>();
+            IntPtr snapshot = CreateToolhelp32Snapshot(2, 0);
+            if (snapshot != IntPtr.Zero && snapshot != new IntPtr(-1))
+            {
+                try
+                {
+                    Entry entry = new Entry();
+                    entry.Size = (uint)Marshal.SizeOf(typeof(Entry));
+                    for (bool more = Process32FirstW(snapshot, ref entry); more; more = Process32NextW(snapshot, ref entry))
+                    {
+                        all.Add(entry.Id); parents.Add(entry.Parent);
+                    }
+                }
+                finally { CloseHandle(snapshot); }
+            }
+            // (0x1000: to ask when it began. 0x0001: to end it.)
+            uint access = end ? 0x1001u : 0x1000u;
+            IntPtr first = OpenProcess(access, false, root);
+            if (first == IntPtr.Zero) return handles;
+            ids.Add(root); handles.Add(first); times.Add(Began(first));
+            for (int at = 0; at < ids.Count; at++)
+            {
+                for (int i = 0; i < all.Count; i++)
+                {
+                    if (parents[i] != ids[at] || all[i] == 0 || ids.Contains(all[i])) continue;
+                    IntPtr child = OpenProcess(access, false, all[i]);
+                    if (child == IntPtr.Zero) continue;
+                    long began = Began(child);
+                    if (began == 0 || times[at] == 0 || began < times[at]) { CloseHandle(child); continue; }
+                    ids.Add(all[i]); handles.Add(child); times.Add(began);
+                }
+            }
+            return handles;
+        }
+
+        // The numbers of `root` and of all it started, directly or through others.
+        public static int[] Tree(int root)
+        {
+            List<int> ids = new List<int>();
+            foreach (IntPtr handle in Open(root, false, ids)) CloseHandle(handle);
+            return ids.ToArray();
+        }
+
+        // Those ended, the last started first; how many.
+        public static int EndTree(int root)
+        {
+            List<int> ids = new List<int>();
+            List<IntPtr> handles = Open(root, true, ids);
+            int ended = 0;
+            for (int i = handles.Count - 1; i >= 0; i--)
+            {
+                if (TerminateProcess(handles[i], 1)) ended++;
+                CloseHandle(handles[i]);
+            }
+            return ended;
+        }
+
+        // Every top-level window that is shown and belongs to one of the processes `ids` is
+        // asked to close (WM_CLOSE, posted: the window answers when it gets to it). How many.
+        public static int AskToClose(int[] ids)
+        {
+            int asked = 0;
+            EachWindow each = delegate(IntPtr window, IntPtr more)
+            {
+                int id;
+                GetWindowThreadProcessId(window, out id);
+                if (id != 0 && Array.IndexOf(ids, id) >= 0 && IsWindowVisible(window) && PostMessageW(window, 0x0010, IntPtr.Zero, IntPtr.Zero)) asked++;
+                return true;
+            };
+            EnumWindows(each, IntPtr.Zero);
+            GC.KeepAlive(each);
+            return asked;
+        }
+    }
+}
+'@
+$script:sessionType = $null
+function Test-SessionType {
+    if ($null -eq $script:sessionType) {
+        $script:sessionType = $false
+        try { if (-not ('VIctoryLauncher.Session' -as [type])) { Add-Type -TypeDefinition $script:sessionText -ErrorAction Stop }; $script:sessionType = $true } catch { }
+    }
+    $script:sessionType
+}
+# The job the session's first program `$process` is put into, right after its start (0 where
+# there is none: the session's processes are then found by their parents, Get-SessionProcesses).
+function Join-Session($process) {
+    if (-not (Test-SessionType)) { return [IntPtr]::Zero }
+    try { [VIctoryLauncher.Session]::Join($process.Handle) } catch { [IntPtr]::Zero }
+}
+# The numbers of the session's own processes that run now.
+function Get-SessionProcesses($x) {
+    if (-not $x -or -not (Test-SessionType)) { return @() }
+    try {
+        if ($x.job -is [IntPtr] -and $x.job -ne [IntPtr]::Zero) { @([VIctoryLauncher.Session]::Processes($x.job)) }
+        elseif (-not $x.process.HasExited) { @([VIctoryLauncher.Session]::Tree($x.process.Id)) }
+        else { @() }
+    } catch { @() }
+}
+# The session is asked to end: its windows are asked to close, and it is given the time of
+# stopGrace for that (Step-Session ends then what is still there: Stop-SessionNow). With no
+# window to ask it is ended at once. A runtime the session did not start is not touched. The
+# session then counts as ended here (`$why`: by what; '' by the owner), not as failed.
+function Stop-Session($x, $why) {
+    if (-not $x -or $x.stopping -or $x.process.HasExited) { return }
+    $x.stopped = $true; $x.stoppedBy = "$why"
+    $asked = 0
+    if (Test-SessionType) { try { $asked = [VIctoryLauncher.Session]::AskToClose([int[]]@(Get-SessionProcesses $x)) } catch { } }
+    if (-not $asked) { Stop-SessionNow $x; return }
+    $x.stopping = @{ until = $x.watch.ElapsedMilliseconds + 1000 * [int]$config.stopGrace }
+    Say (T 'stopAsked' @([int]$config.stopGrace))
+    Show-Start
+}
+# What is left of the session is ended: the job with every process in it; without a job, the
+# session's first program and what it started, by their parents; without the type that asks
+# Windows, the same through taskkill.
+function Stop-SessionNow($x) {
+    if (-not $x) { return }
+    $x.stopping = $null
+    if ($x.process.HasExited) { return }
+    $x.stopped = $true
+    $ended = $false
+    if (Test-SessionType) {
+        try { $ended = if ($x.job -is [IntPtr] -and $x.job -ne [IntPtr]::Zero) { [VIctoryLauncher.Session]::End($x.job) } else { [VIctoryLauncher.Session]::EndTree($x.process.Id) -gt 0 } } catch { }
+    }
+    if (-not $ended) { try { & taskkill /PID $x.process.Id /T /F 2>$null | Out-Null } catch { } }
+    try { if (-not $x.process.WaitForExit(2000)) { $x.process.Kill() } } catch { }
+    Say (T 'stopEnded')
+}
+# "end it" under the start button. The session started here is ended as Stop-Session does it,
+# after a question that says so. A runtime that runs and was not started here (found by the
+# fork's own name and victory.exe: started by hand, or left by a window of the launcher that is
+# closed) is not the launcher's: it is ended only by this question, which says that it is not,
+# and at once, since the launcher has no session of it to ask.
 function Stop-Runtime {
+    $x = $script:session
+    if ($x) {
+        if ($x.stopping) { return }
+        $own = @(Get-SessionProcesses $x | Where-Object { $_ -ne $x.process.Id })
+        $found = @(if ($own.Count) { Get-Process -Id $own -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -ne 'conhost' } })
+        $said = @($found | ForEach-Object { T 'endOne' @("$($_.ProcessName).exe", $_.Id, $(try { $_.StartTime.ToString((T 'date')) } catch { '?' }), ($_.WorkingSet64 / 1GB)) }) -join "`n"
+        if (-not (Show-Ask (T 'askEndTitle') (T 'askEndOwn' @($(if ($said) { "$said`n`n" } else { '' }), "`n", [int]$config.stopGrace)) (T 'askEndYes') (T 'askNo'))) { return }
+        # (It may have ended by itself while the question waited.)
+        if ([object]::ReferenceEquals($script:session, $x)) { Stop-Session $x '' }
+        Show-Start
+        return
+    }
     $names = @(@('victory', "$($script:procName)") | Where-Object { $_ } | Select-Object -Unique)
-    $found = @(Get-Process -Name $names -ErrorAction SilentlyContinue)
+    $found = @(Get-Process -Name $names -ErrorAction SilentlyContinue | ForEach-Object { @{ name = "$($_.ProcessName)"; id = $_.Id; began = $(try { $_.StartTime } catch { $null }); memory = $_.WorkingSet64 } })
     if (-not $found.Count) { Show-Start; return }
-    $said = @($found | ForEach-Object { T 'endOne' @("$($_.ProcessName).exe", $_.Id, $(try { $_.StartTime.ToString((T 'date')) } catch { '?' }), ($_.WorkingSet64 / 1GB)) }) -join "`n"
-    if (-not (Show-Ask (T 'askEndTitle') (T 'askEnd' @($said, "`n")) (T 'askEndYes') (T 'askNo'))) { return }
+    $said = @($found | ForEach-Object { T 'endOne' @("$($_.name).exe", $_.id, $(if ($_.began) { $_.began.ToString((T 'date')) } else { '?' }), ($_.memory / 1GB)) }) -join "`n"
+    if (-not (Show-Ask (T 'askEndForeignTitle') (T 'askEndForeign' @($said, "`n")) (T 'askEndYes') (T 'askNo'))) { return }
+    # (A session begun while the question waited is not what was asked about.)
+    if ($script:session) { Show-Start; return }
     foreach ($one in $found) {
-        try { Stop-Process -Id $one.Id -Force -ErrorAction Stop; Say (T 'ended' @("$($one.ProcessName).exe", $one.Id)) } catch { Say "! $($_.Exception.Message)" }
+        # (Only the program the question named: one that ended meanwhile may have left its number to another.)
+        $now = Get-Process -Id $one.id -ErrorAction SilentlyContinue
+        if (-not $now -or "$($now.ProcessName)" -ne $one.name -or ($one.began -and $(try { $now.StartTime } catch { $null }) -ne $one.began)) { continue }
+        try { Stop-Process -Id $one.id -Force -ErrorAction Stop; Say (T 'ended' @("$($one.name).exe", $one.id)) } catch { Say "! $($_.Exception.Message)" }
     }
     Show-Start
+}
+# The seconds of a session since the runtime first said a frame rate (nothing before that), by
+# the session's own clock: it began with the session, and setting the computer's time, forwards
+# or back, does not move it.
+function Get-SessionSeconds($x) {
+    if ($x -and $null -ne $x.firstAt) { [int][math]::Floor([math]::Max(0.0, [double]$x.watch.Elapsed.TotalSeconds - [double]$x.firstAt)) }
+}
+# Whether so many seconds can be the time of one session that is counted as played: more than
+# none, and not more than a day (86400). What is longer was a computer left on, or asleep with
+# the title open, not a session played; what is no number, or below 0, was never measured here.
+$script:sessionMost = 86400
+function Test-SessionTime($seconds) {
+    $n = 0.0
+    [double]::TryParse("$seconds", [Globalization.NumberStyles]::Float, $inv, [ref]$n) -and $n -gt 0 -and $n -le $script:sessionMost
 }
 function Format-Time($seconds) {
     $seconds = [int]$seconds
     if ($seconds -lt 60) { T 'secs' @($seconds) } elseif ($seconds -lt 3600) { T 'mins' @([int][math]::Floor($seconds / 60)) }
     else { T 'hours' @([int][math]::Floor($seconds / 3600), [int][math]::Floor(($seconds % 3600) / 60)) }
+}
+# What a session's readings come to beyond their mean ($null where there are none): the `median`
+# (the one in the middle; of an even number, the mean of the two in the middle), the `low` end
+# (the mean of the worst twentieth of the readings, of one reading at least) and the `worst`
+# reading, each to one decimal. (No more than `$script:readingsMost` readings are kept of a
+# session; what it says beyond those still counts in its mean.)
+$script:readingsMost = 1000000
+function Get-SessionFigures($readings) {
+    if ($null -eq $readings) { return $null }
+    $sorted = if ($readings -is [Collections.Generic.List[double]]) { $readings.ToArray() } else { [double[]]@($readings) }
+    $n = $sorted.Count
+    if (-not $n) { return $null }
+    [array]::Sort($sorted)
+    $half = [int][math]::Floor($n / 2)
+    $median = if ($n % 2) { $sorted[$half] } else { ($sorted[$half - 1] + $sorted[$half]) / 2 }
+    $few = [math]::Max(1, [int][math]::Floor($n * 0.05)); $sum = 0.0
+    for ($i = 0; $i -lt $few; $i++) { $sum += $sorted[$i] }
+    @{ median = [math]::Round($median, 1); low = [math]::Round($sum / $few, 1); worst = [math]::Round($sorted[0], 1); count = $n }
 }
 # The title, started with the fork and the settings chosen. Its lines go to two files that are
 # read while it runs: every frame rate the runtime says is a reading of this fork with these
@@ -1927,15 +3022,21 @@ function Start-Title {
     if (-not (Test-Game)) { return }
     if (-not $script:victory) { Say (T 'noBuildFound'); return }
     if (Test-Running) { Say (T 'running'); return }
+    # (Its program, where the launcher installed or built it: still the file it was then? If not,
+    # that is said and asked about first: launcher-forks.ps1.)
+    if (-not (Confirm-Program)) { return }
+    # (The saves as they are before this session are kept first, launcher-saves.ps1. Whatever
+    # comes of that, the start goes on.)
+    Invoke-Backup
     $a = Get-StartCommand
     # (Lossless Scaling, if asked for: opened before the game, which it then finds as a window.)
     if ($config.lossless) {
         $program = Find-Lossless
-        if ($program -and -not (Get-Process LosslessScaling -ErrorAction SilentlyContinue)) { try { Start-Process -FilePath $program -WorkingDirectory (Split-Path $program); Say (T 'losslessStarted') } catch { Say "! $($_.Exception.Message)" } }
+        if ($program -and -not (Get-Process LosslessScaling -ErrorAction SilentlyContinue)) { try { Start-Process -FilePath $program -WorkingDirectory (Get-Literal (Split-Path $program)); Say (T 'losslessStarted') } catch { Say "! $($_.Exception.Message)" } }
     }
     New-Item -ItemType Directory -Force (Join-Path $state 'logs') -ErrorAction SilentlyContinue | Out-Null
     $log = Join-Path $state 'logs\session.out'
-    Remove-Item $log, "$log.err" -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $log, "$log.err" -ErrorAction SilentlyContinue
     $paths = Get-PathSettings
     foreach ($k in $paths.Keys) { New-Item -ItemType Directory -Force $paths[$k] -ErrorAction SilentlyContinue | Out-Null }
     Say "— Start: $($a.Replace($script:root, '.')) —"
@@ -1944,10 +3045,23 @@ function Start-Title {
     if ($null -ne $script:cacheWas) { $env:VICTORY_CACHE_DIR = $script:cacheWas } else { Remove-Item Env:VICTORY_CACHE_DIR -ErrorAction SilentlyContinue }
     # (Its window is not shown: a script that asks something is answered with nothing, and goes on.)
     $nothing = Join-Path $state 'logs\session.in'; Set-Content -LiteralPath $nothing -Value '' -NoNewline
-    $process = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $a -WorkingDirectory $script:root -WindowStyle Hidden -PassThru -RedirectStandardInput $nothing -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    # (The whole line, Get-StartLine, is one argument of powershell.exe, written as Windows' command
+    # line takes one: a double quote in it would otherwise end it there.)
+    $process = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -Command ' + (Get-Argument (Get-StartLine $a))) -WorkingDirectory (Get-Literal $script:root) -WindowStyle Hidden -PassThru -RedirectStandardInput $nothing -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    # (Windows PowerShell forgets a process's exit code unless its handle was asked for while it ran.)
+    $null = $process.Handle
+    # (Into its job at once, before it has started anything: what it starts is then in the job too.)
+    $job = Join-Session $process
     $set = Get-RunSet
     $script:session = @{ process = $process; fork = $script:fork; name = $(if ($script:fork.name) { $script:fork.name } else { 'victory' }); set = $set; run = Get-RunKey $set
-        began = Get-Date; first = $null; log = $log; at = @{ seen = 0; rest = '' }; atErr = @{ seen = 0; rest = '' }; said = 0; told = 0; runtimeSpoke = $false; samples = 0; sum = 0.0; last = 0.0; keep = [bool]$config.log }
+        # (Its own processes, for ending them and no others. And the title it plays, for the time played of it.)
+        job = $job; stopping = $null; title = "$((Get-GameTitle).id)"
+        began = Get-Date; first = $null; firstAt = $null; log = $log; at = @{ seen = 0; rest = '' }; atErr = @{ seen = 0; rest = '' }; said = 0; told = 0; runtimeSpoke = $false; samples = 0; sum = 0.0; last = 0.0; keep = [bool]$config.log; stopped = $false
+        # (For the memory guard: its clock, what it read last and what it said; and by what the session was ended here.)
+        watch = [Diagnostics.Stopwatch]::StartNew(); guardAt = 0; guard = @{ ram = $false; commit = $false; low = 0; acted = $false }; memory = $null; stoppedBy = ''; own = (-not $config.save)
+        # (Every frame rate it says, for the figures beyond the mean; and for the freeze watch the
+        # lines it is to look at, the times of the long submissions, and until when it has spoken.)
+        readings = (New-Object Collections.Generic.List[double]); heard = @(); stall = @{ times = @(); until = 0.0 } }
     Show-Start
 }
 # One look at what the title said: frame rates to the readings, its first other lines to the box.
@@ -1958,8 +3072,10 @@ function Step-Session {
     foreach ($line in @(Read-Lines $x.log $x.at) + @(Read-Lines "$($x.log).err" $x.atErr)) {
         if ($line -match '(\d+(?:\.\d+)?) fps, \d+(?:\.\d+)? ms/frame') {
             $fps = [double]::Parse($matches[1], $inv)
-            if (-not $x.first) { $x.first = Get-Date }
+            if ($null -eq $x.firstAt) { $x.firstAt = [double]$x.watch.Elapsed.TotalSeconds; $x.first = Get-Date }
             $x.samples++; $x.sum += $fps; $x.last = $fps
+            # (Kept for the session's figures, Get-SessionFigures: no more of them than a session of days says.)
+            if ($null -ne $x.readings -and $x.readings.Count -lt $script:readingsMost) { $x.readings.Add($fps) }
             $f = $x.fork
             $f.samples = [int]$f.samples + 1; $f.mean = [double]$f.mean + ($fps - [double]$f.mean) / $f.samples; $f.last = $fps
             $run = $f.runs[$x.run]
@@ -1970,6 +3086,8 @@ function Step-Session {
             # (The runtime's own lines begin with their time; before the first of them the start
             # script speaks: what it could not find, what it runs without.)
             if ($plain -match '^\s*\d{4}-\d\d-\d\dT\d\d:') { $x.runtimeSpoke = $true }
+            # (A line of a submission that took long is the freeze watch's to look at: Step-Stall.)
+            if ($plain.IndexOf('slow host submission', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $x.heard = @($x.heard) + $plain }
             if (-not $x.runtimeSpoke -and $script:starter -ne 'direct' -and $plain.Trim() -and $x.told -lt 12) {
                 $x.told++
                 Say (T 'starterSays' @("scripts\$($script:starter).ps1", $plain.Trim().Substring(0, [math]::Min(220, $plain.Trim().Length))))
@@ -1980,32 +3098,269 @@ function Step-Session {
         }
     }
     if ($ended) { Complete-Session }
+    # (Asked to end, and still there when its time is over: ended.)
+    elseif ($x.stopping) { if ($x.watch.ElapsedMilliseconds -ge $x.stopping.until) { Stop-SessionNow $x } }
+    else { Step-Guard $x }
 }
-# The session is over (or the window closes while it runs): its time is added, its lines kept if asked.
+# The session is over (or the window closes while it runs): its time is added, its lines kept if
+# asked. This is the one place a session is written down, and it is written once: a session
+# whose end is never seen here leaves nothing, and the time of one the window closes on is what
+# was seen of it until then.
 function Complete-Session {
     $x = $script:session
     if (-not $x) { return }
+    # (The window closes on a session that was asked to end: it is given the rest of its time, and
+    # what is still there then is ended, as it would have been with the window open.)
+    if ($x.stopping -and -not $x.process.HasExited) {
+        try { [void]$x.process.WaitForExit([int][math]::Max(0, $x.stopping.until - $x.watch.ElapsedMilliseconds)) } catch { }
+        Stop-SessionNow $x
+    }
     $script:session = $null
-    $whole = [int]((Get-Date) - $x.began).TotalSeconds
-    if ($x.first) {
-        # (The time counts from the first frame rate said: what comes before is start-up.)
-        $seconds = [int]((Get-Date) - $x.first).TotalSeconds; $now = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv)
-        $x.fork.seconds = [int]$x.fork.seconds + $seconds; $x.fork.played = $now
-        $run = $x.fork.runs[$x.run]; if ($run) { $run.seconds = [int]$run.seconds + $seconds; $run.played = $now }
+    # What the start line left running, where it came back by itself and the runtime had said no
+    # frame rate: a program Windows does not wait for (one without a console) runs on while the
+    # line that started it is over. Its end cannot be seen here, so no time is counted for it.
+    $unseen = @()
+    if ($x.process.HasExited -and -not $x.stopped -and $null -eq $x.firstAt) {
+        $left = @(Get-SessionProcesses $x | Where-Object { $_ -ne $x.process.Id })
+        if ($left.Count) { $unseen = @(Get-Process -Id $left -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -ne 'conhost' } | ForEach-Object { "$($_.ProcessName).exe" } | Select-Object -Unique) }
+    }
+    # (The job is let go of: what still runs in it, runs on.)
+    if ($x.job -is [IntPtr] -and $x.job -ne [IntPtr]::Zero) { try { [VIctoryLauncher.Session]::Close($x.job) } catch { }; $x.job = [IntPtr]::Zero }
+    # (By the session's own clock, not the computer's time.)
+    $whole = [int][math]::Floor([double]$x.watch.Elapsed.TotalSeconds)
+    # What it ended with, where it ended by itself ('' where the window closes on it, or where its
+    # runtime was ended here): kept with the session, and said if it is not 0.
+    $code = ''
+    if ($x.process.HasExited -and -not $x.stopped) { try { $code = [int]$x.process.ExitCode } catch { } }
+    if ($null -ne $x.firstAt) {
+        # (The time counts from the first frame rate said: what comes before is start-up. A time of
+        # more than a day is said and kept with the entry, but added to no total: Test-SessionTime.)
+        $seconds = [int](Get-SessionSeconds $x); $now = (Get-Date).ToString('yyyy-MM-dd HH:mm', $inv)
+        $counts = $seconds -le $script:sessionMost
+        if ($counts) { $x.fork.seconds = [int]$x.fork.seconds + $seconds }
+        $x.fork.played = $now
+        $run = $x.fork.runs[$x.run]; if ($run) { if ($counts) { $run.seconds = [int]$run.seconds + $seconds }; $run.played = $now }
         Say (T 'sessionEnd' @((Format-Time $seconds), ($x.sum / $x.samples), $x.samples))
-        Add-History 'session' 'hSession' @($x.name, $seconds, [math]::Round($x.sum / $x.samples, 1), $x.samples, "$($config.save)") $x.set
-    } else { Say (T 'sessionEndNone' @((Format-Time $whole))); Add-History 'session' 'hSessionNone' @($x.name, $whole) }
+        if (-not $counts) { Say (T 'sessionTooLong' @((Format-Time $script:sessionMost))) }
+        # (The eighth value: the title it played, as MicrosoftGame.config names it. The time played of a
+        # title, and when it was played last, are read from these entries: Get-TitlePlayed.)
+        $values = @($x.name, $seconds, [math]::Round($x.sum / $x.samples, 1), $x.samples, "$($config.save)", $code, "$($x.stoppedBy)", "$($x.title)")
+        # (Behind it, where the readings were kept: the median, the low end, the worst reading, and
+        # the seconds from the start to the first reading. They stand at the end, so that a
+        # launcher from before, which reads the first eight by their places, finds what it knows
+        # where it was and keeps the rest as it is.)
+        $figures = Get-SessionFigures $x.readings
+        if ($figures) {
+            $values += $figures.median, $figures.low, $figures.worst, [math]::Round([double]$x.firstAt, 1)
+            Say (T 'figures' @($figures.median, $figures.low, $figures.worst, (Format-Time $x.firstAt)))
+            # (With the fork and with these settings: those of the session played last.)
+            foreach ($kept in @($x.fork, $run)) { if ($kept) { $kept.lastMedian = $figures.median; $kept.lastLow = $figures.low; $kept.lastWorst = $figures.worst } }
+        }
+        Add-History 'session' 'hSession' $values $x.set
+    }
+    elseif ($unseen.Count) { Say (T 'sessionUnseen' @($unseen -join ', ')); Add-History 'session' 'hSessionUnseen' @($x.name, ($unseen -join ', '), "$($x.title)") }
+    else { Say (T 'sessionEndNone' @((Format-Time $whole))); Add-History 'session' 'hSessionNone' @($x.name, $whole, $code, "$($x.stoppedBy)") }
+    Show-Memory; Show-Game
+    # (Where the fork kept its own data in this session is remembered for the saves' backup.)
+    if ($x.own) { Find-ForkData $x.fork $x.began }
+    if ("$code" -and $code -ne 0) { Say (T 'sessionFailed' @((Get-Exit $code).text)) }
     if ($x.keep -and $x.process.HasExited) {
         try {
             $kept = Join-Path $state ('logs\{0}-{1}.log' -f ($x.name -replace '[^A-Za-z0-9_.-]+', '-'), $x.began.ToString('yyyyMMdd-HHmm'))
-            Get-Content "$($x.log).err", $x.log -ErrorAction SilentlyContinue | Set-Content $kept -Encoding utf8
+            Get-Content -LiteralPath "$($x.log).err", $x.log -ErrorAction SilentlyContinue | Set-Content -LiteralPath $kept -Encoding utf8
             Say (T 'sessionLog' @($kept))
         } catch { }
     }
     # (The two files the lines went to are of this session only.)
-    if ($x.process.HasExited) { Remove-Item $x.log, "$($x.log).err", (Join-Path (Split-Path $x.log) 'session.in') -ErrorAction SilentlyContinue }
+    if ($x.process.HasExited) { Remove-Item -LiteralPath $x.log, "$($x.log).err", (Join-Path (Split-Path $x.log) 'session.in') -ErrorAction SilentlyContinue }
     Save-Config
     Show-Forks; Show-Fork
+}
+
+# ---- The memory guard ----
+# While a session runs, once a second: how much physical memory is free, and how much is left of
+# the commit limit (what Windows can still promise: memory and page file together). A title that
+# asks for more than there is, is ended by Windows without a word; so the launcher says before
+# that it is getting close. Under the first pair of limits it says so, once a session for each of
+# the two. Under the second pair, at two readings in a row (one dip alone ends no game), it does
+# what is chosen under DISPLAY AND SESSION (`guard`): one more line and nothing else ('warn', the
+# default), a question ('ask'), or the session's end ('end'). The limits are launcher.json's, in
+# GB (0: that one is not looked at).
+# Windows is asked through a type of its own, made when it is first needed. Where that cannot be
+# made, or Windows does not answer, there is no reading, and the guard does nothing.
+$script:memoryText = @'
+using System;
+using System.Runtime.InteropServices;
+
+namespace VIctoryLauncher
+{
+    public static class Memory
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        struct Status
+        {
+            public uint Length, Load;
+            public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool GlobalMemoryStatusEx(ref Status status);
+
+        // The bytes of physical memory that are free, and of the commit limit that are left
+        // (ullAvailPhys, ullAvailPageFile); nothing where Windows does not say.
+        public static double[] Read()
+        {
+            Status status = new Status();
+            status.Length = (uint)Marshal.SizeOf(typeof(Status));
+            if (!GlobalMemoryStatusEx(ref status)) return null;
+            return new double[] { status.AvailPhys, status.AvailPageFile };
+        }
+    }
+}
+'@
+$script:memoryType = $null
+# The reading, in GB (`ram`, `commit`); $null where there is none.
+function Get-Memory {
+    if ($null -eq $script:memoryType) {
+        $script:memoryType = $false
+        try { if (-not ('VIctoryLauncher.Memory' -as [type])) { Add-Type -TypeDefinition $script:memoryText -ErrorAction Stop }; $script:memoryType = $true } catch { }
+    }
+    if (-not $script:memoryType) { return $null }
+    try {
+        $read = [VIctoryLauncher.Memory]::Read()
+        if ($null -eq $read -or $read.Count -lt 2) { return $null }
+        @{ ram = [double]$read[0] / 1GB; commit = [double]$read[1] / 1GB }
+    } catch { $null }
+}
+function Get-GuardLimits { @{ warnRam = [double]$config.guardWarnRam; warnCommit = [double]$config.guardWarnCommit; actRam = [double]$config.guardActRam; actCommit = [double]$config.guardActCommit } }
+# What one reading comes to, as the steps to take: 'warnRam' and 'warnCommit' (each once a
+# session), and 'act' (once a session, at the second reading in a row under a limit of the second
+# pair). `$seen` is what the session remembers of it.
+function Get-GuardSteps($seen, $ram, $commit, $limits) {
+    $under = { param($value, $limit) [double]$limit -gt 0 -and [double]$value -lt [double]$limit }
+    $steps = @()
+    if ((& $under $ram $limits.warnRam) -and -not $seen.ram) { $seen.ram = $true; $steps += 'warnRam' }
+    if ((& $under $commit $limits.warnCommit) -and -not $seen.commit) { $seen.commit = $true; $steps += 'warnCommit' }
+    if ((& $under $ram $limits.actRam) -or (& $under $commit $limits.actCommit)) { $seen.low = [int]$seen.low + 1 } else { $seen.low = 0 }
+    if ($seen.low -ge 2 -and -not $seen.acted) { $seen.acted = $true; $steps += 'act' }
+    $steps
+}
+# (Beside the window's last line while a session runs: the guard's two readings.)
+function Show-Memory {
+    $x = $script:session
+    $ui.FootMemory.Text = if ($x -and $x.memory) { T 'footMemory' @($x.memory.ram, $x.memory.commit) } else { '' }
+}
+# The second pair of limits is passed: what is chosen is done. (Where that is the session's end,
+# it is ended as "end it" ends it: Stop-Session, its windows asked first.)
+function Invoke-Guard($x, $now) {
+    $limits = Get-GuardLimits
+    switch ("$($config.guard)") {
+        'end' { Say (T 'guardEnds' @($now.ram, $now.commit, $limits.actRam, $limits.actCommit)); Stop-Session $x 'guard' }
+        'ask' {
+            # (The question is put where it is seen; the timer goes on looking while it waits, and a
+            # session that ended by itself meanwhile is not this one any more.)
+            try { if ($window.WindowState -eq 'Minimized') { $window.WindowState = 'Normal' }; [void]$window.Activate() } catch { }
+            if (Show-Ask (T 'askGuardTitle') (T 'askGuard' @($now.ram, $now.commit, "`n", [int]$config.stopGrace)) (T 'askGuardYes') (T 'askGuardNo')) {
+                if ([object]::ReferenceEquals($script:session, $x)) { Say (T 'guardEnds' @($now.ram, $now.commit, $limits.actRam, $limits.actCommit)); Stop-Session $x 'guard' }
+            } else { Say (T 'guardKept' @($now.ram, $now.commit)) }
+        }
+        default { Say (T 'guardAct' @($now.ram, $now.commit)) }
+    }
+}
+# ---- The freeze watch ----
+# A runtime of this family writes a warning when one submission to the graphics driver took
+# long: a line with the words "slow host submission" and how long it took, as its logger writes
+# a line's fields (`ms=1234` behind the words; `"ms":1234` where its lines are JSON). Several
+# long ones in a row are a driver that stalls, and with it the whole desktop. The launcher only
+# reads these lines (Step-Session notes them, each look of the timer brings them here): at
+# `$script:stallNeed` lines that state `$script:stallLong` seconds or more within
+# `$script:stallSpan` seconds it says so and does what is chosen for the memory guard (a line
+# and nothing else, a question, or the session's end). It speaks once an episode: as long as
+# such lines keep coming, and for `$script:stallRest` seconds after the last, it has said so.
+# A line that states no time is not counted, and a fork that words it differently never
+# brings the watch to speak.
+$script:stallLong = 1.0; $script:stallNeed = 3; $script:stallSpan = 30.0; $script:stallRest = 60.0
+# The seconds such a line states; $null where it is no such line or states no time. Read with
+# care: a time as a field in milliseconds or in seconds (ms=, elapsed_ms=, "ms":, secs=), looked
+# for behind the words first and then before them; or, behind the words only, a time written out
+# with its unit (1234 ms, 1.2s). (Not before them: a line may begin with the time it was written at.)
+function Get-StallSeconds($line) {
+    $text = "$line"
+    $at = $text.IndexOf('slow host submission', [StringComparison]::OrdinalIgnoreCase)
+    if ($at -lt 0) { return $null }
+    $number = '(\d{1,9}(?:\.\d{1,9})?)'
+    $behind = $text.Substring($at + 'slow host submission'.Length)
+    foreach ($part in $behind, $text.Substring(0, $at)) {
+        if ($part -match ('(?i)(?<![A-Za-z])(?:[a-z]+_)?(?:ms|millis|milliseconds)"?\s*[=:]\s*"?' + $number + '(?![\d.])')) { return [double]::Parse($matches[1], $inv) / 1000 }
+        if ($part -match ('(?i)(?<![A-Za-z])(?:[a-z]+_)?(?:s|secs?|seconds)"?\s*[=:]\s*"?' + $number + '(?![\d.])')) { return [double]::Parse($matches[1], $inv) }
+    }
+    if ($behind -match ('(?i)(?<![\w.])' + $number + '\s?(ms|milliseconds?|s|secs?|seconds?)(?![A-Za-z])')) {
+        $took = [double]::Parse($matches[1], $inv)
+        if ($matches[2] -like 'm*') { $took /= 1000 }
+        return $took
+    }
+    $null
+}
+# One such line that states `$seconds`, read at the session's time `$now`: what the watch is to
+# speak of now (`count` lines within the span, the `longest` of them), or nothing. `$seen` is
+# what the session remembers of it: `times` (the long ones of the last seconds: `at` and `took`
+# each) and `until` (it has spoken, and is quiet up to then).
+function Get-StallStep($seen, $seconds, [double]$now) {
+    if ($null -eq $seconds -or [double]$seconds -lt $script:stallLong) { return $null }
+    if ($now -lt [double]$seen.until) { $seen.until = $now + $script:stallRest; return $null }
+    $seen.times = @(@($seen.times) | Where-Object { $now - [double]$_.at -le $script:stallSpan }) + @{ at = $now; took = [double]$seconds }
+    if ($seen.times.Count -lt $script:stallNeed) { return $null }
+    $longest = 0.0; foreach ($one in $seen.times) { if ($one.took -gt $longest) { $longest = $one.took } }
+    $step = @{ count = $seen.times.Count; longest = $longest }
+    $seen.times = @(); $seen.until = $now + $script:stallRest
+    $step
+}
+# The watch speaks: what is chosen for the memory guard is done. (Where that is the session's
+# end, it is ended as "end it" ends it: Stop-Session, its windows asked first.)
+function Invoke-Stall($x, $step) {
+    $said = @($step.count, [int]$script:stallSpan, $step.longest)
+    switch ("$($config.guard)") {
+        'end' { Say (T 'stallEnds' $said); Stop-Session $x 'stall' }
+        'ask' {
+            try { if ($window.WindowState -eq 'Minimized') { $window.WindowState = 'Normal' }; [void]$window.Activate() } catch { }
+            if (Show-Ask (T 'askStallTitle') (T 'askStall' @($step.count, [int]$script:stallSpan, $step.longest, "`n", [int]$config.stopGrace)) (T 'askGuardYes') (T 'askGuardNo')) {
+                if ([object]::ReferenceEquals($script:session, $x)) { Say (T 'stallEnds' $said); Stop-Session $x 'stall' }
+            } else { Say (T 'stallKept') }
+        }
+        default { Say (T 'stallWarn' $said) }
+    }
+}
+# (Each look of the window's timer, by way of Step-Guard.) The lines Step-Session noted since
+# the last look, each counted at the session's time now.
+function Step-Stall($x) {
+    $lines = @($x.heard)
+    if (-not $lines.Count) { return }
+    $x.heard = @()
+    $now = [double]$x.watch.Elapsed.TotalSeconds
+    foreach ($line in $lines) {
+        $step = Get-StallStep $x.stall (Get-StallSeconds $line) $now
+        if ($step) { Invoke-Stall $x $step }
+    }
+}
+# One look of the guard (each look of the window's timer comes by here; it reads once a second).
+# (The freeze watch first: it has lines to look at or it has not, whatever the memory is.)
+function Step-Guard($x) {
+    Step-Stall $x
+    if ($x.watch.ElapsedMilliseconds -lt $x.guardAt) { return }
+    $x.guardAt = $x.watch.ElapsedMilliseconds + 1000
+    $now = Get-Memory
+    if (-not $now) { return }
+    $x.memory = $now
+    Show-Memory
+    $limits = Get-GuardLimits
+    foreach ($step in @(Get-GuardSteps $x.guard $now.ram $now.commit $limits)) {
+        switch ($step) {
+            'warnRam' { Say (T 'guardLowRam' @($now.ram, $limits.warnRam)) }
+            'warnCommit' { Say (T 'guardLowCommit' @($now.commit, $limits.warnCommit)) }
+            'act' { Invoke-Guard $x $now }
+        }
+    }
 }
 
 # One step at a time, its lines read from a file by a timer of the window's own thread.
@@ -2089,8 +3444,10 @@ function Say($text) { foreach ($box in $ui.Out, $ui.Out2) { $box.AppendText("$te
 # A question, asked in the window's own look and not in a box of Windows': a card over the
 # window, which is dimmed meanwhile and waits. `$yes` and `$no` are what its two buttons say
 # (Esc is no). True if the answer is yes. With `$shot`, the card is rendered to that file and
-# nothing is asked (for whoever changes its look).
-function Show-Ask($title, $text, $yes, $no, $shot = '') {
+# nothing is asked (for whoever changes its look). With `$other`, a third button of that name
+# stands between the two: pressed, the answer is the text 'other' (to be compared as a text:
+# "$answer" -eq 'other'), and a question without it answers as it always did.
+function Show-Ask($title, $text, $yes, $no, $shot = '', $other = '') {
     [xml]$form = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="VIctory" SizeToContent="WidthAndHeight" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
@@ -2121,7 +3478,14 @@ function Show-Ask($title, $text, $yes, $no, $shot = '') {
     $accept = New-Object Windows.Controls.Button
     $accept.Style = $window.FindResource('Go'); $accept.Content = "$yes"; $accept.FontSize = 13.5; $accept.VerticalAlignment = 'Center'
     $accept.Add_Click({ param($from, $e) [Windows.Window]::GetWindow($from).DialogResult = $true })
-    [void]$box.FindName('Buttons').Children.Add($refuse); [void]$box.FindName('Buttons').Children.Add($accept)
+    [void]$box.FindName('Buttons').Children.Add($refuse)
+    if ("$other") {
+        $third = New-Object Windows.Controls.Button
+        $third.Style = $window.FindResource('Quiet'); $third.Content = "$other"; $third.FontSize = 13; $third.MinWidth = 110; $third.Margin = New-Object Windows.Thickness 0, 0, 10, 0; $third.VerticalAlignment = 'Center'
+        $third.Add_Click({ param($from, $e) $asked = [Windows.Window]::GetWindow($from); $asked.Tag = 'other'; $asked.DialogResult = $false })
+        [void]$box.FindName('Buttons').Children.Add($third)
+    }
+    [void]$box.FindName('Buttons').Children.Add($accept)
     # (Moved by its card, as the window is by its upper part.)
     $card.Add_MouseLeftButtonDown({ param($from, $e) try { [Windows.Window]::GetWindow($from).DragMove() } catch { } })
     if ($shot) {
@@ -2136,7 +3500,10 @@ function Show-Ask($title, $text, $yes, $no, $shot = '') {
     # (Over the launcher's window if that is there already; else in the screen's middle.)
     try { $box.Owner = $window } catch { $box.WindowStartupLocation = 'CenterScreen'; $box.Topmost = $true }
     $ui.Shade.Visibility = 'Visible'
-    try { [bool]$box.ShowDialog() } finally { $ui.Shade.Visibility = 'Collapsed' }
+    try {
+        $answer = [bool]$box.ShowDialog()
+        if (-not $answer -and "$($box.Tag)" -eq 'other') { 'other' } else { $answer }
+    } finally { $ui.Shade.Visibility = 'Collapsed' }
 }
 # What a file got since the last look, as whole lines (`$at.seen`: where the look ended;
 # `$at.rest`: the piece of a line not finished yet). A line may end with a return alone, as the
@@ -2159,7 +3526,7 @@ function Set-Busy([bool]$busy) {
     if (-not ($script:can.shaders -or $script:can.warm)) { $ui.All.IsEnabled = $false }
     if (-not $script:victory) { $ui.Start.IsEnabled = $false }
     # (The driver's cache this clears is NVIDIA's: without one there is nothing to clear.)
-    if (-not (Test-Path $driverCache)) { $ui.Clear.IsEnabled = $false }
+    if (-not (Test-Path -LiteralPath $driverCache)) { $ui.Clear.IsEnabled = $false }
     $ui.Stop.IsEnabled = $busy; $ui.Stop2.IsEnabled = $busy
     Show-ForkButtons
     Show-Guide
@@ -2172,7 +3539,7 @@ function Start-Step($step) {
         if (Test-Running) { Say (T 'stillRunning') }
         elseif (-not $files.Count) { Say (T 'nothingToDelete') }
         else {
-            $n = 0; foreach ($f in $files) { try { Remove-Item $f.FullName -Force -ErrorAction Stop; $n++ } catch { } }
+            $n = 0; foreach ($f in $files) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop; $n++ } catch { } }
             Say (T 'deleted' @($n, $files.Count))
             $script:fork.warmed = 0; Save-Config
         }
@@ -2189,7 +3556,7 @@ function Start-Step($step) {
         return
     }
     $out = Join-Path $state "launcher-$($step.kind).out"
-    Remove-Item $out, "$out.err" -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $out, "$out.err" -ErrorAction SilentlyContinue
     $step.out = $out; $step.at = @{ seen = 0; rest = '' }; $step.atErr = @{ seen = 0; rest = '' }; $step.lines = New-Object Collections.Generic.List[string]
     if ($step.kind -eq 'tool') {
         # A program other than the runtime (git, cargo, winget), in a folder of its own. What it is
@@ -2203,7 +3570,7 @@ function Start-Step($step) {
         $line = @($list | ForEach-Object { if ("$_" -match '[\s"]') { '"' + "$_".TrimEnd('\').Replace('"', '\"') + '"' } else { "$_" } }) -join ' '
         Say "> $([IO.Path]::GetFileNameWithoutExtension($step.exe)) $line"
         try {
-            $step.process = Start-Process -FilePath $step.exe -ArgumentList $line -WorkingDirectory $dir -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err" -ErrorAction Stop
+            $step.process = Start-Process -FilePath $step.exe -ArgumentList $line -WorkingDirectory (Get-Literal $dir) -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err" -ErrorAction Stop
             $null = $step.process.Handle
             Set-StepLoad $step.process
         } catch { Say "! $($_.Exception.Message)"; $script:queue.Clear(); $script:step = $null }
@@ -2219,7 +3586,7 @@ function Start-Step($step) {
     if ($fixed.Count -and $step.kind -in 'shaders', 'warm') { Say (T 'preparedWith' @($fixed.Count, "scripts\$($script:starter).ps1")) }
     # (How many shaders there are is what the last translation counted, if there was one.)
     if ($step.kind -eq 'shaders') { $step.total = [int]$script:fork.shaderCount }
-    $step.process = Start-Process -FilePath $script:victory -ArgumentList $step.args -WorkingDirectory $script:root -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+    $step.process = Start-Process -FilePath $script:victory -ArgumentList $step.args -WorkingDirectory (Get-Literal $script:root) -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
     # (Windows PowerShell forgets a process's exit code unless its handle was asked for while it ran.)
     $null = $step.process.Handle
     Set-StepLoad $step.process
@@ -2274,12 +3641,26 @@ function Show-Load {
     $ui.LoadGentle.ToolTip = T 'loadGentleTip' @([math]::Max(1, [int][math]::Floor($all / 2)), $all)
     $ui.LoadBackground.ToolTip = T 'loadBackgroundTip' @([math]::Max(1, [int][math]::Floor($all / 4)), $all)
 }
+# (The memory guard's choice under DISPLAY AND SESSION; what each does is said when the mouse rests on it.)
+function Show-Guard {
+    $ui.GuardSay.Text = T 'guardSay'
+    $ui.GuardSay.ToolTip = (T 'guardSayTip' @((Format-Decimal $config.guardWarnRam), (Format-Decimal $config.guardWarnCommit), (Format-Decimal $config.guardActRam), (Format-Decimal $config.guardActCommit))) + ' ' + (T 'guardStallTip' @([int]$script:stallNeed, [int]$script:stallSpan))
+    foreach ($n in 'GuardWarn', 'GuardAsk', 'GuardEnd') {
+        $key = $n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)
+        $ui[$n].Content = T $key; $ui[$n].ToolTip = T "${key}Tip"
+        $ui[$n].IsChecked = ("$($ui[$n].Tag)" -eq "$($config.guard)")
+    }
+}
 function Add-Step($kind) {
     $game = Split-Path $ui.Exe.Text.Trim()
     switch ($kind) {
         'clear' { $script:queue.Enqueue(@{ kind = 'clear'; title = T 'stepClear' }) }
-        'shaders' { $script:queue.Enqueue(@{ kind = 'shaders'; title = T 'stepShaders'; args = @('shaders', "`"$game`""); env = (Get-StepSettings @{}); prepared = (Get-PreparedKey) }) }
-        'warm' { $script:queue.Enqueue(@{ kind = 'warm'; title = T 'stepWarm'; args = @('warm', '--used', '--again'); env = (Get-StepSettings @{ VICTORY_PIPELINE_BOOK = '1' }); prepared = (Get-PreparedKey) }) }
+        'shaders' { $script:queue.Enqueue(@{ kind = 'shaders'; title = T 'stepShaders'; args = @('shaders', "`"$(Get-Quotable $game)`""); env = (Get-StepSettings @{}); prepared = (Get-PreparedKey) }) }
+        'warm' {
+            # (With no pipelines written down yet the step would have nothing to build: said, not run.)
+            if ((Test-PipelineBook) -eq $false) { Say (T 'warmNothing') }
+            else { $script:queue.Enqueue(@{ kind = 'warm'; title = T 'stepWarm'; args = @('warm', '--used', '--again'); env = (Get-StepSettings @{ VICTORY_PIPELINE_BOOK = '1' }); prepared = (Get-PreparedKey) }) }
+        }
         # (The check of the game's files is the launcher's own: see FileCheck above.)
         'verify' { $script:queue.Enqueue(@{ kind = 'check'; title = T 'stepVerify'; game = $game; record = $false }) }
         'record' { $script:queue.Enqueue(@{ kind = 'check'; title = T 'stepRecord'; game = $game; record = $true }) }
@@ -2382,6 +3763,8 @@ $timer.Add_Tick({
     Step-Forks
     Step-Self
     Step-Pc
+    Step-Net
+    Step-Pack
     $s = $script:step
     if ($null -eq $s) {
         if ($script:queue.Count) {
@@ -2437,11 +3820,13 @@ $timer.Add_Tick({
     Show-Progress $title ([int]$shown) $s.total ((Get-Date) - $s.began).TotalSeconds $s.unit
     if ($ended) {
         $ok = $s.process.ExitCode -eq 0
-        Say $(if ($ok) { T 'done' @([int]((Get-Date) - $s.began).TotalSeconds) } else { T 'failed' @($s.process.ExitCode, $s.out) })
+        # (A step that was cancelled has said so already: the code it then ends with is not its failure.)
+        $stopped = $s.stopped -and -not $ok
+        if (-not $stopped) { Say $(if ($ok) { T 'done' @([int]((Get-Date) - $s.began).TotalSeconds) } else { T 'failed' @((Get-Exit $s.process.ExitCode).text, $s.out) }) }
         # (A translation made with other switches than the last one starts the preparation anew.)
         if ($ok -and $s.kind -eq 'shaders') { if ("$($script:fork.prepared)" -ne "$($s.prepared)") { $script:fork.warmed = '' }; $script:fork.translated = $script:version; $script:fork.prepared = "$($s.prepared)"; Save-Config }
         if ($ok -and $s.kind -eq 'warm') { $script:fork.warmed = $script:version; Find-DriverId $s.began; Save-Config }
-        Add-History 'step' $(if ($ok) { 'hStepDone' } else { 'hStepFailed' }) @($s.title, $(if ($ok) { [int]((Get-Date) - $s.began).TotalSeconds } else { $s.process.ExitCode }))
+        Add-History 'step' $(if ($ok) { 'hStepDone' } elseif ($stopped) { 'hStepStopped' } else { 'hStepFailed' }) @($s.title, $(if ($ok) { [int]((Get-Date) - $s.began).TotalSeconds } else { $s.process.ExitCode }))
         if ($ok -and $s.then) { & $s.then $s }
         if (-not $ok -and $s.fail) { & $s.fail $s }
         if (-not $ok) { $script:queue.Clear(); Hide-Progress }
@@ -2489,7 +3874,8 @@ $ui.Warm.Add_Click({ Read-Form; Save-Config; Add-Step 'warm' })
 $ui.Clear.Add_Click({ Add-Step 'clear' })
 # Everything the runtime's fork has a command for; the driver's cache first if the translator changed.
 function Add-All {
-    if ("$($script:fork.translated)" -ne $script:version -or "$($script:fork.warmed)" -ne $script:version) { Add-Step 'clear' }
+    # (A warm-up that has nothing to build yet is not one that is still to be made.)
+    if ("$($script:fork.translated)" -ne $script:version -or ("$($script:fork.warmed)" -ne $script:version -and (Test-PipelineBook) -ne $false)) { Add-Step 'clear' }
     if ($script:can.shaders) { Add-Step 'shaders' }
     if ($script:can.warm) { Add-Step 'warm' }
 }
@@ -2501,6 +3887,7 @@ $ui.Stop.Add_Click({
     if ($script:step -and $script:step.check) { $script:step.check.Stop = $true; $script:step = $null; Say (T 'cancelled') }
     if ($script:step -and $script:step.process -and -not $script:step.process.HasExited) {
         # (Its own helpers too: a warm-up runs the pipelines in processes of its own.)
+        $script:step.stopped = $true
         & taskkill /PID $script:step.process.Id /T /F | Out-Null
         Say (T 'cancelled')
     }
@@ -2512,12 +3899,13 @@ foreach ($n in 'LoadSay', 'LoadFull', 'LoadGentle', 'LoadBackground', 'ReadyMore
 $ui.ReadyMore.Add_MouseLeftButtonUp({ $config.readyOpen = -not [bool]$config.readyOpen; Show-Ready; Save-Config })
 $ui.EndRuntime.Add_MouseLeftButtonUp({ Stop-Runtime })
 foreach ($n in 'LoadFull', 'LoadGentle', 'LoadBackground') { $ui[$n].Add_Click({ param($from, $e) $config.load = "$($from.Tag)"; Save-Config }) }
+foreach ($n in 'GuardWarn', 'GuardAsk', 'GuardEnd') { $ui[$n].Add_Click({ param($from, $e) $config.guard = "$($from.Tag)"; Save-Config }) }
 $ui.TabPlayPick.Add_Click({ Set-Tab 'play' })
 $ui.TabForksPick.Add_Click({ Set-Tab 'forks' })
 $ui.TabPcPick.Add_Click({ Set-Tab 'pc' })
 $ui.TabSavesPick.Add_Click({ Set-Tab 'saves' })
 $ui.TabHistoryPick.Add_Click({ Set-Tab 'history' })
-$window.Add_Closing({ $timer.Stop(); Read-Form; Complete-Session; Save-Config })
+$window.Add_Closing({ $timer.Stop(); Read-Form; Complete-Session; Stop-Pack; Save-Config })
 
 # The second tab's part of the launcher.
 . (Join-Path $PSScriptRoot 'launcher-forks.ps1')
@@ -2535,9 +3923,10 @@ Set-Texts
 Show-Backdrop
 Update-Form
 Show-Ready
-if (-not $script:fork.driverCache -and (Test-Path $driverCache)) { Find-DriverId ((Get-Date).AddYears(-1)) ; Show-Ready }
+if (-not $script:fork.driverCache -and (Test-Path -LiteralPath $driverCache)) { Find-DriverId ((Get-Date).AddYears(-1)) ; Show-Ready }
 Set-Busy $false
 Show-Start
+Show-Broken
 # (Opened on the steps as long as the game or a fork is missing.)
 Set-Tab $(if (Test-Ready) { 'play' } else { 'guide' })
 if ($SelfUpdate) { Invoke-SelfLine $SelfUpdate; exit 0 }
@@ -2561,6 +3950,19 @@ if ($Poke) {
                 $null = Show-Ask (T 'askSelfTitle') (T 'askSelfNotes' @("github.com/$($script:selfRepo), v1.3.0", (Format-SelfNotes $sample), 3, 'D:\VIctory-Launcher', "`n")) (T 'askSelfYes') (T 'askSelfNo') $ShotOut
             }
             elseif ($value -eq 'uninstall') { $null = Show-Ask (T 'askUninstallTitle' @('Example')) (T 'askUninstall' @('D:\forks\owner-example', 'Example', "`n")) (T 'askUninstallYes') (T 'askNo') $ShotOut }
+            elseif ($value -eq 'guard') { $null = Show-Ask (T 'askGuardTitle') (T 'askGuard' @(0.5, 0.9, "`n", [int]$config.stopGrace)) (T 'askGuardYes') (T 'askGuardNo') $ShotOut }
+            # (ask=end: the question before a session started here is ended; ask=endother: before a runtime that was not; ask=unverified: before a ready-made version without a checksum.)
+            elseif ($value -eq 'end') { $null = Show-Ask (T 'askEndTitle') (T 'askEndOwn' @(((T 'endOne' @('example.exe', 4242, (Get-Date).ToString((T 'date')), 6.4)) + "`n`n"), "`n", [int]$config.stopGrace)) (T 'askEndYes') (T 'askNo') $ShotOut }
+            elseif ($value -eq 'endother') { $null = Show-Ask (T 'askEndForeignTitle') (T 'askEndForeign' @((T 'endOne' @('example.exe', 4242, (Get-Date).ToString((T 'date')), 6.4)), "`n")) (T 'askEndYes') (T 'askNo') $ShotOut }
+            elseif ($value -eq 'unverified') { $null = Show-Ask (T 'askUnverifiedTitle' @('Example')) (T 'askUnverified' @('example-win64.zip', "`n")) (T 'askUnverifiedYes') (T 'askNo') $ShotOut }
+            # (ask=pinned: before a ready-made version the project is pinned to is fetched.)
+            # (ask=restore: before a backup of the saves is brought back; ask=program and ask=gone: before a start
+            # with a program that is another file than the one written down, or is gone; ask=stall: the freeze watch's.)
+            elseif ($value -eq 'restore') { $null = Show-Ask (T 'askRestoreTitle' @((Get-Date -Year 2026 -Month 11 -Day 30 -Hour 10 -Minute 0 -Second 0).ToString((T 'date')))) (T 'askRestore' @(3, (T 'sMb' @(1.2)), 'D:\Example\data', "`n", (T 'askRestoreFrom' @('D:\Example-old\data', "`n")))) (T 'askRestoreYes') (T 'askNo') $ShotOut }
+            elseif ($value -eq 'program') { $null = Show-Ask (T 'askProgramTitle' @('Example')) (T 'askProgram' @('D:\forks\owner-example\target\release\example.exe', "`n")) (T 'askProgramYes') (T 'askProgramNo') $ShotOut (T 'askProgramTake') }
+            elseif ($value -eq 'gone') { $null = Show-Ask (T 'askGoneTitle' @('Example')) (T 'askGone' @('D:\forks\owner-example\target\release\example.exe', "`n")) (T 'askProgramYes') (T 'askProgramNo') $ShotOut }
+            elseif ($value -eq 'stall') { $null = Show-Ask (T 'askStallTitle') (T 'askStall' @(3, [int]$script:stallSpan, 2.4, "`n", [int]$config.stopGrace)) (T 'askGuardYes') (T 'askGuardNo') $ShotOut }
+            elseif ($value -eq 'pinned') { $null = Show-Ask (T 'askReleaseTitle' @('Example')) (T 'askReleasePin' @('Example', 'example-win64.zip', 'v1.2.0', 'https://github.com/owner/example/releases/download/v1.2.0/example-win64.zip', "`n", (T 'askPinChecked' @('0123456789abcdef')))) (T 'askReleaseYes') (T 'askNo') $ShotOut }
             else { $null = Show-Ask (T 'askInstallTitle' @('Example')) (T 'askInstall' @('Example', 'https://github.com/owner/example.git', "`n")) (T 'askInstallYes') (T 'askNo') $ShotOut }
             exit 0
         }
@@ -2572,8 +3974,22 @@ if ($Poke) {
         # (ready=open or ready=folded: the lines under PREPARATION.)
         if ($key -eq 'ready') { $config.readyOpen = ($value -eq 'open'); Show-Ready; continue }
         if ($key -eq 'card') { $config.adapter = $value; Update-Form; Show-Pc; continue }
+        # (guard=warn, guard=ask or guard=end: what the memory guard does; memory=1.4/2.6: its two readings, as while a session runs.)
+        if ($key -eq 'guard') { if ($value -in 'warn', 'ask', 'end') { $config.guard = $value; Show-Guard } else { throw "-Poke: guard is warn, ask or end" }; continue }
+        if ($key -eq 'memory') { $ram, $commit = $value -split '/', 2; $ui.FootMemory.Text = T 'footMemory' @([double]::Parse($ram, $inv), [double]::Parse($commit, $inv)); continue }
+        # (stall=3/2.4: the freeze watch's line, as with so many long submissions and the longest of so many seconds;
+        # figures=28.4/21/14.2/41: a session's line of figures, as at its end.)
+        if ($key -eq 'stall') { $count, $longest = $value -split '/', 2; Say (T 'stallWarn' @([int]$count, [int]$script:stallSpan, [double]::Parse($longest, $inv))); continue }
+        if ($key -eq 'figures') { $f = @($value -split '/' | ForEach-Object { [double]::Parse($_, $inv) }); Say (T 'figures' @($f[0], $f[1], $f[2], (Format-Time $f[3]))); continue }
+        # (backup=<name>, after tab=saves: that one of the backups listed there chosen; updates=off: the look at the start.)
+        if ($key -eq 'backup') { $script:backupPick = $value; Show-SaveDetail; continue }
+        # (detail=end, with -Shot: the parts of the Saves and the Forks tab that scroll are rendered at their end.)
+        if ($key -eq 'detail') { $script:shotEnd = ($value -eq 'end'); continue }
+        if ($key -eq 'updates') { $config.updateCheck = ($value -ne 'off'); Show-UpdateCheck; continue }
         # (cards=<name>, after tab=pc: one more card than this computer has, to see the choice of card.)
         if ($key -eq 'cards') { if ($script:pc) { $script:pc.cards = @($script:pc.cards) + @(@{ name = $value; memory = [double]2GB; driver = '' }); Show-Pc }; continue }
+        # (windows=19045: that for Windows' build, to see what is said of a fork under Windows 10.)
+        if ($key -eq 'windows') { $script:windowsBuild = [int]$value; Show-Ready; Show-Forks; Show-Fork; Show-Pc; continue }
         # (self=3: the button of the launcher's own update, as with so many files differing.)
         if ($key -eq 'self') { $script:self = @{ kind = 'files'; theirs = ''; error = ''; files = @(1..[int]$value | ForEach-Object { @{ path = "file-$_"; sha = '' } }) }; Show-Self; continue }
         if ($key -eq 'save') { $config.save = $value; Show-Saves; Update-Form; continue }
@@ -2599,7 +4015,8 @@ if ($Poke) {
     }
 }
 if ($PrintStart) {
-    Get-StartCommand; Get-Summary
+    # (The whole line as powershell.exe is given it: what runs, and nothing shortened.)
+    $(if ($script:victory) { Get-StartLine (Get-StartCommand) } else { '' }); Get-Summary
     if ($script:forkKey) { foreach ($line in @(Get-BuildRecipe $script:fork)) { "build: $line" }; "options: $(@($script:starterFlags) + @($script:starterNotes) -join '   ')"; "choices: $(@($script:starterChoices.Keys | ForEach-Object { "-$_ [$($script:starterChoices[$_].values -join '|')] usual $($script:starterChoices[$_].usual)" }) -join '   ')"; "prepared with: $(@((Get-StarterSettings).Keys) -join ' ')"; "own settings: $(@(Get-OwnSettings) -join ', ')" }
     exit 0
 }
@@ -2617,6 +4034,7 @@ if ($Shot) {
     # (What is bound to a size that the layout made is set only now: once more.)
     $window.Dispatcher.Invoke([Action] { }, [Windows.Threading.DispatcherPriority]::ContextIdle); $ui.Root.UpdateLayout()
     if ($script:barMode) { Set-BarNow; $ui.Root.UpdateLayout() }
+    if ($script:shotEnd) { foreach ($n in 'SDetail', 'FDetail') { if ($ui[$n].Parent -is [Windows.Controls.ScrollViewer]) { $ui[$n].Parent.ScrollToEnd() } }; $ui.Root.UpdateLayout() }
     # (As large as the window would be on that desktop.)
     $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]($size.Width * $script:scale)), ([int]($size.Height * $script:scale)), (96 * $script:scale), (96 * $script:scale), ([Windows.Media.PixelFormats]::Pbgra32)
     $bmp.Render($ui.Root)
@@ -2635,6 +4053,6 @@ foreach ($item in ($Run -split ',')) {
 }
 if ($MakeList -and (Test-Game)) { Add-Step 'list' }
 if ($Verify -and (Test-Game)) { Add-Step 'verify' }
-if ($Prepare -and (Test-Game)) { Read-Form; Save-Config; Add-All }
+if ($Prepare -and (Test-Game)) { Read-Form; Save-Config; Add-All; if (-not $script:queue.Count) { exit 0 } }
 $timer.Start()
 [void]$window.ShowDialog()
