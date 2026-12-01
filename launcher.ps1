@@ -52,6 +52,9 @@
 # launcher-history.ps1): sessions with their time and frame rate, builds, checks, changes.
 # The save a start uses is chosen too: the fork's own (nothing passed), or one kept by the
 # launcher under %LOCALAPPDATA%\VIctory-Launcher\saves (VICTORY_DATA_DIR), a new one among them.
+# Of such a save the folder passed is the one that holds the title's saves: the save's own, or
+# one further down in it where it was unpacked with a level too many; a save in which a runtime
+# would find none is said so on the Saves tab (launcher-saves.ps1, Get-SaveShape).
 # A project that was renamed reads its folders from names of its own (<NAME>_DATA_DIR,
 # <NAME>_CACHE_DIR): which, is read from its program, and those are set beside the upstream's
 # (Find-FolderNames, Get-PathSettings).
@@ -210,7 +213,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.4.1'
+$launcherVersion = '1.4.2'
 
 # What the launcher keeps is its own, whichever fork it starts.
 $state = Join-Path $env:LOCALAPPDATA 'VIctory-Launcher'
@@ -241,6 +244,9 @@ $config = @{
     backup = $true; backupKeep = 10
     guard = 'warn'; guardWarnRam = 2.0; guardWarnCommit = 3.0; guardActRam = 0.6; guardActCommit = 1.0
     stopGrace = 5; updateCheck = $true
+    # (The add-on for PlayStation pads: whether it is on, the folders its file was laid in, and the
+    # folders of the user's own it was asked about, with yes or no. launcher-update.ps1.)
+    pad = $false; padDirs = @(); padAsked = @(); padNot = @()
     verified = ''; verifiedState = ''; verifiedDir = ''; verifiedFiles = 0; verifiedBytes = 0; verifiedBad = ''; verifiedList = ''
 }
 $modes = '3840x2160', '2560x1440', '1920x1080', '1664x936', '1280x720'   # the title's own list
@@ -1159,7 +1165,9 @@ function Add-History($kind, $key, [object[]]$values = @(), $set = $null) {
 function Get-PathSettings {
     $paths = [ordered]@{}
     $cache = if ($script:forkKey -and -not $script:fork.local) { Join-Path $state ('cache\' + ($script:forkKey -replace '[^A-Za-z0-9_.-]+', '-')) } else { '' }
-    $data = if ($config.save) { Join-Path $savesDir $config.save } else { '' }
+    # (Of the save chosen the folder that holds the title's saves: the save's own, or one further
+    # down in it where it was unpacked with a level too many. Get-SaveData, launcher-saves.ps1.)
+    $data = if ($config.save) { Get-SaveData $config.save } else { '' }
     # (By the upstream's names first, then by those the fork's own program has: a project that was
     # renamed reads <NAME>_DATA_DIR and <NAME>_CACHE_DIR, and takes no notice of VICTORY_*. Where
     # no program is there to read yet, the upstream's alone.)
@@ -1487,6 +1495,7 @@ try {
           <DockPanel DockPanel.Dock="Top">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
               <Button x:Name="SNew" Style="{StaticResource Quiet}" Margin="6,0,0,6"/>
+              <Button x:Name="SImport" Style="{StaticResource Quiet}" Margin="6,0,0,6"/>
               <Button x:Name="SFolder" Style="{StaticResource Quiet}" Margin="6,0,0,6"/>
             </StackPanel>
             <TextBlock x:Name="HSaves" Style="{StaticResource Head}" VerticalAlignment="Center"/>
@@ -1557,7 +1566,7 @@ try {
       <Border Style="{StaticResource Card}">
         <Grid>
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
               <Button x:Name="FReload" Style="{StaticResource Quiet}" Margin="6,0,0,6"/>
@@ -1590,6 +1599,14 @@ try {
           <DockPanel Grid.Row="7" Margin="0,10,0,0">
             <TextBlock x:Name="HUpdates" Style="{StaticResource Head}" VerticalAlignment="Top" Margin="0,5,12,0" MinWidth="150"/>
             <CheckBox x:Name="UpdateCheck" Style="{StaticResource Switch}" Margin="0"/>
+          </DockPanel>
+          <!-- PlayStation pads shown as Xbox pads by an add-on that is fetched on request and laid
+               beside a fork's program (launcher-update.ps1). (Here, where the forks are: the Play
+               tab has no room to spare.) -->
+          <DockPanel Grid.Row="8" Margin="0,6,0,0">
+            <TextBlock x:Name="HPad" Style="{StaticResource Head}" VerticalAlignment="Top" Margin="0,5,12,0" MinWidth="150"/>
+            <Button x:Name="PadRemove" DockPanel.Dock="Right" Style="{StaticResource Quiet}" VerticalAlignment="Top" FontSize="11.5" Margin="8,0,0,0" Visibility="Collapsed"/>
+            <CheckBox x:Name="Pad" Style="{StaticResource Switch}" Margin="0"/>
           </DockPanel>
         </Grid>
       </Border>
@@ -1655,7 +1672,7 @@ try {
 '@
 $window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
 $ui = @{}
-foreach ($n in 'TabSavesPick', 'TabSaves', 'HSaves', 'SNew', 'SFolder', 'SavesSay', 'SList', 'SDetail', 'TabHistoryPick', 'TabHistory', 'HHistory', 'HClear', 'HPack', 'HList', 'Shade', 'GuardSay', 'GuardWarn', 'GuardAsk', 'GuardEnd', 'FootMemory', 'TabGuidePick', 'TabGuide', 'HGuide', 'GuideIntro', 'GuideNote', 'GuideSteps', 'TabPcPick', 'TabPc', 'HPc', 'PcAgain', 'PcFacts', 'HAdvice', 'PcBasis', 'PcApply', 'PcAdvice', 'RowDlss', 'RowFg', 'TabPlayPick', 'TabForksPick', 'TabPlay', 'TabForks', 'HSave', 'Saves', 'SaveNote', 'FReload', 'FCheck', 'HForks', 'FLink', 'FLinkHint', 'FAdd', 'FAddFolder', 'FHead', 'FScroll', 'FList', 'FSource',
+foreach ($n in 'TabSavesPick', 'TabSaves', 'HSaves', 'SNew', 'SImport', 'SFolder','SavesSay', 'SList', 'SDetail', 'TabHistoryPick', 'TabHistory', 'HHistory', 'HClear', 'HPack', 'HList', 'Shade', 'GuardSay', 'GuardWarn', 'GuardAsk', 'GuardEnd', 'FootMemory', 'TabGuidePick', 'TabGuide', 'HGuide', 'GuideIntro', 'GuideNote', 'GuideSteps', 'TabPcPick', 'TabPc', 'HPc', 'PcAgain', 'PcFacts', 'HAdvice', 'PcBasis', 'PcApply', 'PcAdvice', 'RowDlss', 'RowFg', 'TabPlayPick', 'TabForksPick', 'TabPlay', 'TabForks', 'HSave', 'Saves', 'SaveNote', 'FReload', 'FCheck', 'HForks', 'FLink', 'FLinkHint', 'FAdd', 'FAddFolder', 'FHead', 'FScroll', 'FList', 'FSource',
     'HTools', 'FTools', 'FToolsText', 'HInstall', 'FDirPick', 'FDir', 'HUpdates', 'UpdateCheck', 'FDetail', 'Prog2', 'ProgNote2', 'ProgText2', 'ProgTrack2', 'ProgFill2', 'Stop2', 'Out2',
     'HRuntime', 'Runtime', 'BrowseRuntime', 'Verify', 'Accept', 'WinMin', 'WinClose', 'Prog', 'ProgNote', 'ProgText', 'ProgTrack', 'ProgFill', 'LangDe', 'LangEn', 'HGame', 'HProfile', 'HPrep', 'HPicture', 'HLight', 'HSession', 'NoDlss', 'Root', 'SceneBox', 'Scene', 'Photo', 'PhotoShade', 'Sub', 'BgPick', 'BgReset', 'Exe', 'Browse', 'P4k', 'PSmall', 'PS', 'PCustom', 'Ready', 'All', 'Shaders', 'Warm', 'Clear', 'Stop', 'Out',
     'RowOutput', 'RowScale', 'RowUpscaler', 'RowRate', 'RowWindow', 'Rt', 'RowAmbient', 'RowAir', 'Panel', 'Log', 'Safe', 'Summary', 'Cmd', 'Foot', 'Start', 'Running', 'GameSay', 'GameWarn') { $ui[$n] = $window.FindName($n) }
@@ -2039,7 +2056,7 @@ function Set-Texts {
     }
     $ui.LangDe.Opacity = $(if ($config.language -eq 'de') { 1 } else { 0.55 }); $ui.LangEn.Opacity = $(if ($config.language -eq 'en') { 1 } else { 0.55 })
     $ui.WinMin.ToolTip = T 'winMin'; $ui.WinClose.ToolTip = T 'winClose'
-    if ($ui.SelfUpdate) { Show-Self; Show-UpdateCheck }
+    if ($ui.SelfUpdate) { Show-Self; Show-UpdateCheck; Show-Pad }
     if ($ui.LoadSay) { Show-Load }
     Show-Guard; $ui.FootMemory.ToolTip = T 'footMemoryTip'
     $ui.TabPlayPick.Content = T 'tabPlay'; $ui.TabForksPick.Content = T 'tabForks'; $ui.TabPcPick.Content = T 'tabPc'; $ui.Stop2.Content = T 'stop'
@@ -2268,6 +2285,7 @@ function Get-Summary {
     if ($plan.dlss) { $parts += T 'sumDlss' @((Get-ChipLabel 'dlss' $plan.dlss)) }
     if ($plan.frameGen) { $parts += T 'sumFg' @($plan.frameGen) }
     if ($config.lossless) { $parts += 'Lossless Scaling' }
+    if ($config.pad) { $parts += T 'sumPad' }
     # (The title's own pace is said of the fork this was made in; another one may set its own.)
     if ($config.frameInterval -and ((-not $script:victory) -or (Test-Row 'frameInterval'))) { $parts += T 'sumUpTo' @([int][math]::Round(1000 / [math]::Max(1.0, [double]::Parse($config.frameInterval, $inv)))) }
     elseif ((-not $script:victory) -or $script:ours) { $parts += T 'sum30' }
@@ -3097,9 +3115,15 @@ function Start-Title {
     # (Its program, where the launcher installed or built it: still the file it was then? If not,
     # that is said and asked about first: launcher-forks.ps1.)
     if (-not (Confirm-Program)) { return }
+    # (The add-on for PlayStation pads, if it is turned on: laid beside that program where that is
+    # right, and said in one line. Whatever comes of it, the start goes on. launcher-update.ps1.)
+    if ($config.pad) { Set-Pad }
     # (The saves as they are before this session are kept first, launcher-saves.ps1. Whatever
     # comes of that, the start goes on.)
     Invoke-Backup
+    # (The folder of the save in use is looked at: one laid out with a level too many or too few is
+    # put right before the runtime is given it, and what cannot be is said. launcher-saves.ps1.)
+    if ($config.save) { $null = Repair-SaveShape $config.save }
     $a = Get-StartCommand
     # (Lossless Scaling, if asked for: opened before the game, which it then finds as a window.)
     if ($config.lossless) {

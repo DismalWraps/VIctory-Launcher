@@ -1927,7 +1927,8 @@ function Invoke-Fork($what) {
             $program = if ($e.rec -and $e.rec.dir) { Find-Program $e.rec.dir } else { $null }
             if ($program) { Start-NetChange $program ($what -eq 'unblock') }
         }
-        'remove' { if ($e.key -ne $script:forkKey) { $config.forks.Remove($e.key); $script:pick = ''; Save-Config; Show-Forks; Show-Fork } }
+        # (With a fork that is taken off the list goes the pad add-on's file the launcher laid in its folder: launcher-update.ps1.)
+        'remove' { if ($e.key -ne $script:forkKey) { if ($e.rec -and $e.rec.dir) { $null = Remove-PadUnder $e.rec.dir }; $config.forks.Remove($e.key); $script:pick = ''; Save-Config; Show-Forks; Show-Fork } }
         'uninstall' {
             $r = $e.rec
             # (Only a folder the launcher downloaded: a Git clone under the name it gave it.)
@@ -1939,6 +1940,8 @@ function Invoke-Fork($what) {
             $before = if ($ready -and (Test-Path -LiteralPath "$("$($r.dir)".TrimEnd('\')).old" -PathType Container)) { "$("$($r.dir)".TrimEnd('\')).old" } else { '' }
             if (-not (Show-Ask (T 'askUninstallTitle' @($e.name)) (T 'askUninstall' @($(if ($before) { "$($r.dir)`n$before" } else { $r.dir }), $e.name, "`n")) (T 'askUninstallYes') (T 'askNo'))) { return }
             $gone = $r.dir
+            # (The pad add-on's file in it goes with the folder; the folder is remembered for it no longer.)
+            $null = Remove-PadUnder $gone
             if ($e.key -eq $script:forkKey) { $ui.Runtime.Text = ''; Use-Runtime }
             $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepDelete' @($e.name); exe = $env:ComSpec; args = @('/c', 'rmdir', '/s', '/q', $gone); dir = $state; rec = $r; before = $before
                 then = {

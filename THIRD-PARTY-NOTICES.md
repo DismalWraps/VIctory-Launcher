@@ -57,3 +57,20 @@ Nothing of it is copied: it is C++ with Qt, and what follows it here is written 
 | The pinned commit in `Install-Fork` in `launcher-forks.ps1`: the commit fetched by its whole checksum, the checkout set to it, and nothing built where the checkout is not at it | `commit` in `core\Runner.h`; `RunnerInstall::fetchFrom` and `RunnerInstall::pinMismatch` in `core\RunnerInstall.cpp` |
 | `Get-Recommended`, `Get-RecommendedText` and `Get-CardMaker` in `launcher-forks.ps1`: one entry at most marked as recommended for this PC, from hints kept with the entries (the card's maker, a window of the card's memory, the PC's memory) compared with what was read of the PC, with the reason said | `recommendFor`, `recommendMinRamBytes`, `recommendMinVramBytes`, `recommendMaxVramBytes` and `recommendWhy` in `core\Runner.h`, `Runners::recommend` there, `HardwareInfo::read` in `core\HardwareInfo.cpp`, and `RunnerUi::recommendation` and `recommendedBadge` in `pages\RunnerUi.cpp`. The order among several that fit (the most hints, then the most card memory asked for, then the file's order) is this launcher's own, and so is recommending nothing where nothing fits |
 | `Get-WindowsBuild`, `Test-Windows10`, `Find-Agility` and `Get-AgilityNote` in `launcher-forks.ps1`: Windows' build read where a program's own manifest does not change it, builds below 22000 taken as Windows 10, and under Windows 10 the look for `D3D12Core.dll` beside a runtime's program, with a warning where it is missing | `Runners::windowsBuild` and `onWindows10` in `core\Runner.cpp`, `runtimeFile`, `runtimeHint` and `RunnerSpec::runtimeProblem` in `core\Runner.h` and `core\Runner.cpp`, `RunnerUi::runtimeWarning` in `pages\RunnerUi.cpp`. There the file's place is named for each runner; here it is looked for in the program's folder and one folder below, and nothing is copied (XSEmu's `copyPlacedRuntime` has no counterpart here) |
+
+## pad-bridge (VILauncher)
+
+The pad bridge of VILauncher (https://github.com/dazacode/vilauncher, its folder `pad-bridge`), at commit `675ef36936f6c86e3267d2bd0080bf116eb8d4f5`. GPL-3.0-or-later, the licence of this launcher too (see [LICENSE](LICENSE)). The copyright is its authors'.
+
+It is no part of the launcher's files and is not in this repository: it is an add-on that the launcher fetches on request, when "PlayStation pads as Xbox pads" is turned on for the first time and the question then is answered with yes. What is fetched is `pad-bridge-1.zip`, which hangs on this launcher's releases: `xinput1_4.dll`, built from that source unchanged, with its `LICENSE`, a `NOTICE.txt` and the source it was built from (`source/pad-bridge`). The launcher takes the archive only if its SHA-256 is `708487C1AEC1E9A9DC900D52EF05A3599B24AF6F494C5E0764F06D52C7501202`, and the DLL in it only if its SHA-256 is `39CEB6078EF93C943D74FA5AA6F41F2F577CEEECAE2A83D81FB863FFA88E2075`.
+
+The DLL is built with two libraries, whose notices are in the package:
+
+| Library | Version | Licence |
+| --- | --- | --- |
+| hidapi (the Rust crate, with the HIDAPI library it wraps) | 2.6.7 | MIT (the crate); HIDAPI itself under its BSD-style licence, one of the three it offers |
+| windows-sys | 0.59 | MIT or Apache-2.0 |
+
+(With them cfg-if and libc, MIT or Apache-2.0; the exact versions and checksums of all of them are in the package's `source/pad-bridge/Cargo.lock`.)
+
+What the launcher does with it is written anew here (`launcher-update.ps1`: the fetch, the checks, where the file is laid and when it is removed); no line of VILauncher's own launcher is used.

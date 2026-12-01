@@ -19,6 +19,23 @@
 # lines when a session starts. A folder put under saves\ by hand, or removed there, is seen when
 # the window comes to the front again and when the tab is shown (Update-Saves).
 #
+# A runtime looks for a title's saves in <data folder>\<the title's id>\saves. A save unpacked from
+# an archive often has one level too many (saves\<name>\<name>\<id>\saves), or lacks the level
+# named by the id (saves\<name>\saves): the runtime then finds nothing and begins a new game in a
+# save that is "in use". So the launcher looks at how a save's folder is laid out (Get-SaveShape:
+# the names of its folders, a few levels down, no file is read), and says what it finds in the
+# save's row and under its size. A folder with a level too many or too few is put right where
+# what belongs where is certain (Get-SaveFix, Repair-SaveShape): by itself when the save is
+# taken into use, before a start and after an import, and by the button "Fix" under the note.
+# The whole folder is copied to the backups first and can be brought back from the list there;
+# nothing is moved while a runtime runs, and a move that fails is taken back. Until it is put
+# right, the folder a start is given and the backup is made of is the one further down that
+# holds the title's saves (Get-SaveData). What cannot be known is said and not moved.
+#
+# A save goes out as an archive and comes in from one (Export-Save, Import-Save): out, the save
+# files alone, laid out as a runtime reads them; in, into a new save that is selected and not in
+# use, with every entry of the archive looked at before anything is unpacked.
+#
 # Before every start the saves of the fork chosen are kept (Invoke-Backup): what lies in a folder
 # `saves` of its data folder is copied to %LOCALAPPDATA%\VIctory-Launcher\save-backups\<fork>\
 # <yyyyMMdd-HHmmss>, with a manifest.json that names each file with its size and SHA-256. Nothing
@@ -60,6 +77,47 @@ foreach ($language in 'de', 'en') {
             savePicked = 'Hinweis: Diese Sitzung benutzt den Spielstand „{0}“. „{1}“ ist im Tab SPIELSTÄNDE nur ausgewählt, nicht in Verwendung.'
             saveFound = 'Spielstand gefunden: {0} (noch nicht in Verwendung)'
             saveGone = 'Der Spielstand „{0}“ ist nicht mehr da (sein Ordner fehlt): Der nächste Start benutzt „{1}“.'
+            sDeeper = 'Speicherstände im Unterordner'; sAbove = 'Ordner-Ebene fehlt'; sNoSaves = 'kein Speicherstand gefunden'; sSeveral = 'mehrere Ordner mit Speicherständen'; sUser = 'Ordner eines anderen Benutzers'; sStray = 'noch ein Speicherstand im Ordner'
+            sImport = 'Importieren (.zip)'; sImportTip = 'Einen als Zip gepackten Spielstand als neuen Spielstand auspacken. Er wird ausgewählt, nicht verwendet.'
+            sdExport = 'Exportieren (.zip)'; sdFix = 'Beheben'
+            sdDeeper = 'Die Speicherstände liegen hier im Unterordner „{0}“: Bis das behoben ist, übergibt der Launcher dem Spiel diesen Ordner.'
+            sdAbove = 'Hier findet das Spiel keinen Speicherstand: Es erwartet „{0}\<Titel-ID>\saves\{2}\<Konfiguration>\<Container>“, und {1}'
+            sdAtTitle = 'hier liegt „{0}“ direkt im Ordner.'; sdAtSaves = 'hier liegt der Ordner des Benutzers („{0}“) direkt im Ordner.'
+            sdAtUser = 'hier liegt der Ordner der Konfiguration („{0}“) direkt im Ordner.'; sdAtConfig = 'hier liegen die Container („{0}“ …) direkt im Ordner.'
+            sdFixCan = '„Beheben“ bringt den Ordner in Ordnung ({0}); vorher wird der ganze Ordner, wie er ist, zu den Sicherungen kopiert. Beim Verwenden und vor einem Start macht der Launcher das von selbst.'
+            sdFixCannot = 'Von selbst beheben kann der Launcher das nicht: {0}'
+            sdUser = 'Die Speicherstände liegen hier im Ordner eines anderen Benutzers ({0}). Die Laufzeit liest nur den Ordner „{1}“: Das Spiel findet also keinen und beginnt von vorn. Der Launcher benennt den Ordner nicht von selbst um.'
+            sdStray = 'In diesem Ordner liegt noch ein Speicherstand ({0}), den das Spiel nicht liest: Es liest den im Ordner „{1}“. Der Launcher legt die beiden nicht zusammen; welcher gelten soll, entscheidest du.'
+            fixMove = '{0} → {1}'; fixMore = 'und {0} weitere'
+            fixWhyConfig = 'Der Ordner der Konfiguration fehlt, und wie er heißt, steht nirgends in den Containern.'
+            fixWhyTitle = 'Die ID des Titels ist nicht bekannt. Wähle im Tab „Spielen“ das Spiel: Dann kennt der Launcher sie.'
+            fixWhyTitleId = '(In deinem Spielstand „{1}“ heißt der Ordner „{0}“.)'
+            fixWhyTitles = 'Das gewählte Spiel hat die ID {0}, in diesem Ordner liegt aber schon ein Ordner für {1}. Zu welchem Titel die Speicherstände gehören, ist damit nicht sicher.'
+            fixWhyLong = '„{0}“ läge danach in einem Pfad von {1} Zeichen, mehr als Windows annimmt. Gib dem Spielstand einen kürzeren Namen.'
+            fixWhyGame = 'Der Ordner liegt im Ordner des Spiels, und dort ändert der Launcher nie etwas.'
+            fixWhyBig = 'Der Ordner ist mit {0:n0} Dateien ({1}) zu groß, um ihn vorher von selbst zu kopieren.'
+            fixNotOk = 'Nach dem Verschieben war der Ordner nicht so aufgebaut, wie das Spiel ihn liest.'
+            saveWrong = 'Spielstand „{0}“: {1}'
+            fixRuns = 'Spielstand „{0}“: Sein Ordner ist nicht so aufgebaut, wie das Spiel ihn liest. Solange eine Laufzeit läuft, ändert der Launcher daran nichts; er behebt es beim nächsten Verwenden oder vor dem nächsten Start.'
+            fixDone = 'Spielstand „{0}“ in Ordnung gebracht: {1}. Der Ordner, wie er vorher war, liegt als Kopie in {2}'
+            fixNoCopy = '! Der Spielstand „{0}“ wurde nicht in Ordnung gebracht: Die Kopie davor ist nicht gelungen ({1}). Nichts wurde verschoben.'
+            fixFailed = '! Der Spielstand „{0}“ wurde nicht in Ordnung gebracht: {1} Alles liegt wieder, wie es war.'
+            fixStuck = '! Der Spielstand „{0}“ wurde nicht in Ordnung gebracht: {1} Auch das Zurücklegen ist nicht ganz gelungen ({2}). Der Ordner, wie er vorher war, liegt als Kopie in {3}'
+            zipFilter = 'Zip-Archiv (*.zip)|*.zip'; exportPick = 'Spielstand exportieren'; importPick = 'Spielstand importieren'
+            exportDone = 'Spielstand „{0}“ exportiert: {1:n0} Dateien ({2}) nach {3}'
+            exportNone = 'Spielstand „{0}“: Es gibt nichts zu exportieren (kein Speicherstand an der Stelle, an der das Spiel ihn liest).'
+            exportFailed = '! Der Spielstand „{0}“ wurde nicht exportiert: {1}'
+            importDone = 'Spielstand importiert: {0} ({1:n0} Dateien, {2}). Er ist ausgewählt, nicht in Verwendung.'
+            importFailed = '! „{0}“ wurde nicht importiert: {1} Nichts wurde ausgepackt.'
+            importBadEntry = 'Der Eintrag „{0}“ des Archivs führt aus dem Ordner des Spielstands hinaus oder heißt, wie unter Windows keine Datei heißen darf.'
+            importLong = 'Der Eintrag „{0}“ läge in einem Pfad von {1} Zeichen, mehr als Windows annimmt. Gib dem Archiv einen kürzeren Namen.'
+            importBig = 'Das Archiv enthält mehr, als ein Spielstand haben kann (mehr als {0:n0} Dateien oder {1}).'
+            importNone = 'Das Archiv enthält keine Dateien.'
+            restoreWhole = '  ·  ganzer Ordner von „{0}“, vor dem Beheben'
+            askRestoreWhole = 'Der ganze Ordner des Spielstands „{0}“ kommt zurück, wie diese Kopie ihn hat ({1:n0} Dateien, {2}):{5}{3}{5}{5}Was dort jetzt liegt, wird zuerst nach{5}{4}{5}verschoben. Ersetzt wird erst, wenn jede Datei der Kopie kopiert und mit ihrer Prüfsumme verglichen ist.'
+            restoreWholeDone = 'Ordner des Spielstands „{0}“ zurückgeholt (Kopie vom {1}, {2:n0} Dateien). Was dort lag, liegt jetzt in {3}'
+            sdNoSaves = 'In diesem Ordner wurde kein Speicherstand gefunden: Das Spiel beginnt darin von vorn.'
+            sdSeveral = 'In diesem Ordner liegen mehrere Ordner mit Speicherständen ({0}): Welcher gemeint ist, kann der Launcher nicht wissen, und er übergibt den Ordner selbst. Darin findet das Spiel keinen Speicherstand und beginnt von vorn. Lass nur einen davon in diesem Spielstand.'
             hBackup = 'SICHERUNG VOR JEDEM START'; backup = 'Spielstände vor jedem Start sichern'
             backupTag = 'Bevor eine Sitzung beginnt, werden die Speicherstände des gewählten Forks nach {0} kopiert, mit einer Liste ihrer Prüfsummen (SHA-256); die Kopie wird danach noch einmal gelesen und verglichen. Sind sie seit der letzten Sicherung unverändert, wird nichts kopiert. Zurückgeholt wird eine Sicherung darunter, bei beendetem Spiel.'
             hRestore = 'SICHERUNG ZURÜCKHOLEN'
@@ -107,6 +165,47 @@ foreach ($language in 'de', 'en') {
             savePicked = 'Note: this session uses the save "{0}". "{1}" is only selected on the SAVES tab, not in use.'
             saveFound = 'Save found: {0} (not in use yet)'
             saveGone = 'The save "{0}" is not there any more (its folder is gone): the next start uses "{1}".'
+            sDeeper = 'saves in a subfolder'; sAbove = 'a folder level is missing'; sNoSaves = 'no saved game found'; sSeveral = 'several folders with saves'; sUser = 'another user''s folder'; sStray = 'one more saved game in the folder'
+            sImport = 'Import (.zip)'; sImportTip = 'Unpack a save packed as a zip into a new save. It is selected, not in use.'
+            sdExport = 'Export (.zip)'; sdFix = 'Fix'
+            sdDeeper = 'The game''s saves lie in the subfolder "{0}" here: until that is put right, the launcher passes that folder to the game.'
+            sdAbove = 'The game will find no saved game here: it expects "{0}\<title id>\saves\{2}\<configuration>\<container>", and {1}'
+            sdAtTitle = 'here "{0}" lies directly in the folder.'; sdAtSaves = 'here the user''s folder ("{0}") lies directly in the folder.'
+            sdAtUser = 'here the configuration''s folder ("{0}") lies directly in the folder.'; sdAtConfig = 'here the containers ("{0}" …) lie directly in the folder.'
+            sdFixCan = '"Fix" puts the folder right ({0}); the whole folder as it is now is copied to the backups first. When the save is taken into use, and before a start, the launcher does this by itself.'
+            sdFixCannot = 'The launcher cannot put this right by itself: {0}'
+            sdUser = 'The saved games here lie in another user''s folder ({0}). The runtime reads only the folder "{1}": so the game finds none and begins a new one. The launcher does not rename the folder by itself.'
+            sdStray = 'There is one more saved game in this folder ({0}) that the game does not read: it reads the one in the folder "{1}". The launcher does not put the two together; which one is to hold is yours to decide.'
+            fixMove = '{0} → {1}'; fixMore = 'and {0} more'
+            fixWhyConfig = 'The configuration''s folder is missing, and nothing in the containers says how it is named.'
+            fixWhyTitle = 'The title''s id is not known. Choose the game on the Play tab: then the launcher knows it.'
+            fixWhyTitleId = '(In your save "{1}" that folder is named "{0}".)'
+            fixWhyTitles = 'The game chosen has the id {0}, but this folder already holds a folder for {1}. Which title the saved games belong to is not certain then.'
+            fixWhyLong = '"{0}" would then lie in a path of {1} signs, more than Windows takes. Give the save a shorter name.'
+            fixWhyGame = 'The folder lies in the game''s folder, and the launcher never changes anything there.'
+            fixWhyBig = 'With {0:n0} files ({1}) the folder is too large to be copied by itself first.'
+            fixNotOk = 'After the move the folder was not laid out as the game reads it.'
+            saveWrong = 'Save "{0}": {1}'
+            fixRuns = 'Save "{0}": its folder is not laid out as the game reads it. While a runtime runs the launcher changes nothing in it; it puts it right when the save is next taken into use, or before the next start.'
+            fixDone = 'Save "{0}" put right: {1}. The folder as it was before lies as a copy in {2}'
+            fixNoCopy = '! The save "{0}" was not put right: the copy before it did not work ({1}). Nothing was moved.'
+            fixFailed = '! The save "{0}" was not put right: {1} Everything is as it was again.'
+            fixStuck = '! The save "{0}" was not put right: {1} Putting it back did not wholly work either ({2}). The folder as it was before lies as a copy in {3}'
+            zipFilter = 'Zip archive (*.zip)|*.zip'; exportPick = 'Export a save'; importPick = 'Import a save'
+            exportDone = 'Save "{0}" exported: {1:n0} files ({2}) to {3}'
+            exportNone = 'Save "{0}": there is nothing to export (no saved game where the game reads it).'
+            exportFailed = '! The save "{0}" was not exported: {1}'
+            importDone = 'Save imported: {0} ({1:n0} files, {2}). It is selected, not in use.'
+            importFailed = '! "{0}" was not imported: {1} Nothing was unpacked.'
+            importBadEntry = 'The archive''s entry "{0}" leads out of the save''s folder, or is named as no file may be named under Windows.'
+            importLong = 'The entry "{0}" would lie in a path of {1} signs, more than Windows takes. Give the archive a shorter name.'
+            importBig = 'The archive holds more than a save can (more than {0:n0} files or {1}).'
+            importNone = 'The archive holds no files.'
+            restoreWhole = '  ·  whole folder of "{0}", before the fix'
+            askRestoreWhole = 'The whole folder of the save "{0}" comes back as this copy has it ({1:n0} files, {2}):{5}{3}{5}{5}What is there now is moved to{5}{4}{5}first. It is replaced only when every file of the copy has been copied and compared with its checksum.'
+            restoreWholeDone = 'Folder of the save "{0}" brought back (copy of {1}, {2:n0} files). What was there now lies in {3}'
+            sdNoSaves = 'No saved game was found in this folder: the game will begin a new one in it.'
+            sdSeveral = 'Several folders in here hold saved games ({0}): the launcher cannot tell which one is meant, and passes the folder itself. The game finds no saved game in it and begins a new one. Leave only one of them in this save.'
             hBackup = 'BACKUP BEFORE EACH START'; backup = 'Back up the saves before each start'
             backupTag = 'Before a session begins, the save files of the fork chosen are copied to {0}, with a list of their checksums (SHA-256); the copy is then read once more and compared. If they are unchanged since the last backup, nothing is copied. A backup is brought back below, with the game closed.'
             hRestore = 'BRING A BACKUP BACK'
@@ -149,6 +248,460 @@ function Get-SaveSub($dir) {
     $i = Get-SaveInfo $dir
     if (-not $i.files) { return T 'sEmpty' }
     T 'sSub' @((T 'sMb' @($i.bytes / 1MB)), $i.last.ToString((T 'date')))
+}
+# ---- How a save's folder is laid out ----
+# A runtime of this family keeps a title's saves in
+#   <data folder>\<title id>\saves\<user>\<configuration>\<container>~<hash>\v<N>\{0, 1, ..., manifest}
+# <title id> is the title's id from its MicrosoftGame.config (eight signs of 0-9 and A-F); <user>
+# is one and the same in every runtime (sixteen such signs: $script:saveUser); <configuration> is
+# the service configuration the title itself names (a GUID's text, or `default`); a container is
+# a folder with its versions (v1, v2, ...) in it. Beside `saves` the title's folder holds what
+# else the runtime keeps of the title (storage, temp, its logs).
+$script:saveUser = '0009000000000001'
+# The names of the folders in `$dir` (none where it cannot be read).
+function Get-SubNames($dir) { try { @([IO.Directory]::GetDirectories("$dir") | ForEach-Object { [IO.Path]::GetFileName($_) }) } catch { @() } }
+# The folders in `$dir` that are named as a title's id is and have a folder `saves` in them:
+# their names. Where there is one, `$dir` is laid out as a runtime looks for a title's saves.
+function Get-SaveTitles($dir) {
+    @(Get-SubNames $dir | Where-Object { $_ -match '^[0-9A-Fa-f]{8}$' -and [IO.Directory]::Exists([IO.Path]::Combine("$dir", $_, 'saves')) } | Sort-Object)
+}
+# The users' folders in the folder `$saves` that hold a save (a configuration's folder with a
+# container in it): their names.
+function Get-SaveUsers($saves) {
+    foreach ($user in @(Get-SubNames $saves | Where-Object { $_ -match '^[0-9A-Fa-f]{16}$' } | Sort-Object)) {
+        $at = [IO.Path]::Combine("$saves", $user)
+        foreach ($config in @(Get-SubNames $at)) {
+            if (@(Get-SubNames ([IO.Path]::Combine($at, $config)) | Where-Object { $_ -notlike '*.gone' }).Count) { $user; break }
+        }
+    }
+}
+# The containers in `$dir`, as a runtime names them: folders <name>~<sixteen signs> with a version in them.
+function Get-SaveContainers($dir) {
+    @(Get-SubNames $dir | Where-Object { $_ -match '~[0-9A-Fa-f]{16}$' -and @(Get-SubNames ([IO.Path]::Combine("$dir", $_)) | Where-Object { $_ -match '^v[1-9][0-9]*$' }).Count } | Sort-Object)
+}
+# How the folder `$dir` of a save is laid out, and which folder a runtime has to be given for it.
+# Its `kind`:
+#   ok       it has a title's folder with `saves` in it (`titles`), where a runtime looks;
+#   user     that, but the saves in it lie in another user's folder than the one a runtime reads
+#            (`users`): the game finds none of them;
+#   empty    no file anywhere in it (a save to begin a new game in);
+#   deeper   a title's folder lies further down, at most three levels (`inner`: the way to the
+#            folder it lies in): the save was unpacked with a level too many;
+#   above    levels are missing at the top: the folder itself is what a title's folder is (`level`
+#            'title': `saves` lies in it with a user's folder in that), or what `saves` is ('saves':
+#            a user's folder with saves lies in it), or what a user's folder is ('user': a
+#            configuration's folder with containers), or what a configuration's folder is
+#            ('config': containers). `sign` is the folder in it that shows that, `items` what
+#            belongs one level up;
+#   several  more than one place in it holds saves and none of them is where a runtime looks
+#            (`found`): which is meant cannot be known;
+#   none     there are files in it, and it is none of these.
+# A title's folder that lies where a runtime looks and holds no save yet does not count against
+# a place elsewhere in the folder that does hold some: a start with a folder laid out wrongly
+# makes such a one (`fresh`). Where both hold saves, the folder is `ok` (that is what the game
+# reads), and the other places are named in `strays`.
+# `data` is the folder to pass: for `deeper` the one further down, for every other kind `$dir`
+# as it was given (so what is laid out rightly, and what holds nothing a runtime would find, is
+# passed as it always was).
+# Only the names of folders are looked at, never a file's contents, and of the folders further
+# down no more than a few hundred: a folder someone put there by hand may hold anything, and
+# this is asked each time the list is drawn.
+function Get-SaveShape($dir) {
+    $shape = @{ kind = 'none'; data = "$dir"; inner = ''; titles = @(); found = @(); level = ''; sign = ''; items = @(); users = @(); fresh = $false; strays = @() }
+    $root = "$dir".TrimEnd('\')
+    if (-not [IO.Directory]::Exists($root)) { $shape.kind = 'empty'; return $shape }
+    # Where a runtime looks: the titles' folders, and the users' folders in them that hold a save.
+    $titles = @(Get-SaveTitles $root)
+    $users = @(foreach ($title in $titles) { Get-SaveUsers ([IO.Path]::Combine($root, $title, 'saves')) }) | Select-Object -Unique
+    $users = @($users)
+    if (-not $titles.Count) {
+        # (Whether there is any file: the look ends at the first one, and is closed there, since a
+        # folder that is still being looked through cannot be renamed. One that cannot be looked
+        # for is taken as there.)
+        $any = $true
+        try {
+            $files = [IO.Directory]::EnumerateFiles($root, '*', 'AllDirectories').GetEnumerator()
+            try { $any = $files.MoveNext() } finally { $files.Dispose() }
+        } catch { }
+        if (-not $any) { $shape.kind = 'empty'; return $shape }
+    }
+    # Elsewhere in it. Further down: the folders one, two and three levels down that are laid out
+    # as a runtime looks for them (what lies in such a one, and in a title's folder, is not looked at).
+    $places = @(); $level = @($root); $left = 400
+    for ($depth = 1; $depth -le 3 -and $level.Count -and $left -gt 0; $depth++) {
+        $next = @()
+        foreach ($folder in $level) {
+            foreach ($name in @(Get-SubNames $folder)) {
+                if ($depth -eq 1 -and $titles -contains $name) { continue }
+                if ($left -le 0) { break }
+                $left--
+                $one = [IO.Path]::Combine($folder, $name)
+                $in = @(Get-SaveTitles $one)
+                if (-not $in.Count) { $next += $one; continue }
+                $held = @(foreach ($title in $in) { Get-SaveUsers ([IO.Path]::Combine($one, $title, 'saves')) }) | Select-Object -Unique
+                $places += @{ kind = 'deeper'; dir = $one; way = $one.Substring($root.Length + 1); titles = $in; users = @($held); holds = [bool]@($held).Count }
+            }
+        }
+        $level = $next
+    }
+    # And the folder itself, where it is what lies one or more levels further down in a save.
+    $in = @(Get-SubNames ([IO.Path]::Combine($root, 'saves')) | Where-Object { $_ -match '^[0-9A-Fa-f]{16}$' })
+    if ($in.Count) { $places += @{ kind = 'above'; level = 'title'; way = 'saves'; items = @(); holds = [bool]@(Get-SaveUsers ([IO.Path]::Combine($root, 'saves'))).Count } }
+    else {
+        $held = @(Get-SaveUsers $root)
+        if ($held.Count) { $places += @{ kind = 'above'; level = 'saves'; way = $held[0]; items = $held; holds = $true } }
+        else {
+            $configs = @(Get-SubNames $root | Where-Object { ($_ -match '^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$' -or $_ -eq 'default') -and @(Get-SaveContainers ([IO.Path]::Combine($root, $_))).Count } | Sort-Object)
+            if ($configs.Count) { $places += @{ kind = 'above'; level = 'user'; way = $configs[0]; items = $configs; holds = $true } }
+            else {
+                $containers = @(Get-SaveContainers $root)
+                if ($containers.Count) { $places += @{ kind = 'above'; level = 'config'; way = $containers[0]; items = $containers; holds = $true } }
+            }
+        }
+    }
+    $holders = @($places | Where-Object { $_.holds })
+    if ($titles.Count -and $users.Count) {
+        $shape.kind = $(if ($users -contains $script:saveUser) { 'ok' } else { 'user' })
+        $shape.titles = $titles; $shape.users = $users; $shape.strays = @($holders | ForEach-Object { $_.way } | Sort-Object)
+        return $shape
+    }
+    # (Places that hold saves go before places that only look like one.)
+    $pick = @(if ($holders.Count) { $holders } elseif (-not $titles.Count) { $places })
+    if ($pick.Count -gt 1) { $shape.kind = 'several'; $shape.found = @($pick | ForEach-Object { $_.way } | Sort-Object); return $shape }
+    if ($pick.Count -eq 1) {
+        $place = $pick[0]
+        $shape.kind = $place.kind; $shape.fresh = [bool]$titles.Count; $shape.found = @($place.way)
+        if ($place.kind -eq 'deeper') { $shape.data = $place.dir; $shape.inner = $place.way; $shape.titles = $place.titles; $shape.users = $place.users }
+        else { $shape.level = $place.level; $shape.sign = $place.way; $shape.items = @($place.items); $shape.titles = $titles }
+        return $shape
+    }
+    if ($titles.Count) { $shape.kind = 'ok'; $shape.titles = $titles }
+    $shape
+}
+# The folder a runtime is given for the launcher's save `$name`: the save's own folder, or the
+# one in it that holds the title's saves.
+function Get-SaveData($name) { (Get-SaveShape (Join-Path $savesDir "$name")).data }
+# How the folder of the save `$name` is put right, where it is `deeper` or `above` (`$shape`):
+# whether that `can` be done (and `why` not), and what is moved, each way from the save's folder
+# on: `aside` (a title's folder that a start made where a runtime looks, and that holds no save:
+# renamed, with the time in its name, so that the one with the saves can take its place), the
+# levels to `make`, the `moves` (from, to), and the `wrappers` that are removed if they are left
+# empty. `text` says the moves.
+# A level that is missing is built only from names that are certain: the title's id is the one of
+# the game chosen (its MicrosoftGame.config), or the one a start has already made a folder of in
+# this save; the user's folder is the one every runtime reads. The configuration's name is the
+# title's own and is written nowhere else: containers that lie in the save's folder without it
+# cannot be put right here.
+function Get-SaveFix($name, $shape, [datetime]$now = (Get-Date)) {
+    $fix = @{ can = $false; why = ''; aside = @(); make = ''; moves = @(); wrappers = @(); text = '' }
+    $root = (Join-Path $savesDir "$name").TrimEnd('\')
+    $stamp = $now.ToString('yyyyMMdd-HHmmss', $inv)
+    if ($shape.kind -eq 'deeper') {
+        foreach ($title in @($shape.titles)) {
+            if (Test-Path -LiteralPath ([IO.Path]::Combine($root, $title))) { $fix.aside += @{ from = $title; to = "$title.before-fix-$stamp" } }
+            $fix.moves += @{ from = "$($shape.inner)\$title"; to = $title }
+        }
+        $way = "$($shape.inner)"; while ($way) { $fix.wrappers += $way; $way = "$([IO.Path]::GetDirectoryName($way))" }
+    } elseif ($shape.kind -eq 'above') {
+        if ($shape.level -eq 'config') { $fix.why = T 'fixWhyConfig'; return $fix }
+        $id = "$((Get-GameTitle).id)".Trim().ToUpperInvariant(); if ($id -notmatch '^[0-9A-F]{8}$') { $id = '' }
+        $here = @($shape.titles)
+        if ($id -and $here.Count -and $here -notcontains $id) { $fix.why = T 'fixWhyTitles' @($id, ($here -join ', ')); return $fix }
+        if (-not $id -and $here.Count -eq 1) { $id = $here[0] }
+        if (-not $id) {
+            # (Which id the launcher's other saves have, where they have one and the same: said, not taken.)
+            $ids = @(); $from = ''
+            foreach ($other in @(Get-Saves | Where-Object { $_ -ne $name })) {
+                foreach ($title in @((Get-SaveShape (Join-Path $savesDir $other)).titles)) { if ($ids -notcontains $title) { $ids += $title; if (-not $from) { $from = $other } } }
+            }
+            $fix.why = (T 'fixWhyTitle') + $(if ($ids.Count -eq 1) { ' ' + (T 'fixWhyTitleId' @($ids[0], $from)) } else { '' })
+            return $fix
+        }
+        $fix.make = switch ($shape.level) { 'title' { $id } 'saves' { "$id\saves" } default { "$id\saves\$($script:saveUser)" } }
+        $items = if ($shape.level -eq 'title') { @([IO.Directory]::GetFileSystemEntries($root) | ForEach-Object { [IO.Path]::GetFileName($_) } | Where-Object { $_ -ne $id } | Sort-Object) } else { @($shape.items) }
+        if (Test-Path -LiteralPath ([IO.Path]::Combine($root, $id))) { $fix.aside += @{ from = $id; to = "$id.before-fix-$stamp" } }
+        # (A path that would grow longer than Windows takes is not begun.)
+        $longest = ''
+        foreach ($item in $items) {
+            $at = [IO.Path]::Combine($root, $item)
+            foreach ($path in @($at) + @($(if ([IO.Directory]::Exists($at)) { try { [IO.Directory]::GetFileSystemEntries($at, '*', 'AllDirectories') } catch { } }))) { if ("$path".Length -gt $longest.Length) { $longest = "$path" } }
+            $fix.moves += @{ from = $item; to = "$($fix.make)\$item" }
+        }
+        if ($longest.Length + $fix.make.Length + 1 -ge 260) { $fix.why = T 'fixWhyLong' @($longest.Substring($root.Length + 1), ($longest.Length + $fix.make.Length + 1)); return $fix }
+    } else { return $fix }
+    $fix.can = $true
+    $said = @(@($fix.aside) + @($fix.moves) | ForEach-Object { T 'fixMove' @($_.from, $_.to) })
+    $fix.text = $(if ($said.Count -gt 6) { (@($said[0..4]) -join '; ') + '; ' + (T 'fixMore' @($said.Count - 5)) } else { $said -join '; ' })
+    $fix
+}
+# What the tab says under a save's size of how its folder is laid out ('' where it is as a
+# runtime looks for it, or empty): what is wrong, which folder the game is given, and for a
+# folder that can be put right (`$fix`: Get-SaveFix) that it can, else why not.
+function Get-SaveNote($name, $shape, $fix = $null) {
+    $said = ''
+    if ($shape.kind -eq 'deeper') { $said = T 'sdDeeper' @($shape.inner) }
+    elseif ($shape.kind -eq 'above') { $said = T 'sdAbove' @($name, (T "sdAt$($shape.level)" @($shape.sign)), $script:saveUser) }
+    elseif ($shape.kind -eq 'none') { return T 'sdNoSaves' }
+    elseif ($shape.kind -eq 'several') { return T 'sdSeveral' @(@($shape.found) -join ', ') }
+    elseif ($shape.kind -eq 'user') { $said = T 'sdUser' @((@($shape.users) -join ', '), $script:saveUser) }
+    if ($shape.kind -in 'ok', 'user') { return ("$said " + $(if (@($shape.strays).Count) { T 'sdStray' @((@($shape.strays) -join ', '), (@($shape.titles) -join ', ')) } else { '' })).Trim() }
+    if (-not $said) { return '' }
+    if (-not $fix) { $fix = Get-SaveFix $name $shape }
+    "$said " + $(if ($fix.can) { T 'sdFixCan' @($fix.text) } else { T 'sdFixCannot' @($fix.why) })
+}
+# Every file under the folder `$data`, as paths from it on; and every folder under it.
+function Get-AllFiles($data) {
+    try { $data = [IO.Path]::GetFullPath("$data").TrimEnd('\') } catch { return }
+    if (-not [IO.Directory]::Exists($data)) { return }
+    [IO.Directory]::GetFiles($data, '*', 'AllDirectories') | ForEach-Object { $_.Substring($data.Length + 1) } | Sort-Object
+}
+function Get-AllFolders($data) {
+    try { $data = [IO.Path]::GetFullPath("$data").TrimEnd('\') } catch { return }
+    if (-not [IO.Directory]::Exists($data)) { return }
+    [IO.Directory]::GetDirectories($data, '*', 'AllDirectories') | ForEach-Object { $_.Substring($data.Length + 1) } | Sort-Object
+}
+# Where the copies of the whole folder of the save `$name` lie (made before its folder is put
+# right): among the backups, in a folder named by the save, with a few signs of its name's
+# checksum behind it to tell two names apart that are written alike there.
+function Get-WholePlace($name) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $mark = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes("$name".ToLowerInvariant())), 0, 4).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+    Join-Path $backupsDir ("save-" + (("$name" -replace '[^A-Za-z0-9_.-]+', '-').Trim('-')) + "-$mark")
+}
+# The folder of the save `$name` put back as the copy `$backup` has it (one of Get-Backups, made
+# of the whole folder): its files are copied to a folder beside the saves and each compared with
+# the size and SHA-256 its manifest names; only when all match does the folder that is there now
+# go to the deleted saves (with the time in its name, as a deleted save does) and the copy take
+# its place. What came of it: `state` ('done' or 'failed', with `why`), how many `files`, and
+# where the folder from before went (`aside`).
+function Restore-SaveFolder($backup, $name, [datetime]$now = (Get-Date)) {
+    $result = @{ state = 'failed'; files = 0; why = ''; aside = '' }
+    $stamp = $now.ToString('yyyyMMdd-HHmmss', $inv)
+    $target = Join-Path $savesDir "$name"; $stage = Join-Path $savesGone ".restoring $name $stamp"; $moved = ''
+    try {
+        if (-not "$name" -or "$name".IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0) { throw (T 'restoreGone' @("$($backup.name)")) }
+        [void][IO.Directory]::CreateDirectory($stage)
+        $unfit = [IO.Path]::GetInvalidFileNameChars()
+        foreach ($f in @($backup.files)) {
+            $parts = @("$($f.path)" -split '[\\/]')
+            if (@($parts | Where-Object { -not "$_".Trim() -or "$_".Trim('.') -eq '' -or "$_".IndexOfAny($unfit) -ge 0 }).Count) { throw (T 'restoreBadPath' @("$($f.path)")) }
+            $to = [IO.Path]::Combine($stage, ($parts -join '\'))
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
+            [IO.File]::Copy([IO.Path]::Combine("$($backup.dir)", ($parts -join '\')), $to)
+            if ((New-Object IO.FileInfo $to).Length -ne [long]$f.size -or (Get-Sha256 $to) -ne "$($f.sha256)".ToLowerInvariant()) { throw (T 'restoreBad' @("$($f.path)")) }
+        }
+        foreach ($folder in @($backup.folders)) {
+            $parts = @("$folder" -split '[\\/]')
+            if (@($parts | Where-Object { -not "$_".Trim() -or "$_".Trim('.') -eq '' -or "$_".IndexOfAny($unfit) -ge 0 }).Count) { continue }
+            [void][IO.Directory]::CreateDirectory([IO.Path]::Combine($stage, ($parts -join '\')))
+        }
+        if ([IO.Directory]::Exists($target)) {
+            $aside = Join-Path $savesGone "$name $stamp"; $n = 1
+            while (Test-Path -LiteralPath $aside) { $n++; $aside = Join-Path $savesGone "$name $stamp-$n" }
+            [IO.Directory]::Move($target, $aside); $moved = $aside
+        }
+        [IO.Directory]::Move($stage, $target)
+        $result.state = 'done'; $result.files = @($backup.files).Count; $result.aside = $moved
+    } catch {
+        $why = $_.Exception; while ($why.InnerException) { $why = $why.InnerException }
+        $result.why = "$($why.Message)".Trim()
+        try { if ($moved -and -not [IO.Directory]::Exists($target)) { [IO.Directory]::Move($moved, $target); $moved = '' } } catch { }
+        $result.aside = $moved
+        try { if ([IO.Directory]::Exists($stage)) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop } } catch { }
+    }
+    $result
+}
+# The folder of the save `$name` put right, where it is laid out with a level too many or too
+# few and that can be done (Get-SaveFix). Not while a runtime runs, never under the game's
+# folder, and nothing outside the save's own folder is touched. First the whole folder as it is
+# is copied to the backups (Backup-Saves, read again and compared as every backup is; it is
+# listed on the tab with the save selected and can be brought back there); a copy that fails
+# stops it there. Then the folders are moved, each a rename. After that the folder has to be laid
+# out as a runtime reads it: if it is not, or a move fails, every move is taken back, and where
+# the folder is then not as its copy has it, it is put back from the copy. One line and one entry
+# in the history say what was moved.
+# Of a folder that is not laid out so and cannot be put right, the line says what is wrong.
+# What came of it: `state` ('nothing': nothing to do, or nothing may be written; 'fixed';
+# 'cannot'; 'running'; 'failed') and the `shape` the folder has afterwards.
+function Repair-SaveShape($name) {
+    $dir = Join-Path $savesDir "$name"
+    $shape = Get-SaveShape $dir
+    $result = @{ state = 'nothing'; shape = $shape }
+    # (A picture or a printed line writes nothing.)
+    if (-not "$name" -or -not $keep) { return $result }
+    if ($shape.kind -notin 'deeper', 'above') {
+        $note = Get-SaveNote $name $shape
+        if ($note) { Say (T 'saveWrong' @($name, $note)) }
+        return $result
+    }
+    if (Test-Running) { Say (T 'fixRuns' @($name)); $result.state = 'running'; return $result }
+    $fix = Get-SaveFix $name $shape
+    if ($fix.can -and (Test-Within $dir (Get-Game))) { $fix.can = $false; $fix.why = T 'fixWhyGame' }
+    if ($fix.can) { $info = Get-SaveInfo $dir; if ($info.files -gt 20000 -or $info.bytes -gt 2GB) { $fix.can = $false; $fix.why = T 'fixWhyBig' @($info.files, (T 'sMb' @($info.bytes / 1MB))) } }
+    if (-not $fix.can) { Say (T 'saveWrong' @($name, (Get-SaveNote $name $shape $fix))); $result.state = 'cannot'; return $result }
+    $root = [IO.Path]::GetFullPath($dir).TrimEnd('\'); $place = Get-WholePlace $name
+    $made = Backup-Saves $root $place ([int]$config.backupKeep) '' (Get-Date) '' $name
+    if ($made.state -eq 'failed') { Say (T 'fixNoCopy' @($name, $made.why)); $result.state = 'failed'; return $result }
+    $backup = if ($made.name) { @(Get-Backups $place | Where-Object { $_.name -eq $made.name }) | Select-Object -First 1 } else { $null }
+    $done = @(); $why = ''
+    try {
+        $move = { param($from, $to)
+            $a = [IO.Path]::Combine($root, $from); $b = [IO.Path]::Combine($root, $to)
+            if ([IO.Directory]::Exists($a)) { [IO.Directory]::Move($a, $b) } else { [IO.File]::Move($a, $b) }
+            @{ what = 'move'; from = $a; to = $b } }
+        foreach ($one in $fix.aside) { $done += & $move $one.from $one.to }
+        $at = $root
+        foreach ($part in @("$($fix.make)" -split '\\' | Where-Object { $_ })) { $at = [IO.Path]::Combine($at, $part); if (-not [IO.Directory]::Exists($at)) { [void][IO.Directory]::CreateDirectory($at); $done += @{ what = 'made'; dir = $at } } }
+        foreach ($one in $fix.moves) { $done += & $move $one.from $one.to }
+        foreach ($wrapper in $fix.wrappers) {
+            $at = [IO.Path]::Combine($root, $wrapper)
+            if ([IO.Directory]::Exists($at) -and -not @([IO.Directory]::GetFileSystemEntries($at)).Count) { [IO.Directory]::Delete($at); $done += @{ what = 'gone'; dir = $at } }
+        }
+        $after = Get-SaveShape $dir
+        if ($after.kind -notin 'ok', 'user') { throw (T 'fixNotOk') }
+        $result.shape = $after
+    } catch {
+        $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }
+        $why = "$($e.Message)".Trim(); if (-not $why) { $why = "$e" }
+    }
+    if (-not $why) {
+        Say (T 'fixDone' @($name, $fix.text, $(if ($backup) { $backup.dir } else { '-' })))
+        Add-History 'save' 'hSaveFix' @($name, $fix.text)
+        $note = Get-SaveNote $name $result.shape
+        if ($note) { Say (T 'saveWrong' @($name, $note)) }
+        $result.state = 'fixed'
+        return $result
+    }
+    # The way back: every move taken back, the last one first.
+    $stuck = ''
+    for ($i = $done.Count - 1; $i -ge 0; $i--) {
+        $one = $done[$i]
+        try {
+            if ($one.what -eq 'move') { if ([IO.Directory]::Exists($one.to)) { [IO.Directory]::Move($one.to, $one.from) } else { [IO.File]::Move($one.to, $one.from) } }
+            elseif ($one.what -eq 'made') { if ([IO.Directory]::Exists($one.dir) -and -not @([IO.Directory]::GetFileSystemEntries($one.dir)).Count) { [IO.Directory]::Delete($one.dir) } }
+            else { [void][IO.Directory]::CreateDirectory($one.dir) }
+        } catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; $stuck = "$($e.Message)".Trim() }
+    }
+    # (Whether it is as its copy has it: the same files of the same sizes. If not, the copy is brought back whole.)
+    if ($backup) {
+        $now = @{}; foreach ($path in @(Get-AllFiles $root)) { $now["$path".ToLowerInvariant()] = (New-Object IO.FileInfo ([IO.Path]::Combine($root, $path))).Length }
+        $same = $now.Count -eq @($backup.files).Count
+        foreach ($f in @($backup.files)) { if ($now["$($f.path)".ToLowerInvariant()] -ne [long]$f.size) { $same = $false } }
+        if (-not $same) { $back = Restore-SaveFolder $backup $name; $stuck = $(if ($back.state -eq 'done') { '' } else { "$($back.why)" }) }
+    }
+    if ($stuck) { Say (T 'fixStuck' @($name, $why, $stuck, $(if ($backup) { $backup.dir } else { '-' }))) } else { Say (T 'fixFailed' @($name, $why)) }
+    $result.state = 'failed'; $result.shape = Get-SaveShape $dir
+    $result
+}
+# ---- A save as an archive ----
+# Out: the saves of the save `$name` (what lies in the `saves` folders of its titles) packed into
+# the archive `$zip`, laid out as a runtime reads them, the title's folder at the archive's root
+# (<title id>/saves/...). What else a runtime keeps beside them stays out: its logs, crash dumps
+# and what it collects in temp can name this computer and its folders, and the title's picture
+# settings are this computer's. Unfinished versions of a container and what a runtime has marked
+# as deleted stay out as well. The archive is written beside its place first and renamed when it
+# is whole. What came of it: `state` ('done', 'none': nothing to pack, 'failed' with `why`), how
+# many `files` and `bytes`.
+function Export-Save($name, $zip) {
+    $result = @{ state = 'none'; files = 0; bytes = 0.0; why = '' }
+    $shape = Get-SaveShape (Join-Path $savesDir "$name")
+    if ($shape.kind -notin 'ok', 'user', 'deeper') { return $result }
+    $part = "$zip.partial"
+    try {
+        Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+        $data = [IO.Path]::GetFullPath($shape.data).TrimEnd('\')
+        $list = @()
+        foreach ($title in @($shape.titles)) {
+            $saves = [IO.Path]::Combine($data, $title, 'saves')
+            foreach ($file in @([IO.Directory]::GetFiles($saves, '*', 'AllDirectories') | Sort-Object)) {
+                $rest = $file.Substring($saves.Length + 1)
+                if (@($rest -split '\\' | Where-Object { $_ -match '\.(new|gone)$' }).Count -or $rest -match '\.(log|dmp|tmp)$') { continue }
+                $list += @{ from = $file; entry = ("$($title.ToUpperInvariant())/saves/" + $rest.Replace('\', '/')) }
+            }
+        }
+        if (-not $list.Count) { return $result }
+        if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force -ErrorAction Stop }
+        $archive = [IO.Compression.ZipFile]::Open($part, 'Create')
+        try { foreach ($one in $list) { [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $one.from, $one.entry, 'Optimal'); $result.files++; $result.bytes += (New-Object IO.FileInfo $one.from).Length } } finally { $archive.Dispose() }
+        if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force -ErrorAction Stop }
+        [IO.File]::Move($part, $zip)
+        $result.state = 'done'
+    } catch {
+        $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }
+        $result.state = 'failed'; $result.why = "$($e.Message)".Trim()
+        try { if (Test-Path -LiteralPath $part) { Remove-Item -LiteralPath $part -Force -ErrorAction Stop } } catch { }
+    }
+    $result
+}
+# In: the archive `$zip` unpacked into a new save. Its name is the archive's (what a folder may
+# not be named by left out), with a number behind it where a save of that name is there: an
+# archive is never unpacked over a save. Nothing of an archive is trusted: an entry that would
+# leave the new folder (a path from a drive or the root on, or one with `..` in it), or that is
+# named as Windows names no file, stops it before anything is unpacked, as do more files or more
+# bytes than a save can be (`$mostFiles`, `$mostBytes`) and a path that would be longer than
+# Windows takes; an entry that turns out larger than it said stops it while it is unpacked. It is
+# unpacked beside the saves and takes its place among them only when it is whole. What came of
+# it: `state` ('done' or 'failed', with `why`), the `name` of the new save, how many `files` and `bytes`.
+function Import-Save($zip, $mostFiles = 20000, $mostBytes = 2GB) {
+    $result = @{ state = 'failed'; name = ''; files = 0; bytes = 0.0; why = '' }
+    $stage = ''
+    try {
+        Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+        $unfit = [IO.Path]::GetInvalidFileNameChars()
+        $wanted = (-join @([IO.Path]::GetFileNameWithoutExtension("$zip").ToCharArray() | Where-Object { $unfit -notcontains $_ })).Trim().TrimEnd('.')
+        if ($wanted.Length -gt 60) { $wanted = $wanted.Substring(0, 60).Trim().TrimEnd('.') }
+        if (-not $wanted) { $wanted = T 'saveName' @(1) }
+        $name = Get-FreeName $wanted
+        $target = Join-Path $savesDir $name
+        $stage = Join-Path $savesGone (".importing $name " + (Get-Date).ToString('yyyyMMdd-HHmmss', $inv))
+        $archive = [IO.Compression.ZipFile]::OpenRead("$zip")
+        try {
+            # What it holds, looked at before anything is unpacked.
+            $list = @(); $bytes = 0.0
+            foreach ($entry in $archive.Entries) {
+                $path = "$($entry.FullName)".Replace('\', '/')
+                if (-not $path -or $path.EndsWith('/')) { continue }
+                $parts = @($path -split '/')
+                if ($path.StartsWith('/') -or $path.Contains(':') -or @($parts | Where-Object { -not "$_".Trim() -or "$_".Trim('.') -eq '' -or "$_" -ne "$_".TrimEnd(' ', '.') -or "$_".IndexOfAny($unfit) -ge 0 -or "$_" -match '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)' }).Count) { throw (T 'importBadEntry' @($entry.FullName)) }
+                # (As long as it may be where it is unpacked first, too.)
+                $long = [math]::Max($target.Length, $stage.Length) + 1 + $path.Length
+                if ($long -ge 260) { throw (T 'importLong' @($path, $long)) }
+                $bytes += [double]$entry.Length
+                $list += @{ entry = $entry; rest = ($parts -join '\'); size = [long]$entry.Length }
+                if ($list.Count -gt $mostFiles -or $bytes -gt $mostBytes) { throw (T 'importBig' @($mostFiles, (T 'sMb' @($mostBytes / 1MB)))) }
+            }
+            if (-not $list.Count) { throw (T 'importNone') }
+            New-Item -ItemType Directory -Force $savesDir, $savesGone | Out-Null
+            $full = [IO.Path]::GetFullPath($stage).TrimEnd('\') + '\'
+            $buffer = New-Object byte[] 81920
+            foreach ($one in $list) {
+                $to = [IO.Path]::GetFullPath([IO.Path]::Combine($stage, $one.rest))
+                if (-not $to.StartsWith($full, [StringComparison]::OrdinalIgnoreCase)) { throw (T 'importBadEntry' @($one.entry.FullName)) }
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
+                $in = $one.entry.Open()
+                try {
+                    $out = [IO.File]::Open($to, 'CreateNew', 'Write', 'None')
+                    try {
+                        $written = 0L
+                        while (($read = $in.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                            $written += $read
+                            if ($written -gt $one.size) { throw (T 'importBadEntry' @($one.entry.FullName)) }
+                            $out.Write($buffer, 0, $read)
+                        }
+                    } finally { $out.Dispose() }
+                } finally { $in.Dispose() }
+                $result.files++; $result.bytes += $written
+            }
+        } finally { $archive.Dispose() }
+        if (Test-Path -LiteralPath $target) { throw (T 'sdBadName') }
+        [IO.Directory]::Move($stage, $target); $stage = ''
+        $result.state = 'done'; $result.name = $name
+    } catch {
+        $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }
+        $result.state = 'failed'; $result.why = "$($e.Message)".Trim()
+    }
+    try { if ($stage -and (Test-Path -LiteralPath $stage)) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop } } catch { }
+    $result
 }
 # Whether the save in use may be changed now (not while the game has it).
 function Test-SaveFree($name) { -not ((Test-Running) -and $config.save -eq $name) }
@@ -202,6 +755,9 @@ function Use-Save($name) {
     Show-Saves; Update-Form; Save-Config
     Say (T 'saveNow' @($(if ($name) { $name } else { T 'saveOwn' })))
     Add-History 'save' $(if ($name) { 'hSaveUse' } else { 'hSaveOwn' }) @("$name")
+    # (A save taken into use is looked at: a folder laid out with a level too many or too few is
+    # put right, and what cannot be is said.)
+    if ("$name") { $null = Repair-SaveShape "$name" }
     Show-SaveList; Show-SaveDetail
 }
 # What the tab's buttons do (and, for whoever changes it, -Poke saves=<what>[:<name>]).
@@ -218,7 +774,44 @@ function Invoke-Save($what, $name = '') {
         }
         'open' { if ($picked) { Start-Process explorer.exe -ArgumentList "`"$(Join-Path $savesDir $picked)`"" } }
         # (The backup chosen in the list below, brought back: asked first, and not while a runtime runs.)
-        'restore' { if ("$($script:backupPick)") { Invoke-Restore "$($script:backupPick)" } }
+        # (One marked with a plus is a copy of a save's whole folder: Invoke-RestoreWhole.)
+        'restore' { if ("$($script:backupPick)".StartsWith('+')) { Invoke-RestoreWhole $picked "$($script:backupPick)".Substring(1) } elseif ("$($script:backupPick)") { Invoke-Restore "$($script:backupPick)" } }
+        # (The folder of the save selected put right, where it is laid out with a level too many or too few.)
+        'fix' { if ($picked) { $null = Repair-SaveShape $picked; Show-Saves; Show-SaveList; Show-SaveDetail } }
+        # (The save selected packed into an archive: asked where to, unless `$name` says it.)
+        'export' {
+            if (-not $picked) { return }
+            $zip = "$name"
+            if (-not $zip) {
+                $d = New-Object System.Windows.Forms.SaveFileDialog
+                $d.Filter = T 'zipFilter'; $d.Title = T 'exportPick'; $d.FileName = "$picked.zip"; $d.OverwritePrompt = $true; $d.AddExtension = $true; $d.DefaultExt = 'zip'
+                if ($d.ShowDialog() -ne 'OK') { return }
+                $zip = $d.FileName
+            }
+            $did = Export-Save $picked $zip
+            switch ($did.state) {
+                'done' { Say (T 'exportDone' @($picked, $did.files, (T 'sMb' @($did.bytes / 1MB)), $zip)); Add-History 'save' 'hSaveExport' @($picked, [IO.Path]::GetFileName($zip)) }
+                'none' { Say (T 'exportNone' @($picked)) }
+                'failed' { Say (T 'exportFailed' @($picked, $did.why)) }
+            }
+        }
+        # (An archive unpacked into a new save: asked which, unless `$name` says it. The new save
+        # is selected, not taken into use; its folder is looked at and put right as one taken into use is.)
+        'import' {
+            $zip = "$name"
+            if (-not $zip) {
+                $d = New-Object System.Windows.Forms.OpenFileDialog
+                $d.Filter = T 'zipFilter'; $d.Title = T 'importPick'
+                if ($d.ShowDialog() -ne 'OK') { return }
+                $zip = $d.FileName
+            }
+            $did = Import-Save $zip
+            if ($did.state -ne 'done') { Say (T 'importFailed' @([IO.Path]::GetFileName($zip), $did.why)); return }
+            Say (T 'importDone' @($did.name, $did.files, (T 'sMb' @($did.bytes / 1MB)))); Add-History 'save' 'hSaveImport' @([IO.Path]::GetFileName($zip), $did.name)
+            $script:savePick = $did.name; Show-Saves
+            $null = Repair-SaveShape $did.name
+            Show-SaveList; Show-SaveDetail
+        }
         'use' { Use-Save $(if ($name) { $name } else { $picked }) }
         # (A click on a save's row selects it and no more; a double click takes it into use. '' is
         # the first row, the fork's own.)
@@ -293,6 +886,11 @@ function Show-SaveList {
         $names = New-Object Windows.Controls.StackPanel
         [void]$names.Children.Add((New-Text $(if ($name) { $name } else { T 'saveOwn' }) 14 1 $null -Bold))
         [void]$names.Children.Add((New-Text $(if ($name) { Get-SaveSub (Join-Path $savesDir $name) } else { T 'sOwnSub' }) 11.5 0.65))
+        # (How its folder is laid out, where that is not as a runtime looks for it: in yellow where the game would find no save in it.)
+        $shape = if ($name) { Get-SaveShape (Join-Path $savesDir $name) } else { @{ kind = '' } }
+        if ($shape.kind -eq 'deeper') { [void]$names.Children.Add((New-Text (T 'sDeeper') 11.5 0.65)) }
+        elseif ($shape.kind -in 'above', 'none', 'several', 'user') { [void]$names.Children.Add((New-Text (T (@{ above = 'sAbove'; none = 'sNoSaves'; several = 'sSeveral'; user = 'sUser' }[$shape.kind])) 11.5 1 '#ffd166')) }
+        elseif ($shape.kind -eq 'ok' -and @($shape.strays).Count) { [void]$names.Children.Add((New-Text (T 'sStray') 11.5 1 '#ffd166')) }
         Add-Cell $g 0 $names
         if ("$($config.save)" -eq $name) { Add-Cell $g 1 (New-Text (T 'sUsed') 12 1 '#ff8ac0' -Bold) }
         elseif ($on) { Add-Cell $g 1 (New-Text (T 'sPicked') 11.5 1 '#ffd166') }
@@ -323,9 +921,20 @@ function Show-SaveDetail {
     } else {
         $dir = Join-Path $savesDir $picked
         & $add (New-Text (Get-SaveSub $dir) 12.5 0.85) 3
+        # (How its folder is laid out, where that is not as a runtime looks for it: which folder in it
+        # the game is given, or, in yellow, that the game would find no save in it.)
+        # Where it can be put right, a button under the note does that (Repair-SaveShape).
+        $shape = Get-SaveShape $dir
+        $fix = if ($shape.kind -in 'deeper', 'above') { Get-SaveFix $picked $shape } else { $null }
+        $says = Get-SaveNote $picked $shape $fix
+        if ($says) { $script:saveParts.shape = $(if ($shape.kind -eq 'deeper') { New-Text $says 12 0.85 $null -Wrap } else { New-Text $says 12 1 '#ffd166' -Wrap }); & $add $script:saveParts.shape 4 }
+        if ($fix -and $fix.can) {
+            $b = & $button (T 'sdFix') 'fix'; $b.HorizontalAlignment = 'Left'; $b.IsEnabled = -not (Test-Running)
+            $script:saveParts.fix = $b; & $add $b 6
+        }
         & $add (New-Text (T 'sdAt' @($dir)) 11.5 0.65 $null -Wrap) 6
         $free = Test-SaveFree $picked
-        foreach ($pair in @((T 'sdCopy'), 'copy'), @((T 'sdDelete'), 'delete'), @((T 'sdOpen'), 'open')) { $b = & $button $pair[0] $pair[1]; if ($pair[1] -eq 'delete') { $b.IsEnabled = $free }; [void]$buttons.Children.Add($b) }
+        foreach ($pair in @((T 'sdCopy'), 'copy'), @((T 'sdDelete'), 'delete'), @((T 'sdOpen'), 'open'), @((T 'sdExport'), 'export')) { $b = & $button $pair[0] $pair[1]; if ($pair[1] -eq 'delete') { $b.IsEnabled = $free }; [void]$buttons.Children.Add($b) }
         [void]$panel.Children.Add($buttons)
         if ($notUsed) { [void]$panel.Children.Add($notUsed) }
         # Its name, to change.
@@ -376,15 +985,18 @@ function Show-SaveDetail {
     # A backup brought back: those of the fork chosen, newest first, one of them to choose, and the
     # button that asks and does it (Invoke-Restore). Not while a runtime runs.
     $head = New-Object Windows.Controls.TextBlock; $head.Style = $window.FindResource('Head'); $head.Text = T 'hRestore'; $head.Margin = New-Edge 0 18 0 6; [void]$panel.Children.Add($head)
-    $backups = @(Get-Backups (Get-BackupPlace))
-    if (@($backups | Where-Object { $_.name -eq "$($script:backupPick)" }).Count -eq 0) { $script:backupPick = '' }
+    # (With them, marked: the copies of the whole folder of the save selected, made before its
+    # folder was put right. One of those is chosen by its name with a plus before it.)
+    $backups = @(Get-Backups (Get-BackupPlace) | ForEach-Object { $_.key = $_.name; $_ })
+    if ($picked) { $backups += @(Get-Backups (Get-WholePlace $picked) | Where-Object { $_.save } | ForEach-Object { $_.key = "+$($_.name)"; $_ }) }
+    if (@($backups | Where-Object { $_.key -eq "$($script:backupPick)" }).Count -eq 0) { $script:backupPick = '' }
     & $add (New-Text $(if ($backups.Count) { T 'restoreSay' } else { T 'restoreNone' }) 11.5 0.7 $null -Wrap) 8
     $script:saveParts.backups = @()
     foreach ($b in $backups) {
         $bytes = 0.0; foreach ($f in @($b.files)) { $bytes += [double]$f.size }
         $row = New-Object Windows.Controls.Border
-        $row.CornerRadius = 8; $row.Padding = New-Edge 10 5 10 6; $row.Margin = New-Edge 0 0 0 4; $row.BorderThickness = 1; $row.Cursor = 'Hand'; $row.Tag = $b.name
-        $row.Child = New-Text (T 'restoreRow' @((Get-BackupDate $b), @($b.files).Count, (T 'sMb' @($bytes / 1MB)))) 12 0.95 $null -Wrap
+        $row.CornerRadius = 8; $row.Padding = New-Edge 10 5 10 6; $row.Margin = New-Edge 0 0 0 4; $row.BorderThickness = 1; $row.Cursor = 'Hand'; $row.Tag = $b.key
+        $row.Child = New-Text ((T 'restoreRow' @((Get-BackupDate $b), @($b.files).Count, (T 'sMb' @($bytes / 1MB)))) + $(if ($b.save) { T 'restoreWhole' @($b.save) } else { '' })) 12 0.95 $null -Wrap
         $row.Add_MouseLeftButtonUp({ param($from, $e) $script:backupPick = [string]$from.Tag; Show-BackupPick })
         $script:saveParts.backups += $row
         [void]$panel.Children.Add($row)
@@ -422,14 +1034,15 @@ function Get-DataGiven {
     ''
 }
 # The folder the fork chosen keeps its data in, as far as the launcher knows it ('' where it does
-# not): the save chosen here; else what the fork is told by a variable Windows has of its own
+# not): the save chosen here (the folder in it that a start is given: Get-SaveData); else what
+# the fork is told by a variable Windows has of its own
 # (VICTORY_DATA_DIR, or the name its program reads: Get-DataGiven); else the folder it was seen
 # to write into in a session (Find-ForkData); else, of the folders under %LOCALAPPDATA% that hold
 # a runtime's saves, the one whose name its program has in it (the longest such name: a fork's
 # name often begins with the upstream's). Of a runtime's folder that holds several (data, and
 # data-<something> beside it), only `data` is the one a program takes by itself.
 function Get-ForkData {
-    if ($config.save) { return Join-Path $savesDir $config.save }
+    if ($config.save) { return Get-SaveData $config.save }
     $given = Get-DataGiven
     if ($given) { return $given }
     if (-not $script:victory -or -not (Test-Path -LiteralPath $script:victory -PathType Leaf)) { return '' }
@@ -514,7 +1127,8 @@ function Read-Backup($dir) {
         $files = @($read.files)
         foreach ($f in $files) { if ($null -eq $f -or -not "$($f.path)" -or "$($f.sha256)" -notmatch '^[0-9a-fA-F]{64}$' -or "$($f.size)" -notmatch '^\d+$') { return $null } }
         $number = 0; [void][int]::TryParse("$($read.number)", [ref]$number)
-        @{ number = $number; files = $files; made = "$($read.made)"; from = "$($read.from)" }
+        # (`save` and `folders`: of a copy of a save's whole folder, the save's name and the folders in it.)
+        @{ number = $number; files = $files; made = "$($read.made)"; from = "$($read.from)"; save = "$($read.save)"; folders = @($read.folders | Where-Object { "$_" } | ForEach-Object { "$_" }) }
     } catch { $null }
 }
 # The backups in `$place`, the newest first: the folders named <yyyyMMdd-HHmmss> (with -2, -3
@@ -529,7 +1143,7 @@ function Get-Backups($place) {
     foreach ($dir in Get-ChildItem -LiteralPath $place -Directory -ErrorAction SilentlyContinue) {
         if ($dir.Name -notmatch '^\d{8}-\d{6}(-\d+)?$') { continue }
         $said = Read-Backup $dir.FullName
-        if ($said) { $found += @{ name = $dir.Name; dir = $dir.FullName; number = [int]$said.number; files = $said.files; made = $dir.CreationTimeUtc; said = "$($said.made)"; from = "$($said.from)" } }
+        if ($said) { $found += @{ name = $dir.Name; dir = $dir.FullName; number = [int]$said.number; files = $said.files; made = $dir.CreationTimeUtc; said = "$($said.made)"; from = "$($said.from)"; save = "$($said.save)"; folders = @($said.folders) } }
     }
     $found | Sort-Object @{ Expression = { $_.number }; Descending = $true }, @{ Expression = { $_.name }; Descending = $true }, @{ Expression = { $_.made }; Descending = $true }
 }
@@ -554,9 +1168,12 @@ function Remove-OldBackups($place, [int]$most, $protect = '') {
 # not be removed. A backup that cannot be finished, or whose copies do not read as its list
 # says, is removed again. `$of`: the fork's name, for the list; `$now`: the time it is named by;
 # `$spare`: a backup (by name) that is not removed as an older one, whatever its age.
-function Backup-Saves($data, $place, [int]$most, $of = '', [datetime]$now = (Get-Date), $spare = '') {
+# `$whole`: the name of a save whose whole folder `$data` is: then every file in it is kept, not
+# only what lies in its `saves` folders, and the list names the save and the folders in it, so
+# that the folder can be put back as it was (before its folder is put right: Repair-SaveShape).
+function Backup-Saves($data, $place, [int]$most, $of = '', [datetime]$now = (Get-Date), $spare = '', $whole = '') {
     $result = @{ state = 'none'; name = ''; files = 0; removed = @(); why = ''; pruneWhy = '' }
-    $paths = @(Get-SaveFiles $data)
+    $paths = if ("$whole") { @(Get-AllFiles $data) } else { @(Get-SaveFiles $data) }
     if (-not $paths.Count) { return $result }
     $data = [IO.Path]::GetFullPath("$data").TrimEnd('\')
     $part = ''
@@ -579,6 +1196,7 @@ function Backup-Saves($data, $place, [int]$most, $of = '', [datetime]$now = (Get
                 [IO.File]::Copy([IO.Path]::Combine($data, $f.path), $to)
             }
             $said = [ordered]@{ fork = "$of"; from = $data; made = $now.ToString('yyyy-MM-dd HH:mm:ss', $inv); number = $number; files = @($list) }
+            if ("$whole") { $said.kind = 'folder'; $said.save = "$whole"; $said.folders = @(Get-AllFolders $data) }
             [IO.File]::WriteAllText((Join-Path $part 'manifest.json'), (ConvertTo-Json -InputObject $said -Depth 4) + "`r`n", (New-Object Text.UTF8Encoding $false))
             # The copy as it now lies there, against the list as it now lies there.
             $back = Read-Backup $part
@@ -726,6 +1344,24 @@ function Invoke-Restore($name) {
     else { Say (T 'restoreFailed' @($did.why)) }
     Show-SaveList; Show-SaveDetail
 }
+# "Restore the backup chosen" for a copy of a save's whole folder (made before its folder was put
+# right): the folder of the save `$save` put back as the copy `$name` has it, after a question
+# that says so. Not while a runtime runs. The folder that is there now goes to the deleted saves,
+# as a deleted save does (Restore-SaveFolder).
+function Invoke-RestoreWhole($save, $name) {
+    if (Test-Running) { Say (T 'restoreRuns'); return }
+    $backup = @(Get-Backups (Get-WholePlace $save) | Where-Object { $_.name -eq "$name" -and $_.save }) | Select-Object -First 1
+    if (-not $backup) { Say (T 'restoreGone' @("$name")); Show-SaveDetail; return }
+    $bytes = 0.0; foreach ($f in @($backup.files)) { $bytes += [double]$f.size }
+    if (-not (Show-Ask (T 'askRestoreTitle' @((Get-BackupDate $backup))) (T 'askRestoreWhole' @($save, @($backup.files).Count, (T 'sMb' @($bytes / 1MB)), (Join-Path $savesDir $save), $savesGone, "`n")) (T 'askRestoreYes') (T 'askNo'))) { return }
+    if (Test-Running) { Say (T 'restoreRuns'); return }
+    $did = Restore-SaveFolder $backup $save
+    if ($did.state -eq 'done') {
+        Say (T 'restoreWholeDone' @($save, (Get-BackupDate $backup), $did.files, $(if ($did.aside) { $did.aside } else { '-' })))
+        Add-History 'save' 'hSaveBack' @($save, $(if ($backup.said) { "$($backup.said)" } else { "$($backup.name)" }))
+    } else { Say (T 'restoreFailed' @($did.why)) }
+    Show-Saves; Show-SaveList; Show-SaveDetail
+}
 # The folder the backups of the fork chosen lie in: named by its key, as its cache folder is. A
 # folder of one's own has its whole path for a key, which is too long to name a folder by: that
 # one is named by the fork's name, with a few signs of the key's checksum behind it to tell two
@@ -766,7 +1402,9 @@ function Invoke-Backup {
 }
 function Set-SaveTexts {
     $ui.HSaves.Text = T 'hSaves'; $ui.SavesSay.Text = T 'savesSay'; $ui.SNew.Content = T 'sNew'; $ui.SFolder.Content = T 'sFolder'
+    $ui.SImport.Content = T 'sImport'; $ui.SImport.ToolTip = T 'sImportTip'
     Show-SaveList; Show-SaveDetail
 }
 $ui.SNew.Add_Click({ Invoke-Save 'new' })
+$ui.SImport.Add_Click({ Invoke-Save 'import' })
 $ui.SFolder.Add_Click({ Invoke-Save 'folder' })
