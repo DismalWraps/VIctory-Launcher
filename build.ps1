@@ -90,7 +90,9 @@ $engine = [psobject].Assembly.Location
 # some scanners take for a reason to warn. Nothing of who built it is written into it.
 $version = '0.0.0'
 $script = Join-Path $PSScriptRoot 'launcher.ps1'
-if ((Test-Path -LiteralPath $script) -and ((Get-Content -LiteralPath $script -TotalCount 160) -join "`n") -match "(?m)^\`$launcherVersion = '(\d+\.\d+\.\d+)'") { $version = $matches[1] }
+# (Wherever in the file that line stands: what is written above it grows with every release.)
+$said = if (Test-Path -LiteralPath $script) { Select-String -LiteralPath $script -Pattern "^\`$launcherVersion = '(\d+\.\d+\.\d+)'" -CaseSensitive | Select-Object -First 1 }
+if ($said) { $version = $said.Matches[0].Groups[1].Value }
 $about = Join-Path $made 'launcher-about.cs'
 @"
 using System.Reflection;

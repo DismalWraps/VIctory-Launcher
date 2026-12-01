@@ -52,6 +52,9 @@
 # launcher-history.ps1): sessions with their time and frame rate, builds, checks, changes.
 # The save a start uses is chosen too: the fork's own (nothing passed), or one kept by the
 # launcher under %LOCALAPPDATA%\VIctory-Launcher\saves (VICTORY_DATA_DIR), a new one among them.
+# A project that was renamed reads its folders from names of its own (<NAME>_DATA_DIR,
+# <NAME>_CACHE_DIR): which, is read from its program, and those are set beside the upstream's
+# (Find-FolderNames, Get-PathSettings).
 # How much of the computer the preparation and a build may take is chosen (full, gentle, in the
 # background): the launcher starts these programs, so it gives them fewer processors and a lower
 # priority itself, whichever fork they are of; what they start in turn inherits both.
@@ -183,7 +186,10 @@
 #                          windows=19045 takes that for Windows' build (what is said under Windows 10);
 #                          saves=new, saves=copy, saves=rename:<name>, saves=delete, saves=use:<name> do that to
 #                          the launcher's saves (with -ConfigFile they are the folder saves\ beside that file,
-#                          and the history is history.json there);
+#                          and the history is history.json there); saves=pick:<name> is a click on a save's
+#                          row (it is selected, not used), saves=twice:<name> a double click (it is used),
+#                          saves=take:<name> takes a runtime's own save over, saves=look looks whether the
+#                          folders under saves\ are others by now, as the window does when it comes to the front;
 #                          tab=forks or tab=pc shows that tab, pick=<key> one of the forks, save=<name> a save;
 #                          guard=ask sets what the memory guard does (warn, ask, end), ask=guard with -Shot
 #                          renders its question, memory=1.4/2.6 shows its two readings as a session would;
@@ -204,7 +210,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.4.0'
+$launcherVersion = '1.4.1'
 
 # What the launcher keeps is its own, whichever fork it starts.
 $state = Join-Path $env:LOCALAPPDATA 'VIctory-Launcher'
@@ -947,6 +953,55 @@ function Get-ForkOf($root) {
 # The switches the window sets, by name: a fork's program that does not have one is not given it.
 $switchNames = 'VICTORY_D3D12_ADAPTER', 'VICTORY_ADAPTER', 'VICTORY_OUTPUT', 'VICTORY_RENDER_SCALE', 'VICTORY_UPSCALER', 'VICTORY_FRAME_INTERVAL_MS', 'VICTORY_FRAME_INTERVAL_US', 'VICTORY_WINDOW_MAX', 'VICTORY_PANEL', 'VICTORY_AMBIENT', 'VICTORY_AMBIENT_AIR',
     'VICTORY_BVH_BUILDER', 'VICTORY_DLSS', 'VICTORY_FRAMEGEN', 'VICTORY_FRAMEGEN_X', 'VICTORY_FSR_FRAMEGEN', 'VICTORY_PIPELINE_BOOK'
+# The names a program reads its folders from, as what stands before _DATA_DIR in it: VICTORY in a
+# fork that kept the upstream's names, a name of its own in a project that was renamed (its cache
+# folder is then <NAME>_CACHE_DIR). In a program one name follows the other without a gap
+# ("VICTORY_CACHE_DIRVICTORY_DATA_DIRVICTORY_GAME_DIR"), so what stands before _DATA_DIR is not
+# the name yet. Of its endings (3 to 24 capital letters, digits or underscores, a letter first)
+# the one is taken that most often begins a word in the program with an underscore behind it, as
+# VICTORY_ does before every switch (of two that do so equally often, the longer); one that never
+# does is no name. DATA_DIRS and DATA_DIRECTORY are other words.
+function Find-FolderNames([string]$text) {
+    $found = @(); $words = @{}; $at = 0
+    while (($at = $text.IndexOf('_DATA_DIR', $at, [StringComparison]::Ordinal)) -ge 0) {
+        $from = [math]::Max(0, $at - 64)
+        $before = [regex]::Match($text.Substring($from, $at - $from), '[A-Z0-9_]+\z').Value
+        $after = $text.Substring($at + 9, [math]::Min(6, $text.Length - $at - 9))
+        $at += 9
+        if ($before -cnotmatch '[A-Z0-9_]{2}[A-Z0-9]$' -or $after -cmatch '^(S([^A-Z0-9_]|$)|ECTOR)') { continue }
+        $end = $before.Substring($before.Length - 3)
+        if (-not $words.ContainsKey($end)) {
+            # (Every word of the program that ends so and has an underscore behind it, with how often it stands there.)
+            $words[$end] = @{}; $i = 0
+            while (($i = $text.IndexOf("${end}_", $i, [StringComparison]::Ordinal)) -ge 0) {
+                $start = [math]::Max(0, $i - 22)
+                $word = [regex]::Match($text.Substring($start, $i + 3 - $start), '[^A-Z0-9_]([A-Z][A-Z0-9_]*)\z').Groups[1].Value
+                if ($word) { $words[$end][$word] = [int]$words[$end][$word] + 1 }
+                $i++
+            }
+        }
+        $name = ''; $most = 0
+        for ($n = [math]::Min(24, $before.Length); $n -ge 3; $n--) {
+            $times = [int]$words[$end][$before.Substring($before.Length - $n)]
+            if ($times -gt $most) { $name = $before.Substring($before.Length - $n); $most = $times }
+        }
+        if ($name -and $found -notcontains $name) { $found += $name }
+    }
+    $found
+}
+# (Kept by the program's file, its size and its time: a program is looked through once.)
+$script:folderSeen = @{}
+function Get-FolderNames($program, [string]$text) {
+    $file = New-Object IO.FileInfo "$program"
+    $at = "$($file.Length)|$($file.LastWriteTimeUtc.Ticks)"
+    $seen = $script:folderSeen["$program"]
+    if (-not $seen -or $seen.at -ne $at) { $seen = @{ at = $at; names = @(Find-FolderNames $text) }; $script:folderSeen["$program"] = $seen }
+    $seen.names
+}
+# The names the program of the fork chosen has (Set-Runtime), and what the variables of its cache
+# folder were when the launcher first looked at them ($null: not there): a preparation sets them
+# in this process, and they are put back afterwards.
+$script:folderNames = @(); $script:folderWas = @{}
 # Takes `$folder` for the runtime's and looks up what it has: the program, the translator's
 # version (a change of it means everything is translated and made again; without the source the
 # program's own date stands for it), the commands of the preparation, and how the title is started.
@@ -956,7 +1011,7 @@ function Set-Runtime($folder) {
     $script:version = ''
     $script:can = @{ shaders = $false; warm = $false }
     $script:starter = 'direct'; $script:starterHas = @(); $script:starterNotes = @(); $script:starterFlags = @(); $script:starterChoices = [ordered]@{}; $script:starterBuild = ''; $script:ours = $false
-    $script:knows = @{}; $script:kind = 'victory'; $script:procName = 'victory'; $script:keepsBook = $false
+    $script:knows = @{}; $script:kind = 'victory'; $script:procName = 'victory'; $script:keepsBook = $false; $script:folderNames = @()
     $script:verb = ''; $script:verbHas = @{ exe = $false; execute = $false; console = $false; set = $false }
     $script:forkKey = ''; $script:fork = New-Fork
     if (-not $script:victory) { return }
@@ -973,9 +1028,12 @@ function Set-Runtime($folder) {
             foreach ($name in $switchNames) { if ($text.Contains($name)) { $script:knows[$name] = $true } }
             # (And whether it keeps the file a warm-up builds from: Get-PipelineBook.)
             if ($text.Contains('known-pipelines.bin')) { $script:keepsBook = $true }
+            # (And the names it reads its folders from: Get-PathSettings sets those too.)
+            foreach ($name in @(Get-FolderNames $program $text)) { if ($script:folderNames -notcontains $name) { $script:folderNames += $name } }
             $text = $null
         } catch { }
     }
+    foreach ($name in $script:folderNames) { if ($name -ne 'VICTORY' -and -not $script:folderWas.ContainsKey("${name}_CACHE_DIR")) { $script:folderWas["${name}_CACHE_DIR"] = [Environment]::GetEnvironmentVariable("${name}_CACHE_DIR") } }
     # (The folder its scripts and its victory.toml are in: the one the build is under.)
     if ($script:victory -match '^(.+)\\target\\[^\\]+\\[^\\]+\.exe$') { $script:root = $matches[1] } else { $script:root = Split-Path $script:victory }
     $script:fork = Get-ForkOf $script:root
@@ -1100,8 +1158,15 @@ function Add-History($kind, $key, [object[]]$values = @(), $set = $null) {
 }
 function Get-PathSettings {
     $paths = [ordered]@{}
-    if ($script:forkKey -and -not $script:fork.local) { $paths.VICTORY_CACHE_DIR = Join-Path $state ('cache\' + ($script:forkKey -replace '[^A-Za-z0-9_.-]+', '-')) }
-    if ($config.save) { $paths.VICTORY_DATA_DIR = Join-Path $savesDir $config.save }
+    $cache = if ($script:forkKey -and -not $script:fork.local) { Join-Path $state ('cache\' + ($script:forkKey -replace '[^A-Za-z0-9_.-]+', '-')) } else { '' }
+    $data = if ($config.save) { Join-Path $savesDir $config.save } else { '' }
+    # (By the upstream's names first, then by those the fork's own program has: a project that was
+    # renamed reads <NAME>_DATA_DIR and <NAME>_CACHE_DIR, and takes no notice of VICTORY_*. Where
+    # no program is there to read yet, the upstream's alone.)
+    foreach ($name in @('VICTORY') + @($script:folderNames | Where-Object { $_ -and $_ -ne 'VICTORY' })) {
+        if ($cache) { $paths["${name}_CACHE_DIR"] = $cache }
+        if ($data) { $paths["${name}_DATA_DIR"] = $data }
+    }
     $paths
 }
 # The fork's own switches, as typed (NAME=value; ...).
@@ -1618,6 +1683,8 @@ $ui.WinMin.Add_Click({ $window.WindowState = 'Minimized' })
 # tab says of the projects is looked up anew.)
 $window.Add_Activated({
     if ($script:tab -eq 'forks' -and -not $ui.Stop.IsEnabled -and -not $ui.FDetail.IsKeyboardFocusWithin) { Show-Forks; Show-Fork }
+    # (And the saves: a folder put under saves\ by hand meanwhile, or one removed, is seen now.)
+    $null = Update-Saves
     # (And what Windows Firewall says of the fork's program, where that is old: it may have been changed outside.)
     if ($script:victory) { $null = Get-Net $script:victory }
 })
@@ -1990,6 +2057,8 @@ function Get-Saves { if (Test-Path -LiteralPath $savesDir) { @(Get-ChildItem -Li
 function Show-Saves {
     $ui.Saves.Children.Clear()
     $names = @(Get-Saves)
+    # (Which folders are shown, for the look whether they are others by now: Update-Saves.)
+    $script:savesShown = $names -join '|'
     if ($config.save -and $names -notcontains $config.save) { $config.save = '' }
     foreach ($name in @('') + $names) {
         $chip = New-Object Windows.Controls.RadioButton
@@ -2017,7 +2086,8 @@ function Set-Tab($tab) {
     if ($tab -eq 'forks') { Open-Forks }
     if ($tab -eq 'pc') { Open-Pc; if (-not $config.pcSeen) { $config.pcSeen = $true; Save-Config } }
     if ($tab -eq 'guide') { Show-Guide }
-    if ($tab -eq 'saves') { Show-SaveList; Show-SaveDetail }
+    # (The folders under saves\ are looked at anew: one put there by hand is on the list at once.)
+    if ($tab -eq 'saves') { if (-not (Update-Saves)) { Show-SaveList; Show-SaveDetail } }
     if ($tab -eq 'history') { Show-History }
 }
 function Set-Language($language) {
@@ -2438,6 +2508,8 @@ function Get-StarterSettings {
 function Get-PipelineBook {
     if (-not $script:victory -or -not $script:keepsBook) { return '' }
     $cache = "$((Get-PathSettings).VICTORY_CACHE_DIR)"
+    # (A program of another name is told its cache folder by a name of its own: that one first.)
+    foreach ($name in @($script:folderNames | Where-Object { $_ -and $_ -ne 'VICTORY' })) { if (-not $cache) { $cache = "$($script:folderWas["${name}_CACHE_DIR"])".Trim() } }
     if (-not $cache) { $cache = "$($script:cacheWas)" }
     if (-not $cache) { return '' }
     Join-Path $cache 'pipelines\known-pipelines.bin'
@@ -3040,9 +3112,14 @@ function Start-Title {
     $paths = Get-PathSettings
     foreach ($k in $paths.Keys) { New-Item -ItemType Directory -Force $paths[$k] -ErrorAction SilentlyContinue | Out-Null }
     Say "— Start: $($a.Replace($script:root, '.')) —"
+    # (A save that is only selected on the Saves tab is not the one this session takes: said here,
+    # with the one it does take, so that nobody plays in another save than they think.)
+    if ($null -ne $script:savePick -and "$($script:savePick)" -ne "$($config.save)") { Say (T 'savePicked' @($(if ($config.save) { "$($config.save)" } else { T 'saveOwn' }), $(if ("$($script:savePick)") { "$($script:savePick)" } else { T 'saveOwn' }))) }
     # (Settings left over in this process are not the title's: only what the line says.)
     Get-ChildItem Env:VICTORY_* | Where-Object { $_.Name -notin 'VICTORY_CONFIG', 'VICTORY_GAME_DIR', 'VICTORY_CACHE_DIR', 'VICTORY_DATA_DIR' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
     if ($null -ne $script:cacheWas) { $env:VICTORY_CACHE_DIR = $script:cacheWas } else { Remove-Item Env:VICTORY_CACHE_DIR -ErrorAction SilentlyContinue }
+    # (The same for a cache folder a preparation named in this process by a renamed project's own name.)
+    foreach ($name in @($script:folderWas.Keys | Where-Object { $_ })) { if ($null -ne $script:folderWas[$name]) { Set-Item "Env:$name" $script:folderWas[$name] } else { Remove-Item "Env:$name" -ErrorAction SilentlyContinue } }
     # (Its window is not shown: a script that asks something is answered with nothing, and goes on.)
     $nothing = Join-Path $state 'logs\session.in'; Set-Content -LiteralPath $nothing -Value '' -NoNewline
     # (The whole line, Get-StartLine, is one argument of powershell.exe, written as Windows' command
@@ -3577,8 +3654,15 @@ function Start-Step($step) {
         return
     }
     # (The fork's own cache folder, if the launcher gives it one: see Get-PathSettings.)
-    $cache = (Get-PathSettings).VICTORY_CACHE_DIR
+    $paths = Get-PathSettings
+    $cache = $paths.VICTORY_CACHE_DIR
     if ($cache) { $env:VICTORY_CACHE_DIR = $cache } elseif ($null -ne $script:cacheWas) { $env:VICTORY_CACHE_DIR = $script:cacheWas } else { Remove-Item Env:VICTORY_CACHE_DIR -ErrorAction SilentlyContinue }
+    # (By the names a renamed project's program reads it from as well; and a name that is another
+    # fork's is put back to what it was.)
+    foreach ($name in @($script:folderWas.Keys)) {
+        $value = if ($paths.Contains($name)) { $paths[$name] } else { $script:folderWas[$name] }
+        if ($null -ne $value) { Set-Item "Env:$name" $value } else { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+    }
     Get-ChildItem Env:VICTORY_* | Where-Object { $_.Name -notin 'VICTORY_CONFIG', 'VICTORY_GAME_DIR', 'VICTORY_CACHE_DIR', 'VICTORY_DATA_DIR' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
     foreach ($k in $step.env.Keys) { Set-Item "Env:$k" $step.env[$k] }
     $step.began = Get-Date; $step.said = $step.began

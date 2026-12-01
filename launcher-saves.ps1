@@ -4,12 +4,20 @@
 # A save here is a whole folder the runtime keeps its data in (the title's saves, its settings,
 # what it stores beside them). Without the launcher saying anything a fork uses its own folder;
 # with a save of the launcher's chosen, every fork started here is told that folder
-# (VICTORY_DATA_DIR), so forks can share one, and several can be kept side by side.
+# (VICTORY_DATA_DIR, and by the name of its own that a renamed project reads instead:
+# Get-PathSettings), so forks can share one, and several can be kept side by side.
 #
 # The launcher's saves are folders under %LOCALAPPDATA%\VIctory-Launcher\saves. A new one is
 # empty (the game begins anew), a copy is a copy, and a folder a runtime already has
-# (%LOCALAPPDATA%\<its name>\data) can be taken over as a copy. Deleting moves a save to
+# (%LOCALAPPDATA%\<its name>\data, and the folders data-<something> beside it that a launcher of
+# the runtime's own keeps for more profiles) can be taken over as a copy. Deleting moves a save to
 # saves-deleted beside them, with the time in its name: nothing of a save is destroyed here.
+#
+# A click on a save's row selects it, to copy, rename or delete it; it is not in use by that. In
+# use it is by "Use this one", by a double click on its row, or by its chip on the first tab; a
+# save that is selected and not in use is said so under that button, in its row, and in the
+# lines when a session starts. A folder put under saves\ by hand, or removed there, is seen when
+# the window comes to the front again and when the tab is shown (Update-Saves).
 #
 # Before every start the saves of the fork chosen are kept (Invoke-Backup): what lies in a folder
 # `saves` of its data folder is copied to %LOCALAPPDATA%\VIctory-Launcher\save-backups\<fork>\
@@ -47,6 +55,11 @@ foreach ($language in 'de', 'en') {
             askDeleteTitle = '„{0}“ löschen?'; askDelete = 'Der Spielstand wird aus der Liste genommen und nach{1}{2}{1}verschoben. Dort lässt er sich wiederholen, bis du den Ordner selbst leerst.'; askDeleteYes = 'Löschen'
             saveMade = 'Neuer Spielstand: {0}'; saveCopied = 'Spielstand kopiert: {0}'; saveRenamed = 'Spielstand umbenannt: {0}'; saveDeleted = 'Spielstand verschoben nach {0}'; saveTaken = 'Spielstand übernommen: {0}'
             saveNow = 'Spielstand für den nächsten Start: {0}'
+            sPicked = 'nur ausgewählt'
+            sdNotUsed = 'Nur ausgewählt, nicht in Verwendung: Der nächste Start benutzt „{0}“. „Diesen verwenden“ oder ein Doppelklick auf die Zeile nimmt stattdessen diesen.'
+            savePicked = 'Hinweis: Diese Sitzung benutzt den Spielstand „{0}“. „{1}“ ist im Tab SPIELSTÄNDE nur ausgewählt, nicht in Verwendung.'
+            saveFound = 'Spielstand gefunden: {0} (noch nicht in Verwendung)'
+            saveGone = 'Der Spielstand „{0}“ ist nicht mehr da (sein Ordner fehlt): Der nächste Start benutzt „{1}“.'
             hBackup = 'SICHERUNG VOR JEDEM START'; backup = 'Spielstände vor jedem Start sichern'
             backupTag = 'Bevor eine Sitzung beginnt, werden die Speicherstände des gewählten Forks nach {0} kopiert, mit einer Liste ihrer Prüfsummen (SHA-256); die Kopie wird danach noch einmal gelesen und verglichen. Sind sie seit der letzten Sicherung unverändert, wird nichts kopiert. Zurückgeholt wird eine Sicherung darunter, bei beendetem Spiel.'
             hRestore = 'SICHERUNG ZURÜCKHOLEN'
@@ -89,6 +102,11 @@ foreach ($language in 'de', 'en') {
             askDeleteTitle = 'Delete "{0}"?'; askDelete = 'The save is taken off the list and moved to{1}{2}{1}From there it can be brought back until you empty that folder yourself.'; askDeleteYes = 'Delete'
             saveMade = 'New save: {0}'; saveCopied = 'Save copied: {0}'; saveRenamed = 'Save renamed: {0}'; saveDeleted = 'Save moved to {0}'; saveTaken = 'Save taken over: {0}'
             saveNow = 'Save for the next start: {0}'
+            sPicked = 'selected only'
+            sdNotUsed = 'Only selected, not in use: the next start uses "{0}". "Use this one", or a double click on its row, takes this one instead.'
+            savePicked = 'Note: this session uses the save "{0}". "{1}" is only selected on the SAVES tab, not in use.'
+            saveFound = 'Save found: {0} (not in use yet)'
+            saveGone = 'The save "{0}" is not there any more (its folder is gone): the next start uses "{1}".'
             hBackup = 'BACKUP BEFORE EACH START'; backup = 'Back up the saves before each start'
             backupTag = 'Before a session begins, the save files of the fork chosen are copied to {0}, with a list of their checksums (SHA-256); the copy is then read once more and compared. If they are unchanged since the last backup, nothing is copied. A backup is brought back below, with the game closed.'
             hRestore = 'BRING A BACKUP BACK'
@@ -134,16 +152,42 @@ function Get-SaveSub($dir) {
 }
 # Whether the save in use may be changed now (not while the game has it).
 function Test-SaveFree($name) { -not ((Test-Running) -and $config.save -eq $name) }
-# The folders a runtime keeps a save in by itself: %LOCALAPPDATA%\<name>\data with a saves folder in it.
+# The folders a runtime keeps a save in by itself: %LOCALAPPDATA%\<name>\data with a saves folder
+# in it (one folder down, a title's). And beside that one the folders named data-<something>
+# that hold the same: a launcher of the runtime's own keeps more profiles there (data-profile2,
+# ...). Of each its `dir`, the runtime's `folder`, whether it is the one the runtime takes by
+# `itself` (data), and a `name` to tell them apart by: the runtime's folder, with the data
+# folder's name behind it where that is not `data` ("victory", "victory · data-profile2").
 function Get-OtherSaves {
     $found = @()
     foreach ($folder in Get-ChildItem -LiteralPath $env:LOCALAPPDATA -Directory -ErrorAction SilentlyContinue) {
-        $data = Join-Path $folder.FullName 'data'
-        if ($folder.FullName -eq $state -or -not (Test-Path -LiteralPath $data)) { continue }
-        if (-not (Get-ChildItem -LiteralPath $data -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'saves') } | Select-Object -First 1)) { continue }
-        $found += @{ name = $folder.Name; dir = $data }
+        if ($folder.FullName -eq $state) { continue }
+        # (Asked for by their name: a folder there may hold thousands of others.)
+        $inside = try { @([IO.Directory]::GetDirectories($folder.FullName, 'data*') | ForEach-Object { [IO.Path]::GetFileName($_) } | Where-Object { $_ -eq 'data' -or $_ -like 'data-?*' } | Sort-Object) } catch { @() }
+        foreach ($name in $inside) {
+            $data = Join-Path $folder.FullName $name
+            if (-not (Get-ChildItem -LiteralPath $data -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'saves') } | Select-Object -First 1)) { continue }
+            $itself = $name -eq 'data'
+            $found += @{ name = $(if ($itself) { $folder.Name } else { "$($folder.Name) · $name" }); dir = $data; folder = $folder.Name; itself = $itself }
+        }
     }
     $found
+}
+# The folders under saves\ looked at again: one may have been put there by hand while the window
+# was open, or removed. Where they are others than those shown, the chips on the first tab and
+# this tab's list are made anew, and what was found or is gone is said in the lines. A save that
+# was put there is not in use by that; one in use whose folder is gone is not used any more (the
+# next start takes the fork's own, and the line that will be run says so). Whether they were others.
+function Update-Saves {
+    $names = @(Get-Saves)
+    if (($names -join '|') -ceq "$($script:savesShown)") { return $false }
+    $before = @("$($script:savesShown)" -split '\|' | Where-Object { $_ })
+    $used = "$($config.save)"
+    Show-Saves
+    foreach ($name in $names) { if ($before -notcontains $name) { Say (T 'saveFound' @($name)) } }
+    if ($used -and $names -notcontains $used) { Say (T 'saveGone' @($used, (T 'saveOwn'))); Update-Form; Save-Config }
+    Show-SaveList; Show-SaveDetail
+    $true
 }
 function Get-FreeName($wanted) {
     $names = @(Get-Saves); $name = $wanted; $n = 2
@@ -153,7 +197,8 @@ function Get-FreeName($wanted) {
 
 function Use-Save($name) {
     if ("$name" -and @(Get-Saves) -notcontains $name) { return }
-    $config.save = "$name"
+    # (The one in use is the one selected on the tab as well.)
+    $config.save = "$name"; $script:savePick = "$name"
     Show-Saves; Update-Form; Save-Config
     Say (T 'saveNow' @($(if ($name) { $name } else { T 'saveOwn' })))
     Add-History 'save' $(if ($name) { 'hSaveUse' } else { 'hSaveOwn' }) @("$name")
@@ -175,6 +220,11 @@ function Invoke-Save($what, $name = '') {
         # (The backup chosen in the list below, brought back: asked first, and not while a runtime runs.)
         'restore' { if ("$($script:backupPick)") { Invoke-Restore "$($script:backupPick)" } }
         'use' { Use-Save $(if ($name) { $name } else { $picked }) }
+        # (A click on a save's row selects it and no more; a double click takes it into use. '' is
+        # the first row, the fork's own.)
+        'pick' { if (-not "$name" -or @(Get-Saves) -contains $name) { $script:savePick = "$name" }; Show-SaveList; Show-SaveDetail }
+        'twice' { if ("$($config.save)" -ne "$name") { Use-Save "$name" } else { Invoke-Save 'pick' "$name" } }
+        'look' { $null = Update-Saves }
         'new' {
             $n = 1; while (@(Get-Saves) -contains (T 'saveName' @($n))) { $n++ }
             $made = T 'saveName' @($n)
@@ -215,7 +265,8 @@ function Invoke-Save($what, $name = '') {
         'take' {
             $from = Get-OtherSaves | Where-Object { $_.name -eq $name } | Select-Object -First 1
             if (-not $from) { return }
-            $made = Get-FreeName $from.name
+            # (Named by the runtime's folder, and by its data folder too where that is one of several.)
+            $made = Get-FreeName $(if ($from.itself) { $from.folder } else { "$($from.folder) $([IO.Path]::GetFileName($from.dir))" })
             Copy-Item -LiteralPath $from.dir -Destination (Join-Path $savesDir $made) -Recurse
             Say (T 'saveTaken' @($made)); Add-History 'save' 'hSaveTake' @($from.name, $made)
             $script:savePick = $made; Show-Saves; Show-SaveList; Show-SaveDetail
@@ -225,21 +276,26 @@ function Invoke-Save($what, $name = '') {
 
 function Show-SaveList {
     if ($script:tab -ne 'saves') { return }
-    if ($null -eq $script:savePick) { $script:savePick = "$($config.save)" }
+    $saves = @(Get-Saves)
+    # (None selected yet, or one whose folder is gone: the one in use.)
+    if ($null -eq $script:savePick -or ("$($script:savePick)" -and $saves -notcontains "$($script:savePick)")) { $script:savePick = "$($config.save)" }
     $ui.SList.Children.Clear()
-    foreach ($name in @('') + @(Get-Saves)) {
+    foreach ($name in @('') + $saves) {
         $row = New-Object Windows.Controls.Border
         $row.CornerRadius = 9; $row.Padding = New-Edge 12 8 12 9; $row.Margin = New-Edge 0 0 0 5; $row.BorderThickness = 1; $row.Cursor = 'Hand'; $row.Tag = $name
         $on = $name -eq "$($script:savePick)"
         $row.Background = Get-Brush $(if ($on) { '#3a2466' } else { '#1e1338' }); $row.BorderBrush = Get-Brush $(if ($on) { '#ff5ea8' } else { '#352256' })
-        $row.Add_MouseLeftButtonUp({ param($from, $e) $script:savePick = [string]$from.Tag; Show-SaveList; Show-SaveDetail })
+        # (A click selects the row; the second click of a double click takes the save into use.)
+        $row.Add_MouseLeftButtonUp({ param($from, $e) Invoke-Save 'pick' ([string]$from.Tag) })
+        $row.Add_MouseLeftButtonDown({ param($from, $e) if ($e.ClickCount -eq 2) { Invoke-Save 'twice' ([string]$from.Tag) } })
         $g = New-Object Windows.Controls.Grid
         foreach ($w in 0, -1) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = if ($w) { [Windows.GridLength]::Auto } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $g.ColumnDefinitions.Add($c) }
         $names = New-Object Windows.Controls.StackPanel
         [void]$names.Children.Add((New-Text $(if ($name) { $name } else { T 'saveOwn' }) 14 1 $null -Bold))
         [void]$names.Children.Add((New-Text $(if ($name) { Get-SaveSub (Join-Path $savesDir $name) } else { T 'sOwnSub' }) 11.5 0.65))
         Add-Cell $g 0 $names
-        if ($config.save -eq $name) { Add-Cell $g 1 (New-Text (T 'sUsed') 12 1 '#ff8ac0' -Bold) }
+        if ("$($config.save)" -eq $name) { Add-Cell $g 1 (New-Text (T 'sUsed') 12 1 '#ff8ac0' -Bold) }
+        elseif ($on) { Add-Cell $g 1 (New-Text (T 'sPicked') 11.5 1 '#ffd166') }
         $row.Child = $g
         [void]$ui.SList.Children.Add($row)
     }
@@ -253,11 +309,17 @@ function Show-SaveDetail {
     $picked = "$($script:savePick)"
     & $add (New-Text $(if ($picked) { $picked } else { T 'sdOwn' }) 19 1 $null -Bold) 4
     $buttons = New-Object Windows.Controls.WrapPanel; $buttons.Margin = New-Edge 0 6 -6 4
-    $use = & $button $(if ($config.save -eq $picked) { T 'sdInUse' } else { T 'sdUse' }) 'use'; $use.IsEnabled = $config.save -ne $picked
+    $used = "$($config.save)" -eq $picked
+    $use = & $button $(if ($used) { T 'sdInUse' } else { T 'sdUse' }) 'use'; $use.IsEnabled = -not $used
     [void]$buttons.Children.Add($use)
+    # (Selected and not in use: said under the button that takes it into use, with the one the
+    # next start does take.)
+    $notUsed = $null
+    if (-not $used) { $notUsed = New-Text (T 'sdNotUsed' @($(if ($config.save) { "$($config.save)" } else { T 'saveOwn' }))) 12 1 '#ffd166' -Wrap; $notUsed.Margin = New-Edge 0 2 0 6; $script:saveParts.notUsed = $notUsed }
     if (-not $picked) {
         & $add (New-Text (T 'sdOwnSay') 12.5 0.85 $null -Wrap) 6
         [void]$panel.Children.Add($buttons)
+        if ($notUsed) { [void]$panel.Children.Add($notUsed) }
     } else {
         $dir = Join-Path $savesDir $picked
         & $add (New-Text (Get-SaveSub $dir) 12.5 0.85) 3
@@ -265,6 +327,7 @@ function Show-SaveDetail {
         $free = Test-SaveFree $picked
         foreach ($pair in @((T 'sdCopy'), 'copy'), @((T 'sdDelete'), 'delete'), @((T 'sdOpen'), 'open')) { $b = & $button $pair[0] $pair[1]; if ($pair[1] -eq 'delete') { $b.IsEnabled = $free }; [void]$buttons.Children.Add($b) }
         [void]$panel.Children.Add($buttons)
+        if ($notUsed) { [void]$panel.Children.Add($notUsed) }
         # Its name, to change.
         $line = New-Object Windows.Controls.DockPanel; $line.Margin = New-Edge 0 6 0 0
         $rename = & $button (T 'sdRename') 'rename'; $rename.Margin = New-Edge 8 0 0 0; $rename.IsEnabled = $free
@@ -347,20 +410,34 @@ function Show-BackupPick {
 # (Beside what the launcher keeps: with another settings file than launcher.json, beside that one.)
 $backupsDir = Join-Path $kept 'save-backups'
 $script:dataOf = @{ program = ''; at = ''; dir = '' }
+# The data folder a variable Windows has of its own names to the fork chosen ('' where none
+# does): by the names its program reads its folders from (one of its own before the upstream's;
+# VICTORY_DATA_DIR where its program was not read or has none).
+function Get-DataGiven {
+    $names = @($script:folderNames | Where-Object { $_ })
+    foreach ($name in @($names | Where-Object { $_ -ne 'VICTORY' }) + @($(if (-not $names.Count -or $names -contains 'VICTORY') { 'VICTORY' }))) {
+        $value = "$([Environment]::GetEnvironmentVariable("${name}_DATA_DIR"))".Trim()
+        if ($value) { return $value }
+    }
+    ''
+}
 # The folder the fork chosen keeps its data in, as far as the launcher knows it ('' where it does
 # not): the save chosen here; else what the fork is told by a variable Windows has of its own
-# (VICTORY_DATA_DIR); else the folder it was seen to write into in a session (Find-ForkData);
-# else, of the folders under %LOCALAPPDATA% that hold a runtime's saves, the one whose name its
-# program has in it (the longest such name: a fork's name often begins with the upstream's).
+# (VICTORY_DATA_DIR, or the name its program reads: Get-DataGiven); else the folder it was seen
+# to write into in a session (Find-ForkData); else, of the folders under %LOCALAPPDATA% that hold
+# a runtime's saves, the one whose name its program has in it (the longest such name: a fork's
+# name often begins with the upstream's). Of a runtime's folder that holds several (data, and
+# data-<something> beside it), only `data` is the one a program takes by itself.
 function Get-ForkData {
     if ($config.save) { return Join-Path $savesDir $config.save }
-    if ("$env:VICTORY_DATA_DIR".Trim()) { return "$env:VICTORY_DATA_DIR".Trim() }
+    $given = Get-DataGiven
+    if ($given) { return $given }
     if (-not $script:victory -or -not (Test-Path -LiteralPath $script:victory -PathType Leaf)) { return '' }
     $seen = "$($script:fork.data)"
     if ($seen -and (Test-Path -LiteralPath $seen -PathType Container)) { return $seen }
-    $others = @(Get-OtherSaves)
+    $others = @(Get-OtherSaves | Where-Object { $_.itself })
     $file = Get-Item -LiteralPath $script:victory
-    $at = "$($file.LastWriteTimeUtc.Ticks)|$($file.Length)|" + (@($others | ForEach-Object { $_.name }) -join '|')
+    $at = "$($file.LastWriteTimeUtc.Ticks)|$($file.Length)|" + (@($others | ForEach-Object { $_.folder }) -join '|')
     # (Its program is read once, and again when it or the folders there are others.)
     if ($script:dataOf.program -ne $script:victory -or $script:dataOf.at -ne $at) {
         $dir = ''
@@ -368,7 +445,7 @@ function Get-ForkData {
             try {
                 $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($script:victory))
                 $long = 3
-                foreach ($o in $others) { if ($o.name.Length -gt $long -and $text.Contains($o.name)) { $dir = $o.dir; $long = $o.name.Length } }
+                foreach ($o in $others) { if ($o.folder.Length -gt $long -and $text.Contains($o.folder)) { $dir = $o.dir; $long = $o.folder.Length } }
                 $text = $null
             } catch { }
         }
@@ -377,10 +454,10 @@ function Get-ForkData {
     $script:dataOf.dir
 }
 # After a session in which the fork used its own save: where it kept it. Of the folders that hold
-# a runtime's saves, the one in which something was written since the session began, if it is
-# one alone; kept with the fork.
+# a runtime's saves (a runtime's further profiles among them), the one in which something was
+# written since the session began, if it is one alone; kept with the fork.
 function Find-ForkData($fork, [datetime]$since) {
-    if (-not $fork -or "$env:VICTORY_DATA_DIR".Trim()) { return }
+    if (-not $fork -or (Get-DataGiven)) { return }
     try {
         $wrote = @(Get-OtherSaves | Where-Object { Get-ChildItem -LiteralPath $_.dir -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -ge $since } | Select-Object -First 1 })
         if ($wrote.Count -eq 1) { $fork.data = $wrote[0].dir }
