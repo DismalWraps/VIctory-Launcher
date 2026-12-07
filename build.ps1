@@ -5,8 +5,9 @@
 # Where this file lies in a fork's scripts\ (there it is scripts\build-launcher.ps1), the program
 # is written to the fork's folder and the symbol to target\launcher\; where the launcher is a
 # folder of its own, both are written beside this file.
-# The symbol (a sun that sets, striped, on a dusk sky) is drawn from shapes and gradients, as the
-# launcher's backdrop is: no artwork or logo of anyone's. The launcher finds it for its window
+# The symbol (a sun that sets, striped, on a dusk sky, and the letters VI in front of it) is drawn
+# from shapes, gradients and Windows' own Segoe UI, as the launcher's backdrop is: no artwork or
+# logo of anyone's. The launcher finds it for its window
 # when it is started without the program.
 param([string]$Out = '')
 $ErrorActionPreference = 'Stop'
@@ -30,32 +31,56 @@ function New-Fade($stops) {
     for ($i = 0; $i -lt $stops.Count; $i += 2) { $b.GradientStops.Add((New-Object Windows.Media.GradientStop (Get-Colour $stops[$i]), $stops[$i + 1])) }
     $b.Freeze(); $b
 }
-# The symbol at `$size` pixels, as the bytes of a PNG.
+# The letters VI in Segoe UI Black as a shape, fitted into the box `$x`, `$y`, `$w`, `$h`.
+function Get-Letters($x, $y, $w, $h) {
+    $face = New-Object Windows.Media.Typeface (New-Object Windows.Media.FontFamily 'Segoe UI'), ([Windows.FontStyles]::Normal), ([Windows.FontWeights]::Black), ([Windows.FontStretches]::Normal)
+    $text = New-Object Windows.Media.FormattedText 'VI', ([Globalization.CultureInfo]::InvariantCulture), ([Windows.FlowDirection]::LeftToRight), $face, 100.0, ([Windows.Media.Brushes]::White)
+    $shape = $text.BuildGeometry((New-Object Windows.Point 0, 0))
+    $at = $shape.Bounds
+    $scale = [math]::Min($w / $at.Width, $h / $at.Height)
+    $move = New-Object Windows.Media.TransformGroup
+    $move.Children.Add((New-Object Windows.Media.TranslateTransform (-$at.X), (-$at.Y)))
+    $move.Children.Add((New-Object Windows.Media.ScaleTransform $scale, $scale))
+    $move.Children.Add((New-Object Windows.Media.TranslateTransform ($x + ($w - $at.Width * $scale) / 2), ($y + $h - $at.Height * $scale)))
+    $shape = $shape.Clone(); $shape.Transform = $move
+    $shape.GetFlattenedPathGeometry()
+}
+# The symbol at `$size` pixels, as the bytes of a PNG: the launcher's striped sun on a dusk sky,
+# and in front of it, low over the stripes, the letters VI with a dark outline and a pink glow.
 function Get-Symbol([int]$size) {
     $visual = New-Object Windows.Media.DrawingVisual
     $d = $visual.RenderOpen()
     $u = $size / 256.0
-    $sky = New-Fade @('#0b0726', 0, '#3a1466', 0.38, '#ab2f80', 0.68, '#ff8a3d', 1)
-    $d.DrawRoundedRectangle($sky, $null, (New-Object Windows.Rect 0, 0, $size, $size), 52 * $u, 52 * $u)
-    # The sun, cut into stripes towards the horizon.
+    $square = New-Object Windows.Media.RectangleGeometry (New-Object Windows.Rect 0, 0, $size, $size), (52 * $u), (52 * $u)
+    $d.PushClip($square)
+    $sky = New-Fade @('#0b0726', 0, '#26104f', 0.4, '#4f1a78', 0.75, '#7a2489', 1)
+    $d.DrawRectangle($sky, $null, (New-Object Windows.Rect 0, 0, $size, $size))
+    # The sun, cut into stripes that thin towards the horizon.
     $sun = New-Fade @('#fff6a8', 0, '#ffc44f', 0.36, '#ff6f61', 0.7, '#ff3d9a', 1)
     $stripes = New-Object Windows.Media.GeometryGroup
-    foreach ($band in @(40, 88), @(134, 13), @(153, 11), @(170, 9), @(185, 7)) {
+    foreach ($band in @(0, 104), @(110, 10), @(125, 8), @(138, 7), @(150, 5), @(160, 4), @(169, 3)) {
         $stripes.Children.Add((New-Object Windows.Media.RectangleGeometry (New-Object Windows.Rect 0, ($band[0] * $u), $size, ($band[1] * $u))))
     }
     $d.PushClip($stripes)
-    $d.DrawEllipse($sun, $null, (New-Object Windows.Point (128 * $u), (118 * $u)), 78 * $u, 78 * $u)
+    $d.DrawEllipse($sun, $null, (New-Object Windows.Point (128 * $u), (104 * $u)), 84 * $u, 84 * $u)
     $d.Pop()
-    # The water under it, and what the sun leaves on it.
-    $water = New-Fade @('#40166c', 0, '#120824', 1)
-    $below = New-Object Windows.Media.RectangleGeometry (New-Object Windows.Rect 0, (198 * $u), $size, (58 * $u))
-    $d.PushClip((New-Object Windows.Media.RectangleGeometry (New-Object Windows.Rect 0, 0, $size, $size), (52 * $u), (52 * $u)))
-    $d.DrawGeometry($water, $null, $below)
-    $glint = New-Object Windows.Media.SolidColorBrush (Get-Colour '#ffb27a')
-    foreach ($line in @(206, 96), @(218, 64), @(230, 36)) {
-        $d.DrawRoundedRectangle($glint, $null, (New-Object Windows.Rect ((128 - $line[1] / 2) * $u), ($line[0] * $u), ($line[1] * $u), (5 * $u)), 2.5 * $u, 2.5 * $u)
+    # The letters: a pink glow of wider strokes that fade outwards, a deep purple outline, and the
+    # letters themselves white to pale pink.
+    $letters = Get-Letters (48 * $u) (118 * $u) (160 * $u) (114 * $u)
+    foreach ($glow in @(40, 0.08), @(30, 0.13), @(22, 0.2)) {
+        $pen = New-Object Windows.Media.Pen (New-Object Windows.Media.SolidColorBrush (Get-Colour '#ff3d9a')), ($glow[0] * $u)
+        $pen.LineJoin = 'Round'
+        $d.PushOpacity($glow[1]); $d.DrawGeometry($null, $pen, $letters); $d.Pop()
     }
+    $edge = New-Object Windows.Media.Pen (New-Object Windows.Media.SolidColorBrush (Get-Colour '#140a2e')), ([math]::Max(1.6, 13 * $u))
+    $edge.LineJoin = 'Round'
+    $d.DrawGeometry($null, $edge, $letters)
+    $d.DrawGeometry((New-Fade @('#ffffff', 0, '#ffe4f2', 0.5, '#ffc8e4', 1)), $null, $letters)
     $d.Pop()
+    # The border (a whole pixel at least, inside the square).
+    $t = [math]::Max(1.0, 8 * $u)
+    $rim = New-Object Windows.Media.Pen (New-Object Windows.Media.SolidColorBrush (Get-Colour '#4a2f7a')), $t
+    $d.DrawRoundedRectangle($null, $rim, (New-Object Windows.Rect ($t / 2), ($t / 2), ($size - $t), ($size - $t)), (52 * $u - $t / 2), (52 * $u - $t / 2))
     $d.Close()
     $bitmap = New-Object Windows.Media.Imaging.RenderTargetBitmap $size, $size, 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
     $bitmap.Render($visual)

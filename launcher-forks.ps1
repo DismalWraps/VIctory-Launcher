@@ -1,10 +1,11 @@
 ﻿# The launcher's second tab: forks of the runtime side by side. Read into launcher.ps1 (it uses
 # that file's window, texts, steps and lines; it is not run by itself).
 #
-# What is shown of a project chosen has three parts (the chips at its top): the overview (how
+# What is shown of a project chosen has four parts (the chips at its top): the overview (how
 # far PortWatch says it is: the steps it has reached, its marks, what works and what does not),
-# what can be done with it here (download, build, use, its state, what it ran at), and its own
-# settings.
+# what can be done with it here (download, build, use, its state, what it ran at), its own
+# settings, and its keyboard and mouse bindings, where its program reads such ("Keyboard and
+# mouse", below).
 # A project that publishes its program ready-made (a release on GitHub with an .exe or a .zip)
 # can be had that way too: no tools to build with are needed then. And a project can be
 # downloaded without being built, to be looked at first.
@@ -19,7 +20,8 @@
 # the project itself says: the `cargo build` its README names and the build scripts of its own
 # beside it (Get-BuildRecipe), else the build its start script takes, else the release build. A
 # checkout that lacks a file its source takes in is not built before that file is there
-# (Get-BuildNeeds). What comes of the build need not be a victory.exe (Find-Program). It then
+# (Get-BuildNeeds). What comes of the build need not be a victory.exe (Find-Program; Palmline's
+# palmline.exe is known by its name, as victory.exe is). It then
 # is a fork like a folder of one's own: "Use" makes it the one the first tab prepares and starts. Git, Rust and
 # the C++ build tools are looked for where their installers put them; what is missing is
 # installed with winget when the owner asks (Windows asks for permission for each).
@@ -43,6 +45,21 @@
 # From the hints and what the PC check found, one project at most is marked as recommended for
 # this PC (Get-Recommended). And under Windows 10 a fork's program that has no D3D12Core.dll
 # beside it is said so (Get-AgilityNote); the launcher fetches and copies no such file.
+# A download or a build that fails is said with its code, and where its last lines say something
+# known (the project's submodules are missing, the C++ build tools or a Rust toolchain, the
+# drive is full, the network failed, a path is too long, a file is locked by a program that
+# still runs), one more line says what it probably is and what can be done about it ("Why a
+# build or a download failed", below). Two things are offered with a project and never done
+# unasked: "Fetch submodules", where its checkout names submodules whose folders are empty, and
+# "Try the download again", where the last fetch of its ready-made version failed.
+# An update of a checkout the launcher downloaded has a safety net ("A safety net when a
+# checkout is updated", below): the commit it was at is remembered, and "Back to the version
+# before" sets it to that one again and builds it; what is new is said, by the subjects of the
+# commits that came; and what its owner changed in it is never thrown away: it is written as a
+# patch into the launcher's own folder first, and Git sets the checkout only where that leaves
+# those changes as they are. A folder of the owner's own is never changed by any of this.
+# (That a failed build's lines are looked through for a known cause, with what to do about it,
+# follows VILauncher: see THIRD-PARTY-NOTICES.md.)
 # (The list as data with its pins, the check of a pinned file before it is unpacked and of a
 # pinned commit after the checkout, the recommendation from hints, and the look for the
 # Direct3D 12 runtime under Windows 10 follow XSEmu's launcher, core\Runner.h, core\Runner.cpp
@@ -62,7 +79,7 @@ foreach ($language in 'de', 'en') {
             fToolsTip = 'Installiert, was fehlt, mit winget, dem Paketmanager von Windows (Windows fragt jeweils um Erlaubnis): {0}.'
             noWinget = 'winget fehlt auf diesem Rechner: bitte Git, Rust (rustup) und die „Build Tools für Visual Studio“ (Arbeitslast C++) von Hand installieren.'
             hInstall = 'INSTALLATIONSORDNER'; pickInstall = 'Der Ordner, in den Projekte heruntergeladen und in dem sie gebaut werden (mehrere GB je Projekt)'
-            pickFolder = 'Der Ordner eines Forks (mit target\…\victory.exe darin, oder der Ordner mit victory.exe)'
+            pickFolder = 'Der Ordner eines Forks (mit target\…\victory.exe darin, oder der Ordner mit victory.exe); ein Palmline-Ordner (mit palmline.exe oder target\…\palmline.exe darin) geht auch'
             dNone = 'Wähle links ein Projekt.'
             dTab_overview = 'Übersicht'; dTab_general = 'Allgemein'; dTab_settings = 'Einstellungen'
             ovNone = 'Zu diesem Eintrag gibt es keine Angaben von PortWatch (ein eigener Ordner oder ein eigener Link).'
@@ -96,7 +113,7 @@ foreach ($language in 'de', 'en') {
             bDownloadTip = 'Dieses Projekt liefert eine Datei getrennt von seinem Quelltext: es wird heruntergeladen, aber erst gebaut, wenn sein eigenes Skript sie bereitgestellt hat.'
             bInstall = '⬇  Herunterladen und bauen'; bUpdate = '⟳  Aktualisieren und bauen'; bBuild = 'Neu bauen'; bUse = 'Verwenden'; bPlay = '▶  Starten'
             bFolder = 'Ordner öffnen'; bWeb = 'Projektseite'; bFork = 'Auf GitHub forken'; bRemove = 'Aus der Liste nehmen'; bUninstall = 'Deinstallieren'; bPin = '☆ Merken'; bPinned = '★ Gemerkt'
-            bUpdateTip = 'Holt den neuesten Stand und baut ihn. Die Kopie des Launchers wird auf diesen Stand gesetzt: eigene Änderungen darin gehen verloren (für eigene Arbeit: „Eigener Ordner“).'
+            bUpdateTip = 'Holt den neuesten Stand und baut ihn. Der Stand davor wird gemerkt: „Zurück zur Version davor“ führt dorthin. Eigene Änderungen in der Kopie des Launchers werden nie verworfen: Sie werden vorher als Patch gesichert, und steht eine dem neuen Stand im Weg, hält das Update an (für eigene Arbeit: „Eigener Ordner“).'
             askInstallTitle = '„{0}“ herunterladen und bauen?'
             askInstall = 'Das Projekt wird von{2}{1}{2}heruntergeladen und auf diesem Rechner gebaut. Dabei und beim Starten läuft Programmcode dieses Projekts hier, mit deinen Rechten.{2}{2}Nur fortfahren, wenn du dem Projekt vertraust.'
             askInstallYes = 'Herunterladen und bauen'; askNo = 'Abbrechen'
@@ -182,6 +199,71 @@ foreach ($language in 'de', 'en') {
             askGoneTitle = 'Das Programm von „{0}“ fehlt. Trotzdem starten?'
             askGone = '{0}{1}{1}war da, als der Launcher diesen Fork installiert oder gebaut hat, und ist jetzt nicht mehr da. Ein Schutzprogramm kann es entfernt haben (in dessen Quarantäne nachsehen), oder ein Build ist unfertig.{1}{1}Ein Start wird sehr wahrscheinlich scheitern. Der Launcher repariert nichts: den Fork im Tab FORKS neu installieren oder neu bauen.'
             programTaken = 'Der jetzige Stand des Programms ist als neuer festgehalten: {0}'; programNotStarted = 'Nicht gestartet.'
+            bSubmodules = 'Submodule holen'; stepSubmodules = 'Submodule holen: {0}'
+            bSubmodulesTip = 'Dieses Projekt bindet andere Repositorys als Submodule ein, und diese Ordner davon sind noch leer: {0}. Holt sie mit „git submodule update --init --recursive“ in den Ordner des Projekts. Gebaut wird dabei nichts.'
+            dSubmodules = '⚠ Leere Submodule: {0}. Das Projekt bindet diese Repositorys ein, und beim Herunterladen kommen sie nicht mit; ein Build scheitert dann meist an einer fehlenden Datei. „Submodule holen“ holt sie.'
+            submodulesDone = '{0}: Die Submodule sind da. Gebaut wurde nichts: Das macht „Neu bauen“.'
+            submodulesStill = '{0}: Git ist durchgelaufen, aber diese Ordner sind weiterhin leer: {1}. Wahrscheinlich nennt die .gitmodules des Projekts sie, ohne dass sie in seinem Stand als Submodule eingetragen sind; das kann nur das Projekt beheben.'
+            submodulesFailed = '{0}: Die Submodule wurden nicht geholt (siehe die Zeilen darüber). Nennt Git dort einen Ordner ohne Adresse oder ohne Eintrag, passt die .gitmodules des Projekts nicht zu seinem Stand: Das kann nur das Projekt beheben.'
+            bRetry = '⟳  Download noch einmal versuchen'
+            bRetryTip = 'Der letzte Download von {0} ist gescheitert. Holt dieselbe Datei noch einmal von {1} und prüft sie wie beim ersten Mal: Eine Datei mit anderer Prüfsumme wird wieder abgelehnt. Gefragt wird dafür nicht noch einmal.'
+            faultSubmodules = 'Wahrscheinlich fehlen die Submodule dieses Projekts: Es bindet andere Repositorys ein, deren Ordner noch leer sind. Im Tab FORKS beim Projekt „Submodule holen“ drücken, dann „Neu bauen“.'
+            faultLinker = 'Wahrscheinlich fehlen die C++-Buildtools von Visual Studio oder ihr Linker (link.exe): Rust und CMake bauen unter Windows damit. Im Tab FORKS unten links „Fehlende installieren“ drücken (oder im Visual Studio Installer die Arbeitslast „Desktopentwicklung mit C++“ nachinstallieren), dann „Neu bauen“.'
+            faultToolchain = 'Wahrscheinlich fehlt Rust oder die Rust-Version, die dieses Projekt verlangt (eine Toolchain oder ein Ziel von rustup). Fehlt cargo ganz, im Tab FORKS „Fehlende installieren“ drücken; sonst in einem Terminal im Ordner des Projekts ausführen, was rustup in den Zeilen darüber vorschlägt (meist „rustup toolchain install“ oder „rustup target add …“), dann „Neu bauen“.'
+            faultDisk = 'Wahrscheinlich ist das Laufwerk voll: Ein Build braucht mehrere GB, im Ordner des Projekts und im Benutzerordner (.cargo). Platz schaffen oder unten im Tab FORKS einen Installationsordner auf einem anderen Laufwerk wählen, dann noch einmal versuchen.'
+            faultNetwork = 'Wahrscheinlich ein Netzwerkproblem: Git, cargo oder der Download haben ihren Server nicht erreicht oder die Verbindung verloren (GitHub, crates.io). Verbindung, Proxy, VPN und Schutzprogramm prüfen und es noch einmal versuchen.'
+            faultPath = 'Wahrscheinlich ist ein Pfad zu lang: Windows lässt ohne Weiteres nur 260 Zeichen zu, und ein Build legt tief verschachtelte Ordner an. Unten im Tab FORKS einen kurzen Installationsordner wählen (etwa D:\vi) und das Projekt dorthin neu herunterladen; oder in Windows lange Pfade einschalten und für Git „git config --global core.longpaths true“ setzen.'
+            faultLocked = 'Wahrscheinlich hält ein anderes Programm eine Datei offen, die der Build ersetzen will: das Programm des Forks, das noch irgendwo läuft, oder ein Schutzprogramm, das es gerade prüft. Das Programm schließen oder kurz warten, dann „Neu bauen“.'
+            faultLockedRuns = 'Wahrscheinlich kann der Build das Programm des Forks nicht ersetzen, weil es noch läuft: {0} ist gerade offen. Die Laufzeit beenden (im Tab SPIELEN: „beenden“ neben der Zeile, dass sie läuft), dann „Neu bauen“.'
+            bBefore = '↩  Zurück zur Version davor'; stepBefore = 'Zurück zur Version davor: {0}'
+            bBeforeTip = 'Setzt die Kopie wieder auf den Stand, auf dem sie vor dem letzten Update stand ({0} · {1}), und baut ihn neu. Vorher wird gefragt. Der jetzige Stand wird gemerkt: Derselbe Knopf führt danach wieder zu ihm.'
+            dBefore = 'Stand davor: {0} · {1}. „Zurück zur Version davor“ führt dorthin.'
+            dBeforePinned = 'Der Stand davor ({0}) ist gemerkt. Zurück dorthin wird nicht angeboten, solange das Projekt auf {1} festgelegt ist: Dafür erst „Wieder dem Zweig folgen“.'
+            dNewsBefore = 'Die Version davor ({0}) ist neuer als dieser Stand.'
+            askBeforeTitle = '„{0}“ auf die Version davor zurücksetzen?'; askBeforeYes = 'Zurücksetzen und bauen'
+            askBefore = 'Die Kopie steht auf{5}{1} · {2}{5}{5}und wird zurückgesetzt auf{5}{3} · {4}{5}{5}Danach wird sie neu gebaut. Der jetzige Stand wird gemerkt: „Zurück zur Version davor“ führt dann wieder zu ihm.{5}{5}Eigene Änderungen in der Kopie werden nicht verworfen: Sie werden vorher als Patch gesichert, und steht eine im Weg, wird nichts verändert.'
+            keepUnread = '{0}: Der Stand der Kopie lässt sich nicht lesen (Git nennt weder ihren Commit noch ihre Änderungen). Sie wird nicht angefasst: Es wurde nichts verändert.'
+            keepPatch = '{0}: Die Kopie hat eigene Änderungen, die in keinem Commit stehen (Dateien: {1:n0}): {2}. Sie werden nicht verworfen. Als Patch gesichert in: {3}'
+            keepNoPatch = '{0}: Die Kopie hat eigene Änderungen ({2}), und der Patch dazu ließ sich nicht nach {1} schreiben. Ohne diese Sicherung wird sie nicht angefasst: Es wurde nichts verändert.'
+            keepUntracked = '{0}: Dateien in der Kopie, die Git nicht kennt, bleiben, wo sie sind: {1}.'
+            keepKept = '{0}: Deine Änderungen stehen weiter in den Dateien; ein Build nimmt sie mit.'
+            keepBlocked = '{0}: Git hat die Kopie nicht umgesetzt, weil etwas von dir im Weg steht (die Zeilen darüber nennen die Datei). Es wurde nichts verändert: Die Kopie und deine Änderungen sind, wie sie waren. Räum die Datei selbst aus dem Weg oder nimm deine Änderung an ihr zurück, dann noch einmal versuchen; für eigene Arbeit am Quelltext gibt es „Eigener Ordner“.'
+            keepPatchAt = 'Die Sicherung deiner Änderungen liegt in {0} („git apply“ spielt sie wieder ein).'
+            updateSame = '{0}: Es gab nichts Neues: Die Kopie steht weiter auf {1}.'
+            updateDone = '{0}: Die Kopie steht jetzt auf {2} (vorher: {1}). Der Stand davor ist gemerkt: „Zurück zur Version davor“ führt dorthin.'
+            beforeDone = '{0}: Die Kopie steht wieder auf {1} · {2}. Der Stand, von dem es zurückging ({3}), ist gemerkt: Derselbe Knopf führt wieder dorthin.'
+            newsHead = 'Was neu ist (von {0} zu {1}, Commits: {2:n0}):'
+            newsHeadCut = 'Die neuesten Commits bis {1} (der Stand {0} liegt nicht im geladenen Verlauf: weiter zurück, oder auf einem anderen Zweig):'
+            newsLine = '   · {0}'; newsMore = '   … und {0:n0} weitere.'; newsMoreCut = '   … und {0:n0} weitere, soweit der Verlauf geladen ist.'
+            hForkUpdate = 'Fork aktualisiert: {0}, von {1} auf {2}'; hForkBack = 'Zurück zur Version davor: {0}, von {1} auf {2}'
+            hNews = 'Neu ({0:n0}): {1}'; hNewsCut = 'Die neuesten Commits dort: {1}'; hNewsMore = ' … und {0:n0} weitere'
+            dTab_keys = 'Tastatur & Maus'; hKeys = 'TASTATUR UND MAUS'; hKeysMouse = 'MAUS'
+            keysNotHere = 'Ob dieser Fork eine Tastenbelegung liest, sieht der Launcher an seinem Programm, sobald es da ist (herunterladen und bauen, oder eine fertige Version laden).'
+            keysSay = 'Dieser Fork liest eine Tastenbelegung: Tastatur und Maus drücken die Knöpfe eines Gamepads, das das Spiel sieht. Der Launcher gibt sie ihm beim Start als {0} mit; jeder Fork hat seine eigene. Klick auf eine Taste und drück dann die neue Taste, oder klick mit der Maustaste, die es sein soll.'
+            keysFile = 'Gespeichert in {0}. Ein Spiel, das mit dieser Datei gestartet wurde, übernimmt Änderungen innerhalb einer halben Sekunde.'
+            keysNoFile = 'Für diesen Fork noch nichts geändert: Das Spiel nimmt seine eigenen Standardtasten, und beim Start wird nichts übergeben. Die erste Änderung legt die Datei {0} an.'
+            keysWide = 'Die Datei ist in UTF-16 gespeichert. So liest das Spiel sie nicht und nimmt seine Standardtasten; die nächste Änderung hier schreibt sie in UTF-8.'
+            keysNone = 'Dieser Fork hat keine Tastenbelegung dieser Art: Sein Programm nennt {0} nicht, liest also keine Datei mit Tasten. Hier gibt es für ihn nichts einzustellen.'
+            keysUpstream = 'Die festen Tasten von VIctory selbst, die ein Fork hat, solange er sie nicht ändert. Sie gelten nur, solange kein Controller angeschlossen ist; die Maus tut dabei nichts.'
+            ctlGroups = 'Knöpfe|Steuerkreuz|Schultertasten, Sticks und Trigger|Linker Stick (gehen)|Rechter Stick (Kamera)'
+            ctlNames = 'menu=Menü (Start)|view=Ansicht (Back)|a=A|b=B|x=X|y=Y|up=hoch|down=runter|left=links|right=rechts|lb=LB (linke Schultertaste)|rb=RB (rechte Schultertaste)|ls=LS (linken Stick drücken)|rs=RS (rechten Stick drücken)|lt=LT (linker Trigger)|rt=RT (rechter Trigger)|move_up=hoch|move_down=runter|move_left=links|move_right=rechts|look_up=hoch|look_down=runter|look_left=links|look_right=rechts'
+            keyNames = '01=Linke Maustaste|02=Rechte Maustaste|04=Mittlere Maustaste|05=Maus-Seitentaste 1|06=Maus-Seitentaste 2|08=Rücktaste|09=Tab|0D=Eingabe|10=Umschalt|11=Strg|12=Alt|13=Pause|14=Feststell|1B=Esc|20=Leertaste|21=Bild auf|22=Bild ab|23=Ende|24=Pos1|25=← links|26=↑ hoch|27=→ rechts|28=↓ runter|2D=Einfg|2E=Entf|5B=Windows links|5C=Windows rechts|6A=Num *|6B=Num +|6D=Num -|6E=Num ,|6F=Num /|A0=Umschalt links|A1=Umschalt rechts|A2=Strg links|A3=Strg rechts|A4=Alt links|A5=Alt rechts'
+            keyNone = 'keine'; keysWaiting = 'Taste drücken …'; keysFirst = 'erste Taste'; keysSecond = 'zweite Taste'
+            keysFunction = 'Im Datei-Format heißt diese Funktion „{0}“.'
+            keysCapTip = 'Klicken, dann die neue Taste drücken oder mit der gewünschten Maustaste hier in den Bereich klicken (jetzt: Code {0}).'
+            keysTwice = 'Dieselbe Taste drückt auch: {0}. Beides geschieht dann zugleich.'
+            keysPress = 'Drück jetzt die Taste für „{0}“ ({1}), oder klick mit der Maustaste hier in diesen Bereich. Esc und Tab sind dabei Tasten wie alle anderen; ein Klick außerhalb bricht ab.'
+            keysClear = 'Keine Taste'; keysCancel = 'Abbrechen'
+            keysMouse = 'Die Maus dreht die Kamera'; keysMouseTag = 'Sie drückt dann den rechten Stick, je schneller, desto weiter, und der Mauszeiger verschwindet im Spielfenster (Alt+Tab gibt ihn zurück). Aus: Der Zeiger bleibt frei, die Maustasten wirken weiter.'
+            keysInvert = 'Y-Achse umkehren'; keysInvertTag = 'Maus nach oben schaut nach unten.'
+            keysSensitivity = 'Empfindlichkeit (0,05 bis 20; üblich 1)'; keysSensitivityTip = 'Wie weit dieselbe Mausbewegung den Stick drückt: mit 2 doppelt so weit.'
+            keysDeadzone = 'Mindestausschlag (0 bis 0,9; üblich 0,2)'; keysDeadzoneTip = 'Wie weit der Stick mindestens gedrückt wird, sobald sich die Maus überhaupt bewegt. Kleiner, wenn die Kamera bei der leisesten Bewegung springt; größer, wenn langsame Bewegungen sie nicht drehen.'
+            keysDefaults = 'Standardbelegung'; keysDefaultsTip = 'Setzt alle Tasten und die Maus dieses Forks wieder auf das, was das Spiel ohne Datei nimmt (fragt vorher). Die anderen Forks behalten ihre.'
+            keysFrom = 'Die Belegung eines anderen Forks übernehmen (als Kopie):'; keysFromTip = 'Kopiert die Belegung von „{0}“ ({1}) zu diesem Fork. Danach sind es zwei Dateien: Was du hier änderst, ändert die von „{0}“ nicht.'
+            askKeysFromTitle = 'Die Belegung von „{0}“ übernehmen?'; askKeysFrom = 'Die Tasten und die Maus von „{1}“ werden durch eine Kopie der Belegung von „{0}“ ersetzt. Was du für „{1}“ belegt hast, ist danach weg.'; askKeysFromYes = 'Übernehmen'
+            keysTaken = 'Die Belegung von „{0}“ ist zu „{1}“ kopiert.'
+            askKeysTitle = 'Alles auf die Standardbelegung setzen?'; askKeys = 'Bei diesem Fork bekommt jede Funktion wieder ihre Standardtasten, und Maus, Empfindlichkeit, Y-Achse und Mindestausschlag ihre Standardwerte. Was du belegt hast, ist danach weg.'; askKeysYes = 'Auf Standard setzen'
+            keysSaveFailed = '! Die Tastenbelegung ließ sich nicht nach {0} schreiben: {1}'
         }
         en = @{
             hForks = 'FORKS AND PROJECTS'; fReload = 'Reload the list'; fCheck = 'Check for updates'
@@ -195,7 +277,7 @@ foreach ($language in 'de', 'en') {
             fToolsTip = 'Installs what is missing with winget, Windows'' package manager (Windows asks for permission for each): {0}.'
             noWinget = 'There is no winget on this computer: please install Git, Rust (rustup) and the "Build Tools for Visual Studio" (C++ workload) by hand.'
             hInstall = 'INSTALL FOLDER'; pickInstall = 'The folder projects are downloaded into and built in (several GB a project)'
-            pickFolder = 'The folder of a fork (with target\…\victory.exe in it, or the folder with victory.exe)'
+            pickFolder = 'The folder of a fork (with target\…\victory.exe in it, or the folder with victory.exe); a Palmline folder (with palmline.exe or target\…\palmline.exe in it) works too'
             dNone = 'Pick a project on the left.'
             dTab_overview = 'Overview'; dTab_general = 'General'; dTab_settings = 'Settings'
             ovNone = 'PortWatch says nothing of this entry (a folder or a link of your own).'
@@ -229,7 +311,7 @@ foreach ($language in 'de', 'en') {
             bDownloadTip = 'This project supplies a file apart from its source: it is downloaded, but built only once its own script has made that file ready.'
             bInstall = '⬇  Download and build'; bUpdate = '⟳  Update and build'; bBuild = 'Build again'; bUse = 'Use'; bPlay = '▶  Start'
             bFolder = 'Open folder'; bWeb = 'Project page'; bFork = 'Fork on GitHub'; bRemove = 'Take off the list'; bUninstall = 'Uninstall'; bPin = '☆ Star'; bPinned = '★ Starred'
-            bUpdateTip = 'Fetches the newest version and builds it. The launcher''s copy is set to that version: changes of your own in it are lost (for work of your own: "Folder of my own").'
+            bUpdateTip = 'Fetches the newest version and builds it. The version before is remembered: "Back to the version before" leads there. Changes of your own in the launcher''s copy are never thrown away: they are saved as a patch first, and where one stands in the new version''s way the update stops (for work of your own: "Folder of my own").'
             askInstallTitle = 'Download and build "{0}"?'
             askInstall = 'The project is downloaded from{2}{1}{2}and built on this computer. While that happens and when it is started, this project''s code runs here, with your rights.{2}{2}Go on only if you trust the project.'
             askInstallYes = 'Download and build'; askNo = 'Cancel'
@@ -315,6 +397,71 @@ foreach ($language in 'de', 'en') {
             askGoneTitle = 'The program of "{0}" is missing. Start anyway?'
             askGone = '{0}{1}{1}was there when the launcher installed or built this fork, and is not there now. A virus scanner may have removed it (look into its quarantine), or a build is unfinished.{1}{1}A start will most likely fail. The launcher repairs nothing: install or build the fork again on the FORKS tab.'
             programTaken = 'The program''s present state is written down as the new one: {0}'; programNotStarted = 'Not started.'
+            bSubmodules = 'Fetch submodules'; stepSubmodules = 'Fetch submodules: {0}'
+            bSubmodulesTip = 'This project takes in other repositories as submodules, and these folders of them are still empty: {0}. Fetches them into the project''s folder with "git submodule update --init --recursive". Nothing is built by that.'
+            dSubmodules = '⚠ Empty submodules: {0}. The project takes in these repositories, and a download does not bring them; a build then mostly fails at a missing file. "Fetch submodules" fetches them.'
+            submodulesDone = '{0}: the submodules are there. Nothing was built: "Build again" does that.'
+            submodulesStill = '{0}: Git went through, but these folders are still empty: {1}. Probably the project''s .gitmodules names them without their being entered as submodules in its commit; only the project can put that right.'
+            submodulesFailed = '{0}: the submodules were not fetched (see the lines above). If Git names a folder without an address or without an entry there, the project''s .gitmodules does not fit its commit: only the project can put that right.'
+            bRetry = '⟳  Try the download again'
+            bRetryTip = 'The last download of {0} failed. Fetches the same file again from {1} and checks it as the first time: a file with another checksum is refused again. It is not asked about a second time.'
+            faultSubmodules = 'Probably this project''s submodules are missing: it takes in other repositories whose folders are still empty. Press "Fetch submodules" with the project on the FORKS tab, then "Build again".'
+            faultLinker = 'Probably the C++ build tools of Visual Studio or their linker (link.exe) are missing: Rust and CMake build with them under Windows. Press "Install what is missing" at the bottom left of the FORKS tab (or add the workload "Desktop development with C++" in the Visual Studio Installer), then "Build again".'
+            faultToolchain = 'Probably Rust is missing, or the version of Rust this project asks for (a toolchain or a target of rustup). If cargo is missing altogether, press "Install what is missing" on the FORKS tab; otherwise run in a terminal in the project''s folder what rustup suggests in the lines above (mostly "rustup toolchain install" or "rustup target add …"), then "Build again".'
+            faultDisk = 'Probably the drive is full: a build needs several GB, in the project''s folder and in your user folder (.cargo). Make room, or choose an install folder on another drive at the bottom of the FORKS tab, then try again.'
+            faultNetwork = 'Probably a network problem: Git, cargo or the download did not reach their server or lost the connection (GitHub, crates.io). Check the connection, proxy, VPN and security program and try again.'
+            faultPath = 'Probably a path is too long: Windows takes only 260 signs without more ado, and a build makes deeply nested folders. Choose a short install folder at the bottom of the FORKS tab (D:\vi, say) and download the project there anew; or turn on long paths in Windows and set "git config --global core.longpaths true" for Git.'
+            faultLocked = 'Probably another program holds a file open that the build wants to replace: the fork''s program, still running somewhere, or a security program that is checking it at the moment. Close the program or wait a little, then "Build again".'
+            faultLockedRuns = 'Probably the build cannot replace the fork''s program because it is still running: {0} is open at the moment. End the runtime (on the PLAY tab: "end it" beside the line that says it runs), then "Build again".'
+            bBefore = '↩  Back to the version before'; stepBefore = 'Back to the version before: {0}'
+            bBeforeTip = 'Sets the copy to the commit it was at before the last update again ({0} · {1}) and builds it anew. It asks first. The present commit is remembered: the same button then leads to it again.'
+            dBefore = 'Before it: {0} · {1}. "Back to the version before" leads there.'
+            dBeforePinned = 'The version before ({0}) is remembered. Going back to it is not offered while the project is pinned to {1}: for that, "Follow the branch again" first.'
+            dNewsBefore = 'The version before ({0}) is newer than this one.'
+            askBeforeTitle = 'Set "{0}" back to the version before?'; askBeforeYes = 'Go back and build'
+            askBefore = 'The copy is at{5}{1} · {2}{5}{5}and is set back to{5}{3} · {4}{5}{5}It is built anew afterwards. The present commit is remembered: "Back to the version before" then leads to it again.{5}{5}Changes of your own in the copy are not thrown away: they are saved as a patch first, and where one stands in the way, nothing is changed.'
+            keepUnread = '{0}: the state of the copy cannot be read (Git names neither its commit nor its changes). It is not touched: nothing was changed.'
+            keepPatch = '{0}: the copy has changes of your own that are in no commit (files: {1:n0}): {2}. They are not thrown away. Saved as a patch in: {3}'
+            keepNoPatch = '{0}: the copy has changes of your own ({2}), and the patch of them could not be written to {1}. Without that safeguard it is not touched: nothing was changed.'
+            keepUntracked = '{0}: files in the copy that Git does not know stay where they are: {1}.'
+            keepKept = '{0}: your changes are still in the files; a build takes them in.'
+            keepBlocked = '{0}: Git did not set the copy, because something of yours stands in the way (the lines above name the file). Nothing was changed: the copy and your changes are as they were. Move the file out of the way yourself, or undo your change to it, then try again; for work of your own on the source there is "Folder of my own".'
+            keepPatchAt = 'The safeguard of your changes is in {0} ("git apply" puts them back).'
+            updateSame = '{0}: there was nothing new: the copy is still at {1}.'
+            updateDone = '{0}: the copy is at {2} now (before: {1}). The version before is remembered: "Back to the version before" leads there.'
+            beforeDone = '{0}: the copy is at {1} · {2} again. The commit it went back from ({3}) is remembered: the same button leads there again.'
+            newsHead = 'What is new (from {0} to {1}, commits: {2:n0}):'
+            newsHeadCut = 'The newest commits up to {1} (the commit {0} is not in the history that was fetched: further back, or on another branch):'
+            newsLine = '   · {0}'; newsMore = '   … and {0:n0} more.'; newsMoreCut = '   … and {0:n0} more, as far as the history was fetched.'
+            hForkUpdate = 'Fork updated: {0}, from {1} to {2}'; hForkBack = 'Back to the version before: {0}, from {1} to {2}'
+            hNews = 'New ({0:n0}): {1}'; hNewsCut = 'The newest commits there: {1}'; hNewsMore = ' … and {0:n0} more'
+            dTab_keys = 'Keyboard & mouse'; hKeys = 'KEYBOARD AND MOUSE'; hKeysMouse = 'MOUSE'
+            keysNotHere = 'Whether this fork reads key bindings, the launcher sees from its program once that is here (download and build it, or fetch a ready-made version).'
+            keysSay = 'This fork reads key bindings: the keyboard and the mouse press the buttons of a gamepad the game sees. The launcher hands them to it at its start as {0}; each fork has its own. Click a key, then press the new key, or click with the mouse button it is to be.'
+            keysFile = 'Saved in {0}. A game that was started with this file takes changes within half a second.'
+            keysNoFile = 'Nothing changed for this fork yet: the game takes its own default keys, and nothing is handed over at the start. The first change makes the file {0}.'
+            keysWide = 'The file is saved as UTF-16. The game does not read it so and takes its default keys; the next change here writes it as UTF-8.'
+            keysNone = 'This fork has no key bindings of this kind: its program does not name {0}, so it reads no file of keys. There is nothing to set here for it.'
+            keysUpstream = 'The fixed keys of VIctory itself, which a fork has as long as it does not change them. They hold only while no controller is connected; the mouse does nothing then.'
+            ctlGroups = 'Buttons|D-pad|Bumpers, stick clicks and triggers|Left stick (move)|Right stick (camera)'
+            ctlNames = 'menu=Menu (Start)|view=View (Back)|a=A|b=B|x=X|y=Y|up=up|down=down|left=left|right=right|lb=LB (left bumper)|rb=RB (right bumper)|ls=LS (left stick click)|rs=RS (right stick click)|lt=LT (left trigger)|rt=RT (right trigger)|move_up=up|move_down=down|move_left=left|move_right=right|look_up=up|look_down=down|look_left=left|look_right=right'
+            keyNames = '01=Left mouse button|02=Right mouse button|04=Middle mouse button|05=Mouse side button 1|06=Mouse side button 2|08=Backspace|09=Tab|0D=Enter|10=Shift|11=Ctrl|12=Alt|13=Pause|14=Caps Lock|1B=Esc|20=Space|21=Page Up|22=Page Down|23=End|24=Home|25=← left|26=↑ up|27=→ right|28=↓ down|2D=Insert|2E=Delete|5B=Left Windows|5C=Right Windows|6A=Num *|6B=Num +|6D=Num -|6E=Num .|6F=Num /|A0=Left Shift|A1=Right Shift|A2=Left Ctrl|A3=Right Ctrl|A4=Left Alt|A5=Right Alt'
+            keyNone = 'none'; keysWaiting = 'Press a key …'; keysFirst = 'first key'; keysSecond = 'second key'
+            keysFunction = 'In the file this function is named "{0}".'
+            keysCapTip = 'Click, then press the new key, or click in this area with the mouse button it is to be (now: code {0}).'
+            keysTwice = 'The same key also presses: {0}. Both then happen at once.'
+            keysPress = 'Press the key for "{0}" ({1}) now, or click in this area with the mouse button. Esc and Tab are keys like any other here; a click outside cancels.'
+            keysClear = 'No key'; keysCancel = 'Cancel'
+            keysMouse = 'The mouse turns the camera'; keysMouseTag = 'It then pushes the right stick, further the faster it moves, and the cursor is hidden in the game''s window (Alt+Tab gives it back). Off: the cursor stays free; the mouse buttons keep working.'
+            keysInvert = 'Invert the Y axis'; keysInvertTag = 'Moving the mouse up looks down.'
+            keysSensitivity = 'Sensitivity (0.05 to 20; usual 1)'; keysSensitivityTip = 'How far the same mouse movement pushes the stick: with 2, twice as far.'
+            keysDeadzone = 'Dead zone (0 to 0.9; usual 0.2)'; keysDeadzoneTip = 'The least push the stick gets when the mouse moves at all. Lower it if the camera jumps at the slightest movement; raise it if slow movement does not turn it.'
+            keysDefaults = 'Default bindings'; keysDefaultsTip = 'Sets every key and the mouse of this fork back to what the game takes without a file (asks first). The other forks keep theirs.'
+            keysFrom = 'Take over the bindings of another fork (as a copy):'; keysFromTip = 'Copies the bindings of "{0}" ({1}) to this fork. They are two files then: what you change here does not change those of "{0}".'
+            askKeysFromTitle = 'Take over the bindings of "{0}"?'; askKeysFrom = 'The keys and the mouse of "{1}" are replaced by a copy of the bindings of "{0}". What you bound for "{1}" is gone afterwards.'; askKeysFromYes = 'Take over'
+            keysTaken = 'The bindings of "{0}" were copied to "{1}".'
+            askKeysTitle = 'Set everything back to the default bindings?'; askKeys = 'For this fork, every function gets its default keys again, and the mouse, sensitivity, Y axis and dead zone their default values. What you bound is gone afterwards.'; askKeysYes = 'Set to default'
+            keysSaveFailed = '! The key bindings could not be written to {0}: {1}'
         }
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
@@ -335,6 +482,10 @@ $script:releaseAsk = $null; $script:sizeAsk = $null; $script:sizes = @{}
 #   gpu         whose cards it is made for: "nvidia", "amd", "intel", one or several
 #   minVramGb, maxVramGb, minRamGb, minBuild
 #               what it needs: the card's memory from and up to, the PC's memory, Windows' build
+#   needs       what it needs beyond those, as names, one or several: "rebar" (Resizable BAR:
+#               its program wants the card's memory written directly; before a start of it the
+#               launcher says what the PC check found of that, launcher-pc.ps1). A name this
+#               launcher does not know is passed over.
 #   note        a line said with the project (one text, or { "de": ..., "en": ... })
 #   build       how it is built where its owner typed nothing (cargo ..., a .py, .ps1 or .cmd of
 #               its own; several with ; between), in place of what the launcher would read
@@ -376,7 +527,7 @@ function Read-KnownEntry($f) {
     $has = { param($name) $null -ne $f.PSObject.Properties[$name] -and $null -ne $f.$name }
     # (A text: '' where it is not said, nothing where what is said is not a text.)
     $text = { param($name) if (-not (& $has $name)) { '' } elseif ($f.$name -is [string]) { $f.$name.Trim() } else { $null } }
-    $e = @{ key = ''; name = ''; repo = ''; url = ''; branch = ''; gpu = @(); minVramGb = $null; maxVramGb = $null; minRamGb = $null; minBuild = $null; note = @{ de = ''; en = '' }; build = ''; pin = $null; at = 0 }
+    $e = @{ key = ''; name = ''; repo = ''; url = ''; branch = ''; gpu = @(); minVramGb = $null; maxVramGb = $null; minRamGb = $null; minBuild = $null; needs = @(); note = @{ de = ''; en = '' }; build = ''; pin = $null; at = 0 }
     $repo = & $text 'repo'; $url = & $text 'url'; $name = & $text 'name'; $branch = & $text 'branch'; $build = & $text 'build'
     if ($null -eq $repo -or $null -eq $url -or $null -eq $name -or $null -eq $branch -or $null -eq $build) { return $null }
     if ($repo) {
@@ -404,6 +555,13 @@ function Read-KnownEntry($f) {
         if ([double]$v -gt 0) { $e[$pair[0]] = [double]$v }
     }
     if ($null -ne $e.minBuild -and $e.minBuild -ne [math]::Floor($e.minBuild)) { return $null }
+    # (What it needs beyond those: names, each a text. Of them this launcher knows "rebar".)
+    if (& $has 'needs') {
+        foreach ($n in @($f.needs)) {
+            if ($n -isnot [string]) { return $null }
+            $need = $n.Trim().ToLowerInvariant(); if ($need -eq 'rebar' -and $e.needs -notcontains $need) { $e.needs += $need }
+        }
+    }
     if ($null -ne $e.minVramGb -and $null -ne $e.maxVramGb -and $e.maxVramGb -lt $e.minVramGb) { return $null }
     if (& $has 'note') {
         $n = $f.note
@@ -607,6 +765,8 @@ function New-Text($text, $size = 12, $opacity = 1.0, $colour = $null, [switch]$B
     if ($Wrap) { $t.TextWrapping = 'Wrap' } else { $t.TextTrimming = 'CharacterEllipsis' }
     $t
 }
+# A long explanation for whoever points at something: broken into lines, no wider than a column of text.
+function New-Tip($text) { $t = New-Object Windows.Controls.TextBlock; $t.Text = "$text"; $t.TextWrapping = 'Wrap'; $t.MaxWidth = 560; $t }
 function New-Edge($l, $t, $r, $b) { New-Object Windows.Thickness $l, $t, $r, $b }
 function New-ForkGrid {
     $g = New-Object Windows.Controls.Grid
@@ -803,7 +963,7 @@ function Show-Fork {
     & $add (New-Text (($facts | Where-Object { $_ }) -join '  ·  ') 11.5 0.7 $null -Wrap)
     # Its three parts.
     $tabs = New-Object Windows.Controls.WrapPanel; $tabs.Margin = New-Edge 0 2 0 8
-    foreach ($name in 'overview', 'general', 'settings') {
+    foreach ($name in 'overview', 'general', 'settings', 'keys') {
         $chip = New-Object Windows.Controls.RadioButton
         $chip.Style = $window.FindResource('Chip'); $chip.GroupName = 'forkTab'; $chip.Tag = $name; $chip.Content = T "dTab_$name"; $chip.IsChecked = ($script:forkTab -eq $name)
         $chip.Add_Click({ param($from, $event) $script:forkTab = "$($from.Tag)"; Show-Fork })
@@ -906,7 +1066,13 @@ function Show-Fork {
             & $add (New-Text (T 'mineAll' @([double]$r.mean, [int]$r.samples, [double]$r.last, (Format-Time $r.seconds), $played)) 12.5 1 '#ffb27a' -Bold -Wrap) 4
             # (Beyond the mean, of its last session: the median, the low end and the worst reading. A
             # record from before these were kept has none, and says nothing of them.)
-            if ([double]$r.lastMedian -gt 0) { & $add (New-Text (T 'mineLast' @([double]$r.lastMedian, [double]$r.lastLow, [double]$r.lastWorst)) 11.5 0.95 '#ffb27a' -Wrap) 4 }
+            # (Under them, where that session kept them: its low figures without the warm-up and its peaks
+            # of memory, launcher.ps1, Get-FiguresMore. Whoever points at these lines reads how each is counted.)
+            if ([double]$r.lastMedian -gt 0) {
+                $two = Get-FiguresMore @($r.lastMore)
+                $lines = @((T 'mineLast' @([double]$r.lastMedian, [double]$r.lastLow, [double]$r.lastWorst)), $two.steady, $two.peaks) | Where-Object { $_ }
+                foreach ($line in $lines) { $said = New-Text $line 11.5 0.95 '#ffb27a' -Wrap; $said.ToolTip = New-Tip (Get-FiguresTip); & $add $said $(if ($line -eq @($lines)[-1]) { 4 } else { 1 }) }
+            }
             & $add (New-Text (T 'mineNote') 11 0.6 $null -Wrap) 4
             foreach ($k in @($r.runs.Keys | Sort-Object { -[double]$r.runs[$_].mean })) {
                 $run = $r.runs[$k]
@@ -927,17 +1093,30 @@ function Show-Fork {
             & $add (New-Text (T 'dAt' @($r.dir)) 11.5 0.8 $null -Wrap) 3
             $program = Find-Program $r.dir
             if ($program) { & $add (New-Text (T 'dProgram' @($program.Substring($r.dir.TrimEnd('\').Length + 1))) 11.5 0.8 $null -Wrap) 3 } else { & $add (New-Text (T 'dNoProgram') 12 1 '#ffb27a') 3 }
-            if ($program -and (Split-Path $program -Leaf) -ne 'victory.exe') { & $add (New-Text (T 'dOther') 11.5 1 '#8aecff' -Wrap) 3 }
+            if ($program -and (Split-Path $program -Leaf) -notin 'victory.exe', 'palmline.exe', 'larp.exe') { & $add (New-Text (T 'dOther') 11.5 1 '#8aecff' -Wrap) 3 }
             # (Under Windows 10: whether the newer Direct3D 12 the runtime needs lies beside its program.)
             $lacks = Get-AgilityNote $program $r
             if ($lacks) { & $add (New-Text "⚠ $lacks" 12 1 '#ffd166' -Wrap) 3 }
             $needs = @(Get-BuildNeeds $r)
             if ($needs.Count) { & $add (New-Text "$(T 'dNeeds' @($needs -join ', '))$(if (@(Get-Helpers $r).Count) { ' ' + (T 'dNeedsHelp') })" 12 1 '#ffd166' -Wrap) 3 }
+            # (Submodule folders its checkout names that are empty: a build would want what is in them.)
+            $empty = @(if (Test-Path -LiteralPath (Join-Path $r.dir '.git')) { Get-SubmodulesMissing $r.dir })
+            if ($empty.Count) { & $add (New-Text (T 'dSubmodules' @((Get-Short ($empty -join ', ') 160))) 12 1 '#ffd166' -Wrap) 3 }
             if ($r.release) { & $add (New-Text (T 'dRelease' @($r.release)) 11.5 1 '#8aecff' -Wrap) 3 }
             if ($r.commit) { & $add (New-Text (T 'dCommit' @($r.commit, $r.built)) 11.5 0.8) 3 }
             $room = Get-ForkSize $e $r
             & $add (New-Text $room 11.5 0.8 $null -Wrap) 3
             if ($r.newer) { & $add (New-Text (T 'dNewer' @($r.newer)) 12 1 '#ffd166') 3 }
+            # (A checkout the launcher downloaded: what is new in a newer commit it has already, before
+            # an update sets it to that one; and the commit from before its last update, where the way
+            # back leads, or why that way is not offered.)
+            $co = Get-Checkout $e
+            if ($co -and $co.news -and $co.news.count) {
+                if ($co.newsOf -eq 'before') { & $add (New-Text (T 'dNewsBefore' @($co.old.Substring(0, 7))) 12 1 '#ffd166' -Wrap) 3 }
+                & $add (New-Text (@(Get-NewsLines $co.news) -join "`n") 11.5 0.9 $null -Wrap) 3
+            }
+            if ($co -and $co.before) { & $add (New-Text (T 'dBefore' @($co.before.commit.Substring(0, 7), $co.before.subject)) 11.5 0.8 $null -Wrap) 3 }
+            elseif ($co -and $co.pinned) { & $add (New-Text (T 'dBeforePinned' @($co.old.Substring(0, 7), $co.held.Substring(0, 7))) 11.5 0.8 $null -Wrap) 3 }
         }
     }
     $saySettings = {
@@ -1007,10 +1186,15 @@ function Show-Fork {
             $b = if ($asset.pinned) { New-Button (T 'bReleasePin' @($asset.tag)) 'release' (T $(if ($asset.pin) { 'bReleasePinTip' } else { 'bReleasePinTipNone' }) @($asset.tag, $asset.name)) }
                 else { New-Button (T 'bRelease' @($asset.tag)) 'release' (T 'bReleaseTip' @($asset.name, ($asset.size / 1MB))) }
             $script:forkParts['b:release'] = $b; [void]$buttons.Children.Add($b)
+            # (The last fetch of this very file failed: it can be asked for once more.)
+            if (Test-FetchFailed $e.key $asset) { & $put 'bRetry' 'retry' (T 'bRetryTip' @($asset.name, $asset.url)) }
         }
     }
         if ($st -ne 'Available') {
             if (-not $r.release) { & $put 'bBuild' 'build' }
+            # (Submodules its checkout names and does not have: fetched when asked, never by themselves.)
+            $empty = @(if ($git) { Get-SubmodulesMissing $r.dir })
+            if ($empty.Count) { & $put 'bSubmodules' 'submodules' (T 'bSubmodulesTip' @((Get-Short ($empty -join ', ') 160))) }
             if (Find-Program $r.dir) { & $put 'bUse' 'use'; & $put 'bPlay' 'play' }
             & $put 'bFolder' 'folder'
         }
@@ -1019,6 +1203,10 @@ function Show-Fork {
             $before = Get-ReleaseBefore $r
             & $put 'bBack' 'back' $(if ($before) { T 'bBackTip' @($(if ($before.tag) { $before.tag } else { T 'backUnknown' })) } else { T 'bBackNone' })
         }
+        # (A checkout: the commit it was at before its last update can be gone back to, where one is
+        # remembered, is still in the checkout, and no pin that is on holds the project elsewhere.)
+        $co = if ($st -ne 'Available') { Get-Checkout $e } else { $null }
+        if ($co -and $co.before) { & $put 'bBefore' 'before' (T 'bBeforeTip' @($co.before.commit.Substring(0, 7), $co.before.subject)) }
         # The version it is held at: the one installed can be pinned; a pin can be left; and one
         # of the launcher's list that was left can be taken again.
         $pin = Get-Pin $e
@@ -1049,9 +1237,12 @@ function Show-Fork {
     # What can be done with it stands first. A project that is here: where it is and what it
     # still needs, what it ran at, its settings, and last what is said of it; one that is not
     # here yet: what is said of it before the rest.
+    # (A key that waits to be pressed waits only while its part is shown.)
+    if ($script:forkTab -ne 'keys') { $script:keyCatch = $null }
     switch ($script:forkTab) {
         'general' { & $sayButtons; & $sayAbout; & $sayHelpers; & $sayState; & $sayMine }
         'settings' { & $saySettings }
+        'keys' { Show-Controls $panel $r }
         default { & $sayAbout; & $sayOverview }
     }
     Show-ForkButtons
@@ -1143,7 +1334,7 @@ function New-Tag($text, $colour, $tip = $null) {
 function Show-ForkButtons {
     $busy = $ui.Stop.IsEnabled
     $runs = (Test-Running)
-    foreach ($tag in 'install', 'download', 'release', 'build', 'uninstall', 'use', 'pinversion', 'unpin', 'pinknown') { $b = $script:forkParts["b:$tag"]; if ($b) { $b.IsEnabled = -not $busy -and -not ($runs -and $script:pick -eq $script:forkKey) } }
+    foreach ($tag in 'install', 'download', 'release', 'retry', 'build', 'submodules', 'before', 'uninstall', 'use', 'pinversion', 'unpin', 'pinknown') { $b = $script:forkParts["b:$tag"]; if ($b) { $b.IsEnabled = -not $busy -and -not ($runs -and $script:pick -eq $script:forkKey) } }
     # (A checkout that lacks a file its source takes in is not built: only once the file is there.)
     $e = if ($script:pick) { Get-Entry $script:pick } else { $null }
     $b = $script:forkParts['b:build']
@@ -1263,8 +1454,10 @@ function Get-BuildArgs($r, [switch]$Automatic) {
     $toml = Join-Path $ws 'Cargo.toml'
     if (-not (Test-Path -LiteralPath $toml)) { return @() }
     $text = Get-Content -LiteralPath $toml -Raw
-    $package = 'apps\victory', 'crates\victory', 'victory' | Where-Object { Test-Path -LiteralPath (Join-Path $ws "$_\Cargo.toml") } | Select-Object -First 1
+    $package = 'apps\victory', 'crates\victory', 'victory', 'apps\palmline', 'apps\larp' | Where-Object { Test-Path -LiteralPath (Join-Path $ws "$_\Cargo.toml") } | Select-Object -First 1
     $profile = ''
+    # (Palmline's program is apps\palmline, larp's apps\larp; their READMEs and packages take the release build.)
+    if ($package -in 'apps\palmline', 'apps\larp') { $profile = 'release' }
     foreach ($name in 'play-nvidia', 'play') {
         $file = Join-Path $ws "scripts\$name.ps1"
         if (-not (Test-Path -LiteralPath $file)) { continue }
@@ -1278,7 +1471,7 @@ function Get-BuildArgs($r, [switch]$Automatic) {
     if ($profile -eq 'diag' -and $text -match '(?m)^\[profile\.diag\]') { $a += '--profile', 'diag' } else { $a += '--release'; $profile = 'release' }
     if (Test-Path -LiteralPath (Join-Path $ws 'Cargo.lock')) { $a += '--locked' }
     if ($package) {
-        $a += '-p', 'victory'
+        $a += '-p', (Split-Path $package -Leaf)
         if ($profile -eq 'diag' -and (Get-Content -LiteralPath (Join-Path $ws "$package\Cargo.toml") -Raw) -match '(?m)^diagnostics\s*=') { $a += '--features', 'diagnostics' }
     }
     $a
@@ -1367,7 +1560,7 @@ function Add-Build($e, $r) {
                         $commit = Get-Commit $r.dir
                         $r.commit = $(if ($commit) { $commit.Substring(0, [math]::Min(7, $commit.Length)) } else { '' }); $r.built = (Get-Date).ToString((T 'date')); $r.newer = ''
                         $program = Find-Program $r.dir
-                        Say $(if (-not $program) { T 'builtNot' @($s.name) } elseif ((Split-Path $program -Leaf) -ne 'victory.exe') { T 'builtOther' @($s.name, $program) } else { T 'builtSaid' @($s.name, $program) })
+                        Say $(if (-not $program) { T 'builtNot' @($s.name) } elseif ((Split-Path $program -Leaf) -notin 'victory.exe', 'palmline.exe', 'larp.exe') { T 'builtOther' @($s.name, $program) } else { T 'builtSaid' @($s.name, $program) })
                         # (The program as this build left it is written down, to be looked at again before a start.)
                         $null = Set-ProgramRecord $r $program
                         Save-Config
@@ -1409,14 +1602,26 @@ function Install-Fork($e, [switch]$BuildOnly, [switch]$DownloadOnly) {
             $a = @('clone', '--depth', '1', '--progress'); if ($r.branch) { $a += '--branch', $r.branch }; $a += '--', $r.url, $r.dir
             $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepClone' @($e.name); exe = $script:tools.git; args = $a; dir = (Get-InstallDir) })
         } elseif (-not $commit) {
-            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepFetch' @($e.name); exe = $script:tools.git; args = @('fetch', '--depth', '1', '--progress', 'origin', $(if ($r.branch) { $r.branch } else { 'HEAD' })); dir = $r.dir })
-            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepReset' @($e.name); exe = $script:tools.git; args = @('reset', '--hard', 'FETCH_HEAD'); dir = $r.dir })
+            # (An update of a copy that is here: the fetch asks for as many commits as what is new can
+            # be named of (Set-FetchDepth), and the copy is set with `reset --keep`, which throws
+            # nothing of its owner's away (Protect-Checkout). Each step is queued with the command it
+            # runs; at its turn it is looked at once more, by what the copy holds then. What came is
+            # said afterwards (Complete-Checkout). "A safety net when a checkout is updated", below.)
+            $fetch = @{ kind = 'tool'; title = T 'stepFetch' @($e.name); exe = $script:tools.git; args = @('fetch', '--progress', 'origin', $(if ($r.branch) { $r.branch } else { 'HEAD' })); dir = $r.dir; rec = $r
+                ready = { param($s) Set-FetchDepth $s } }
+            $null = Set-FetchDepth $fetch
+            $script:queue.Enqueue($fetch)
+            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepReset' @($e.name); exe = $script:tools.git; args = @('reset', '--keep', 'FETCH_HEAD'); dir = $r.dir; rec = $r; key = $e.key; name = $e.name; to = 'FETCH_HEAD'
+                ready = { param($s) Protect-Checkout $s }; then = { param($s) Complete-Checkout $s }; fail = { param($s) Stop-Checkout $s } })
         }
         if ($commit) {
-            # (The pinned commit is asked of the repository by its whole checksum, and the copy set to it.)
+            # (The pinned commit is asked of the repository by its whole checksum, and the copy set to it:
+            # with the same care for what its owner has in it. A copy that was only just downloaded has no
+            # commit from before to remember: `fresh`.)
             $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepPinFetch' @($e.name); exe = $script:tools.git; args = @('fetch', '--depth', '1', '--progress', 'origin', $commit); dir = $r.dir; name = $e.name; commit = $commit
                 fail = { param($s) Say (T 'pinNoFetch' @($s.name, $s.commit.Substring(0, 7))) } })
-            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepPinReset' @($e.name); exe = $script:tools.git; args = @('reset', '--hard', $commit); dir = $r.dir })
+            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepPinReset' @($e.name); exe = $script:tools.git; args = @('reset', '--keep', $commit); dir = $r.dir; rec = $r; key = $e.key; name = $e.name; to = $commit; fresh = (-not $there)
+                ready = { param($s) Protect-Checkout $s }; then = { param($s) Complete-Checkout $s }; fail = { param($s) Stop-Checkout $s } })
         }
     }
     $r.release = ''
@@ -1435,6 +1640,449 @@ function Install-Fork($e, [switch]$BuildOnly, [switch]$DownloadOnly) {
         $script:queue.Enqueue(@{ kind = 'plan'; title = $e.name; make = { param($s) Show-Forks; Show-Fork } })
     } else { Add-Build $e $r }
     Save-Config
+}
+
+# ---- A safety net when a checkout is updated ----
+# Only for a checkout the launcher downloaded: a folder of the owner's own is never fetched
+# into, never set to a commit, and not looked at by any of this.
+# An update sets the checkout to the branch's newest commit (or to the pinned one). Around that
+# step stands this:
+#   the commit before    The commit the checkout is at when the step's turn comes is remembered
+#                        with the project once the step is done (`commitOld`, as `releaseOld` is
+#                        the ready-made version before the one installed). A step that fails
+#                        leaves what is remembered as it was.
+#   its owner's changes  What its owner changed in tracked files (`git status --porcelain`) is
+#                        never thrown away and never put into a stash. It is written as a patch
+#                        into the launcher's own folder first (patches\<project>-<date>-<time>.patch,
+#                        from `git diff --binary HEAD`: `git apply` puts it onto that commit
+#                        again), and the lines say where. The checkout is then set with Git's
+#                        `reset --keep`, not with `reset --hard`: that carries a change over
+#                        where the other commit does not touch the file, and where a change, or
+#                        a file Git does not know, stands in the other commit's way it changes
+#                        nothing and ends with an error. So an update either goes on with the
+#                        changes still in the files, or stops with everything as it was and
+#                        says so, with the patch's place. Files Git does not know are left
+#                        where they are and named. Where the patch cannot be written, nothing
+#                        is run.
+#   what is new          The subjects of the commits between the one before and the new one
+#                        (`git log --format=%s`), no more than `$script:newsMost` of them and
+#                        then how many more: said in the lines after the update, and kept with
+#                        its entry in the history (the first `$script:newsKept`). So that there
+#                        is a history to read them from, an update fetches the newest
+#                        `$script:newsDeep` commits and not the newest alone. Before an update
+#                        they stand with the project, where the newer commit is in the checkout
+#                        already.
+#   the way back         "Back to the version before": after a question that names both
+#                        commits, the checkout is set to the remembered one as it is set to a
+#                        pinned one (`git reset`, with the same care for its owner's changes),
+#                        and built anew as after an update. The commit it leaves is remembered
+#                        in its place, so the same button leads forth again, as "Back to the
+#                        previous version" does for a ready-made version. It is there where a
+#                        commit is remembered and is still in the checkout.
+# The way back and a pin: a project pinned to a commit stays at it. While such a pin is on, the
+# way back is not offered (unless the commit before is the pinned one), and the pane says so:
+# the pin is left first ("Follow the branch again"), and leaving it is the owner's to say. A pin
+# to a release holds for the ready-made version alone and does not stand in the way.
+$script:newsMost = 20; $script:newsDeep = 50; $script:newsWide = 120; $script:newsKept = 10
+# (What Get-Checkout found of a checkout, kept until something in it moves.)
+$script:checkoutSeen = @{}
+# Git asked something of a checkout, with the window waiting: only what is answered at once
+# (nothing that goes to the network: that is a step's). `code`: what it ended with, -1 where it
+# could not be run; `lines`: what it wrote, read as UTF-8 (as Git writes a commit's subject).
+function Invoke-Git($dir, [string[]]$list) {
+    $said = @{ code = -1; lines = @() }
+    if (-not $script:tools) { Find-Tools }
+    if (-not $script:tools.git -or -not "$dir" -or -not (Test-Path -LiteralPath (Join-Path "$dir" '.git'))) { return $said }
+    try {
+        $info = New-Object Diagnostics.ProcessStartInfo $script:tools.git
+        $info.Arguments = @(@('-C', "$dir") + $list | ForEach-Object { if ("$_" -match '[\s"]') { '"' + "$_".TrimEnd('\').Replace('"', '\"') + '"' } else { "$_" } }) -join ' '
+        $info.UseShellExecute = $false; $info.CreateNoWindow = $true; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
+        $info.StandardOutputEncoding = New-Object Text.UTF8Encoding $false; $info.StandardErrorEncoding = $info.StandardOutputEncoding
+        $p = [Diagnostics.Process]::Start($info)
+        $out = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
+        if (-not $p.WaitForExit(30000)) { try { $p.Kill() } catch { }; return $said }
+        $p.WaitForExit(); $null = $err.Result
+        $said.lines = @("$($out.Result)" -split "`r?`n" | Where-Object { $_ }); $said.code = $p.ExitCode
+    } catch { }
+    $said
+}
+# The first line of a commit's message, cut where it is long; '' where Git cannot say.
+function Get-Subject($dir, $commit) {
+    $said = Invoke-Git $dir @('log', '-1', '--format=%s', "$commit")
+    if ($said.code -eq 0 -and $said.lines.Count) { Get-Short "$($said.lines[0])".Trim() $script:newsWide } else { '' }
+}
+# What a checkout holds of its owner's beyond its commit: `changed`, the tracked files that are
+# not as the commit has them (changed, deleted, added: what `git reset --hard` would put back),
+# and `untracked`, the files and folders Git does not know (what the project says to ignore is
+# not among them). Submodules are not looked into: setting the checkout to a commit does not
+# touch what is in them. Nothing where Git cannot say.
+function Get-Changes($dir) {
+    $said = Invoke-Git $dir @('status', '--porcelain', '--ignore-submodules=all')
+    if ($said.code -ne 0) { return $null }
+    $changed = @(); $untracked = @()
+    foreach ($line in $said.lines) {
+        if ($line.Length -lt 4) { continue }
+        if ($line.StartsWith('??')) { $untracked += $line.Substring(3) } else { $changed += $line.Substring(3) }
+    }
+    @{ changed = $changed; untracked = $untracked }
+}
+# The changes of a checkout's tracked files, written as a patch into the launcher's own folder
+# by Git itself (`git diff --binary HEAD`, so that a file that is no text is in it whole). The
+# file's place; '' where Git finds the files' content no other than the commit's (a change that
+# is only marked for a commit and was taken back in the file: there is nothing to write, and no
+# empty file is left); nothing where the patch could not be written.
+function Save-Patch($key, $dir) {
+    try {
+        $folder = Join-Path $state 'patches'
+        [void][IO.Directory]::CreateDirectory($folder)
+        $name = "$(("$key" -replace '[^A-Za-z0-9_.-]+', '-').Trim('-'))-$((Get-Date).ToString('yyyyMMdd-HHmmss', $inv))"
+        $file = Join-Path $folder "$name.patch"; $n = 1
+        while (Test-Path -LiteralPath $file) { $n++; $file = Join-Path $folder "$name-$n.patch" }
+        $made = Invoke-Git $dir @('diff', '--binary', '--ignore-submodules=all', "--output=$file", 'HEAD')
+        $there = Test-Path -LiteralPath $file -PathType Leaf
+        if ($made.code -eq 0 -and $there -and (Get-Item -LiteralPath $file).Length -gt 0) { return $file }
+        Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+        if ($made.code -eq 0 -and $there) { return '' }
+    } catch { }
+    $null
+}
+# An update's fetch, when it is queued and again at its turn (its `ready`). A checkout whose
+# history is cut, as every one downloaded here is, asks for the newest `$script:newsDeep` commits
+# in place of the newest alone, so that what is new can be named afterwards (Get-News); one that
+# has its whole history is fetched without a depth, which would cut it.
+function Set-FetchDepth($s) {
+    $cut = Test-Path -LiteralPath (Join-Path "$($s.rec.dir)" '.git\shallow') -PathType Leaf
+    $s.args = @('fetch') + @(if ($cut) { '--depth', "$script:newsDeep" }) + @('--progress', 'origin', $s.args[-1])
+    $true
+}
+# A step that sets a checkout to a commit (an update's, a pinned commit's, the way back's), at
+# its turn (its `ready`): the commit the checkout is at is kept with the step (`before`), and
+# what its owner has in it is looked at. Tracked files that were changed are written as a patch
+# first (`patch`) and said with its place; files Git does not know are named. The step is then
+# run as `git reset --keep <to>`, which sets the checkout only where that throws nothing away.
+# $false, with why said, where the checkout cannot be read or the patch not written: then
+# nothing is run.
+function Protect-Checkout($s) {
+    $r = $s.rec
+    $s.before = "$(Get-Commit $r.dir)"; $s.patch = ''; $s.kept = $false
+    $has = Get-Changes $r.dir
+    if (-not $has -or $s.before -notmatch '^[0-9a-f]{40}$') { Say (T 'keepUnread' @($s.name)); return $false }
+    if ($has.changed.Count) {
+        $named = Get-Short ($has.changed -join ', ') 300
+        $made = Save-Patch $s.key $r.dir
+        if ($null -eq $made) { Say (T 'keepNoPatch' @($s.name, (Join-Path $state 'patches'), $named)); return $false }
+        $s.patch = "$made"
+        if ($s.patch) { Say (T 'keepPatch' @($s.name, $has.changed.Count, $named, $s.patch)) }
+    }
+    if ($has.untracked.Count) { Say (T 'keepUntracked' @($s.name, (Get-Short ($has.untracked -join ', ') 300))) }
+    $s.kept = [bool]($has.changed.Count -or $has.untracked.Count)
+    $s.args = @('reset', '--keep', $s.to)
+    $true
+}
+# Such a step failed: Git changed nothing, and what is remembered of the checkout stays as it
+# was. Where something of its owner's was seen in it, that is said to be why, with the patch's
+# place.
+function Stop-Checkout($s) {
+    if ($s.kept) { Say "⚠ $(T 'keepBlocked' @($s.name))$(if ($s.patch) { ' ' + (T 'keepPatchAt' @($s.patch)) })" }
+    Show-Fork
+}
+# Such a step is done. Where the checkout is at another commit than before, the one before is
+# remembered with the project (not of a checkout that was only just downloaded), and it is
+# said: after an update with what is new, which is kept with its entry in the history; after
+# the way back with the commit that was left.
+function Complete-Checkout($s) {
+    $r = $s.rec; $script:checkoutSeen = @{}
+    $now = "$(Get-Commit $r.dir)"
+    if ($s.patch) { Say (T 'keepKept' @($s.name)) }
+    if ($s.fresh -or $now -notmatch '^[0-9a-f]{40}$') { return }
+    if ($now -eq $s.before) { if ($s.to -eq 'FETCH_HEAD') { Say (T 'updateSame' @($s.name, $now.Substring(0, 7))) }; return }
+    $r.commitOld = $s.before
+    if ($s.back) {
+        Say (T 'beforeDone' @($s.name, $now.Substring(0, 7), (Get-Subject $r.dir $now), $s.before.Substring(0, 7)))
+        Add-History 'fork' 'hForkBack' @($s.name, $s.before.Substring(0, 7), $now.Substring(0, 7))
+    } else {
+        # (The checkout is at what was fetched: nothing newer is known of.)
+        $r.newer = ''
+        $news = Get-News $r.dir $s.before $now
+        Say (T 'updateDone' @($s.name, $s.before.Substring(0, 7), $now.Substring(0, 7)))
+        foreach ($line in @(Get-NewsLines $news)) { Say $line }
+        Add-History 'fork' 'hForkUpdate' (@($s.name, $s.before.Substring(0, 7), $now.Substring(0, 7)) + @(if ($news) { @($news.count, [int]$news.whole) + @($news.subjects | Select-Object -First $script:newsKept) }))
+    }
+    Save-Config; Show-Forks; Show-Fork
+}
+# What lies between two commits of a checkout, as far as it has their history: `subjects`, the
+# first lines of the commits that `$to` has and `$from` has not, newest first, no more than
+# `$script:newsMost` and each cut where it is long; `count`: how many such commits there are;
+# `whole`: whether `$from` is among those `$to` comes from. Then that is all of them; else the
+# history that was fetched does not reach back to `$from`, or it is on another branch, and
+# `count` is how many were fetched. Nothing where Git cannot say.
+function Get-News($dir, $from, $to) {
+    $count = Invoke-Git $dir @('rev-list', '--count', "$from..$to")
+    $log = Invoke-Git $dir @('log', '--format=%s', '-n', "$script:newsMost", "$from..$to")
+    if ($count.code -ne 0 -or $log.code -ne 0 -or "$($count.lines[0])" -notmatch '^\d+$') { return $null }
+    @{ from = "$from"; to = "$to"; count = [int]"$($count.lines[0])"; whole = ((Invoke-Git $dir @('merge-base', '--is-ancestor', "$from", "$to")).code -eq 0)
+        subjects = @($log.lines | Select-Object -First $script:newsMost | ForEach-Object { Get-Short "$_".Trim() $script:newsWide }) }
+}
+# What Get-News found, as lines: a heading, a line for each subject, and where there are more
+# commits than are named, how many more. None where nothing is new.
+function Get-NewsLines($news) {
+    if (-not $news -or -not $news.count) { return @() }
+    $lines = @(T $(if ($news.whole) { 'newsHead' } else { 'newsHeadCut' }) @($news.from.Substring(0, [math]::Min(7, $news.from.Length)), $news.to.Substring(0, [math]::Min(7, $news.to.Length)), $news.count))
+    foreach ($subject in $news.subjects) { $lines += T 'newsLine' @($subject) }
+    if ($news.count -gt $news.subjects.Count) { $lines += T $(if ($news.whole) { 'newsMore' } else { 'newsMoreCut' }) @($news.count - $news.subjects.Count) }
+    $lines
+}
+# What the pane says of a checkout the launcher downloaded, beyond its record: asked of Git,
+# and kept until something in the checkout moves (its HEAD, its index, what was fetched last)
+# or what is remembered of it changes, for the pane is drawn often. Nothing for a folder of the
+# owner's own, a ready-made version, or a folder that is no checkout.
+#   `at`      the commit it is at;
+#   `old`     the commit remembered from before its last update (commitOld), where that one is
+#             still in the checkout and is not the one it is at;
+#   `held`    the commit a pin that is on holds it at; `pinned`: that this is another one than
+#             `old`, so that the way back is not offered;
+#   `before`  where the way back is offered: its `commit` and that commit's `subject`;
+#   `news`    what is new (Get-News) in a newer commit that is in the checkout already: the one
+#             the last look for updates named (`newsOf` is 'newer'), else the remembered one
+#             where it is ahead of the one the checkout is at ('before').
+function Get-Checkout($e) {
+    $r = $e.rec
+    if (-not $r -or $r.local -or $r.release -or -not "$($r.dir)" -or -not (Test-Path -LiteralPath (Join-Path $r.dir '.git'))) { return $null }
+    if (-not $script:tools) { Find-Tools }
+    if (-not $script:tools.git) { return $null }
+    $pin = Get-Pin $e
+    $held = if ($pin -and $pin.kind -eq 'commit') { "$($pin.commit)" } else { '' }
+    $stamp = (@(@('.git\HEAD', '.git\logs\HEAD', '.git\index', '.git\FETCH_HEAD') | ForEach-Object { $f = Join-Path $r.dir $_; if (Test-Path -LiteralPath $f -PathType Leaf) { $i = Get-Item -LiteralPath $f -Force; "$($i.Length)/$($i.LastWriteTimeUtc.Ticks)" } else { '-' } }) + @("$($r.commitOld)", "$($r.newer)", $held)) -join '|'
+    if (-not $script:checkoutSeen) { $script:checkoutSeen = @{} }
+    $seen = $script:checkoutSeen["$($r.dir)"]
+    if ($seen -and $seen.stamp -eq $stamp) { return $seen.note }
+    $note = @{ at = "$(Get-Commit $r.dir)"; old = ''; held = $held; pinned = $false; before = $null; news = $null; newsOf = '' }
+    if ($note.at -match '^[0-9a-f]{40}$') {
+        $old = "$($r.commitOld)"
+        if ($old -match '^[0-9a-f]{40}$' -and $old -ne $note.at -and (Invoke-Git $r.dir @('cat-file', '-e', "$old^{commit}")).code -eq 0) {
+            $note.old = $old
+            if ($held -and $held -ne $old) { $note.pinned = $true } else { $note.before = @{ commit = $old; subject = (Get-Subject $r.dir $old) } }
+        }
+        $newer = ''
+        if ("$($r.newer)" -match '^[0-9a-f]{7,40}$') { $found = Invoke-Git $r.dir @('rev-parse', '--verify', '--quiet', "$($r.newer)^{commit}"); if ($found.code -eq 0) { $newer = "$($found.lines[0])".Trim() } }
+        if ($newer -and $newer -ne $note.at) { $note.news = Get-News $r.dir $note.at $newer; $note.newsOf = 'newer' }
+        elseif ($note.old -and (Invoke-Git $r.dir @('merge-base', '--is-ancestor', $note.at, $note.old)).code -eq 0) { $note.news = Get-News $r.dir $note.at $note.old; $note.newsOf = 'before' }
+    }
+    $script:checkoutSeen["$($r.dir)"] = @{ stamp = $stamp; note = $note }
+    $note
+}
+# "Back to the version before": the checkout is set to the commit it was at before its last
+# update, and built anew as after an update. Asked first, with both commits by their first
+# signs and their subjects. The step is the one a pinned commit is set with, so what its owner
+# has in the checkout is kept or stops it (Protect-Checkout), and once it is done the commit
+# that was left is the one remembered (Complete-Checkout): the same button leads forth again.
+function Restore-Commit($e) {
+    Find-Tools; Show-Tools
+    $need = @(Get-Missing)
+    if ($need.Count) { Say (T 'toolsMissing' @($need -join ', ')); return }
+    # (Looked at now, not as the pane last saw it.)
+    $script:checkoutSeen = @{}
+    $co = Get-Checkout $e
+    if (-not $co -or -not $co.before) { return }
+    $r = $e.rec; $to = $co.before.commit
+    if (-not (Show-Ask (T 'askBeforeTitle' @($e.name)) (T 'askBefore' @($e.name, $co.at.Substring(0, 7), (Get-Subject $r.dir $co.at), $to.Substring(0, 7), $co.before.subject, "`n")) (T 'askBeforeYes') (T 'askNo'))) { return }
+    $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepBefore' @($e.name); exe = $script:tools.git; args = @('reset', '--keep', $to); dir = $r.dir; rec = $r; key = $e.key; name = $e.name; to = $to; back = $true
+        ready = { param($s) Protect-Checkout $s }; then = { param($s) Complete-Checkout $s }; fail = { param($s) Stop-Checkout $s } })
+    Add-Build $e $r
+    Save-Config
+}
+
+# ---- Why a build or a download failed ----
+# A step that fails is said with its code (launcher.ps1, the window's timer). Often the last
+# lines git, cargo, rustc, cmake or curl wrote say more: the launcher keeps those of a step
+# (its `tail`: no more than `$script:tailMost`), and where the step fails looks in them for the
+# wording below. The first row that fits is said in one line in the box, under the code, and
+# kept with the step's entry in the history as the row's key (its third value; an entry from
+# before has two), so that it reads in the language shown now. It only says: nothing is
+# fetched, installed or built because of a line, and a failure that fits no row stands with its
+# code and its lines as it always did.
+# This is the one table of it, in the form of the table of why a session ended
+# (launcher-history.ps1, `$script:causes`). A row: `key` (its sentences, in the tables above)
+# and `pattern`, a regular expression tried without regard to case on the last lines, put
+# together with a line end between them. Where a pattern has words of a message that is broken
+# into lines, any white space may stand between them (\s+); and a letter that is not plain
+# ASCII may come out as other signs (the stream is in the console's code page), so it is a dot.
+# Windows says its own messages in its own language: where the text is Windows', the English
+# and the German one stand in the pattern, and the number behind them ("os error <n>", as Rust
+# writes it) fits whatever the language.
+#   `inside`  the row fits only where its wording stands no more than four lines from the name
+#             of one of the checkout's submodule folders that are empty (Get-SubmodulesMissing):
+#             a file that is missing anywhere else is not a submodule's;
+#   `runs`    the row has a second sentence (<key>Runs) that names a runtime's program, said in
+#             place of the first while one runs (Test-Running).
+# The rows go from the particular to the general: of two that fit, the earlier one is said. The
+# comment over a row says where its wording is from: the tool that writes it (its version, where
+# the text was read from that tool on 2026-12-01), or Windows itself.
+$script:faults = @(
+    # git 2.51 (`git submodule update`: "fatal: No url found for submodule path 'vendor/thing' in
+    # .gitmodules"; `git submodule status`: "fatal: no submodule mapping found in .gitmodules for
+    # path 'vendor/thing'"); and what the build scripts of projects with vendored sources write
+    # where those are not there ("... did you forget to run `git submodule update --init`?").
+    @{ key = 'faultSubmodules'; pattern = 'No\s+url\s+found\s+for\s+submodule\s+path|no\s+submodule\s+mapping\s+found|git\s+submodule\s+update' }
+    # A file or a folder that is not there, named in an empty submodule folder. cargo 1.100
+    # ("error: failed to load manifest for workspace member `<folder>`", "failed to read
+    # `<folder>\Cargo.toml`" with Windows' error 2 or 3 behind it; "error: no matching package
+    # named `thing` found", "location searched: <folder>"); a build script that reads a file
+    # there (Rust's "Os { code: 3, kind: NotFound, message: ... }"); cmake 4.1 ("The source
+    # directory <folder> does not contain a CMakeLists.txt file."); a C compiler (MSVC's C1083,
+    # the same number in every language; gcc's and clang's "No such file or directory").
+    @{ key = 'faultSubmodules'; inside = $true; pattern = '\(os error [23]\)|code:\s*[23],\s*kind:\s*NotFound|No\s+such\s+file\s+or\s+directory|\bC1083\b|does\s+not\s+contain\s+a\s+CMakeLists\.txt|no\s+matching\s+package\s+named|failed\s+to\s+(?:read|open|load\s+manifest)|(?:cannot|could\s+not|couldn.t|unable\s+to)\s+(?:find|open|read)|not\s+found|does\s+not\s+exist' }
+    # rustc 1.100 ("error: linker `<name>` not found", for the usual one "linker `link.exe` not
+    # found"; "note: the msvc targets depend on the msvc linker but `link.exe` was not found",
+    # "note: please ensure that Visual Studio 2017 or later, or Build Tools for Visual Studio
+    # were installed with the Visual C++ option"); the cc crate in a build script ("failed to
+    # find tool \"cl.exe\"", earlier "Failed to find tool. Is `cl.exe` installed?"); cmake ("No
+    # CMAKE_C_COMPILER could be found.", "Generator Visual Studio 17 2022 could not find any
+    # instance of Visual Studio."; cmake 4.1: "CMake Error: CMAKE_C_COMPILER not set, after
+    # EnableLanguage"); Python's setuptools in a project's build script ("error: Microsoft
+    # Visual C++ 14.0 or greater is required."); and cmd.exe, for a command of the build tools
+    # that is not there, in English and German.
+    @{ key = 'faultLinker'; pattern = 'linker\s+.[^\s`'']+.\s+not\s+found|msvc\s+linker\s+but\s+.link\.exe.\s+was\s+not\s+found|installed\s+with\s+the\s+Visual\s+C\+\+\s+option|Microsoft\s+Visual\s+C\+\+\s+(?:[\d.]+\s+)?(?:or\s+greater\s+)?is\s+required|failed\s+to\s+find\s+tool|No\s+CMAKE_C(?:XX)?_COMPILER\s+could\s+be\s+found|CMAKE_C(?:XX)?_COMPILER\s+not\s+set|could\s+not\s+find\s+any\s+instance\s+of\s+Visual\s+Studio|[''"](?:cl|link|nmake|msbuild)(?:\.exe)?[''"]\s+is\s+not\s+recognized|Der\s+Befehl\s+"(?:cl|link|nmake|msbuild)(?:\.exe)?"\s+ist\s+entweder\s+falsch\s+geschrieben' }
+    # rustup 1.29 ("error: toolchain '1.60.0-x86_64-pc-windows-msvc' is not installed", "help:
+    # run `rustup toolchain install` to install it": what a rust-toolchain.toml that asks for a
+    # toolchain which is not there ends in), and rustup with no toolchain at all ("error: rustup
+    # could not choose a version of cargo to run, because one wasn't specified explicitly, and
+    # no default is configured.", earlier "no default toolchain configured"); rustc 1.100
+    # ("error[E0463]: can't find crate for `std`", "note: the `<target>` target may not be
+    # installed", "help: consider downloading the target with `rustup target add <target>`");
+    # and cmd.exe and Windows PowerShell, for cargo, rustc or rustup not being there, in
+    # English and German ("'cargo' is not recognized as an internal or external command", "Der
+    # Befehl "cargo" ist entweder falsch geschrieben oder konnte nicht gefunden werden.", "The
+    # term 'cargo' is not recognized ...", "Die Benennung "cargo" wurde nicht als Name eines
+    # Cmdlet ... erkannt.").
+    @{ key = 'faultToolchain'; pattern = 'toolchain\s+''[^'']*''\s+is\s+not\s+install|rustup\s+toolchain\s+install|rustup\s+could\s+not\s+choose\s+a\s+version|no\s+default\s+toolchain|can.t\s+find\s+crate\s+for\s+.(?:std|core|alloc).|target\s+may\s+not\s+be\s+installed|rustup\s+target\s+add|[''"](?:cargo|rustc|rustup)(?:\.exe)?[''"]\s+is\s+not\s+recognized|Der\s+Befehl\s+"(?:cargo|rustc|rustup)(?:\.exe)?"\s+ist\s+entweder\s+falsch\s+geschrieben|(?:The\s+term|Die\s+Benennung)\s+["'']?(?:cargo|rustc|rustup)(?:\.exe)?["'']?\s' }
+    # Windows' error 112 as Rust writes it ("There is not enough space on the disk. (os error
+    # 112)", "Es steht nicht genug Speicherplatz auf dem Datenträger zur Verfügung. (os error
+    # 112)") and as .NET does (the same text); git and whatever else was written for Unix first
+    # ("fatal: write error: No space left on device"); curl ("curl: (23) Failure writing output
+    # to destination", which a file that cannot be written ends a download with).
+    @{ key = 'faultDisk'; pattern = '\(os error 112\)|not\s+enough\s+space\s+on\s+the\s+disk|nicht\s+genug\s+Speicherplatz|No\s+space\s+left\s+on\s+device|\bENOSPC\b|Failure\s+writing\s+output\s+to\s+destination' }
+    # git 2.51 ("fatal: unable to access 'https://<host>/x.git/': Could not resolve host:
+    # <host>", "... Failed to connect to <host> port 443 after 2058 ms: Could not connect to
+    # server"), and Git over a connection that breaks ("error: RPC failed; curl 56 ...",
+    # "fatal: early EOF", "fatal: the remote end hung up unexpectedly", "fetch-pack: unexpected
+    # disconnect while reading sideband packet"); cargo 1.100 ("warning: spurious network error
+    # (1 try remaining): [7] Could not connect to server", "unable to update registry
+    # `crates-io`", "download of config.json failed"), and cargo for a crate or an index it
+    # does not get ("failed to download from `https://...`", "failed to fetch `https://...`");
+    # curl 8.23, which fetches a ready-made version ("curl: (6) Could not resolve host:
+    # <host>", "curl: (7) Failed to connect to ..."), and curl's other ends of that kind
+    # ("curl: (28) Connection timed out after ...", "curl: (35) ... SSL connect error", "curl:
+    # (56) Recv failure: Connection was reset"); and .NET, where there is no curl, in English
+    # and German ("The remote name could not be resolved", "Der Remotename konnte nicht
+    # aufgelöst werden", "Unable to connect to the remote server", "Die Verbindung mit dem
+    # Remoteserver kann nicht hergestellt werden", "The operation has timed out", "Timeout für
+    # Vorgang überschritten").
+    @{ key = 'faultNetwork'; pattern = 'Could\s+not\s+resolve\s+host|Could(?:\s+not|n.t)\s+connect\s+to\s+server|Failed\s+to\s+connect\s+to\s|unable\s+to\s+access\s+''https?://|spurious\s+network\s+error|unable\s+to\s+update\s+registry|download\s+of\s+[^\r\n]{1,80}\s+failed|failed\s+to\s+download|failed\s+to\s+fetch|SSL\s+connect\s+error|schannel:\s+failed|Connection\s+timed\s+out|Operation\s+timed\s+out|Connection\s+(?:was\s+)?reset|RPC\s+failed|early\s+EOF|remote\s+end\s+hung\s+up|unexpected\s+disconnect\s+while\s+reading|network\s+is\s+unreachable|The\s+remote\s+name\s+could\s+not\s+be\s+resolved|Der\s+Remotename\s+konnte\s+nicht\s+aufgel|Unable\s+to\s+connect\s+to\s+the\s+remote\s+server|Verbindung\s+mit\s+dem\s+Remoteserver\s+kann\s+nicht\s+hergestellt|The\s+operation\s+has\s+timed\s+out|Timeout\s+f.{1,3}r\s+Vorgang' }
+    # git 2.51 ("error: unable to create file <path>: Filename too long"); Windows' error 206 as
+    # Rust writes it ("The filename or extension is too long. (os error 206)", "Der Dateiname
+    # oder die Erweiterung ist zu lang. (os error 206)"); .NET and MSBuild in a project's build
+    # script (PathTooLongException: "The specified path, file name, or both are too long. The
+    # fully qualified file name must be less than 260 characters"); cmake ("The object file
+    # directory ... has 221 characters. The maximum full path to an object file is 250
+    # characters (see CMAKE_OBJECT_PATH_MAX)."); and whoever names Windows' limit, MAX_PATH.
+    @{ key = 'faultPath'; pattern = 'Filename\s+too\s+long|path\s+(?:is\s+)?too\s+long|\(os error 206\)|filename\s+or\s+extension\s+is\s+too\s+long|Dateiname\s+oder\s+die\s+Erweiterung\s+ist\s+zu\s+lang|PathTooLong|file\s+name,\s+or\s+both\s+are\s+too\s+long|must\s+be\s+less\s+than\s+260\s+characters|CMAKE_OBJECT_PATH_MAX|\bMAX_PATH\b' }
+    # cargo 1.100, which removes the program before it writes the new one ("error: failed to
+    # remove file `<folder>\target\release\victory.exe`", and behind it Windows' error 5 or 32:
+    # "Access is denied. (os error 5)", "Zugriff verweigert (os error 5)"; an error 5 that names
+    # no program under target\ is not this); Windows' error 32 as Rust and .NET write it ("The
+    # process cannot access the file because it is being used by another process. (os error
+    # 32)", "Der Prozess kann nicht auf die Datei zugreifen, da sie von einem anderen Prozess
+    # verwendet wird."); and MSVC's linker for a program it cannot write (LNK1104 with the
+    # program's name, the same number in every language).
+    @{ key = 'faultLocked'; runs = $true; pattern = 'failed\s+to\s+remove\s+file\s+[^\r\n]*\.exe|[\\/]target[\\/][^\r\n]*\.exe\b(?:[^\n]*\n){0,4}?[^\n]*\(os error 5\)|\(os error 32\)|being\s+used\s+by\s+another\s+process|von\s+einem\s+anderen\s+Prozess\s+verwendet|LNK1104[^\r\n]*\.exe' }
+)
+# The first row of the table that fits `$lines` (the last lines a failed step wrote), or
+# nothing. `$empty`: the checkout's submodule folders that are empty, for the rows that want one
+# of them named; `$not`: a key whose rows are passed over (the step that fetches the submodules
+# is not told to fetch them).
+function Get-BuildFault($lines, $empty = @(), $not = '') {
+    $text = @($lines | ForEach-Object { "$_" }) -join "`n"
+    if (-not $text.Trim()) { return }
+    $options = [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant'
+    foreach ($row in $script:faults) {
+        if ("$not" -and $row.key -ceq "$not") { continue }
+        if (-not $row.inside) { if ([regex]::IsMatch($text, $row.pattern, $options)) { return $row }; continue }
+        foreach ($path in @($empty)) {
+            # (The folder as it is written with \ or with /, and not as the beginning of a longer name.)
+            $parts = @("$path" -split '[\\/]+' | Where-Object { $_ } | ForEach-Object { [regex]::Escape($_) })
+            if (-not $parts.Count) { continue }
+            $named = '(?<![A-Za-z0-9_.-])' + ($parts -join '[\\/]+') + '(?![A-Za-z0-9_.-])'; $near = '(?:[^\n]*\n){0,4}?[^\n]*'
+            if ([regex]::IsMatch($text, "$named$near(?:$($row.pattern))|(?:$($row.pattern))$near$named", $options)) { return $row }
+        }
+    }
+}
+# The programs of runtimes that run now, as their files are called: those of the name in use
+# and any victory.exe or palmline.exe; where only the session started here is known of, the name
+# in use.
+function Get-RunningNames {
+    $names = @(@("$($script:procName)", 'victory', 'palmline', 'larp') | Where-Object { $_ } | Select-Object -Unique)
+    $found = @(Get-Process -Name $names -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName).exe" } | Select-Object -Unique)
+    if ($found.Count) { $found } else { @("$($names[0]).exe") }
+}
+# A row's sentence in the language shown: what it probably is and what can be done. Of a row
+# that `runs`, while a runtime runs, the sentence that names its program.
+function Get-BuildFaultText($row) {
+    if ($row.runs -and (Test-Running)) { return T "$($row.key)Runs" @((@(Get-RunningNames) -join ', ')) }
+    T $row.key
+}
+# The row for a step `$s` that failed, or nothing: its last lines, the submodule folders of its
+# checkout that are empty, and what it says not to be told (`faultNot`). A step that is neither
+# a download nor a build says so (`faults` is $false), and its lines are not looked at.
+function Get-StepFault($s) {
+    if (-not $s -or $null -eq $s.tail -or $s.faults -eq $false) { return }
+    $empty = @(if ($s.rec -and "$($s.rec.dir)") { Get-SubmodulesMissing $s.rec.dir })
+    Get-BuildFault $s.tail.ToArray() $empty "$($s.faultNot)"
+}
+
+# ---- Submodules ----
+# A project may take in other repositories as submodules (its .gitmodules names their folders).
+# The download here does not bring them (it fetches the project's own newest commit and no
+# more), so their folders are there and empty, and a build that wants a file out of one fails.
+# The launcher looks and offers: where a checkout names submodule folders that are empty or
+# missing, the project's pane says so and has "Fetch submodules", which runs
+# `git submodule update --init --recursive` in the checkout as a step, and says what came of
+# it. It is never run unasked, and it builds nothing.
+# The submodule folders a checkout names that are missing or empty, as paths from `$dir` on;
+# those of a submodule that is there are looked at too (three levels down at most). Only what
+# .gitmodules says is read: Git is not asked.
+function Get-SubmodulesMissing($dir, [int]$depth = 0) {
+    if (-not "$dir" -or $depth -gt 3) { return @() }
+    $file = Join-Path "$dir" '.gitmodules'
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return @() }
+    $missing = @()
+    try { $text = [IO.File]::ReadAllText($file) } catch { return @() }
+    foreach ($m in [regex]::Matches($text, '(?m)^[ \t]*path[ \t]*=[ \t]*(.+?)[ \t]*\r?$')) {
+        $path = $m.Groups[1].Value.Trim('"').Replace('/', '\').Trim('\')
+        # (Only a folder inside the checkout.)
+        if (-not $path -or $path.Contains(':') -or @($path -split '\\' | Where-Object { $_ -eq '..' }).Count) { continue }
+        $folder = Join-Path "$dir" $path
+        if (-not (Test-Path -LiteralPath $folder -PathType Container) -or -not @(Get-ChildItem -LiteralPath $folder -Force -ErrorAction SilentlyContinue | Select-Object -First 1).Count) { $missing += $path }
+        else { $missing += @(Get-SubmodulesMissing $folder ($depth + 1) | ForEach-Object { Join-Path $path $_ }) }
+    }
+    @($missing | Select-Object -Unique)
+}
+# "Fetch submodules": Git's own command for it, as a step in the project's checkout. What came
+# of it is said: that they are there, or which folders are still empty.
+function Update-Submodules($e) {
+    $r = $e.rec
+    if (-not $r -or -not "$($r.dir)" -or -not @(Get-SubmodulesMissing $r.dir).Count) { return }
+    Find-Tools; Show-Tools
+    if (-not $script:tools.git) { Say (T 'toolsMissing' @('Git')); return }
+    $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepSubmodules' @($e.name); exe = $script:tools.git; args = @('submodule', 'update', '--init', '--recursive'); dir = $r.dir; rec = $r; name = $e.name; faultNot = 'faultSubmodules'
+        then = {
+            param($s)
+            $left = @(Get-SubmodulesMissing $s.rec.dir)
+            Say $(if ($left.Count) { T 'submodulesStill' @($s.name, ($left -join ', ')) } else { T 'submodulesDone' @($s.name) })
+            Show-Forks; Show-Fork
+        }
+        # (Where its last lines said nothing known, what a failure of it mostly is.)
+        fail = { param($s) if (-not $s.fault) { Say (T 'submodulesFailed' @($s.name)) }; Show-Fork } })
 }
 
 # ---- A program the project publishes ready-made ----
@@ -1512,7 +2160,27 @@ function Step-Release {
 # the SHA-256 the project was pinned to if it was (`pin`: the file had it, or it is not here).
 # (The folder beside, the step down into an archive's one folder, the .old and its way back
 # follow XSEmu's launcher, core\RunnerInstall.cpp: see THIRD-PARTY-NOTICES.md.)
+# A fetch that did not bring the file (the address was not reached, the transfer broke off, or
+# what came did not have the checksum it is compared with) is kept for the project while the
+# window is open (`$script:fetchFailed`: the file's address and the checksums it was to be
+# compared with), and the project's pane then has "Try the download again": the same file
+# asked for once more, by the same step, with the same checks. That file was asked about when
+# it was first fetched, and is not asked about a second time; where another file is offered
+# meanwhile (a newer release, another pin), the button is gone and the questions come again.
 $script:installRecord = 'launcher-install.json'
+$script:fetchFailed = @{}
+# The last fetch of the project `$key` failed for the file `$asset`; with no file, that it did
+# not (a new fetch begins, or the file came and was right).
+function Set-FetchFailed($key, $asset = $null) {
+    if ($asset) { $script:fetchFailed["$key"] = @{ url = "$($asset.url)"; pin = "$($asset.pin)"; digest = "$($asset.digest)" } }
+    else { $script:fetchFailed.Remove("$key") }
+}
+# Whether the file offered now (`$asset`) is the one whose fetch failed last: the same address,
+# to be compared with the same checksums.
+function Test-FetchFailed($key, $asset) {
+    $was = $script:fetchFailed["$key"]
+    [bool]($was -and $asset -and $was.url -eq "$($asset.url)" -and $was.pin -eq "$($asset.pin)" -and $was.digest -eq "$($asset.digest)")
+}
 function Read-InstallRecord($folder) {
     try { ConvertTo-Table (ConvertFrom-Json ([IO.File]::ReadAllText((Join-Path $folder $script:installRecord)))) } catch { @{} }
 }
@@ -1671,20 +2339,27 @@ function Restore-Release($e) {
     Show-Forks; Show-Fork
 }
 # The ready-made version is fetched (after a question), checked and put into a folder of its own.
-function Install-Release($e) {
+# `-Again` ("Try the download again"): where the file offered is the one whose fetch failed
+# last, it is fetched without the questions, which were answered for it then; it is checked as
+# ever.
+function Install-Release($e, [switch]$Again) {
     $r = Get-Record $e
     $pin = Get-Pin $e
     if ($pin -and $pin.bad) { Say (T 'pinUnreadable' @($e.name)); return }
     $asset = Get-ReleaseAsset $e $r
     if (-not $asset) { return }
-    # (Of a pinned version the question says that it is, and what its file will be compared with.)
-    $asked = if ($asset.pinned) { T 'askReleasePin' @($e.name, $asset.name, $asset.tag, $asset.url, "`n", $(if ($asset.pin) { T 'askPinChecked' @("$($asset.pin)".Substring(0, 16)) } else { T 'askPinUnchecked' })) }
-        else { T 'askRelease' @($e.name, $asset.name, ($asset.size / 1MB), $asset.url, "`n") }
-    if (-not (Show-Ask (T 'askReleaseTitle' @($e.name)) $asked (T 'askReleaseYes') (T 'askNo'))) { return }
-    # (GitHub names a checksum for a file only where it has one: without it the file cannot be
-    # checked, and it is not installed unless that is said yes to as well. A pinned SHA-256 is
-    # such a check, and the stronger one: with it nothing more is asked.)
-    if (-not $asset.pin -and -not $asset.digest -and -not (Show-Ask (T 'askUnverifiedTitle' @($e.name)) (T 'askUnverified' @($asset.name, "`n")) (T 'askUnverifiedYes') (T 'askNo'))) { return }
+    if (-not ($Again -and (Test-FetchFailed $e.key $asset))) {
+        # (Of a pinned version the question says that it is, and what its file will be compared with.)
+        $asked = if ($asset.pinned) { T 'askReleasePin' @($e.name, $asset.name, $asset.tag, $asset.url, "`n", $(if ($asset.pin) { T 'askPinChecked' @("$($asset.pin)".Substring(0, 16)) } else { T 'askPinUnchecked' })) }
+            else { T 'askRelease' @($e.name, $asset.name, ($asset.size / 1MB), $asset.url, "`n") }
+        if (-not (Show-Ask (T 'askReleaseTitle' @($e.name)) $asked (T 'askReleaseYes') (T 'askNo'))) { return }
+        # (GitHub names a checksum for a file only where it has one: without it the file cannot be
+        # checked, and it is not installed unless that is said yes to as well. A pinned SHA-256 is
+        # such a check, and the stronger one: with it nothing more is asked.)
+        if (-not $asset.pin -and -not $asset.digest -and -not (Show-Ask (T 'askUnverifiedTitle' @($e.name)) (T 'askUnverified' @($asset.name, "`n")) (T 'askUnverifiedYes') (T 'askNo'))) { return }
+    }
+    # (A new fetch: whether the last one failed is what this one says.)
+    Set-FetchFailed $e.key
     $curl = Get-Curl
     $folder = Join-Path (Get-InstallDir) (($e.key -replace '[^A-Za-z0-9_.-]+', '-') + '-release')
     New-Item -ItemType Directory -Force (Get-InstallDir) | Out-Null
@@ -1697,8 +2372,9 @@ function Install-Release($e) {
             $sha = (Get-FileHash -LiteralPath $s.file -Algorithm SHA256).Hash.ToLowerInvariant()
             # (What the project is pinned to decides, before what GitHub names and before anything
             # is unpacked: a file with another checksum is not the pinned one, whatever else says.)
-            if ($asset.pin) { if ($sha -ne "$($asset.pin)") { Say (T 'pinBad' @($asset.name, "$($asset.pin)", $sha)); return } }
-            elseif ($asset.digest -and $sha -ne $asset.digest) { Say (T 'releaseBad'); return }
+            # (A file with another checksum may be a damaged download: it can be asked for again.)
+            if ($asset.pin) { if ($sha -ne "$($asset.pin)") { Say (T 'pinBad' @($asset.name, "$($asset.pin)", $sha)); Set-FetchFailed $s.key $asset; return } }
+            elseif ($asset.digest -and $sha -ne $asset.digest) { Say (T 'releaseBad'); Set-FetchFailed $s.key $asset; return }
             if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction Stop }
             [void][IO.Directory]::CreateDirectory($new)
             if ($s.file -match '\.zip$') { Expand-Release $s.file $new } else { [IO.File]::Copy($s.file, (Join-Path $new $asset.name)) }
@@ -1736,11 +2412,21 @@ function Install-Release($e) {
         }
     }
     $step = @{ kind = 'tool'; title = T 'stepRelease' @($e.name); dir = (Get-InstallDir); rec = $r; asset = $asset; file = $file; folder = $folder; name = $e.name; repo = "$($e.repo)"; key = $e.key; then = $done
-        fail = { param($s) Remove-Item -LiteralPath $s.file -ErrorAction SilentlyContinue } }
+        # (The file did not come: the fetch is kept as failed, and the pane offers it again.)
+        fail = { param($s) Remove-Item -LiteralPath $s.file -ErrorAction SilentlyContinue; Set-FetchFailed $s.key $s.asset; Show-Fork } }
     if ($curl) { $step.exe = $curl; $step.args = @('--silent', '--show-error', '--fail', '--location', '--max-time', '1800', '--user-agent', 'VIctory-Launcher', '--output', $file, $asset.url) }
     else {
-        # (No curl on this Windows: fetched here, with the window waiting.)
-        try { [IO.File]::WriteAllBytes($file, (Get-WebBytes $asset.url)) } catch { Say "! $($_.Exception.Message)"; return }
+        # (No curl on this Windows: fetched here, with the window waiting. A failure is said as a
+        # step's is: with what it probably is, where its text says something known.)
+        try { [IO.File]::WriteAllBytes($file, (Get-WebBytes $asset.url)) }
+        catch {
+            Say "! $($_.Exception.Message)"
+            $fault = Get-BuildFault @("$($_.Exception.Message)")
+            if ($fault) { Say "⚠ $(Get-BuildFaultText $fault)" }
+            Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+            Set-FetchFailed $e.key $asset; Show-Fork
+            return
+        }
         $step.exe = $env:ComSpec; $step.args = @('/c', 'rem')
     }
     $script:queue.Enqueue($step)
@@ -1890,6 +2576,8 @@ function Invoke-Fork($what) {
         Save-Config; Update-Form; Show-Fork
         return
     }
+    # (The buttons of the part "Keyboard & mouse".)
+    if ($what -like 'keys:*') { Invoke-Keys $what.Substring(5); return }
     if ($what -like 'helper:*') {
         # (Only one of the scripts found there, in a window of its own that stays open.)
         $file = $what.Substring(7)
@@ -1903,7 +2591,12 @@ function Invoke-Fork($what) {
         'install' { Install-Fork $e }
         'download' { Install-Fork $e -DownloadOnly }
         'release' { Install-Release $e }
+        # (The fetch that failed, once more; and the submodules a checkout names and does not have. Not while a step runs.)
+        'retry' { if (-not $ui.Stop.IsEnabled) { Install-Release $e -Again } }
+        'submodules' { if (-not $ui.Stop.IsEnabled) { Update-Submodules $e } }
         'back' { if (-not $ui.Stop.IsEnabled -and -not ((Test-Running) -and $e.key -eq $script:forkKey)) { Restore-Release $e } }
+        # (A checkout set back to the commit from before its last update: under the same two conditions.)
+        'before' { if (-not $ui.Stop.IsEnabled -and -not ((Test-Running) -and $e.key -eq $script:forkKey)) { Restore-Commit $e } }
         'build' { Install-Fork $e -BuildOnly }
         'use' { if (Use-Fork $e) { Show-Fork } }
         'play' { if (Use-Fork $e) { Show-Fork; Start-Title } }
@@ -1921,14 +2614,15 @@ function Invoke-Fork($what) {
                 Show-Forks; Show-Fork
             }
         }
-        'reset' { $r = $e.rec; if ($r) { $r.samples = 0; $r.mean = 0.0; $r.last = 0.0; $r.lastMedian = 0.0; $r.lastLow = 0.0; $r.lastWorst = 0.0; $r.runs = @{}; Save-Config; Show-Forks; Show-Fork } }
+        'reset' { $r = $e.rec; if ($r) { $r.samples = 0; $r.mean = 0.0; $r.last = 0.0; $r.lastMedian = 0.0; $r.lastLow = 0.0; $r.lastWorst = 0.0; $r.lastMore = @(); $r.runs = @{}; Save-Config; Show-Forks; Show-Fork } }
         # (Windows Firewall's block of this project's program, made or removed: only ever from these two buttons.)
         { $_ -in 'block', 'unblock' } {
             $program = if ($e.rec -and $e.rec.dir) { Find-Program $e.rec.dir } else { $null }
             if ($program) { Start-NetChange $program ($what -eq 'unblock') }
         }
         # (With a fork that is taken off the list goes the pad add-on's file the launcher laid in its folder: launcher-update.ps1.)
-        'remove' { if ($e.key -ne $script:forkKey) { if ($e.rec -and $e.rec.dir) { $null = Remove-PadUnder $e.rec.dir }; $config.forks.Remove($e.key); $script:pick = ''; Save-Config; Show-Forks; Show-Fork } }
+        # (And its keyboard and mouse bindings with its record: "Keyboard and mouse", below.)
+        'remove' { if ($e.key -ne $script:forkKey) { if ($e.rec -and $e.rec.dir) { $null = Remove-PadUnder $e.rec.dir }; $bindings = Get-ControlsFile $e.key; if ($bindings) { Remove-Item -LiteralPath $bindings -Force -ErrorAction SilentlyContinue }; $config.forks.Remove($e.key); $script:pick = ''; Save-Config; Show-Forks; Show-Fork } }
         'uninstall' {
             $r = $e.rec
             # (Only a folder the launcher downloaded: a Git clone under the name it gave it.)
@@ -1943,11 +2637,12 @@ function Invoke-Fork($what) {
             # (The pad add-on's file in it goes with the folder; the folder is remembered for it no longer.)
             $null = Remove-PadUnder $gone
             if ($e.key -eq $script:forkKey) { $ui.Runtime.Text = ''; Use-Runtime }
-            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepDelete' @($e.name); exe = $env:ComSpec; args = @('/c', 'rmdir', '/s', '/q', $gone); dir = $state; rec = $r; before = $before
+            # (A folder that cannot be deleted is no build that failed: what is said of those is not said of it.)
+            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepDelete' @($e.name); exe = $env:ComSpec; args = @('/c', 'rmdir', '/s', '/q', $gone); dir = $state; rec = $r; before = $before; faults = $false
                 then = {
                     param($s)
                     if ($s.before -and (Test-Path -LiteralPath $s.before)) { Remove-Item -LiteralPath $s.before -Recurse -Force -ErrorAction SilentlyContinue }
-                    $r = $s.rec; $r.dir = ''; $r.commit = ''; $r.built = ''; $r.newer = ''; $r.translated = ''; $r.warmed = ''; $r.release = ''; $r.releaseOld = ''
+                    $r = $s.rec; $r.dir = ''; $r.commit = ''; $r.built = ''; $r.newer = ''; $r.translated = ''; $r.warmed = ''; $r.release = ''; $r.releaseOld = ''; $r.commitOld = ''
                     # (With its folder goes what was written down of its program.)
                     $r.programFile = ''; $r.programSize = 0; $r.programTime = ''; $r.programSha256 = ''
                     Save-Config; Show-Forks; Show-Fork
@@ -1955,6 +2650,387 @@ function Invoke-Fork($what) {
         }
     }
 }
+
+# ---- Keyboard and mouse ----
+# A fork whose program reads a file of keyboard and mouse bindings (it names <NAME>_CONTROLS_FILE:
+# launcher.ps1, Find-ControlsNames; FoxHound's runtime does, and forks that took its controls)
+# gets one from the launcher: a file of its own in the launcher's folder (controls\<fork>.txt:
+# launcher.ps1, Get-ControlsFile), made on the fork's part "Keyboard & mouse" and handed to its
+# program at the start by that variable, once there is such a file (launcher.ps1,
+# Get-StartCommand). Each fork has its own; the bindings of another fork can be taken over as a
+# copy. The file goes when the fork is taken off the list. The program reads it when it starts and
+# again within half a second of a change.
+# Its lines: `<function> <key> [<key>]` for each function of the gamepad the keyboard and the
+# mouse stand in for (the keys as Windows' virtual-key codes in hexadecimal; 01, 02, 04, 05 and 06
+# are the mouse's left, right, middle and side buttons; 10, 11 and 12 Shift, Ctrl and Alt on either
+# side; 0 no key), and `mouse 0|1`, `sensitivity <x>` (0.05 to 20), `invert_y 0|1` and `deadzone
+# <x>` (0 to 0.9). What is not in it keeps the program's default, so the launcher writes only what
+# differs from the defaults, and keeps every line it does not know as it is. It is written as UTF-8
+# without a mark (a program reads no UTF-16). The file is read as the program reads it
+# (Read-Controls): a line it would skip is skipped here too.
+# A key is taken by pressing it while the launcher's own window is in front (no hook: what is
+# pressed elsewhere is not seen); a mouse button by a click inside the part. A click outside it
+# leaves the key as it was.
+# A fork whose program does not read such a file has no bindings of this kind: its part says so and
+# shows the keys of the upstream's program, which are fixed.
+# (The functions in the order the file and the program have them, with their keys by default: the
+# program's FUNCTIONS. The upstream's program has the first key of each and no mouse: its
+# FALLBACK_BUTTONS, with W/A/S/D, I/J/K/L, Z and C for the sticks and the triggers.)
+$script:controlKeys = [ordered]@{
+    menu = 0x1B, 0; view = 0x09, 0; a = 0x0D, 0x20; b = 0x08, 0; x = 0x58, 0; y = 0x59, 0
+    up = 0x26, 0; down = 0x28, 0; left = 0x25, 0; right = 0x27, 0
+    lb = 0x51, 0; rb = 0x45, 0; ls = 0x46, 0x10; rs = 0x48, 0x04; lt = 0x5A, 0x02; rt = 0x43, 0x01
+    move_up = 0x57, 0; move_down = 0x53, 0; move_left = 0x41, 0; move_right = 0x44, 0
+    look_up = 0x49, 0; look_down = 0x4B, 0; look_left = 0x4A, 0; look_right = 0x4C, 0
+}
+# (How many of them each heading of the part stands over: ctlGroups.)
+$script:controlGroups = 6, 4, 6, 4, 4
+# The key that waits to be pressed (`fn`, `slot`: 0 the first, 1 the second), and whether the
+# button of the mouse that was taken is to be let go of without a click.
+$script:keyCatch = $null; $script:keySwallow = $false
+$script:controlsSeen = @{}
+# The bindings as they are without a file.
+function New-Controls {
+    $keys = [ordered]@{}
+    foreach ($fn in $script:controlKeys.Keys) { $keys[$fn] = @([int]$script:controlKeys[$fn][0], [int]$script:controlKeys[$fn][1]) }
+    @{ keys = $keys; mouse = $true; sensitivity = 1.0; invertY = $false; deadzone = 0.2; other = @(); there = $false; wide = $false }
+}
+# A number of the file, as the program reads it (with a point; $null where it is none), held
+# within `$low` and `$high`.
+function Read-ControlNumber($word, [double]$low, [double]$high) {
+    $v = 0.0
+    if (-not "$word" -or -not [double]::TryParse("$word", [Globalization.NumberStyles]::Float, $inv, [ref]$v) -or [double]::IsNaN($v) -or [double]::IsInfinity($v)) { return $null }
+    [math]::Min($high, [math]::Max($low, $v))
+}
+# A key of the file (hexadecimal); 0 where it is none.
+function Read-KeyWord($word) {
+    $w = "$word"; if ($w.StartsWith('+')) { $w = $w.Substring(1) }
+    $n = 0
+    if ($w -match '^[0-9A-Fa-f]+$' -and [int]::TryParse($w, [Globalization.NumberStyles]::HexNumber, $inv, [ref]$n) -and $n -le 255) { $n } else { 0 }
+}
+# The file's text read as the program reads it: what is not in it keeps its default, a line of a
+# function sets both its keys, a later line wins; `other`: the lines it does not know, kept.
+function Read-Controls([string]$text) {
+    $c = New-Controls; $other = @()
+    foreach ($line in ("$text".TrimStart([char]0xFEFF) -split "`r?`n")) {
+        $words = @($line.Trim() -split '\s+' | Where-Object { $_ })
+        if (-not $words.Count) { continue }
+        $name = $words[0]; $next = if ($words.Count -gt 1) { $words[1] } else { $null }
+        if ($name -ceq 'mouse') { $c.mouse = $next -ne '0' }
+        elseif ($name -ceq 'invert_y') { $c.invertY = $next -eq '1' }
+        elseif ($name -ceq 'sensitivity') { $v = Read-ControlNumber $next 0.05 20; if ($null -ne $v) { $c.sensitivity = $v } }
+        elseif ($name -ceq 'deadzone') { $v = Read-ControlNumber $next 0 0.9; if ($null -ne $v) { $c.deadzone = $v } }
+        elseif (@($script:controlKeys.Keys) -ccontains $name) { $c.keys[$name] = @((Read-KeyWord $next), $(if ($words.Count -gt 2) { Read-KeyWord $words[2] } else { 0 })) }
+        else { $other += $line.TrimEnd() }
+    }
+    $c.other = $other
+    $c
+}
+# The file's text: what differs from the defaults, then the lines kept.
+function Get-ControlsText($c) {
+    $d = New-Controls; $lines = @()
+    foreach ($fn in $script:controlKeys.Keys) {
+        $k = @([int]$c.keys[$fn][0], [int]$c.keys[$fn][1])
+        if ($k[0] -eq $d.keys[$fn][0] -and $k[1] -eq $d.keys[$fn][1]) { continue }
+        $lines += "$fn " + $(if ($k[1]) { '{0:X2} {1:X2}' -f $k[0], $k[1] } else { '{0:X2}' -f $k[0] })
+    }
+    if ($c.mouse -ne $d.mouse) { $lines += "mouse $(if ($c.mouse) { 1 } else { 0 })" }
+    if ([double]$c.sensitivity -ne $d.sensitivity) { $lines += 'sensitivity ' + ([double]$c.sensitivity).ToString('0.###', $inv) }
+    if ($c.invertY -ne $d.invertY) { $lines += "invert_y $(if ($c.invertY) { 1 } else { 0 })" }
+    if ([double]$c.deadzone -ne $d.deadzone) { $lines += 'deadzone ' + ([double]$c.deadzone).ToString('0.###', $inv) }
+    $lines += @($c.other)
+    if ($lines.Count) { ($lines -join "`r`n") + "`r`n" } else { '' }
+}
+# The bindings of a fork's file (`there`: whether there is one; `wide`: whether it is UTF-16,
+# which the program does not read), or the defaults.
+function Get-Controls($file) {
+    $file = "$file"
+    if (-not $file -or -not (Test-Path -LiteralPath $file -PathType Leaf)) { return New-Controls }
+    $wide = $false
+    try {
+        $bytes = [IO.File]::ReadAllBytes($file)
+        $wide = $bytes.Length -ge 2 -and (($bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) -or ($bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF))
+        $c = Read-Controls $(if ($wide) { [IO.File]::ReadAllText($file) } else { (New-Object Text.UTF8Encoding $false).GetString($bytes) })
+    } catch { $c = New-Controls }
+    $c.there = $true; $c.wide = $wide
+    $c
+}
+# The bindings written to a fork's file. Whether that was done (a picture or a printed line
+# writes nothing).
+function Save-Controls($c, $file) {
+    if (-not $keep -or -not "$file") { return $false }
+    try {
+        [void][IO.Directory]::CreateDirectory((Split-Path "$file"))
+        Write-Whole "$file" (Get-ControlsText $c) -NoMark
+        $true
+    } catch {
+        $why = $_.Exception; while ($why.InnerException) { $why = $why.InnerException }
+        Say (T 'keysSaveFailed' @("$file", "$($why.Message)".Trim())); $false
+    }
+}
+# The other forks on the list that have bindings of their own (`key`, `name`, `file`): those whose
+# bindings can be taken over.
+function Get-ControlsOthers($key) {
+    foreach ($k in @($config.forks.Keys | Sort-Object)) {
+        if ("$k" -eq "$key") { continue }
+        $file = Get-ControlsFile $k
+        if ($file -and (Test-Path -LiteralPath $file -PathType Leaf)) { @{ key = "$k"; name = $(if ("$($config.forks[$k].name)") { "$($config.forks[$k].name)" } else { "$k" }); file = $file } }
+    }
+}
+# The bindings of the fork `$from` taken over by the fork chosen: its file copied (a copy, never a
+# link). Where the fork chosen has bindings already, after a question.
+function Copy-Controls($from) {
+    $to = Get-ControlsFile $script:pick
+    $other = @(Get-ControlsOthers $script:pick | Where-Object { $_.key -eq "$from" }) | Select-Object -First 1
+    if (-not $to -or -not $other -or -not $keep) { return }
+    $here = if ("$($config.forks[$script:pick].name)") { "$($config.forks[$script:pick].name)" } else { "$($script:pick)" }
+    if ((Test-Path -LiteralPath $to -PathType Leaf) -and -not (Show-Ask (T 'askKeysFromTitle' @($other.name)) (T 'askKeysFrom' @($other.name, $here)) (T 'askKeysFromYes') (T 'askNo'))) { return }
+    try { [void][IO.Directory]::CreateDirectory((Split-Path $to)); [IO.File]::Copy($other.file, $to, $true); Say (T 'keysTaken' @($other.name, $here)) }
+    catch { $why = $_.Exception; while ($why.InnerException) { $why = $why.InnerException }; Say (T 'keysSaveFailed' @($to, "$($why.Message)".Trim())) }
+}
+# The names a program reads such a file by (Find-ControlsNames), by those it reads its folders by:
+# of the program in use what Set-Runtime found; of another one looked up once, by its file, size
+# and time.
+function Get-ControlsNames($program) {
+    if (-not "$program" -or -not (Test-Path -LiteralPath $program -PathType Leaf)) { return @() }
+    if ("$program" -eq "$($script:victory)") { return @($script:controlsNames) }
+    $file = New-Object IO.FileInfo "$program"; $at = "$($file.Length)|$($file.LastWriteTimeUtc.Ticks)"
+    $seen = $script:controlsSeen["$program"]
+    if (-not $seen -or $seen.at -ne $at) {
+        $names = @()
+        try { $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($program)); $names = @(Find-ControlsNames $text @(Get-FolderNames $program $text)); $text = $null } catch { }
+        $seen = @{ at = $at; names = $names }; $script:controlsSeen["$program"] = $seen
+    }
+    @($seen.names)
+}
+# A table of a text written as key=value|key=value.
+function Get-TextTable($key) {
+    $table = @{}
+    foreach ($pair in ((T $key) -split '\|')) { $k, $v = $pair -split '=', 2; $table[$k] = $v }
+    $table
+}
+# A key as it is said: by its name, its sign, or Windows' name for it with its code.
+function Get-KeyName([int]$vk) {
+    if ($vk -le 0) { return T 'keyNone' }
+    $named = Get-TextTable 'keyNames'
+    $code = '{0:X2}' -f $vk
+    if ($named.ContainsKey($code)) { return $named[$code] }
+    if (($vk -ge 0x30 -and $vk -le 0x39) -or ($vk -ge 0x41 -and $vk -le 0x5A)) { return [string][char]$vk }
+    if ($vk -ge 0x60 -and $vk -le 0x69) { return "Num $($vk - 0x60)" }
+    if ($vk -ge 0x70 -and $vk -le 0x87) { return "F$($vk - 0x6F)" }
+    "$([Windows.Input.KeyInterop]::KeyFromVirtualKey($vk)) ($code)"
+}
+# The code of a key pressed in the window (0 for what is no key of its own: what an input method
+# or a dead key is busy with). Shift, Ctrl and Alt count on either side, as the defaults have them.
+function Get-KeyCode([Windows.Input.Key]$key) {
+    if ($key -in [Windows.Input.Key]::None, [Windows.Input.Key]::ImeProcessed, [Windows.Input.Key]::DeadCharProcessed) { return 0 }
+    $vk = [Windows.Input.KeyInterop]::VirtualKeyFromKey($key)
+    if ($vk -in 0xA0, 0xA1) { return 0x10 }
+    if ($vk -in 0xA2, 0xA3) { return 0x11 }
+    if ($vk -in 0xA4, 0xA5) { return 0x12 }
+    if ($vk -lt 1 -or $vk -gt 254) { return 0 }
+    $vk
+}
+# The part "Keyboard & mouse" of the project chosen (`$r`: its record), in `$panel`.
+function Show-Controls($panel, $r) {
+    $add = { param($element, $below = 6) $element.Margin = New-Edge 0 0 0 $below; [void]$panel.Children.Add($element) }
+    $head = { param($key, $above = 8) $t = New-Object Windows.Controls.TextBlock; $t.Style = $window.FindResource('Head'); $t.Text = T $key; $t.Margin = New-Edge 0 $above 0 6; [void]$panel.Children.Add($t) }
+    & $head 'hKeys'
+    $program = if ($r -and $r.dir -and (Test-Path -LiteralPath $r.dir)) { Find-Program $r.dir } else { $null }
+    if (-not $program) { $script:keyCatch = $null; & $add (New-Text (T 'keysNotHere') 12 0.8 $null -Wrap); return }
+    $names = @(Get-ControlsNames $program)
+    if (-not $names.Count) {
+        $script:keyCatch = $null
+        & $add (New-Text (T 'keysNone' @('VICTORY_CONTROLS_FILE')) 12 0.95 $null -Wrap) 6
+        & $add (New-Text (T 'keysUpstream') 11.5 0.7 $null -Wrap) 4
+        Add-ControlRows $panel $null
+        return
+    }
+    $file = Get-ControlsFile $script:pick
+    $c = Get-Controls $file
+    & $add (New-Text (T 'keysSay' @((@($names | ForEach-Object { "$($_)_CONTROLS_FILE" }) -join ', '))) 12 0.95 $null -Wrap) 4
+    & $add (New-Text $(if ($c.there) { T 'keysFile' @($file) } else { T 'keysNoFile' @($file) }) 11 0.6 $null -Wrap) 6
+    if ($c.wide) { & $add (New-Text (T 'keysWide') 12 1 '#ffd166' -Wrap) 6 }
+    Add-ControlRows $panel $c
+    # The mouse.
+    & $head 'hKeysMouse' 10
+    foreach ($pair in @('mouse', 'keysMouse', $c.mouse), @('invertY', 'keysInvert', $c.invertY)) {
+        $toggle = New-Object Windows.Controls.CheckBox
+        $toggle.Style = $window.FindResource('Switch'); $toggle.Content = T $pair[1]; $toggle.Tag = T "$($pair[1])Tag"; $toggle.IsChecked = [bool]$pair[2]
+        # (Each part of it keeps the file of the fork it was made for.)
+        $toggle.Resources['name'] = $pair[0]; $toggle.Resources['file'] = $file
+        $toggle.Add_Click({ param($from, $x) $null = Set-ControlValue "$($from.Resources['name'])" ([bool]$from.IsChecked) "$($from.Resources['file'])" })
+        [void]$panel.Children.Add($toggle)
+    }
+    $fields = New-Object Windows.Controls.Grid; $fields.Margin = New-Edge 0 0 0 8
+    foreach ($w in 1, 14, 1) { $col = New-Object Windows.Controls.ColumnDefinition; $col.Width = if ($w -eq 1) { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) } else { New-Object Windows.GridLength $w }; $fields.ColumnDefinitions.Add($col) }
+    $at = 0
+    foreach ($pair in @('sensitivity', 'keysSensitivity', $c.sensitivity), @('deadzone', 'keysDeadzone', $c.deadzone)) {
+        $p = New-Object Windows.Controls.StackPanel
+        [void]$p.Children.Add((New-Text (T $pair[1]) 11 0.7))
+        $box = New-Object Windows.Controls.TextBox
+        $box.Text = Format-ControlNumber $pair[2]; $box.Tag = $pair[0]; $box.FontSize = 12; $box.Padding = New-Edge 8 5 8 5; $box.Margin = New-Edge 0 3 0 0
+        $box.Background = Get-Brush '#1a1030'; $box.Foreground = Get-Brush '#f2eaff'; $box.BorderBrush = Get-Brush '#4a2f7a'; $box.ToolTip = New-Tip (T "$($pair[1])Tip")
+        $box.Resources['file'] = $file
+        $box.Add_LostFocus({ param($from, $x) $from.Text = Set-ControlValue ([string]$from.Tag) $from.Text "$($from.Resources['file'])" })
+        $box.Add_KeyDown({ param($from, $x) if ($x.Key -eq 'Return') { $from.Text = Set-ControlValue ([string]$from.Tag) $from.Text "$($from.Resources['file'])" } })
+        [void]$p.Children.Add($box)
+        Add-Cell $fields $at $p; $at += 2
+    }
+    [void]$panel.Children.Add($fields)
+    $b = New-Button (T 'keysDefaults') 'keys:defaults' (T 'keysDefaultsTip'); $b.HorizontalAlignment = 'Left'; & $add $b 4
+    # (The bindings of another fork on the list that has some, taken over as a copy: one button each.)
+    $others = @(Get-ControlsOthers $script:pick)
+    if ($others.Count) {
+        & $add (New-Text (T 'keysFrom') 11.5 0.7 $null -Wrap) 4
+        $wrap = New-Object Windows.Controls.WrapPanel; $wrap.Margin = New-Edge 0 0 -6 0
+        foreach ($o in $others) { [void]$wrap.Children.Add((New-Button $o.name "keys:from:$($o.key)" (T 'keysFromTip' @($o.name, $o.file)))) }
+        [void]$panel.Children.Add($wrap)
+    }
+}
+# A number as the language writes it, for a field of the part.
+function Format-ControlNumber($v) { ([double]$v).ToString('0.###', $(if ($config.language -eq 'de') { [Globalization.CultureInfo]::GetCultureInfo('de-DE') } else { $inv })) }
+# The rows of the functions under their headings: each with its one or two keys, to be clicked
+# (`$c`: the bindings); or, without bindings, the upstream's fixed key of each, to be read.
+function Add-ControlRows($panel, $c) {
+    $labels = Get-TextTable 'ctlNames'; $groups = @((T 'ctlGroups') -split '\|')
+    $fns = @($script:controlKeys.Keys)
+    # (Which functions each key presses: a key that presses more than one is marked.)
+    $uses = @{}
+    if ($c) { foreach ($fn in $fns) { foreach ($k in @($c.keys[$fn])) { if ([int]$k) { $uses[[int]$k] = @(@($uses[[int]$k]) + @($fn) | Where-Object { $_ }) } } } }
+    $i = -1
+    for ($g = 0; $g -lt $script:controlGroups.Count; $g++) {
+        $sub = New-Text $groups[$g] 11 0.6 $null -Bold; $sub.Margin = New-Edge 0 $(if ($g) { 8 } else { 2 }) 0 4; [void]$panel.Children.Add($sub)
+        for ($n = 0; $n -lt $script:controlGroups[$g]; $n++) {
+            $i++; $fn = $fns[$i]
+            $row = New-Object Windows.Controls.Grid; $row.Margin = New-Edge 0 0 0 3
+            foreach ($w in 0, 150, 6, 150) { $col = New-Object Windows.Controls.ColumnDefinition; $col.Width = if ($w) { New-Object Windows.GridLength $w } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $row.ColumnDefinitions.Add($col) }
+            $label = New-Text $labels[$fn] 12 0.92; $label.ToolTip = T 'keysFunction' @($fn)
+            Add-Cell $row 0 $label
+            if (-not $c) { $key = New-Text (Get-KeyName ([int]$script:controlKeys[$fn][0])) 12 0.85; $key.Margin = New-Edge 9 3 0 3; Add-Cell $row 1 $key; [void]$panel.Children.Add($row); continue }
+            foreach ($slot in 0, 1) {
+                $vk = [int]$c.keys[$fn][$slot]
+                $others = if ($vk) { @($uses[$vk] | Where-Object { $_ -ne $fn } | ForEach-Object { $labels[$_] + " ($_)" }) } else { @() }
+                Add-Cell $row ($slot * 2 + 1) (New-KeyCap $fn $slot $vk ($others -join ', '))
+            }
+            [void]$panel.Children.Add($row)
+            # (Under the key that waits: what to do, and the two ways out.)
+            if ($script:keyCatch -and $script:keyCatch.fn -eq $fn) {
+                $say = New-Text (T 'keysPress' @($labels[$fn], (T $(if ($script:keyCatch.slot) { 'keysSecond' } else { 'keysFirst' })))) 11.5 1 '#ffb27a' -Wrap; $say.Margin = New-Edge 0 2 0 4
+                [void]$panel.Children.Add($say)
+                $ways = New-Object Windows.Controls.WrapPanel; $ways.Margin = New-Edge 0 0 -6 4
+                foreach ($pair in @('keysClear', 'keys:clear'), @('keysCancel', 'keys:cancel')) { [void]$ways.Children.Add((New-Button (T $pair[0]) $pair[1])) }
+                [void]$panel.Children.Add($ways)
+            }
+        }
+    }
+}
+# One key of a function, to be clicked: the one that waits stands out and has the keyboard's focus.
+function New-KeyCap($fn, $slot, [int]$vk, $others) {
+    $on = $script:keyCatch -and $script:keyCatch.fn -eq $fn -and $script:keyCatch.slot -eq $slot
+    $b = New-Object Windows.Controls.Border
+    $b.CornerRadius = New-Object Windows.CornerRadius 7; $b.Padding = New-Edge 8 4 8 5; $b.BorderThickness = New-Object Windows.Thickness 1; $b.Cursor = 'Hand'; $b.Tag = "$fn|$slot"
+    $b.Background = if ($on) { $window.FindResource('Glow') } else { Get-Brush '#1e1338' }
+    $b.BorderBrush = Get-Brush $(if ($on) { '#ffb27a' } elseif ($others) { '#ffd166' } else { '#4a2f7a' })
+    $t = New-Text $(if ($on) { T 'keysWaiting' } else { Get-KeyName $vk }) 12 $(if ($vk -or $on) { 1 } else { 0.5 }) $(if ($others -and -not $on) { '#ffd166' }); $t.HorizontalAlignment = 'Center'
+    $b.Child = $t
+    $b.ToolTip = New-Tip ((T 'keysCapTip' @('{0:X2}' -f $vk)) + $(if ($others) { ' ' + (T 'keysTwice' @($others)) } else { '' }))
+    $b.Add_MouseLeftButtonUp({ param($from, $x) $fn, $slot = "$($from.Tag)" -split '\|'; Start-KeyCatch $fn ([int]$slot) })
+    if ($on) { $b.Focusable = $true; $b.FocusVisualStyle = $null; $b.Add_Loaded({ param($from, $x) [void]$from.Focus() }) }
+    $b
+}
+# A key of a function clicked: it waits for the key to be pressed.
+function Start-KeyCatch($fn, [int]$slot) {
+    if (@($script:controlKeys.Keys) -cnotcontains $fn -or $slot -notin 0, 1) { return }
+    # (With the file of the fork it is for: what is pressed goes there, whatever is chosen meanwhile.)
+    $script:keyCatch = @{ fn = $fn; slot = $slot; file = (Get-ControlsFile $script:pick) }
+    Show-Fork
+}
+# A key of a function set (and written to the fork's file $file), and nothing waits any more.
+function Set-ControlKey($fn, [int]$slot, [int]$vk, $file) {
+    $script:keyCatch = $null
+    if (@($script:controlKeys.Keys) -ccontains $fn -and $slot -in 0, 1) {
+        $c = Get-Controls $file
+        $keys = @([int]$c.keys[$fn][0], [int]$c.keys[$fn][1]); $keys[$slot] = $vk; $c.keys[$fn] = $keys
+        $null = Save-Controls $c $file
+    }
+    Show-Fork
+}
+# A setting of the mouse changed: the switches (with $true or $false), the two numbers (as typed:
+# with a comma or a point; held within what the program takes), in the fork's file $file. What the
+# field is to show then.
+function Set-ControlValue($name, $value, $file) {
+    $c = Get-Controls $file
+    switch ($name) {
+        'mouse' { if ($c.mouse -ne [bool]$value) { $c.mouse = [bool]$value; $null = Save-Controls $c $file } }
+        'invertY' { if ($c.invertY -ne [bool]$value) { $c.invertY = [bool]$value; $null = Save-Controls $c $file } }
+        { $_ -in 'sensitivity', 'deadzone' } {
+            $v = Read-ControlNumber ("$value".Trim().Replace(',', '.')) $(if ($name -eq 'deadzone') { 0 } else { 0.05 }) $(if ($name -eq 'deadzone') { 0.9 } else { 20 })
+            if ($null -ne $v -and $v -ne [double]$c[$name]) { $c[$name] = $v; $null = Save-Controls $c $file }
+            return Format-ControlNumber $(if ($null -ne $v) { $v } else { $c[$name] })
+        }
+    }
+}
+# What a key pressed in the window does while a key waits: it is taken. (Only then; the key goes
+# no further.)
+function Receive-KeyCatch($x) {
+    $catch = $script:keyCatch
+    if (-not $catch) { return }
+    if ($script:tab -ne 'forks' -or $script:forkTab -ne 'keys') { $script:keyCatch = $null; return }
+    $vk = Get-KeyCode $(if ($x.Key -eq [Windows.Input.Key]::System) { $x.SystemKey } else { $x.Key })
+    if (-not $vk) { return }
+    $x.Handled = $true
+    Set-ControlKey $catch.fn $catch.slot $vk $catch.file
+}
+# Where a click went, while a key waits: on one of the part's two buttons, into the part, or
+# outside it.
+function Get-ClickPlace($d) {
+    while ($d) {
+        if ($d -is [Windows.FrameworkElement] -and "$($d.Tag)" -like 'keys:*') { return 'button' }
+        if ([object]::ReferenceEquals($d, $ui.FDetail)) { return 'part' }
+        # (Up the tree that is drawn; where that ends, up the one the elements were put into.)
+        $up = if ($d -is [Windows.Media.Visual] -or $d -is [Windows.Media.Media3D.Visual3D]) { [Windows.Media.VisualTreeHelper]::GetParent($d) } else { $null }
+        if (-not $up) { $up = [Windows.LogicalTreeHelper]::GetParent($d) }
+        $d = $up
+    }
+    'outside'
+}
+# A button of the mouse pressed while a key waits: inside the part it is taken (and the click goes
+# no further); outside it nothing is taken, and the click does what it does.
+function Receive-MouseCatch($x) {
+    $catch = $script:keyCatch
+    if (-not $catch) { return }
+    if ($script:tab -ne 'forks' -or $script:forkTab -ne 'keys') { $script:keyCatch = $null; return }
+    $where = Get-ClickPlace $x.OriginalSource
+    if ($where -eq 'button') { return }
+    if ($where -eq 'outside') { $script:keyCatch = $null; Show-Fork; return }
+    $vk = switch ("$($x.ChangedButton)") { 'Left' { 1 } 'Right' { 2 } 'Middle' { 4 } 'XButton1' { 5 } 'XButton2' { 6 } default { 0 } }
+    if (-not $vk) { return }
+    $x.Handled = $true; $script:keySwallow = $true
+    Set-ControlKey $catch.fn $catch.slot $vk $catch.file
+}
+# The part's buttons: no key for the one that waits, nothing taken, all of the fork chosen back to
+# the defaults (after a question; lines the launcher does not know stay), and the bindings of another
+# fork taken over (from:<its key>).
+function Invoke-Keys($what) {
+    switch ($what) {
+        'clear' { if ($script:keyCatch) { Set-ControlKey $script:keyCatch.fn $script:keyCatch.slot 0 $script:keyCatch.file } }
+        'cancel' { $script:keyCatch = $null; Show-Fork }
+        'defaults' {
+            $script:keyCatch = $null
+            if (-not (Show-Ask (T 'askKeysTitle') (T 'askKeys') (T 'askKeysYes') (T 'askNo'))) { Show-Fork; return }
+            $file = Get-ControlsFile $script:pick
+            $c = Get-Controls $file; $d = New-Controls; $d.other = @($c.other)
+            $null = Save-Controls $d $file
+            Show-Fork
+        }
+        { "$_" -like 'from:*' } { $script:keyCatch = $null; Copy-Controls $what.Substring(5); Show-Fork }
+    }
+}
+$window.Add_PreviewKeyDown({ param($from, $x) Receive-KeyCatch $x })
+$window.Add_PreviewMouseDown({ param($from, $x) Receive-MouseCatch $x })
+# (The button of the mouse that was taken is let go of without its click.)
+$window.Add_PreviewMouseUp({ param($from, $x) if ($script:keySwallow) { $script:keySwallow = $false; $x.Handled = $true } })
 
 # ---- The tab ----
 function Set-ForkTexts {
@@ -2004,7 +3080,7 @@ $ui.FAddFolder.Add_Click({
     if ($d.ShowDialog() -ne 'OK') { return }
     $program = Find-Program $d.SelectedPath
     if (-not $program) { Say (T 'noProgramIn' @($d.SelectedPath)); return }
-    $root = if ($program -match '^(.+)\\target\\[^\\]+\\victory\.exe$') { $matches[1] } else { Split-Path $program }
+    $root = Get-RuntimeRoot $program
     $known = $false; foreach ($key in @($config.forks.Keys)) { if ("$($config.forks[$key].dir)".TrimEnd('\') -eq $root) { $known = $true; $script:pick = $key } }
     if (-not $known) { $script:pick = 'local:' + $root.ToLowerInvariant(); $config.forks[$script:pick] = New-Fork @{ name = (Split-Path $root -Leaf); dir = $root; local = $true } }
     Save-Config; Show-Forks; Show-Fork

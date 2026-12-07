@@ -6,7 +6,10 @@
 # other figure stops at 4 GB), the room left on the drives the launcher writes to. It asks
 # Windows whether a Direct3D 12 device of feature level 12_0 could be made on the card it takes
 # first (asked with no place to put one, so none is made); the mesh shaders the runtime needs
-# beyond that are not asked for. It then runs one thread for about a second (copying and summing
+# beyond that are not asked for. It reads whether each card's memory is reachable by the
+# processor as a whole (Resizable BAR: the memory ranges Windows has given the card), and asks
+# Direct3D whether it offers that memory to be written directly; of this it only says what it
+# found and how the setting is turned on. It then runs one thread for about a second (copying and summing
 # memory, what the runtime's own threads mostly do) to compare this processor with the one the
 # figures below were measured on.
 #
@@ -47,7 +50,7 @@ foreach ($language in 'de', 'en') {
             fpsRange = '{0}–{1}'
             hOutside = 'ZWISCHENBILDER UND HOCHSKALIEREN VON AUSSEN'
             outsideSay = 'Geht mit jedem Fork, auch wenn er weder DLSS noch Frame Generation eingebaut hat: Der Treiber oder ein Programm rechnet Zwischenbilder aus dem fertigen Bild. Das wirkt flüssiger, das Spiel reagiert aber nicht schneller, und bei niedriger Grundbildrate sieht man Fehler. Mit dieser Laufzeit haben wir es nicht selbst gemessen.'
-            outNvidia = 'NVIDIA Smooth Motion: Zwischenbilder des Treibers für GeForce RTX 40 und 50. Einschalten in der NVIDIA App unter Grafik → Programm victory.exe → Smooth Motion.'
+            outNvidia = 'NVIDIA Smooth Motion: Zwischenbilder des Treibers für GeForce RTX 40 und 50. Einschalten in der NVIDIA App unter Grafik → Programm {0} → Smooth Motion.'
             outAmd = 'AMD Fluid Motion Frames (AFMF): Zwischenbilder des Treibers für Radeon RX 6000 und neuer. Einschalten in AMD Software: Adrenalin unter Gaming → Grafik. Zum Hochskalieren gibt es dort Radeon Super Resolution.'
             outNoDriver = 'Für diese Karte hat der Treiber keine eigenen Zwischenbilder.'
             outLossless = 'Lossless Scaling (bei Steam, kostenpflichtig): Zwischenbilder und Hochskalieren für jedes Fenster, auf Karten aller Hersteller.'
@@ -58,12 +61,39 @@ foreach ($language in 'de', 'en') {
             pcAt_type = 'Vorbereiten'; pcAt_windows = 'Windows'; pcAt_cpu = 'Prozessor'; pcAt_ram = 'Arbeitsspeicher'; pcAt_cards = 'Grafikkarten'; pcAt_disks = 'Laufwerke'; pcAt_speed = 'Tempo eines Prozessorkerns messen'
             cardPick = 'Karte für die Laufzeit'; cardAuto = 'Automatisch'; cardSay = 'Die Laufzeit nimmt die gewählte Karte (Schalter {0} dieses Forks). Automatisch: sie sucht sich die stärkste selbst.'
             cardNoSwitch = 'Dieser Fork hat keinen Schalter für die Wahl der Karte. Windows kann sie je Programm festlegen (Einstellungen › Anzeige › Grafik).'; cardOpen = 'Grafikeinstellungen von Windows öffnen'
-            lossless = 'Lossless Scaling mit dem Spiel starten'; losslessTag = 'Der Launcher öffnet es vor dem Spiel. Skaliert wird mit seiner Tastenkombination (Standard: Strg+Alt+S), sobald das Spielfenster vorn ist, oder über ein Profil für victory.exe darin.'
+            cardNoCheck = 'Welche Grafikkarten dieser Rechner hat, findet der PC-Check (Tab PC-CHECK). Bis dahin nimmt die Laufzeit die stärkste selbst.'
+            cardOnlyOne = 'Dieser Rechner hat eine Grafikkarte: {0}. Es gibt nichts zu wählen.'; cardNoFork = 'Erst mit einem Fork: Ob er die Wahl der Karte kennt, sagt sein Programm.'; cardToPc = 'PC-Check ›'
+            lossless = 'Lossless Scaling mit dem Spiel starten'; losslessTag = 'Der Launcher öffnet es vor dem Spiel. Skaliert wird mit seiner Tastenkombination (Standard: Strg+Alt+S), sobald das Spielfenster vorn ist, oder über ein Profil für {0} darin.'
             losslessStarted = 'Lossless Scaling geöffnet.'; outOpenNvidia = 'NVIDIA App öffnen'; outOpenAmd = 'AMD Software öffnen'
             pcD3d = 'Direct3D 12'; pcAt_d3d = 'Direct3D 12'; okD3d = 'Funktionsebene 12_0 verfügbar'; badD3d = 'Funktionsebene 12_0 nicht verfügbar ({0})'; d3dNoDll = 'd3d12.dll fehlt'
             noteD3d = 'Die Mesh-Shader, die die Laufzeit auch braucht, prüft das nicht.'
             hintD3d = 'Grafiktreiber und Windows aktualisieren. Die Laufzeit braucht eine Karte, die Direct3D 12 mit Mesh-Shadern kann.'
             d3dOpen = '✗ Direct3D 12 war beim PC-Check nicht verfügbar: Grafiktreiber und Windows aktualisieren, dann im Tab PC-CHECK neu prüfen.'
+            pcBar = 'Resizable BAR'; pcAt_bar = 'Resizable BAR'; barSaid = '{0}  ·  Kartenspeicher direkt nutzbar (Direct3D): {1}'
+            barOn = 'an'; barOff = 'aus'; barPart = 'an, aber kleiner als der Speicher der Karte'; barUnknown = 'nicht bekannt'; barYes = 'ja'; barNo = 'nein'; barOwn = 'Speicher des Rechners'
+            barNone = 'Die Frage stellt sich hier nicht'; barNoneNote = 'Der Speicher dieser Karte ist der des Rechners selbst: Der Prozessor erreicht ihn ohnehin ganz.'
+            barRange = 'Größter Speicherbereich der Karte: {0}.'; barMb = '{0:n0} MB'; barFor = 'Forks, die den Speicher des Spiels im Speicher der Karte halten, brauchen das.'
+            barNotKnown = 'Resizable BAR ist nicht bekannt: {0}.'; barD3dNotKnown = 'Die Antwort von Direct3D ist nicht bekannt: {0}.'; barNothingKnown = 'Nicht bekannt: {0}.'
+            barOthers = 'Andere Karten: {0}.'; barOtherOne = '{0}: {1}'
+            barWhy_old = 'bei der letzten Prüfung wurde das noch nicht gefragt, „Neu prüfen“ fragt es'; barWhy_noCard = 'es wurde keine Grafikkarte gefunden'
+            barWhy_noDevice = 'Windows führt zu dieser Karte kein Gerät, das gerade vorhanden ist'; barWhy_noRanges = 'Windows nennt zu dieser Karte keine Speicherbereiche'
+            barWhy_failed = 'die Abfrage ist nicht gelungen ({0})'; barWhy_noAdapter = 'Direct3D führt diese Karte nicht'; barWhy_noDll = 'd3d12.dll fehlt'
+            barWhy_noDevice12 = 'für diese Karte ließ sich kein Direct3D-12-Gerät anlegen ({0})'; barWhy_tooOld = 'dieses Windows kennt die Frage noch nicht ({0}): dafür braucht es Windows 11 24H2 oder neuer'
+            barShort_off = 'auf diesem Rechner ist es aus'; barShort_part = 'hier ist es an, sein Bereich ist aber kleiner als der halbe Speicher der Karte'
+            barShort_unknown = 'ob es an ist, ist nicht bekannt ({0})'; barShort_d3dNo = 'es ist an, Direct3D bietet den Speicher der Karte aber nicht direkt an'
+            barShort_d3dUnknown = 'es ist an; ob Direct3D den Speicher der Karte direkt anbietet, ist nicht bekannt ({0})'; barShort_unchecked = 'der PC wurde noch nicht geprüft'
+            barStart = 'Dieser Fork braucht nach der Liste des Launchers Resizable BAR: {0}. Er wird trotzdem gestartet; mehr dazu im Tab PC-CHECK.'
+            barBrief = 'Resizable BAR: {0}. Forks, die den Speicher des Spiels im Speicher der Karte halten, brauchen es; mehr dazu im PC-Check.'
+            barLead_off = 'Resizable BAR ist aus.'; barLead_part = 'Resizable BAR ist an, sein Bereich ({0}) ist aber kleiner als der halbe Speicher der Karte.'
+            barLead_unknown = 'Ob Resizable BAR an ist, konnte der Launcher nicht feststellen: {0}.'; barLead_d3dNo = 'Resizable BAR ist an, Direct3D bietet den Speicher der Karte aber nicht direkt an.'
+            barLead_d3dUnknown = 'Resizable BAR ist an; ob Direct3D den Speicher der Karte direkt anbietet, konnte der Launcher nicht feststellen: {0}.'
+            barNeed = 'Es wird gebraucht: Forks, die den Speicher des Spiels im eigenen Speicher der Karte halten (der schnelle Weg, ohne ihn in jedem Bild hin und her zu kopieren), brauchen Resizable BAR. Ohne es nehmen sie den langsameren Weg, und ein Fork, der keinen anderen hat, startet nicht. Der eigene Fork dieses Launchers wird darauf gebaut.'
+            barStepsHead = 'So schaltest du es ein:'; barStepsFoot = 'Der Launcher sagt das nur, er ändert nichts. Danach hier „Neu prüfen“ drücken.'
+            barStep1 = 'Im Setup des Mainboards (UEFI): „Above 4G Decoding“ an, „Resizable BAR“ bzw. „Re-Size BAR Support“ an, CSM bzw. Legacy-Boot aus (Windows muss im UEFI-Modus starten).'
+            barStep2 = 'Einen aktuellen Grafiktreiber installieren.'; barStep30 = 'Bei einer NVIDIA RTX 30: eine Firmware der Karte, die Resizable BAR kann (vom Hersteller der Karte).'
+            barStepWindows = 'Für den Teil von Direct3D: Windows 11 24H2 oder neuer.'
+            barStepsPart = 'Im Setup des Mainboards (UEFI) nachsehen, ob die Größe für Resizable BAR begrenzt ist. Der Launcher sagt das nur, er ändert nichts.'
+            barStepsD3d = 'Dafür braucht es Windows 11 24H2 oder neuer und einen aktuellen Grafiktreiber. Der Launcher sagt das nur, er ändert nichts.'
         }
         en = @{
             hPc = 'THIS COMPUTER'; hAdvice = 'RECOMMENDATION'; pcAgain = 'Check again'; pcApply = 'Apply the recommendation'; pcMeasuring = 'Measuring the processor for about a second …'
@@ -93,7 +123,7 @@ foreach ($language in 'de', 'en') {
             fpsRange = '{0}–{1}'
             hOutside = 'FRAMES IN BETWEEN AND UPSCALING FROM OUTSIDE'
             outsideSay = 'Works with any fork, even one with neither DLSS nor frame generation built in: the driver or a program makes frames in between from the finished picture. It looks smoother, but the game does not react sooner, and at a low frame rate underneath the faults show. We have not measured it ourselves with this runtime.'
-            outNvidia = 'NVIDIA Smooth Motion: the driver''s frames in between for GeForce RTX 40 and 50. Turned on in the NVIDIA app under Graphics → program victory.exe → Smooth Motion.'
+            outNvidia = 'NVIDIA Smooth Motion: the driver''s frames in between for GeForce RTX 40 and 50. Turned on in the NVIDIA app under Graphics → program {0} → Smooth Motion.'
             outAmd = 'AMD Fluid Motion Frames (AFMF): the driver''s frames in between for Radeon RX 6000 and newer. Turned on in AMD Software: Adrenalin under Gaming → Graphics. For upscaling there is Radeon Super Resolution there.'
             outNoDriver = 'This card''s driver has no frames in between of its own.'
             outLossless = 'Lossless Scaling (on Steam, paid): frames in between and upscaling for any window, on any maker''s cards.'
@@ -104,12 +134,39 @@ foreach ($language in 'de', 'en') {
             pcAt_type = 'Getting ready'; pcAt_windows = 'Windows'; pcAt_cpu = 'Processor'; pcAt_ram = 'Memory'; pcAt_cards = 'Graphics cards'; pcAt_disks = 'Drives'; pcAt_speed = 'Measuring the speed of one processor core'
             cardPick = 'Card for the runtime'; cardAuto = 'Automatic'; cardSay = 'The runtime takes the card chosen (this fork''s switch {0}). Automatic: it looks for the strongest itself.'
             cardNoSwitch = 'This fork has no switch for choosing the card. Windows can set it for each program (Settings › Display › Graphics).'; cardOpen = 'Open Windows'' graphics settings'
-            lossless = 'Start Lossless Scaling with the game'; losslessTag = 'The launcher opens it before the game. It scales with its key combination (Ctrl+Alt+S by default) once the game''s window is in front, or through a profile for victory.exe in it.'
+            cardNoCheck = 'Which graphics cards this computer has is found by the PC check (tab PC CHECK). Until then the runtime takes the strongest itself.'
+            cardOnlyOne = 'This computer has one graphics card: {0}. There is nothing to choose.'; cardNoFork = 'Only with a fork: its program says whether it knows the choice of card.'; cardToPc = 'PC check ›'
+            lossless = 'Start Lossless Scaling with the game'; losslessTag = 'The launcher opens it before the game. It scales with its key combination (Ctrl+Alt+S by default) once the game''s window is in front, or through a profile for {0} in it.'
             losslessStarted = 'Lossless Scaling opened.'; outOpenNvidia = 'Open the NVIDIA app'; outOpenAmd = 'Open AMD Software'
             pcD3d = 'Direct3D 12'; pcAt_d3d = 'Direct3D 12'; okD3d = 'feature level 12_0 available'; badD3d = 'feature level 12_0 not available ({0})'; d3dNoDll = 'd3d12.dll is missing'
             noteD3d = 'The mesh shaders the runtime needs as well are not checked by this.'
             hintD3d = 'Update the graphics driver and Windows. The runtime needs a card that can do Direct3D 12 with mesh shaders.'
             d3dOpen = '✗ Direct3D 12 was not available in the PC check: update the graphics driver and Windows, then check again on the PC CHECK tab.'
+            pcBar = 'Resizable BAR'; pcAt_bar = 'Resizable BAR'; barSaid = '{0}  ·  card memory usable directly (Direct3D): {1}'
+            barOn = 'on'; barOff = 'off'; barPart = 'on, but smaller than the card''s memory'; barUnknown = 'not known'; barYes = 'yes'; barNo = 'no'; barOwn = 'the computer''s memory'
+            barNone = 'The question does not arise here'; barNoneNote = 'This card''s memory is the computer''s own: the processor reaches all of it anyway.'
+            barRange = 'The card''s largest memory range: {0}.'; barMb = '{0:n0} MB'; barFor = 'Forks that keep the game''s memory in the card''s memory need this.'
+            barNotKnown = 'Resizable BAR is not known: {0}.'; barD3dNotKnown = 'Direct3D''s answer is not known: {0}.'; barNothingKnown = 'Not known: {0}.'
+            barOthers = 'Other cards: {0}.'; barOtherOne = '{0}: {1}'
+            barWhy_old = 'the last check did not ask this yet, "Check again" asks it'; barWhy_noCard = 'no graphics card was found'
+            barWhy_noDevice = 'Windows lists no device for this card that is present now'; barWhy_noRanges = 'Windows names no memory ranges for this card'
+            barWhy_failed = 'the question did not work ({0})'; barWhy_noAdapter = 'Direct3D does not list this card'; barWhy_noDll = 'd3d12.dll is missing'
+            barWhy_noDevice12 = 'no Direct3D 12 device could be made for this card ({0})'; barWhy_tooOld = 'this Windows does not know the question yet ({0}): it takes Windows 11 24H2 or newer'
+            barShort_off = 'on this computer it is off'; barShort_part = 'here it is on, but its range is smaller than half the card''s memory'
+            barShort_unknown = 'whether it is on is not known ({0})'; barShort_d3dNo = 'it is on, but Direct3D does not offer the card''s memory directly'
+            barShort_d3dUnknown = 'it is on; whether Direct3D offers the card''s memory directly is not known ({0})'; barShort_unchecked = 'the PC has not been checked yet'
+            barStart = 'By the launcher''s list this fork needs Resizable BAR: {0}. It is started all the same; more on the PC CHECK tab.'
+            barBrief = 'Resizable BAR: {0}. Forks that keep the game''s memory in the card''s memory need it; more in the PC check.'
+            barLead_off = 'Resizable BAR is off.'; barLead_part = 'Resizable BAR is on, but its range ({0}) is smaller than half the card''s memory.'
+            barLead_unknown = 'The launcher could not find out whether Resizable BAR is on: {0}.'; barLead_d3dNo = 'Resizable BAR is on, but Direct3D does not offer the card''s memory directly.'
+            barLead_d3dUnknown = 'Resizable BAR is on; the launcher could not find out whether Direct3D offers the card''s memory directly: {0}.'
+            barNeed = 'It is needed: forks that keep the game''s memory in the card''s own memory (the fast way, without copying it back and forth every frame) need Resizable BAR. Without it they take the slower way, and a fork that has no other does not start. This launcher''s own fork is being built to use it.'
+            barStepsHead = 'How to turn it on:'; barStepsFoot = 'The launcher only says this, it changes nothing. Then press "Check again" here.'
+            barStep1 = 'In the mainboard''s setup (UEFI): "Above 4G Decoding" on, "Resizable BAR" or "Re-Size BAR Support" on, CSM or legacy boot off (Windows has to start in UEFI mode).'
+            barStep2 = 'Install a current graphics driver.'; barStep30 = 'With an NVIDIA RTX 30: a firmware of the card that can do Resizable BAR (from the card''s maker).'
+            barStepWindows = 'For Direct3D''s part: Windows 11 24H2 or newer.'
+            barStepsPart = 'Look in the mainboard''s setup (UEFI) whether the size for Resizable BAR is limited. The launcher only says this, it changes nothing.'
+            barStepsD3d = 'That takes Windows 11 24H2 or newer and a current graphics driver. The launcher only says this, it changes nothing.'
         }
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
@@ -173,11 +230,23 @@ $script:pcWork = {
     try {
         foreach ($k in Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue) {
             $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
-            if ($p -and $p.DriverDesc -and $null -ne $p.'HardwareInformation.qwMemorySize') { $pc.cards += @{ name = "$($p.DriverDesc)"; memory = [double]$p.'HardwareInformation.qwMemorySize'; driver = "$($p.DriverVersion)" } }
+            # (`key`: the name of its entry there, by which Windows' device of it is known below.)
+            if ($p -and $p.DriverDesc -and $null -ne $p.'HardwareInformation.qwMemorySize') { $pc.cards += @{ name = "$($p.DriverDesc)"; memory = [double]$p.'HardwareInformation.qwMemorySize'; driver = "$($p.DriverVersion)"; key = "$($k.PSChildName)" } }
         }
     } catch { }
-    if (-not $pc.cards.Count) { try { foreach ($v in Get-CimInstance Win32_VideoController) { $pc.cards += @{ name = "$($v.Name)"; memory = [double]$v.AdapterRAM; driver = "$($v.DriverVersion)" } } } catch { } }
+    if (-not $pc.cards.Count) { try { foreach ($v in Get-CimInstance Win32_VideoController) { $pc.cards += @{ name = "$($v.Name)"; memory = [double]$v.AdapterRAM; driver = "$($v.DriverVersion)"; key = '' } } } catch { } }
     $pc.card = $pc.cards | Sort-Object { -$_.memory } | Select-Object -First 1
+    & $at 0.63 'bar'
+    # Resizable BAR, as it is read (Add-BarFacts puts it with the cards afterwards). `barDevices`:
+    # the display adapters Windows has now, each with the sizes of the memory ranges given to it
+    # (the largest is the window the processor reaches the card's memory through). `barAdapters`:
+    # what Direct3D says of each card: whether its memory is the computer's own (`uma`), and
+    # whether it offers the card's memory to be written directly (`upload`); for that a device is
+    # made on the card, asked and released at once. A question that fails leaves why, never a guess.
+    $pc.barDevices = @(); $pc.barDevicesWhy = ''; $pc.barAdapters = @(); $pc.barAdaptersWhy = ''
+    $why = { param($e) $x = $e.Exception; while ($x.InnerException) { $x = $x.InnerException }; $m = "$($x.Message)".Trim(); if ($m) { $m } else { $x.GetType().Name } }
+    try { foreach ($d in [VIctoryLauncher.Bar]::Devices()) { $pc.barDevices += @{ id = "$($d.Id)"; driver = "$($d.Driver)"; name = "$($d.Name)"; ranges = @($d.Ranges); why = "$($d.Why)" } } } catch { $pc.barDevicesWhy = & $why $_ }
+    try { foreach ($a in [VIctoryLauncher.Bar]::Adapters()) { $pc.barAdapters += @{ name = "$($a.Name)"; vendor = [int]$a.Vendor; device = [int]$a.Device; uma = "$($a.Uma)"; upload = "$($a.Upload)"; why = "$($a.Why)" } } } catch { $pc.barAdaptersWhy = & $why $_ }
     & $at 0.66 'd3d'
     # Direct3D 12 on the card Windows takes first: 'yes', or 'no' with Windows' number for why
     # (none where there is no d3d12.dll to ask); '' where it could not be asked at all. Only
@@ -219,6 +288,201 @@ function Get-PcAdvice($pc) {
     $a
 }
 
+# ---- Resizable BAR: whether the processor reaches a card's memory as a whole ----
+# What the check read of it (`barDevices`: the display adapters Windows has, each with the sizes
+# of the memory ranges given to it; `barAdapters`: what Direct3D said of each card; and why
+# either list could not be had), put with the cards it is of and then dropped from `$pc`. A card
+# gets `bar` (its largest range in bytes; 0: none read, and `barWhy` says why: 'noDevice',
+# 'noRanges', 'failed:<what>'), `uma` and `upload` ('yes', 'no', or '' with `uploadWhy`:
+# 'noAdapter', 'noDll', 'noDevice:<number>', 'tooOld:<number>', 'failed:<what>').
+function Add-BarFacts($pc) {
+    $devices = @($pc.barDevices | Where-Object { $null -ne $_ } | ForEach-Object { ConvertTo-Table $_ })
+    $adapters = @($pc.barAdapters | Where-Object { $null -ne $_ } | ForEach-Object { ConvertTo-Table $_ })
+    $devicesWhy = "$($pc.barDevicesWhy)"; $adaptersWhy = "$($pc.barAdaptersWhy)"
+    foreach ($name in 'barDevices', 'barDevicesWhy', 'barAdapters', 'barAdaptersWhy') { $pc.Remove($name) }
+    foreach ($card in @($pc.cards)) {
+        $card.bar = 0.0; $card.barWhy = ''; $card.uma = ''; $card.upload = ''; $card.uploadWhy = ''
+        # Its device: the one whose driver is the card's entry in the registry; of a card read
+        # without that entry, the first of its name. Each device is one card's.
+        $device = $null
+        foreach ($d in $devices) {
+            if ($d.taken) { continue }
+            $is = if ("$($card.key)") { "$($d.driver)".EndsWith("\$($card.key)", [StringComparison]::OrdinalIgnoreCase) } else { "$($d.name)" -eq "$($card.name)" }
+            if ($is) { $device = $d; $d.taken = $true; break }
+        }
+        if ($devicesWhy) { $card.barWhy = "failed:$devicesWhy" }
+        elseif (-not $device) { $card.barWhy = 'noDevice' }
+        else {
+            $ranges = @($device.ranges | Where-Object { $null -ne $_ } | ForEach-Object { [double]$_ })
+            if ($ranges.Count) { $card.bar = [double]($ranges | Measure-Object -Maximum).Maximum }
+            elseif ("$($device.why)") { $card.barWhy = "failed:$($device.why)" }
+            else { $card.barWhy = 'noRanges' }
+        }
+        # What Direct3D said of it: the card of the device's maker and model (the numbers in the
+        # device's name); without a device, the first of the card's name.
+        $adapter = $null
+        $numbers = if ($device -and "$($device.id)" -match 'VEN_([0-9A-Fa-f]{4})&DEV_([0-9A-Fa-f]{4})') { @([Convert]::ToInt32($matches[1], 16), [Convert]::ToInt32($matches[2], 16)) } else { $null }
+        foreach ($a in $adapters) {
+            if ($a.taken) { continue }
+            $is = if ($numbers) { [int]$a.vendor -eq $numbers[0] -and [int]$a.device -eq $numbers[1] } else { "$($a.name)" -eq "$($card.name)" }
+            if ($is) { $adapter = $a; $a.taken = $true; break }
+        }
+        if ($adaptersWhy) { $card.uploadWhy = "failed:$adaptersWhy" }
+        elseif (-not $adapter) { $card.uploadWhy = 'noAdapter' }
+        else {
+            if ("$($adapter.uma)" -in 'yes', 'no') { $card.uma = "$($adapter.uma)" }
+            if ("$($adapter.upload)" -in 'yes', 'no') { $card.upload = "$($adapter.upload)" }
+            else { $card.uploadWhy = $(if ("$($adapter.why)") { "$($adapter.why)" } else { 'failed:?' }) }
+        }
+    }
+}
+# What a card's largest memory range (`$largest`, bytes) says beside the card's own memory
+# (`$memory`, bytes; 0: not known). Without Resizable BAR a card gets a window of 256 MiB (it has
+# to fit below 4 GB), whatever its memory. With it the window is a power of two that holds the
+# memory: 4 GiB for 4 GB, 8 for 8, 16 for 12 and 16, 32 for 24 and 32. So:
+#   'on'    a range of at least half the card's memory (half, since the driver's figure for the
+#           memory may lie a little above the round one), or one of 8 GiB and more;
+#   'off'   otherwise one of 256 MiB or less;
+#   'part'  otherwise: more than 256 MiB, and less than half the memory and than 8 GiB (a
+#           mainboard that limits the size). With the memory not known that is 'on'.
+function Get-BarKind($largest, $memory) {
+    $largest = [double]$largest; $memory = [double]$memory
+    if ($largest -ge 8GB -or ($memory -gt 0 -and $largest -ge $memory / 2)) { return 'on' }
+    if ($largest -le 256MB) { return 'off' }
+    if ($memory -le 0) { return 'on' }
+    'part'
+}
+# A reason as it is kept with a card ('noDevice', 'failed:<what>'...), said.
+function Get-BarWhy($code) {
+    $name, $more = "$code" -split ':', 2
+    if ($name -eq 'noDevice' -and "$more") { $name = 'noDevice12' }
+    if ($name -notin 'old', 'noCard', 'noDevice', 'noRanges', 'noAdapter', 'noDll', 'noDevice12', 'tooOld') { $name = 'failed'; if (-not "$more") { $more = "$code" } }
+    T "barWhy_$name" @("$more")
+}
+# The card the question is about: the one chosen for the runtime, else the one with the most
+# memory, which a runtime takes by itself.
+function Get-BarCard($pc) {
+    if (-not $pc) { return $null }
+    if ("$($config.adapter)") { foreach ($c in @($pc.cards)) { if ("$($c.name)" -eq "$($config.adapter)") { return $c } } }
+    $pc.card
+}
+# What is known of one card. `bar`: 'on', 'off', 'part' or 'unknown' (as Get-BarKind reads its
+# largest range, `size`), `upload`: 'yes', 'no' or 'unknown' (Direct3D's answer); both 'none' for
+# a card whose memory is the computer's own, where the question does not arise. `barWhy` and
+# `uploadWhy`: why one is not known, as a text. `verdict`, what it comes to for a fork that wants
+# the card's memory written directly, which is Direct3D's to offer: 'ok', 'off', 'part',
+# 'unknown' (of the range, where Direct3D does not say yes), 'd3dNo' and 'd3dUnknown' (the range
+# is there, Direct3D's part is not, or is not known); `why`: the reason that goes with it.
+function Get-BarState($card) {
+    $s = @{ bar = 'unknown'; upload = 'unknown'; barWhy = ''; uploadWhy = ''; size = 0.0; verdict = ''; why = '' }
+    if (-not $card) { $s.barWhy = Get-BarWhy 'noCard'; $s.uploadWhy = $s.barWhy }
+    elseif (-not $card.ContainsKey('bar')) { $s.barWhy = Get-BarWhy 'old'; $s.uploadWhy = $s.barWhy }
+    elseif ("$($card.uma)" -eq 'yes') { $s.bar = 'none'; $s.upload = 'none' }
+    else {
+        if ([double]$card.bar -gt 0) { $s.size = [double]$card.bar; $s.bar = Get-BarKind $s.size $card.memory }
+        else { $s.barWhy = Get-BarWhy $(if ("$($card.barWhy)") { "$($card.barWhy)" } else { 'noRanges' }) }
+        if ("$($card.upload)" -in 'yes', 'no') { $s.upload = "$($card.upload)" }
+        else { $s.uploadWhy = Get-BarWhy $(if ("$($card.uploadWhy)") { "$($card.uploadWhy)" } else { 'failed:?' }) }
+    }
+    if ($s.bar -eq 'none' -or $s.upload -eq 'yes') { $s.verdict = 'ok' }
+    elseif ($s.bar -ne 'on') { $s.verdict = $s.bar; if ($s.bar -eq 'unknown') { $s.why = $s.barWhy } }
+    elseif ($s.upload -eq 'no') { $s.verdict = 'd3dNo' }
+    else { $s.verdict = 'd3dUnknown'; $s.why = $s.uploadWhy }
+    $s
+}
+# A size as the tab says one: whole GB from 1 GiB, else MB.
+function Format-BarSize($bytes) { if ([double]$bytes -ge 1GB) { T 'pcGb' @([math]::Round([double]$bytes / 1GB)) } else { T 'barMb' @([math]::Round([double]$bytes / 1MB)) } }
+# How it is turned on, for what was found: the steps in the mainboard's setup and after it where
+# the range is not there or not known; where only Direct3D's part is missing, or the range is a
+# small one, what that takes. Only said: the launcher has nothing that changes any of it.
+function Get-BarSteps($verdict, $card) {
+    if ($verdict -eq 'part') { return T 'barStepsPart' }
+    if ($verdict -in 'd3dNo', 'd3dUnknown') { return T 'barStepsD3d' }
+    $steps = @((T 'barStep1'), (T 'barStep2'))
+    if ("$($card.name)" -match 'RTX\s*30\d\d') { $steps += T 'barStep30' }
+    $steps += T 'barStepWindows'
+    $lines = @((T 'barStepsHead'))
+    for ($i = 0; $i -lt $steps.Count; $i++) { $lines += "$($i + 1). $($steps[$i])" }
+    ($lines + @((T 'barStepsFoot'))) -join "`n"
+}
+# The tab's row of it, for the card the runtime takes: `has` (the two answers), `mark`, `note`
+# (the size of the range or why it is not known, what it is for, and the other cards in short),
+# and `need`: where it is not as a fork wants it, the texts of the note that says so, what it is
+# needed for and how it is turned on (none where all is well).
+function Get-BarSaid($pc) {
+    $card = Get-BarCard $pc; $s = Get-BarState $card
+    $word = { param($state) switch ($state.bar) { 'on' { T 'barOn' } 'off' { T 'barOff' } 'part' { T 'barPart' } 'none' { T 'barOwn' } default { T 'barUnknown' } } }
+    $said = @{ state = $s; mark = $(if ($s.verdict -eq 'ok') { '✓' } else { '!' }); has = ''; note = ''; need = @() }
+    $notes = @()
+    if ($s.bar -eq 'none') { $said.has = T 'barNone'; $notes += T 'barNoneNote' }
+    else {
+        $said.has = T 'barSaid' @((& $word $s), $(switch ($s.upload) { 'yes' { T 'barYes' } 'no' { T 'barNo' } default { T 'barUnknown' } }))
+        if ($s.bar -eq 'unknown' -and $s.upload -eq 'unknown' -and $s.barWhy -eq $s.uploadWhy) { $notes += T 'barNothingKnown' @($s.barWhy) }
+        else {
+            if ($s.size) { $notes += T 'barRange' @((Format-BarSize $s.size)) } else { $notes += T 'barNotKnown' @($s.barWhy) }
+            if ($s.upload -eq 'unknown') { $notes += T 'barD3dNotKnown' @($s.uploadWhy) }
+        }
+        if ($s.verdict -eq 'ok') { $notes += T 'barFor' }
+    }
+    # (The other cards, each once by its name.)
+    $others = @(); $seen = @{}
+    if ($card) { $seen["$($card.name)"] = $true }
+    foreach ($c in @($pc.cards)) {
+        if (-not $c -or $seen["$($c.name)"]) { continue }
+        $seen["$($c.name)"] = $true; $others += T 'barOtherOne' @("$($c.name)", (& $word (Get-BarState $c)))
+    }
+    if ($others.Count) { $notes += T 'barOthers' @($others -join '; ') }
+    $said.note = $notes -join ' '
+    if ($s.verdict -ne 'ok') {
+        $lead = T "barLead_$($s.verdict)" @($(if ($s.verdict -eq 'part') { Format-BarSize $s.size } else { $s.why }))
+        $said.need = @("$lead $(T 'barNeed')", (Get-BarSteps $s.verdict $card))
+    }
+    $said
+}
+# For the first steps: one line where the last PC check found Resizable BAR not as a fork wants
+# it, or could not find out; nothing where all is well, and nothing before the first check.
+function Get-BarBrief {
+    $pc = Get-PcFacts
+    if (-not $pc) { return '' }
+    $s = Get-BarState (Get-BarCard $pc)
+    if ($s.verdict -eq 'ok') { return '' }
+    T 'barBrief' @((T "barShort_$($s.verdict)" @($s.why)))
+}
+# Before a start: one line where the fork about to be started names a need for Resizable BAR in
+# the launcher's list (`needs` with "rebar", launcher-forks.ps1) and the PC check found it not as
+# such a fork wants it, could not find out, or was never made; nothing otherwise. Whether a fork
+# needs it is only ever taken from that list: no program says so of itself in a way that could be
+# relied on. The line is only said: the start goes on whatever it is.
+function Get-BarStartLine {
+    $known = Get-KnownOf $script:fork
+    if (-not $known -or @($known.needs) -notcontains 'rebar') { return '' }
+    $pc = Get-PcFacts
+    if (-not $pc) { return "⚠ $(T 'barStart' @((T 'barShort_unchecked')))" }
+    $s = Get-BarState (Get-BarCard $pc)
+    if ($s.verdict -eq 'ok') { return '' }
+    "⚠ $(T 'barStart' @((T "barShort_$($s.verdict)" @($s.why))))"
+}
+# For a picture or a test (-Poke rebar=<what>, after tab=pc): the card the runtime takes, as the
+# check would have found it. `off`: the ranges of a card without Resizable BAR (256 MiB the
+# largest), and Direct3D's no; `on`: a range that holds its memory, and Direct3D's yes; `part`: a
+# range of 1 GiB; `d3d`: the range there, Direct3D's no; `unknown`: both questions failed; `own`:
+# a card whose memory is the computer's. Put with the card as the check's own findings are.
+function Set-BarStandIn($what) {
+    $card = Get-BarCard $script:pc
+    if (-not $card) { return }
+    if ($what -notin 'on', 'off', 'part', 'd3d', 'unknown', 'own') { throw '-Poke: rebar is on, off, part, d3d, unknown or own' }
+    $whole = [math]::Pow(2, [math]::Ceiling([math]::Log([math]::Max([double]$card.memory, 512MB), 2)))
+    $largest = switch ($what) { 'off' { 256MB } 'own' { 256MB } 'part' { 1GB } default { $whole } }
+    $one = @{ cards = @($card); barDevicesWhy = ''; barAdaptersWhy = ''
+        barDevices = @(@{ id = 'PCI\VEN_0000&DEV_0000'; driver = "{4d36e968-e325-11ce-bfc1-08002be10318}\$($card.key)"; name = "$($card.name)"; ranges = @([double]16MB, [double]$largest, [double]32MB); why = '' })
+        barAdapters = @(@{ name = "$($card.name)"; vendor = 0; device = 0; uma = $(if ($what -eq 'own') { 'yes' } else { 'no' }); upload = $(if ($what -in 'on', 'own') { 'yes' } else { 'no' }); why = '' }) }
+    if ($what -eq 'unknown') { $one.barDevices[0].ranges = @(); $one.barDevices[0].why = 'CM_Get_First_Log_Conf 31'; $one.barAdapters[0].upload = ''; $one.barAdapters[0].why = 'tooOld:0x80070057' }
+    Add-BarFacts $one
+}
+
+# The file name of the runtime's program in use, as a driver's or Lossless Scaling's profile
+# names it: victory.exe where none is chosen yet.
+function Get-RuntimeFileName { if ("$($script:victory)") { Split-Path "$($script:victory)" -Leaf } else { 'victory.exe' } }
 function Show-Pc {
     if ($script:tab -ne 'pc') { return }
     $facts = $ui.PcFacts; $facts.Children.Clear(); $advice = $ui.PcAdvice; $advice.Children.Clear()
@@ -289,11 +553,13 @@ function Show-Pc {
             foreach ($name in @('') + @($pc.cards | ForEach-Object { "$($_.name)" } | Select-Object -Unique)) {
                 $chip = New-Object Windows.Controls.RadioButton
                 $chip.Style = $window.FindResource('Chip'); $chip.GroupName = 'card'; $chip.Tag = $name; $chip.Content = $(if ($name) { $name } else { T 'cardAuto' })
-                $chip.IsChecked = ("$($config.adapter)" -eq $name); $chip.ToolTip = T 'cardSay' @($switch)
+                $chip.IsChecked = ("$($config.adapter)" -eq $name); $chip.ToolTip = T 'cardSay' @(Get-SwitchName $switch)
                 $chip.Add_Click({ param($from, $e) $config.adapter = "$($from.Tag)"; Update-Form; Save-Config })
                 [void]$wrap.Children.Add($chip)
             }
             [void]$side.Children.Add($wrap)
+            # (Shown as a list: the names of cards are long. The chips stay what is chosen: Add-ChipDrop.)
+            $null = Add-ChipDrop $wrap
         } else {
             # (Why it is only this button is said when the mouse is over it: the tab has no room to spare.)
             $open = New-Object Windows.Controls.Button
@@ -309,6 +575,11 @@ function Show-Pc {
         $can = "$($pc.d3d12)" -eq 'yes'
         & $fact (T 'pcD3d') $(if ($can) { T 'okD3d' } else { T 'badD3d' @($(if ("$($pc.d3d12Why)") { "$($pc.d3d12Why)" } else { T 'd3dNoDll' })) }) $(if ($can) { '✓' } else { '✗' }) $(if ($can) { T 'noteD3d' } else { T 'hintD3d' })
     }
+    # Resizable BAR, of the card the runtime takes: whether the processor reaches its memory as a
+    # whole, and whether Direct3D offers it to be written directly. (What to do where it is not
+    # so stands with the recommendation, below.)
+    $bar = Get-BarSaid $pc
+    & $fact (T 'pcBar') $bar.has $bar.mark $bar.note
     foreach ($d in $pc.disks) { $free = $d.free / 1GB; & $fact (T 'pcDisk') (T 'pcDiskSaid' @($d.root, $free)) $(if ($free -ge 25) { '✓' } else { '!' }) $(if ($free -ge 25) { T 'okDisk' } else { T 'badDisk' }) }
     if ($pc.at) { $ui.PcWhen.Text = T 'pcFrom' @($(try { [datetime]::ParseExact("$($pc.at)", 'yyyy-MM-dd HH:mm', $inv).ToString((T 'date')) } catch { "$($pc.at)" })) }
     # Frames in between from outside the runtime: what this card's driver has, and Lossless Scaling.
@@ -317,7 +588,7 @@ function Show-Pc {
     & $below (New-Text (T 'outsideSay') 11.5 0.72 $null -Wrap) 8
     $name = if ($pc.card) { "$($pc.card.name)" } else { '' }
     $driver = if ($name -match 'RTX\s*[45]0\d\d') { 'Nvidia' } elseif ($name -match 'Radeon.*RX\s*(6|7|9)\d{3}') { 'Amd' } else { '' }
-    & $below (New-Text $(if ($driver) { T "out$driver" } else { T 'outNoDriver' }) 12 0.95 $null -Wrap)
+    & $below (New-Text $(if ($driver) { T "out$driver" @(Get-RuntimeFileName) } else { T 'outNoDriver' }) 12 0.95 $null -Wrap)
     $app = if ($driver -eq 'Nvidia') { Join-Path $env:ProgramFiles 'NVIDIA Corporation\NVIDIA app\CEF\NVIDIA app.exe' } elseif ($driver -eq 'Amd') { Join-Path $env:ProgramFiles 'AMD\CNext\CNext\RadeonSoftware.exe' } else { '' }
     if ($app -and (Test-Path -LiteralPath $app)) {
         $open = New-Object Windows.Controls.Button
@@ -329,7 +600,7 @@ function Show-Pc {
     & $below (New-Text "$(T 'outLossless')$(if (-not $lossless) { ' ' + (T 'outLosslessNot') })" 12 0.95 $null -Wrap)
     if ($lossless) {
         $switch = New-Object Windows.Controls.CheckBox
-        $switch.Style = $window.FindResource('Switch'); $switch.Content = T 'lossless'; $switch.Tag = T 'losslessTag'; $switch.IsChecked = [bool]$config.lossless
+        $switch.Style = $window.FindResource('Switch'); $switch.Content = T 'lossless'; $switch.Tag = T 'losslessTag' @(Get-RuntimeFileName);$switch.IsChecked = [bool]$config.lossless
         $switch.Add_Click({ param($from, $e) $config.lossless = [bool]$from.IsChecked; Update-Form; Save-Config })
         & $below $switch 0
     }
@@ -342,6 +613,8 @@ function Show-Pc {
     if ($a.rayTracing) { & $say (T 'adviceRtCost') 12 0.85 }
     if ((Test-Row 'dlss') -or (Test-Row 'frameGen')) { & $say (T 'adviceDlss') 12 1 '#9df0c0' }
     if ($script:victory -and -not $script:ours) { & $say (T 'adviceOther') 12 1 '#ffd166' }
+    # (Resizable BAR off, or not known: that it is needed and for what, then how it is turned on.)
+    for ($i = 0; $i -lt @($bar.need).Count; $i++) { & $say $bar.need[$i] 12 1 '#ffd166' $(if ($i + 1 -lt @($bar.need).Count) { 4 } else { 8 }) }
     # What was really measured here goes before any estimate.
     $f = $script:fork
     $runs = @($f.runs.Keys | Where-Object { [int]$f.runs[$_].samples -ge 6 } | Sort-Object { -[double]$f.runs[$_].mean })
@@ -356,10 +629,12 @@ function Set-PcTexts {
     $ui.PcApply.Content = T 'pcApply'
     Show-Pc
 }
-# The measure of one core, the look for a processor feature and the question about Direct3D 12,
-# as a type of its own. Its text is kept, since the check adds it on a thread of its own.
+# The measure of one core, the look for a processor feature, the question about Direct3D 12 and
+# what is read and asked of Resizable BAR, as types of their own. Their text is kept, since the
+# check adds it on a thread of its own.
 $script:pcTypeText = @'
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -412,6 +687,156 @@ namespace VIctoryLauncher
             thread.Start();
         }
     }
+
+    // A display adapter as Windows has it now: its device, the entry of its driver in the registry
+    // ("{class}\0001"), its name, and the sizes in bytes of the memory ranges given to it; Why: what
+    // could not be read of it.
+    public class BarDevice { public string Id = "", Driver = "", Name = "", Why = ""; public double[] Ranges = new double[0]; }
+    // A card as Direct3D has it: Uma and Upload are "yes", "no", or "" where that could not be
+    // asked, and Why then says at which step ("noDll", "noDevice:<number>", "tooOld:<number>",
+    // "failed:<what>").
+    public class BarAdapter { public string Name = "", Uma = "", Upload = "", Why = ""; public uint Vendor, Device; }
+
+    // Resizable BAR, read and asked; nothing is changed, and nothing is kept open.
+    public static class Bar
+    {
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Get_Device_ID_List_SizeW(out uint length, string filter, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Get_Device_ID_ListW(string filter, [Out] char[] buffer, uint length, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Locate_DevNodeW(out uint node, string id, uint flags);
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)] static extern int CM_Get_DevNode_Registry_PropertyW(uint node, uint property, out uint kind, [Out] byte[] buffer, ref uint length, uint flags);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Get_First_Log_Conf(out IntPtr conf, uint node, uint flags);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Free_Log_Conf_Handle(IntPtr conf);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Get_Next_Res_Des(out IntPtr next, IntPtr from, uint wanted, out uint kind, uint flags);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Free_Res_Des_Handle(IntPtr res);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Get_Res_Des_Data_Size(out uint size, IntPtr res, uint flags);
+        [DllImport("cfgmgr32.dll")] static extern int CM_Get_Res_Des_Data(IntPtr res, [Out] byte[] buffer, uint size, uint flags);
+
+        static string Property(uint node, uint property)
+        {
+            uint kind, length = 1024; byte[] buffer = new byte[1024];
+            if (CM_Get_DevNode_Registry_PropertyW(node, property, out kind, buffer, ref length, 0) != 0 || length < 2) return "";
+            return System.Text.Encoding.Unicode.GetString(buffer, 0, (int)length).Split('\0')[0];
+        }
+
+        // The display adapters that are present, each with the memory ranges of the resources
+        // Windows has allocated to it (its list of them, as the Device Manager shows it). Ranges
+        // of 4 GB and more are of a kind of their own there (7 beside 1), which is why this is
+        // read here and not from Win32_DeviceMemoryAddress, which leaves those out.
+        public static BarDevice[] Devices()
+        {
+            const string display = "{4d36e968-e325-11ce-bfc1-08002be10318}";
+            List<BarDevice> found = new List<BarDevice>();
+            uint length;
+            // (0x300: the devices of that class which are present.)
+            int answer = CM_Get_Device_ID_List_SizeW(out length, display, 0x300);
+            if (answer != 0) throw new InvalidOperationException("CM_Get_Device_ID_List_Size " + answer);
+            char[] names = new char[length];
+            answer = CM_Get_Device_ID_ListW(display, names, length, 0x300);
+            if (answer != 0) throw new InvalidOperationException("CM_Get_Device_ID_List " + answer);
+            foreach (string id in new string(names).Split(new char[] { '\0' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                BarDevice d = new BarDevice(); d.Id = id; found.Add(d);
+                uint node;
+                answer = CM_Locate_DevNodeW(out node, id, 0);
+                if (answer != 0) { d.Why = "CM_Locate_DevNode " + answer; continue; }
+                d.Driver = Property(node, 0x0A); d.Name = Property(node, 0x01);
+                IntPtr conf;
+                // (2: what is allocated to it now.)
+                answer = CM_Get_First_Log_Conf(out conf, node, 2);
+                if (answer != 0) { d.Why = "CM_Get_First_Log_Conf " + answer; continue; }
+                List<double> ranges = new List<double>();
+                IntPtr at = conf; bool first = true;
+                while (true)
+                {
+                    IntPtr next; uint kind;
+                    answer = CM_Get_Next_Res_Des(out next, at, 0, out kind, 0);
+                    if (!first) CM_Free_Res_Des_Handle(at);
+                    first = false;
+                    // (15: there are no more.)
+                    if (answer != 0) { if (answer != 15) d.Why = "CM_Get_Next_Res_Des " + answer; break; }
+                    at = next;
+                    if (kind != 1 && kind != 7) continue;
+                    uint size;
+                    if (CM_Get_Res_Des_Data_Size(out size, at, 0) != 0 || size < 24) { d.Why = "CM_Get_Res_Des_Data_Size"; continue; }
+                    byte[] data = new byte[size];
+                    if (CM_Get_Res_Des_Data(at, data, size, 0) != 0) { d.Why = "CM_Get_Res_Des_Data"; continue; }
+                    // (Both kinds begin alike: a count, a type, then the first and the last address.)
+                    ulong from = BitConverter.ToUInt64(data, 8), to = BitConverter.ToUInt64(data, 16);
+                    if (to >= from) ranges.Add((double)(to - from) + 1.0);
+                }
+                CM_Free_Log_Conf_Handle(conf);
+                d.Ranges = ranges.ToArray();
+            }
+            return found.ToArray();
+        }
+
+        [DllImport("dxgi.dll", ExactSpelling = true)] static extern int CreateDXGIFactory1(ref Guid kind, out IntPtr factory);
+        [DllImport("d3d12.dll", ExactSpelling = true, EntryPoint = "D3D12CreateDevice")] static extern int MakeDevice(IntPtr card, int level, ref Guid kind, out IntPtr device);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int EnumAdapters1(IntPtr self, uint index, out IntPtr adapter);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int GetDesc1(IntPtr self, IntPtr desc);
+        [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate int CheckFeatureSupport(IntPtr self, int feature, IntPtr data, uint size);
+
+        // (The method at place `slot` of an object of Windows' own.)
+        static Delegate Method(IntPtr self, int slot, Type kind)
+        {
+            return Marshal.GetDelegateForFunctionPointer(Marshal.ReadIntPtr(Marshal.ReadIntPtr(self), slot * IntPtr.Size), kind);
+        }
+
+        // The cards Direct3D lists (not the one that is only software), each asked on a device
+        // made for the question at feature level 11_0 and released at once: whether its memory is
+        // the computer's own (D3D12_FEATURE_ARCHITECTURE: UMA), and whether it offers the card's
+        // memory to be written directly (D3D12_FEATURE_D3D12_OPTIONS16: GPUUploadHeapSupported). A
+        // Windows that does not know the second question yet refuses it as a wrong argument: that
+        // is said, not guessed.
+        public static BarAdapter[] Adapters()
+        {
+            List<BarAdapter> found = new List<BarAdapter>();
+            Guid factoryKind = new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), deviceKind = new Guid("189819f1-1db6-4b57-be54-1821339b85f7");
+            IntPtr factory;
+            int answer = CreateDXGIFactory1(ref factoryKind, out factory);
+            if (answer < 0) throw new InvalidOperationException("CreateDXGIFactory1 0x" + answer.ToString("X8"));
+            IntPtr block = Marshal.AllocHGlobal(512);
+            try
+            {
+                EnumAdapters1 list = (EnumAdapters1)Method(factory, 12, typeof(EnumAdapters1));
+                for (uint i = 0; i < 16; i++)
+                {
+                    IntPtr adapter;
+                    if (list(factory, i, out adapter) < 0) break;
+                    try
+                    {
+                        BarAdapter a = new BarAdapter();
+                        answer = ((GetDesc1)Method(adapter, 10, typeof(GetDesc1)))(adapter, block);
+                        if (answer < 0) { a.Why = "failed:GetDesc1 0x" + answer.ToString("X8"); found.Add(a); continue; }
+                        // (Its description: 128 signs of name, four numbers, three sizes, an id of 8 bytes, flags; 2 there: software.)
+                        if ((Marshal.ReadInt32(block, 272 + 3 * IntPtr.Size + 8) & 2) != 0) continue;
+                        found.Add(a);
+                        a.Name = Marshal.PtrToStringUni(block, 128); int end = a.Name.IndexOf('\0'); if (end >= 0) a.Name = a.Name.Substring(0, end);
+                        a.Vendor = (uint)Marshal.ReadInt32(block, 256); a.Device = (uint)Marshal.ReadInt32(block, 260);
+                        IntPtr device;
+                        try { answer = MakeDevice(adapter, 0xb000, ref deviceKind, out device); }
+                        catch (DllNotFoundException) { a.Why = "noDll"; continue; }
+                        catch (EntryPointNotFoundException) { a.Why = "noDll"; continue; }
+                        if (answer < 0 || device == IntPtr.Zero) { a.Why = "noDevice:0x" + answer.ToString("X8"); continue; }
+                        try
+                        {
+                            CheckFeatureSupport ask = (CheckFeatureSupport)Method(device, 13, typeof(CheckFeatureSupport));
+                            for (int k = 0; k < 16; k += 4) Marshal.WriteInt32(block, k, 0);
+                            if (ask(device, 1, block, 16) >= 0) a.Uma = Marshal.ReadInt32(block, 8) != 0 ? "yes" : "no";
+                            Marshal.WriteInt32(block, 0, 0); Marshal.WriteInt32(block, 4, 0);
+                            answer = ask(device, 45, block, 8);
+                            if (answer >= 0) a.Upload = Marshal.ReadInt32(block, 4) != 0 ? "yes" : "no";
+                            else a.Why = (answer == unchecked((int)0x80070057) ? "tooOld:0x" : "failed:CheckFeatureSupport 0x") + answer.ToString("X8");
+                        }
+                        finally { Marshal.Release(device); }
+                    }
+                    finally { Marshal.Release(adapter); }
+                }
+            }
+            finally { Marshal.FreeHGlobal(block); Marshal.Release(factory); }
+            return found.ToArray();
+        }
+    }
 }
 '@
 function Add-PcType { if (-not ('VIctoryLauncher.Pc' -as [type])) { Add-Type -TypeDefinition $script:pcTypeText } }
@@ -438,6 +863,9 @@ function Use-PcResult($result) {
     $pc.cards = @($pc.cards | ForEach-Object { ConvertTo-Table $_ }); $pc.disks = @($pc.disks | ForEach-Object { ConvertTo-Table $_ })
     $pc.card = $pc.cards | Sort-Object { -[double]$_.memory } | Select-Object -First 1
     foreach ($c in $pc.cards) { $c.memory = [double]$c.memory }
+    # (What the check read of Resizable BAR is put with the cards it is of, once: as the check gives it back.)
+    if ($pc.ContainsKey('barDevices')) { Add-BarFacts $pc }
+    foreach ($c in $pc.cards) { if ($c.ContainsKey('bar')) { $c.bar = [double]$c.bar } }
     foreach ($d in $pc.disks) { $d.free = [double]$d.free }
     $pc.ram = [double]$pc.ram; $pc.speed = [double]$pc.speed; $pc.build = [int]$pc.build
     $pc
@@ -468,6 +896,37 @@ function Step-Pc {
     } catch { $script:pcFailed = $_.Exception.Message } finally { $w.shell.Dispose() }
     Show-Pc
 }
+# The same choice of card on the first tab (its part PERFORMANCE), as a list: Automatic and the
+# cards the last PC check found (and the one chosen, should it not be among them). Chosen there it
+# is `$config.adapter`, as a chip of this tab sets it. Where it cannot be chosen, the note says why.
+$script:cardSync = $false
+function Show-PlayCard {
+    if (-not $ui.PlayCard) { return }
+    $pc = $script:pc
+    if (-not $pc -and $config.pcFacts) { $pc = Use-PcResult $config.pcFacts; $script:pc = $pc }
+    $names = @(if ($pc) { @($pc.cards) | ForEach-Object { "$($_.name)" } | Where-Object { $_ } | Select-Object -Unique })
+    if ("$($config.adapter)" -and $names -notcontains "$($config.adapter)") { $names += "$($config.adapter)" }
+    $switch = Get-AdapterSwitch
+    $script:cardSync = $true
+    try {
+        $ui.PlayCard.Items.Clear()
+        foreach ($name in @('') + $names) {
+            $item = New-Object Windows.Controls.ComboBoxItem
+            $item.Content = $(if ($name) { $name } else { T 'cardAuto' }); $item.Tag = $name
+            [void]$ui.PlayCard.Items.Add($item)
+            if ("$($config.adapter)" -eq $name) { $ui.PlayCard.SelectedItem = $item }
+        }
+    } finally { $script:cardSync = $false }
+    $ui.PlayCard.IsEnabled = [bool]($switch -and $names.Count -gt 1) -or [bool]("$($config.adapter)" -and $switch)
+    $ui.PlayCardNote.Text = if (-not $script:victory) { T 'cardNoFork' } elseif (-not $switch) { T 'cardNoSwitch' } elseif (-not $pc) { T 'cardNoCheck' } elseif (@($pc.cards).Count -le 1) { T 'cardOnlyOne' @(@($names)[0]) } else { T 'cardSay' @(Get-SwitchName $switch) }
+}
+if ($ui.PlayCard) {
+    $ui.PlayCard.Add_SelectionChanged({ param($from, $e)
+            if ($script:cardSync -or -not $from.SelectedItem) { return }
+            $name = "$($from.SelectedItem.Tag)"
+            if ($name -ne "$($config.adapter)") { $config.adapter = $name; Update-Form; Save-Config }
+        })
+}
 # The tab is shown: what the last check found, if there was one. Nothing is checked by itself.
 function Open-Pc {
     if (-not $script:pc -and $config.pcFacts) { $script:pc = Use-PcResult $config.pcFacts }
@@ -487,5 +946,5 @@ $ui.PcApply.Add_Click({
     Update-Form; Save-Config
     Add-History 'pc' 'hPcApplied' @("$($a.label) · $(T 'adviceRt' @($(if ($a.rayTracing) { T 'adviceOn' } else { T 'adviceOff' })))")
     Say (T 'pcApplied' @("$($a.label) · $(T 'adviceRt' @($(if ($a.rayTracing) { T 'adviceOn' } else { T 'adviceOff' })))"))
-    Set-Tab 'play'
+    Set-Tab 'play'; Set-PlayTab 'picture'
 })

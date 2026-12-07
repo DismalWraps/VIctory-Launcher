@@ -1,13 +1,15 @@
 ﻿# VIctory Launcher: a window to prepare and start a title with a VIctory runtime, whichever fork
 # of it (Windows PowerShell 5.1 and WPF, which every Windows has).
 #   VIctory-Launcher.exe     made by build.ps1 beside this file (scripts\build-launcher.ps1 in a
-#                            fork): a program of 20 KB that runs this file in itself, with a symbol
+#                            fork): a program of about 40 KB that runs this file in itself, with a symbol
 #                            of its own and no console
 #   launcher.cmd             that program if it is there, else this file in Windows PowerShell
 #
 # The runtime is a fork's folder chosen in the window: a checkout with target\...\victory.exe, or a
 # folder with victory.exe. If this file lies in such a folder (or in its scripts\), that one is
-# taken. What the launcher can do with it is looked up, not assumed:
+# taken. A Palmline folder is one too: a package with palmline.exe in it (beside D3D12\ and
+# shader-replace\), or a checkout with target\...\palmline.exe. What the launcher can do with it
+# is looked up, not assumed:
 #   - the preparation's steps are the runtime's commands `shaders` and `warm`, if it has them
 #     (`victory --help` says); the bar reads how far they are from what they print;
 #   - the title is started through scripts\play-nvidia.ps1 if the fork has it (the fork this was
@@ -34,7 +36,14 @@
 # What the window offers is what the fork chosen has: its program is searched for the names of the
 # switches (VICTORY_OUTPUT, VICTORY_DLSS, ...), and a choice whose switch is not in it is not
 # shown. So DLSS and frame generation appear with a fork that has them, and the sizes of the
-# picture only with one that takes them.
+# picture only with one that takes them. A runtime of larp's family (its program reads
+# <NAME>_DATA_DIR and names <NAME>_RESOLUTION ...) is given each choice by its own name for it
+# (<NAME>_RESOLUTION for VICTORY_OUTPUT, ...; else <NAME>_ and the rest of the upstream's name),
+# where its program names it; Palmline is shown every choice: $kinAs, Convert-Switches.
+# A program without a console (Palmline's) is started so that the line waits for it and passes
+# its code on; where it writes its lines into a log of its own beside itself
+# (logs\<name>-<date>-<time>.log) instead of to the launcher, the newest one begun since the
+# start is read as its lines would be (Read-OwnLog).
 # Someone new is led through it: the tab "First steps" (launcher-guide.ps1) lists what there is
 # to do in order (the game, the tools to build with, a fork, the PC check, the preparation, the
 # start), each with whether it is done and a button to where it is done; the launcher opens on
@@ -110,6 +119,10 @@
 # Of a session the frame rates the runtime said are kept while it runs, and with its entry in the
 # history stand, beside the mean: the median, the low end (the mean of the worst twentieth of the
 # readings), the worst reading, and how long the runtime took to say its first (Get-SessionFigures).
+# Behind those, counted without the session's warm-up (its first 150 seconds from the first
+# reading): the 1 % low and the lowest frame rate held for 5 seconds (Get-SteadyFigures); and the
+# most memory the session's programs had taken at one time, of the PC's and of the graphics
+# card's, the latter as the runtime's own lines or Windows' counter said it (Get-SessionPeaks).
 # Whether Windows Firewall keeps the fork's program off the network is read (that needs no
 # rights) and said under PREPARATION. The block itself is made only when its button with the
 # fork's settings is pressed, by launcher-firewall.ps1 with an administrator's rights; a start
@@ -203,7 +216,12 @@
 #                          backup of the saves is brought back, before a start with a program that changed
 #                          or is gone, and of the freeze watch; stall=3/2.4 writes the freeze watch's line
 #                          (so many long submissions, the longest of so many seconds), figures=28.4/21/14.2/41
-#                          a session's line of figures (median, low end, worst, seconds to the first reading);
+#                          a session's line of figures (median, low end, worst, seconds to the first reading),
+#                          more=150/2300/18.2/20.1/14500/7943/runtime the two lines behind it (the warm-up's
+#                          seconds, the readings after it, the 1 % low, the frame rate held, the peaks of RAM
+#                          and VRAM in MB, and who said the latter: runtime or windows; a place may be empty),
+#                          cause=causeDevice/-2005270523 the lines of a session that ended with that code and
+#                          for that cause (a key of the table in launcher-history.ps1; the code may be left out);
 #                          backup=<name> (after tab=saves) chooses one of the backups listed there;
 #                          detail=end with -Shot renders the parts of the Saves and Forks tab that scroll at their end;
 #                          updates=off sets the look for updates at the start (on, off);
@@ -213,7 +231,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, Sys
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.4.2'
+$launcherVersion = '1.6.0'
 
 # What the launcher keeps is its own, whichever fork it starts.
 $state = Join-Path $env:LOCALAPPDATA 'VIctory-Launcher'
@@ -238,9 +256,11 @@ $script:clock = [Diagnostics.Stopwatch]::StartNew()
 $config = @{
     exe = ''; runtime = ''
     profile = 'x4k'; rayTracing = $true; panel = $true; log = $false; safe = $false
-    output = ''; renderScale = ''; upscaler = ''; frameInterval = ''; windowMax = 'screen'; dlss = ''; frameGen = ''
+    output = ''; renderScale = ''; upscaler = ''; frameInterval = ''; windowMax = 'screen'; dlss = ''; frameGen = ''; hostUpscaler = ''
     ambient = '0.8'; ambientAir = '1.5'
     language = ''; installDir = ''; save = ''; forks = @{}; pcSeen = $false; pcFacts = $null; readyOpen = $false; lossless = $false; load = 'full'; adapter = ''
+    # (Whether Start makes what is missing of the preparation first: Start-Play.)
+    prepareFirst = $true
     backup = $true; backupKeep = 10
     guard = 'warn'; guardWarnRam = 2.0; guardWarnCommit = 3.0; guardActRam = 0.6; guardActCommit = 1.0
     stopGrace = 5; updateCheck = $true
@@ -334,11 +354,12 @@ function Get-ScriptArguments($pieces) {
 # A file of the launcher's own (its settings, what was done) written whole: beside itself first
 # and then put in its place in one step. A launcher that is ended while it writes, or a drive
 # that is full, leaves the file as it was and not a part of it. (UTF-8 with its mark at the
-# start, as these files always were.) What goes wrong is the caller's to say.
-function Write-Whole($file, $text) {
+# start, as these files always were; with -NoMark without it, for a file another program reads.)
+# What goes wrong is the caller's to say.
+function Write-Whole($file, $text, [switch]$NoMark) {
     $new = "$file.$PID.new"
     try {
-        [IO.File]::WriteAllText($new, $text, (New-Object Text.UTF8Encoding $true))
+        [IO.File]::WriteAllText($new, $text, (New-Object Text.UTF8Encoding (-not $NoMark)))
         if ([IO.File]::Exists($file)) {
             # ([NullString]: no copy of the old file is asked for; a plain $null would be taken for a name.
             # A drive that cannot swap two files gets the new one copied over the old.)
@@ -387,14 +408,18 @@ if ($config.profile -notin 'x4k', 'small', 'custom', 's') { $config.profile = 'x
 if ($config.output -notin $modes) { $config.output = '' }
 if (-not (Test-Number $config.renderScale 0.5 1)) { $config.renderScale = '' }
 if ($config.upscaler -notin '6', '7') { $config.upscaler = '' }
-$config.dlss = "$($config.dlss)"; $config.frameGen = "$($config.frameGen)"
+$config.dlss = "$($config.dlss)"; $config.frameGen = "$($config.frameGen)"; $config.hostUpscaler = "$($config.hostUpscaler)"
 if ($config.dlss -notin 'dlaa', 'quality', 'balanced', 'performance') { $config.dlss = '' }
 if ($config.frameGen -notin '2', '3', '4') { $config.frameGen = '' }
+if ($config.hostUpscaler -notin 'dlss', 'fsr', 'dittosr', 'xess') { $config.hostUpscaler = '' }
 if (-not (Test-Number $config.frameInterval 0 1000)) { $config.frameInterval = '' }
 if ($config.windowMax -ne 'screen' -and $config.windowMax -notmatch '^[1-9]\d*x[1-9]\d*$') { $config.windowMax = 'screen' }
-if (-not (Test-Number $config.ambient 0 100)) { $config.ambient = '0.8' }
+# (The substitute light goes with ray tracing: it runs whenever ray tracing does not, and never
+# below 0.2. A setting from before that turned it off, 0, or out of 0.2 to 1, is the default again.)
+if (-not (Test-Number $config.ambient 0.2 1)) { $config.ambient = '0.8' }
 if (-not (Test-Number $config.ambientAir 0 100)) { $config.ambientAir = '1.5' }
 if ("$($config.load)" -notin 'full', 'gentle', 'background') { $config.load = 'full' }
+if ($config.prepareFirst -isnot [bool]) { $config.prepareFirst = $true }
 $config.adapter = "$($config.adapter)"
 # (The saves' backup: on unless turned off; so many copies a fork, 1 to 50.)
 if ($config.backup -isnot [bool]) { $config.backup = $true }
@@ -418,10 +443,15 @@ if ("$($config.language)" -notin 'de', 'en') { $config.language = if ([Globaliza
 # readings, and `runs`: the same by the settings chosen); `data`: the folder it was seen to keep
 # its own data in (launcher-saves.ps1); `pinTag`, `pinAsset` and `pinSha256`, or `pinCommit`: the
 # version its owner holds it at, and `pinOff`: that the pin of the launcher's own list was left
-# (launcher-forks.ps1, Get-Pin); `programFile`, `programSize`, `programTime` and `programSha256`:
+# (launcher-forks.ps1, Get-Pin); `commitOld`: the commit its checkout was at before the last
+# update, or before the last way back to that one (launcher-forks.ps1, "A safety net when a
+# checkout is updated": as `releaseOld` is the ready-made version before the one installed);
+# `programFile`, `programSize`, `programTime` and `programSha256`:
 # its program as it was when the launcher installed or built it (launcher-forks.ps1,
 # Set-ProgramRecord); `lastMedian`, `lastLow` and `lastWorst`: the figures of its last session
-# (and of each of its `runs`, of the last session with those settings).
+# (and of each of its `runs`, of the last session with those settings); `lastMore`: that
+# session's figures without its warm-up and its peaks of memory, the seven values as its entry
+# in the history has them (Get-SessionMore).
 function ConvertTo-Table($o) {
     $t = @{}
     if ($o -is [Collections.IDictionary]) { foreach ($k in @($o.Keys)) { $t["$k"] = $o[$k] } }
@@ -429,9 +459,9 @@ function ConvertTo-Table($o) {
     $t
 }
 function New-Fork($from = @{}) {
-    $f = @{ name = ''; repo = ''; url = ''; branch = ''; dir = ''; local = $false; pinned = $false; commit = ''; built = ''; newer = ''; build = ''; switches = ''; args = ''; has = ''; hasAt = ''; needs = $false
+    $f = @{ name = ''; repo = ''; url = ''; branch = ''; dir = ''; local = $false; pinned = $false; commit = ''; commitOld = ''; built = ''; newer = ''; build = ''; switches = ''; args = ''; has = ''; hasAt = ''; needs = $false
         pinTag = ''; pinAsset = ''; pinSha256 = ''; pinCommit = ''; pinOff = $false
-        programFile = ''; programSize = 0; programTime = ''; programSha256 = ''; lastMedian = 0.0; lastLow = 0.0; lastWorst = 0.0
+        programFile = ''; programSize = 0; programTime = ''; programSha256 = ''; lastMedian = 0.0; lastLow = 0.0; lastWorst = 0.0; lastMore = @()
         translated = ''; warmed = ''; prepared = ''; release = ''; releaseOld = ''; releaseSeen = $null; sourceDir = ''; shaderCount = 0; driverCache = ''; data = ''; samples = 0; mean = 0.0; last = 0.0; seconds = 0; played = ''; runs = @{} }
     foreach ($k in @($from.Keys)) { $f[$k] = $from[$k] }
     $runs = @{}; $were = ConvertTo-Table $f.runs
@@ -616,21 +646,26 @@ $script:texts = @{
         'upscaler.title' = 'Hochskalierer'
         'upscaler.text' = 'Welcher der beiden Hochskalierer des Spiels das Bild vergrößert (VICTORY_UPSCALER): sein eigener (Series X nimmt ihn von sich aus) oder das eingebaute AMD FidelityFX (Series S).'
         'frameInterval.title' = 'Bildrate'
-        'frameInterval.text' = 'Das Spiel taktet auf 30 Bilder in der Sekunde. Der zweite Wert (VICTORY_FRAME_INTERVAL_MS=16.667) erlaubt ihm 60: Menüs und Videos erreichen sie, die Spielwelt mit dem heutigen Build nicht.'
+        'frameInterval.text' = 'Das Spiel taktet auf 30 Bilder in der Sekunde. Die anderen Werte erlauben ihm 60 oder 120 (VICTORY_FRAME_INTERVAL_MS=16.667 oder 8.333) oder nehmen die Grenze weg (0): Menüs und Videos erreichen das, die Spielwelt mit dem heutigen Build nicht unbedingt.'
+        'hostUpscaler.title' = 'Hochskalierer der Laufzeit'
+        'hostUpscaler.text' = 'Welcher Hochskalierer der Laufzeit anstelle des spieleigenen vergrößert: DLSS (NVIDIA RTX), FSR (jede Karte), DittoSR; XeSS nur, wo das Programm es nennt. Aus: keiner, das Spiel skaliert selbst. Die Stufe steht darunter.'
+        'upscaleMode.title' = 'Stufe des Hochskalierers'
+        'upscaleMode.text' = 'Wie groß gerechnet wird, bevor der Hochskalierer der Laufzeit vergrößert: nativ (100 %) bis Ultra Performance (33 %). Nur mit einem Hochskalierer darüber.'
         'windowMax.title' = 'Fenstergröße'
         'windowMax.text' = 'Wie groß das Fenster auf dem Desktop höchstens wird (VICTORY_WINDOW_MAX). Das Bild wird hineinskaliert; die Rendergröße ändert das nicht.'
-        'ambient.title' = 'Ersatzlicht'
-        'ambient.text' = 'Stärke des Ersatzes der Laufzeit für das indirekte Licht (VICTORY_AMBIENT). Aus: Räume ohne Lampe werden fast schwarz.'
+        'ambient.title' = 'Stärke des Ersatzlichts'
+        'ambient.text' = 'Stärke des Ersatzes der Laufzeit für das indirekte Licht (VICTORY_AMBIENT), 0,2 bis 1. Es läuft immer, wenn Raytracing aus ist, und nie neben ihm.'
+        lit = 'Ersatzlicht'; litTagOn = 'Bei Raytracing aus immer an.'; litTagOff = 'Nur bei Raytracing aus.'
         'ambientAir.title' = 'Dunst in Räumen'
         'ambientAir.text' = 'Begrenzt, was die Luft in Räumen streut, auf ein Vielfaches des Lichts ringsum (VICTORY_AMBIENT_AIR). Kleiner: weniger Schleier. Aus: er bleibt.'
         console = 'Konsole'; gameScale = 'Spiel (⅔)'; gameChoice = 'Wahl des Spiels'; gameOwn = 'Eigener des Spiels'; fidelity = 'AMD FidelityFX'
-        pace30 = '30 (Takt des Spiels)'; upTo60 = 'Bis 60'; screenSize = 'Bildschirm ({0})'; off = 'Aus'
+        pace30 = '30 (Takt des Spiels)'; upTo60 = 'Bis 60'; upTo120 = 'Bis 120'; uncapped = 'Ohne Grenze'; sumUncapped = 'Bildrate ohne Grenze'; sumHost = 'Hochskalierer {0}'; modeDefault = 'Wie die Laufzeit'; noteWindowFit = 'in der Form der Ausgabe: {0}'; noteRtNotHere = 'Raytracing hat dieser Fork nicht: es läuft das Ersatzlicht'; dlssUltraQuality = 'Ultra Quality (77 %)'; dlssUltraPerformance = 'Ultra Performance (33 %)'; screenSize = 'Bildschirm ({0})'; off = 'Aus'
         drawn = 'gezeichnet {0}'; sumUpscaler = 'Hochskalierer des Spiels'; sumUpTo = 'bis {0} Bilder/s'; sum30 = '30 Bilder/s'; sumWindow = 'Fenster bis {0}'
         sumRtOn = 'Raytracing an'; sumRtOffDark = 'Raytracing aus, kein Ersatzlicht'; sumRtOff = 'Raytracing aus, Ersatzlicht {0}'
         sumNoPanel = 'ohne Leistungsanzeige'; sumSafe = 'sicherer Modus'; sumLog = 'mit Protokoll'
         noteConsole = 'die der Konsole: {0}'; noteXOnly = 'nur Series X  ·  {0}'; noteNotFidelity = 'nicht mit FidelityFX  ·  {0}'
         noteHereFidelity = 'hier: AMD FidelityFX'; noteHereOwn = 'hier: der eigene'; noteFidelityS = '⚠ als Series S nur bei 1920×1080: sonst endet das Spiel beim Laden der Welt'; noteAsBefore = 'wie bisher'; noteNoRt = 'nur ohne Raytracing'
-        noBuildFound = '● Keine Laufzeit gefunden: bitte oben den Ordner eines VIctory-Forks wählen (darin target\…\victory.exe, oder victory.exe selbst).'
+        noBuildFound = '● Keine Laufzeit gefunden: bitte unter „Vorbereitung“ den Ordner eines VIctory-Forks wählen (darin target\…\victory.exe, oder victory.exe selbst). Ein Palmline-Ordner oder ein larp-Paket geht auch (palmline.exe, target\…\palmline.exe oder bin\larp.exe darin).'
         readyAll = '✓ Alles bereit.'; readyMore = 'Einzelheiten ▾'; readyLess = 'Weniger ▴'
         endRuntime = 'beenden'; askEndTitle = 'Laufzeit beenden?'; askEndYes = 'Beenden'; ended = '{0} (Nummer {1}) wurde beendet.'
         askEndOwn = 'Diese Sitzung hat der Launcher gestartet.{1}{0}Ihr Fenster wird gebeten, sich zu schließen, wie bei einem Klick auf sein ×. Läuft die Laufzeit nach {2} s noch, wird sie beendet; was das Spiel bis dahin nicht gesichert hat, geht dann verloren.'
@@ -691,6 +726,14 @@ $script:texts = @{
         askStallTitle = 'Der Grafiktreiber stockt. Sitzung beenden?'
         askStall = 'Die Laufzeit meldet {0} Übergaben an den Grafiktreiber, die eine Sekunde oder länger gedauert haben, innerhalb von {1} s; die längste {2:n1} s. Mehrere hintereinander können den ganzen Desktop anhalten.{3}{3}„Beenden“ bittet das Fenster der Sitzung, sich zu schließen, und beendet die Laufzeit, wenn sie nach {4} s noch läuft: Was das Spiel bis dahin nicht gesichert hat, geht verloren.{3}„Weiterspielen“ lässt sie laufen: dann gleich im Spiel speichern.'
         figures = 'Median {0:n1} fps  ·  untere 5 % {1:n1}  ·  schlechtester Wert {2:n1}  ·  erste Bildrate nach {3}'
+        steadyHead = 'Ohne Aufwärmphase (erste {0:n0} s)'; steadyShort = 'Sitzung zu kurz'
+        steadyLow = 'untere 1 % {0:n1}'; steadyLowFew = 'untere 1 %: zu wenige Messwerte ({0:n0} von {1:n0})'
+        steadyHeld = '{0:n0} s gehalten {1:n1}'; steadyHeldNone = '{0:n0} s gehalten: zu wenige Messwerte'
+        peakHead = 'Spitze'; peakRam = 'RAM {0}'; peakRamNone = 'RAM nicht gemessen'; peakVram = 'VRAM {0} ({1})'; peakVramNone = 'VRAM nicht gemeldet'
+        peakBy_runtime = 'laut Laufzeit'; peakBy_windows = 'laut Windows'; memGb = '{0:n1} GB'; memMb = '{0:n0} MB'
+        figuresTipAll = 'Median: der mittlere aller Messwerte der Sitzung. Untere 5 %: der Mittelwert des schlechtesten Zwanzigstels aller Messwerte. Schlechtester Wert: der niedrigste Messwert. Diese drei zählen jeden Messwert der Sitzung, auch die der Aufwärmphase.'
+        figuresTipSteady = 'Ohne Aufwärmphase: Die ersten {0:n0} Sekunden nach der ersten gemeldeten Bildrate zählen nicht mit; in dieser Zeit lädt das Spiel, und die Laufzeit baut Shader und Pipelines. Untere 1 %: der Mittelwert des schlechtesten Hundertstels der Messwerte danach (dafür braucht es mindestens {1:n0}). {2:n0} s gehalten: die niedrigste Bildrate, über die die Sitzung {2:n0} Sekunden am Stück nicht hinauskam. Von jeder Folge von Messwerten, die {2:n0} Sekunden umspannt, zählt der beste, und von diesen der schlechteste: Ein einzelner Ruckler zählt hier nicht, ein Einbruch von {2:n0} Sekunden schon. Endet die Sitzung vor der Aufwärmphase, steht dort „Sitzung zu kurz“.'
+        figuresTipPeaks = 'Spitze RAM: so viel Speicher hatten alle Programme der Sitzung zusammen höchstens belegt (zugesicherter Speicher, „private Bytes“: auch was davon ausgelagert war), wie Windows es für die Sitzung mitzählt. Spitze VRAM: so viel vom eigenen Speicher der Grafikkarte hatte die Sitzung höchstens belegt. „laut Laufzeit“: der höchste Stand, den die Laufzeit in ihren Zeilen genannt hat (manche Forks nennen ihn nur beim Start und wenn Windows das Budget ändert; die wahre Spitze kann dann höher liegen). „laut Windows“: der höchste Stand, den der Zähler „GPU Process Memory“ von Windows (dedizierter Grafikspeicher, wie im Task-Manager) für die Programme der Sitzung zeigte, einmal pro Sekunde gelesen. „nicht gemeldet“: Keine der beiden Quellen hat etwas gesagt.'
         footMemory = 'frei {0:n1} GB  ·  Commit {1:n1} GB'; footMemoryTip = 'Freier Arbeitsspeicher und was Windows noch zusagen kann (Commit), jede Sekunde gelesen, solange die Sitzung läuft.'
         netBlocked = '✓ Netzwerk: Das Programm dieses Forks ist durch die Windows-Firewall blockiert (ein- und ausgehend).'
         netOff = '⚠ Netzwerk: Die Sperrregeln für das Programm dieses Forks sind da, aber die Windows-Firewall ist für das aktuelle Netzwerk ausgeschaltet: blockiert ist nichts.'
@@ -721,7 +764,7 @@ $script:texts = @{
         chkSame = '{0:n0} Dateien ({1:n1} GB) in {2} s geprüft: alle stimmen.'; chkDiffers = '{0:n0} Dateien ({1:n1} GB) in {2} s geprüft: {3}.'
         chkRecorded = '{0:n0} Dateien ({1:n1} GB) in {2} s gelesen; ihr Stand ist festgehalten ({3}).'; chkWrote = 'Prüfsummenliste geschrieben: {0}'
         chkFailed = 'Der Ordner ließ sich nicht lesen: {0}'
-        hRuntime = 'LAUFZEIT (VIctory-Fork)'; pickRuntime = 'Der Ordner eines VIctory-Forks (mit target\…\victory.exe darin) oder der Ordner mit victory.exe'
+        hRuntime = 'LAUFZEIT (VIctory-Fork oder Palmline)'; pickRuntime = 'Der Ordner eines VIctory-Forks (mit target\…\victory.exe darin) oder der Ordner mit victory.exe; ein Palmline-Ordner (mit palmline.exe oder target\…\palmline.exe darin) geht auch'
         startVia = 'ⓘ Start über {0}.'; startDirect = '{0} direkt (dieses Projekt hat kein Startskript; Schalter, die sein Programm nicht kennt, bleiben ohne Wirkung)'
         startPlay = 'scripts\play.ps1 dieses Forks (Schalter, die er nicht kennt, bleiben ohne Wirkung)'; startNvidia = 'scripts\play-nvidia.ps1'
         noCommand = 'Die Laufzeit dieses Forks kennt den Befehl „{0}“ nicht.'; noSwitch = 'Dieser Fork kennt diesen Schalter nicht.'
@@ -730,6 +773,16 @@ $script:texts = @{
         noExe = '● Bitte oben die ausführbare Datei (.exe) des eigenen Spiel-Exemplars wählen.'
         clearNone = 'Auf diesem Rechner gibt es keinen Treiber-Cache von NVIDIA: nichts zu leeren.'
         progCount = '{0}  ·  {1:n0} von {2:n0}{3}'; progSome = '{0}  ·  {1:n0}'; progNote = '{0:0} %  ·  noch etwa {1}'; progPct = '{0:0} %'
+        play_main = 'Spielen'; play_picture = 'Bild'; play_settings = 'Einstellungen'; play_prep = 'Vorbereitung'
+        hProgress = 'FORTSCHRITT'; hPlayReady = 'BEREIT ZUM SPIELEN'; hPlayLines = 'WAS GERADE PASSIERT'; hPerf = 'BILDRATE UND HOCHSKALIERUNG'; hCard = 'GRAFIKKARTE'; hSteps = 'SCHRITTE'
+        playPrepOpen = 'Zur Vorbereitung ›'; playReadyAll = '✓ Alles bereit: Start startet das Spiel sofort.'
+        playReadyFirst = '● Noch nicht vorbereitet: {0}. Start baut das zuerst und startet das Spiel danach von selbst.'
+        playReadyOff = '⚠ Noch nicht vorbereitet: {0}. Start startet trotzdem sofort; was fehlt, baut die Laufzeit dann im Spiel (das ruckelt).'
+        prep_shaders = 'die Übersetzung der Shader'; prep_warm = 'die Pipelines'; prepAnd = ' und '
+        prepFirst = 'Vor dem Start vorbereiten'; prepFirstTag = 'Fehlen Übersetzung oder Pipelines, baut Start sie zuerst und startet das Spiel, sobald alles fertig ist: So wird keine Pipeline im Spielfenster gebaut. Aus: Start startet sofort.'
+        prepFirstQueued = 'Vor dem Start: {0}. Danach startet das Spiel von selbst.'; prepFirstDone = 'Vorbereitet. Das Spiel startet jetzt.'
+        prepFirstFailed = '✗ „{0}“ ist mit einem Fehler beendet. Das Spiel wird nicht gestartet, sonst baute es die fehlenden Pipelines im Spielfenster. Warum, steht in den Zeilen darüber.'
+        prepFirstStopped = '„{0}“ wurde abgebrochen. Das Spiel wird nicht gestartet.'
         secs = '{0} s'; mins = '{0} min'; stepOf = '{0}  ({1}/{2})'
     }
     en = @{
@@ -774,21 +827,26 @@ $script:texts = @{
         'upscaler.title' = 'Upscaler'
         'upscaler.text' = 'Which of the game''s two upscalers enlarges the picture (VICTORY_UPSCALER): its own (Series X takes it by itself) or the built-in AMD FidelityFX (Series S).'
         'frameInterval.title' = 'Frame rate'
-        'frameInterval.text' = 'The game paces itself at 30 frames a second. The second value (VICTORY_FRAME_INTERVAL_MS=16.667) allows it 60: menus and videos reach that, the game world does not with today''s build.'
+        'frameInterval.text' = 'The game paces itself at 30 frames a second. The other values allow it 60 or 120 (VICTORY_FRAME_INTERVAL_MS=16.667 or 8.333) or take the cap away (0): menus and videos reach that, the game world not necessarily with today''s build.'
+        'hostUpscaler.title' = 'Upscaler of the runtime'
+        'hostUpscaler.text' = 'Which of the runtime''s upscalers enlarges the picture in place of the game''s own: DLSS (NVIDIA RTX), FSR (any card), DittoSR; XeSS only where the program names it. Off: none, the game scales by itself. The mode is below.'
+        'upscaleMode.title' = 'Upscaler mode'
+        'upscaleMode.text' = 'How large the picture is rendered before the runtime''s upscaler enlarges it: native (100 %) to ultra performance (33 %). Only with an upscaler chosen above.'
         'windowMax.title' = 'Window size'
         'windowMax.text' = 'How large the window gets on the desktop at most (VICTORY_WINDOW_MAX). The picture is scaled into it; this does not change the render size.'
-        'ambient.title' = 'Substitute light'
-        'ambient.text' = 'Strength of the runtime''s substitute for the indirect light (VICTORY_AMBIENT). Off: rooms without a lamp become almost black.'
+        'ambient.title' = 'Strength of the substitute light'
+        'ambient.text' = 'Strength of the runtime''s substitute for the indirect light (VICTORY_AMBIENT), 0.2 to 1. It always runs when ray tracing is off, and never beside it.'
+        lit = 'Substitute light'; litTagOn = 'Always on with ray tracing off.'; litTagOff = 'Only with ray tracing off.'
         'ambientAir.title' = 'Haze in rooms'
         'ambientAir.text' = 'Limits what the air in rooms scatters to a multiple of the light around it (VICTORY_AMBIENT_AIR). Smaller: less haze. Off: it stays.'
         console = 'Console'; gameScale = 'Game (⅔)'; gameChoice = 'Game''s choice'; gameOwn = 'The game''s own'; fidelity = 'AMD FidelityFX'
-        pace30 = '30 (the game''s pace)'; upTo60 = 'Up to 60'; screenSize = 'Screen ({0})'; off = 'Off'
+        pace30 = '30 (the game''s pace)'; upTo60 = 'Up to 60'; upTo120 = 'Up to 120'; uncapped = 'Uncapped'; sumUncapped = 'frame rate uncapped'; sumHost = 'upscaler {0}'; modeDefault = 'As the runtime does'; noteWindowFit = 'in the output''s shape: {0}'; noteRtNotHere = 'this fork has no ray tracing: the substitute light runs'; dlssUltraQuality = 'Ultra quality (77 %)'; dlssUltraPerformance = 'Ultra performance (33 %)'; screenSize = 'Screen ({0})'; off = 'Off'
         drawn = 'drawn {0}'; sumUpscaler = 'the game''s upscaler'; sumUpTo = 'up to {0} frames/s'; sum30 = '30 frames/s'; sumWindow = 'window up to {0}'
         sumRtOn = 'ray tracing on'; sumRtOffDark = 'ray tracing off, no substitute light'; sumRtOff = 'ray tracing off, substitute light {0}'
         sumNoPanel = 'no performance overlay'; sumSafe = 'safe mode'; sumLog = 'with log'
         noteConsole = 'the console''s: {0}'; noteXOnly = 'Series X only  ·  {0}'; noteNotFidelity = 'not with FidelityFX  ·  {0}'
         noteHereFidelity = 'here: AMD FidelityFX'; noteHereOwn = 'here: its own'; noteFidelityS = '⚠ as Series S only at 1920×1080: else the game ends when it loads the world'; noteAsBefore = 'as before'; noteNoRt = 'only without ray tracing'
-        noBuildFound = '● No runtime found: please pick the folder of a VIctory fork above (with target\…\victory.exe in it, or victory.exe itself).'
+        noBuildFound = '● No runtime found: please pick the folder of a VIctory fork under “Preparation” (with target\…\victory.exe in it, or victory.exe itself). A Palmline folder or a larp package works too (palmline.exe, target\…\palmline.exe or bin\larp.exe in it).'
         readyAll = '✓ Everything is ready.'; readyMore = 'Details ▾'; readyLess = 'Less ▴'
         endRuntime = 'end it'; askEndTitle = 'End the runtime?'; askEndYes = 'End it'; ended = '{0} (number {1}) was ended.'
         askEndOwn = 'The launcher started this session.{1}{0}Its window is asked to close, as a click on its × asks. If the runtime still runs after {2} s, it is ended; what the game has not saved by then is lost.'
@@ -849,6 +907,14 @@ $script:texts = @{
         askStallTitle = 'The graphics driver is stalling. End the session?'
         askStall = 'The runtime reports {0} submissions to the graphics driver that took a second or more within {1} s, the longest {2:n1} s. Several in a row can bring the whole desktop to a halt.{3}{3}"End it" asks the session''s window to close, and ends the runtime if it still runs after {4} s: what the game has not saved by then is lost.{3}"Keep playing" lets it run: then save in the game right away.'
         figures = 'median {0:n1} fps  ·  5 % low {1:n1}  ·  worst {2:n1}  ·  first frame rate after {3}'
+        steadyHead = 'without the warm-up (first {0:n0} s)'; steadyShort = 'session too short'
+        steadyLow = '1 % low {0:n1}'; steadyLowFew = '1 % low: too few readings ({0:n0} of {1:n0})'
+        steadyHeld = 'held {0:n0} s {1:n1}'; steadyHeldNone = 'held {0:n0} s: too few readings'
+        peakHead = 'peak'; peakRam = 'RAM {0}'; peakRamNone = 'RAM not measured'; peakVram = 'VRAM {0} ({1})'; peakVramNone = 'VRAM not reported'
+        peakBy_runtime = 'runtime''s own report'; peakBy_windows = 'Windows'' counter'; memGb = '{0:n1} GB'; memMb = '{0:n0} MB'
+        figuresTipAll = 'Median: the one in the middle of all the session''s readings. 5 % low: the mean of the worst twentieth of all readings. Worst: the lowest reading. These three count every reading of the session, those of the warm-up too.'
+        figuresTipSteady = 'Without the warm-up: the first {0:n0} seconds after the first frame rate said do not count; in that time the game loads and the runtime makes shaders and pipelines. 1 % low: the mean of the worst hundredth of the readings after that (it takes at least {1:n0} of them). Held {2:n0} s: the lowest frame rate the session did not get above for {2:n0} seconds on end. Of every run of readings that spans {2:n0} seconds the best one is taken, and of these the worst: a single hitch does not count here, a dip of {2:n0} seconds does. Where the session ends before the warm-up does, it says "session too short".'
+        figuresTipPeaks = 'Peak RAM: the most memory all the session''s programs together had taken at one time (committed memory, "private bytes": also what of it was paged out), as Windows counts it for the session. Peak VRAM: the most of the graphics card''s own memory the session had in use. "runtime''s own report": the highest figure the runtime named in its lines (some forks name it only at the start and when Windows changes the budget; the true peak may then be higher). "Windows'' counter": the highest figure Windows'' counter "GPU Process Memory" (dedicated usage, as in Task Manager) showed for the session''s programs, read once a second. "not reported": neither source said anything.'
         footMemory = 'free {0:n1} GB  ·  commit {1:n1} GB'; footMemoryTip = 'Free memory and what Windows can still promise (commit), read once a second while the session runs.'
         netBlocked = '✓ Network: this fork''s program is blocked by Windows Firewall (in and out).'
         netOff = '⚠ Network: the block rules for this fork''s program are there, but Windows Firewall is off for the current network: nothing is blocked.'
@@ -879,7 +945,7 @@ $script:texts = @{
         chkSame = '{0:n0} files ({1:n1} GB) checked in {2} s: all of them match.'; chkDiffers = '{0:n0} files ({1:n1} GB) checked in {2} s: {3}.'
         chkRecorded = '{0:n0} files ({1:n1} GB) read in {2} s; their state is written down ({3}).'; chkWrote = 'List of checksums written: {0}'
         chkFailed = 'The folder could not be read: {0}'
-        hRuntime = 'RUNTIME (VIctory fork)'; pickRuntime = 'The folder of a VIctory fork (with target\…\victory.exe in it) or the folder with victory.exe'
+        hRuntime = 'RUNTIME (VIctory fork or Palmline)'; pickRuntime = 'The folder of a VIctory fork (with target\…\victory.exe in it) or the folder with victory.exe; a Palmline folder (with palmline.exe or target\…\palmline.exe in it) works too'
         startVia = 'ⓘ Started through {0}.'; startDirect = '{0} itself (this project has no start script; a switch its program does not know does nothing)'
         startPlay = 'this fork''s scripts\play.ps1 (a switch it does not know does nothing)'; startNvidia = 'scripts\play-nvidia.ps1'
         noCommand = 'This fork''s runtime has no command "{0}".'; noSwitch = 'This fork does not have this switch.'
@@ -888,6 +954,16 @@ $script:texts = @{
         noExe = '● Please pick the executable (.exe) of your own copy of the game above.'
         clearNone = 'There is no NVIDIA driver cache on this computer: nothing to clear.'
         progCount = '{0}  ·  {1:n0} of {2:n0}{3}'; progSome = '{0}  ·  {1:n0}'; progNote = '{0:0} %  ·  about {1} left'; progPct = '{0:0} %'
+        play_main = 'Play'; play_picture = 'Picture'; play_settings = 'Settings'; play_prep = 'Preparation'
+        hProgress = 'PROGRESS'; hPlayReady = 'READY TO PLAY'; hPlayLines = 'WHAT IS HAPPENING'; hPerf = 'FRAME RATE AND UPSCALING'; hCard = 'GRAPHICS CARD'; hSteps = 'STEPS'
+        playPrepOpen = 'To the preparation ›'; playReadyAll = '✓ Everything is ready: Start starts the game at once.'
+        playReadyFirst = '● Not prepared yet: {0}. Start builds that first and then starts the game by itself.'
+        playReadyOff = '⚠ Not prepared yet: {0}. Start starts at once all the same; what is missing the runtime then builds in the game (that stutters).'
+        prep_shaders = 'the translation of the shaders'; prep_warm = 'the pipelines'; prepAnd = ' and '
+        prepFirst = 'Prepare before starting'; prepFirstTag = 'Where the translation or the pipelines are missing, Start builds them first and starts the game once all is done: no pipeline is built in the game''s window. Off: Start starts at once.'
+        prepFirstQueued = 'Before the start: {0}. The game starts by itself afterwards.'; prepFirstDone = 'Prepared. The game starts now.'
+        prepFirstFailed = '✗ "{0}" ended with an error. The game is not started; it would build the missing pipelines in its window. Why is in the lines above.'
+        prepFirstStopped = '"{0}" was cancelled. The game is not started.'
         secs = '{0} s'; mins = '{0} min'; stepOf = '{0}  ({1}/{2})'
     }
 }
@@ -915,14 +991,18 @@ function Get-Exit($code) {
 
 # The translator's version: a change of it means everything is translated and made again.
 # The runtime: a fork's folder with its program in it (a checkout's build, the one with
-# diagnostics first as the forks' scripts start it, or the program itself).
+# diagnostics first as the forks' scripts start it, or the program itself). Then Palmline's: a
+# checkout's release build first (the one its README builds and its packages hold), or a
+# package's palmline.exe.
 function Find-Program($folder, [switch]$Here) {
     if (-not "$folder" -or -not (Test-Path -LiteralPath $folder -PathType Container)) { return $null }
     # (A checkout whose workspace lies one folder down is looked into as well.)
     $places = @($folder)
     if (-not $Here) { $places += @(Get-ChildItem -LiteralPath $folder -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'Cargo.toml') } | ForEach-Object { $_.FullName }) }
     foreach ($place in $places) {
-        foreach ($p in 'target\diag\victory.exe', 'target\release\victory.exe', 'target\debug\victory.exe', 'victory.exe') {
+        $known = @('target\diag\victory.exe', 'target\release\victory.exe', 'target\debug\victory.exe', 'victory.exe')
+        foreach ($n in 'palmline', 'larp') { $known += "target\release\$n.exe", "target\diag\$n.exe", "target\debug\$n.exe", "$n.exe", "bin\$n.exe" }
+        foreach ($p in $known) {
             $file = Join-Path $place $p
             if (Test-Path -LiteralPath $file -PathType Leaf) { return $file }
         }
@@ -936,10 +1016,29 @@ function Find-Program($folder, [switch]$Here) {
         $names = @()
         if ($text -match '(?m)^\s*default-run\s*=\s*"([A-Za-z0-9_.-]+)"') { $names += $matches[1] }
         if ($text -match '(?ms)^\[package\].*?^\s*name\s*=\s*"([A-Za-z0-9_.-]+)"') { $names += $matches[1] }
+        # (A workspace: the packages of its programs under apps\, as larp's has its one.)
+        foreach ($t in @(Get-ChildItem -LiteralPath (Join-Path $place 'apps') -Filter 'Cargo.toml' -Recurse -Depth 1 -File -ErrorAction SilentlyContinue)) {
+            if ((Get-Content -LiteralPath $t.FullName -Raw) -match '(?ms)^\[package\].*?^\s*name\s*=\s*"([A-Za-z0-9_.-]+)"') { $names += $matches[1] }
+        }
         foreach ($name in $names) {
             foreach ($profile in 'release', 'diag', 'debug') {
                 $file = Join-Path $place "target\$profile\$name.exe"
                 if (Test-Path -LiteralPath $file -PathType Leaf) { return $file }
+            }
+        }
+    }
+    # Else any program there (in the folder, its bin\, its target\release or target\diag) that says
+    # of itself what such a runtime says: "Run an Xbox Series title", or a command run with
+    # --execute and folders by <NAME>_DATA_DIR. (Only in a folder chosen: not in those the launcher
+    # looks into by itself at its start.)
+    foreach ($place in @(if (-not $Here) { $places })) {
+        foreach ($sub in '', 'bin', 'target\release', 'target\diag') {
+            $dir = if ($sub) { Join-Path $place $sub } else { $place }
+            foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.exe' -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -lt 400MB } | Sort-Object Name)) {
+                try {
+                    $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($f.FullName))
+                    if ($text.Contains('Run an Xbox Series title') -or ($text.Contains('--execute') -and $text.Contains('_DATA_DIR'))) { return $f.FullName }
+                } catch { }
             }
         }
     }
@@ -959,6 +1058,57 @@ function Get-ForkOf($root) {
 # The switches the window sets, by name: a fork's program that does not have one is not given it.
 $switchNames = 'VICTORY_D3D12_ADAPTER', 'VICTORY_ADAPTER', 'VICTORY_OUTPUT', 'VICTORY_RENDER_SCALE', 'VICTORY_UPSCALER', 'VICTORY_FRAME_INTERVAL_MS', 'VICTORY_FRAME_INTERVAL_US', 'VICTORY_WINDOW_MAX', 'VICTORY_PANEL', 'VICTORY_AMBIENT', 'VICTORY_AMBIENT_AIR',
     'VICTORY_BVH_BUILDER', 'VICTORY_DLSS', 'VICTORY_FRAMEGEN', 'VICTORY_FRAMEGEN_X', 'VICTORY_FSR_FRAMEGEN', 'VICTORY_PIPELINE_BOOK'
+# Runtimes of larp's family (larp, and Palmline, which is larp renamed, and forks of them): a
+# program that reads its folders from <NAME>_DATA_DIR and has switches by that name as larp has
+# them (<NAME>_RESOLUTION, <NAME>_UPSCALER, <NAME>_PERF_OVERLAY: Set-Runtime, $script:kin). Such
+# a program is given every choice of the window by its own name for it (Convert-Switches): where
+# larp has a switch of the same meaning under a name of its own (its docs\environment-variables.md
+# and the settings of its F10 menu), <NAME>_ and that name, with the value written as it reads it;
+# every other one as <NAME>_ and what follows VICTORY_ in the upstream's name. Palmline is given
+# them all (it reads the names it lacks yet from 1.6.0's time on); any other only those whose
+# names its program has, and the window says of the others that they are not in it. Not given:
+# VICTORY_PIPELINE_BOOK (larp always keeps its list of pipelines), VICTORY_FRAME_INTERVAL_US and
+# VICTORY_ADAPTER (said by FRAME_RATE and D3D12_ADAPTER already), VICTORY_FSR_FRAMEGEN (only
+# looked for).
+$kinAs = [ordered]@{
+    VICTORY_OUTPUT = 'RESOLUTION'                 # WxH, the same
+    VICTORY_DLSS = 'UPSCALER'                     # dlss (VICTORY_HOST_UPSCALER: dlss, fsr, dittosr, xess, off)
+    VICTORY_HOST_UPSCALER = 'UPSCALER'
+    VICTORY_DLSS_MODE = 'UPSCALER_SCALE'          # $kinScale
+    VICTORY_FRAMEGEN = 'FRAME_GENERATION'         # 2x, 3x, 4x (VICTORY_FRAMEGEN_X)
+    VICTORY_FRAME_INTERVAL_MS = 'FRAME_RATE'      # frames a second: 16.667 ms is 60, 8.333 is 120, 0 (no wait) is 0
+    VICTORY_PANEL = 'PERF_OVERLAY'                # 1 or 0, the same
+    VICTORY_UPSCALER = 'TITLE_UPSCALER'           # 6 or 7, and <NAME>_UPSCALER=off: the title's own
+}
+$kinScale = @{ dlaa = '1'; ultraquality = '0.77'; quality = '0.667'; balanced = '0.58'; performance = '0.5'; ultraperformance = '0.333' }
+# Whether `$word` stands in `$text` as a name of its own: not as the beginning of a longer one
+# (PALMLINE_DLSS in PALMLINE_DLSS_PATH), but where the next one begins right behind it, as names
+# do in a program ("PALMLINE_UPSCALERPALMLINE_UPSCALER_SCALE").
+function Test-Word([string]$text, [string]$word) {
+    $at = 0
+    while (($at = $text.IndexOf($word, $at, [StringComparison]::Ordinal)) -ge 0) {
+        $at += $word.Length
+        if ($at -ge $text.Length) { return $true }
+        $next = $text[$at]
+        # (A small letter begins another text: in a program the texts follow one another without a gap.)
+        if (-not ([char]::IsUpper($next) -or [char]::IsDigit($next) -or $next -eq '_')) { return $true }
+        if ([char]::IsUpper($next) -and $text.Substring($at, [math]::Min(26, $text.Length - $at)) -cmatch '^[A-Z][A-Z0-9]{1,23}_') { return $true }
+    }
+    $false
+}
+# The name a runtime of larp's family reads the switch `$name` by ('' for none of those).
+function Get-KinName($name) {
+    if (-not $script:kin -or "$name" -notlike 'VICTORY_*') { return '' }
+    if ($kinAs.Contains("$name")) { return "$($script:kin)_$($kinAs["$name"])" }
+    if ("$name" -in 'VICTORY_PIPELINE_BOOK', 'VICTORY_FRAME_INTERVAL_US', 'VICTORY_FSR_FRAMEGEN', 'VICTORY_FRAMEGEN_X', 'VICTORY_CONFIG', 'VICTORY_GAME_DIR', 'VICTORY_CACHE_DIR', 'VICTORY_DATA_DIR') { return '' }
+    if ("$name" -eq 'VICTORY_ADAPTER') { return "$($script:kin)_D3D12_ADAPTER" }
+    "$($script:kin)_" + "$name".Substring(8)
+}
+# Whether the runtime of larp's family reads the switch `$name` (Palmline: every one).
+function Test-KinHas($name) {
+    $as = Get-KinName $name
+    [bool]$as -and ($script:kin -eq 'PALMLINE' -or [bool]$script:kinHas[$as])
+}
 # The names a program reads its folders from, as what stands before _DATA_DIR in it: VICTORY in a
 # fork that kept the upstream's names, a name of its own in a project that was renamed (its cache
 # folder is then <NAME>_CACHE_DIR). In a program one name follows the other without a gap
@@ -1004,10 +1154,50 @@ function Get-FolderNames($program, [string]$text) {
     if (-not $seen -or $seen.at -ne $at) { $seen = @{ at = $at; names = @(Find-FolderNames $text) }; $script:folderSeen["$program"] = $seen }
     $seen.names
 }
+# Of the names a program reads its folders from (`$names`, with the upstream's VICTORY), those it
+# also reads a file of keyboard and mouse bindings from: <NAME>_CONTROLS_FILE stands in it.
+# (launcher-forks.ps1, "Keyboard and mouse".)
+function Find-ControlsNames([string]$text, $names) {
+    @(@('VICTORY') + @($names) | Where-Object { $_ } | Select-Object -Unique | Where-Object { $text.Contains("$($_)_CONTROLS_FILE") })
+}
 # The names the program of the fork chosen has (Set-Runtime), and what the variables of its cache
 # folder were when the launcher first looked at them ($null: not there): a preparation sets them
 # in this process, and they are put back afterwards.
 $script:folderNames = @(); $script:folderWas = @{}
+# Whether `$file` is a program without a console (subsystem 2 in its header: Palmline's). Run by
+# PowerShell's & such a program does not pass its code on ($LASTEXITCODE stays 0), so its start
+# line starts it in another way (Get-StartCommand); and it may write its lines into a log of its
+# own (Read-OwnLog).
+function Test-WindowsProgram($file) {
+    try {
+        $fs = [IO.File]::Open("$file", 'Open', 'Read', 'ReadWrite')
+        try {
+            $r = New-Object IO.BinaryReader $fs
+            if ($fs.Length -lt 64 -or $r.ReadUInt16() -ne 0x5A4D) { return $false }
+            $fs.Position = 0x3C; $pe = [long]$r.ReadInt32()
+            if ($pe -lt 0 -or $pe + 94 -gt $fs.Length) { return $false }
+            $fs.Position = $pe; if ($r.ReadUInt32() -ne 0x4550) { return $false }
+            # (Behind the signature the file header, 20 bytes; in the optional header behind it the
+            # subsystem stands at 68, in both of its forms.)
+            $fs.Position = $pe + 92
+            $r.ReadUInt16() -eq 2
+        } finally { $fs.Dispose() }
+    } catch { $false }
+}
+# The folder of a package of larp's whose program `$program` is ('' if it is none): its program in
+# bin\, and one folder up its start scripts or options.ini.
+function Get-PackageRoot($program) {
+    $bin = Split-Path "$program"; $up = Split-Path $bin
+    if ((Split-Path $bin -Leaf) -ne 'bin' -or -not $up) { return '' }
+    if (@('series-x.cmd', 'series-s.cmd', 'configure.cmd', 'options.ini' | Where-Object { Test-Path -LiteralPath (Join-Path $up $_) -PathType Leaf }).Count) { $up } else { '' }
+}
+# The folder a runtime whose program is `$program` is: a checkout's (the one its target\ is in), a
+# package's of larp's (Get-PackageRoot), else the program's own.
+function Get-RuntimeRoot($program) {
+    if ("$program" -match '^(.+)\\target\\[^\\]+\\[^\\]+\.exe$') { return $matches[1] }
+    $package = Get-PackageRoot $program
+    if ($package) { $package } else { Split-Path "$program" }
+}
 # Takes `$folder` for the runtime's and looks up what it has: the program, the translator's
 # version (a change of it means everything is translated and made again; without the source the
 # program's own date stands for it), the commands of the preparation, and how the title is started.
@@ -1017,10 +1207,12 @@ function Set-Runtime($folder) {
     $script:version = ''
     $script:can = @{ shaders = $false; warm = $false }
     $script:starter = 'direct'; $script:starterHas = @(); $script:starterNotes = @(); $script:starterFlags = @(); $script:starterChoices = [ordered]@{}; $script:starterBuild = ''; $script:ours = $false
-    $script:knows = @{}; $script:kind = 'victory'; $script:procName = 'victory'; $script:keepsBook = $false; $script:folderNames = @()
-    $script:verb = ''; $script:verbHas = @{ exe = $false; execute = $false; console = $false; set = $false }
+    $script:knows = @{}; $script:kind = 'victory'; $script:procName = 'victory'; $script:keepsBook = $false; $script:folderNames = @(); $script:controlsNames = @()
+    $script:verb = ''; $script:verbHas = @{ exe = $false; execute = $false; console = $false; set = $false; consoleX = $false }
+    $script:palmline = $false; $script:windowed = $false; $script:kin = ''; $script:kinHas = @{}; $script:kinXess = $false; $script:kinPackage = ''
     $script:forkKey = ''; $script:fork = New-Fork
     if (-not $script:victory) { return }
+    $script:windowed = Test-WindowsProgram $script:victory
     # The switches its program has: their names are in it as they are written.
     # (Its own program, and those it starts that lie beside it: a runtime of another name may keep
     # its engine in a program of its own.)
@@ -1036,12 +1228,36 @@ function Set-Runtime($folder) {
             if ($text.Contains('known-pipelines.bin')) { $script:keepsBook = $true }
             # (And the names it reads its folders from: Get-PathSettings sets those too.)
             foreach ($name in @(Get-FolderNames $program $text)) { if ($script:folderNames -notcontains $name) { $script:folderNames += $name } }
+            # (And whether it is of larp's family, by which name; and which of the names such a
+            # runtime reads the window's switches by it has: $kinAs.)
+            # (Where it has the names of more than one, as Palmline has larp's beside its own, the
+            # one its program is named by first.)
+            if (-not $script:kin) { foreach ($name in @(@($script:folderNames | Where-Object { $_ -eq $script:procName.ToUpperInvariant() }) + @($script:folderNames | Where-Object { $_ -ne 'VICTORY' -and $_ -ne $script:procName.ToUpperInvariant() }))) { if (-not $script:kin -and @('RESOLUTION', 'UPSCALER', 'PERF_OVERLAY' | Where-Object { Test-Word $text "${name}_$_" }).Count -ge 2) { $script:kin = $name } } }
+            if ($script:kin) {
+                foreach ($k in @($switchNames) + @('VICTORY_HOST_UPSCALER', 'VICTORY_DLSS_MODE', 'VICTORY_SAFE', 'VICTORY_DLSS_PATH', 'VICTORY_FSR_PATH')) { $as = Get-KinName $k; if ($as -and -not $script:kinHas[$as] -and (Test-Word $text $as)) { $script:kinHas[$as] = $true } }
+                if (-not $script:kinXess -and $text.IndexOf('xess', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $script:kinXess = $true }
+            }
+            # (And whether it reads a file of keyboard and mouse bindings, by which of those names: Get-StartCommand.)
+            foreach ($name in @(Find-ControlsNames $text $script:folderNames)) { if ($script:controlsNames -notcontains $name) { $script:controlsNames += $name } }
             $text = $null
         } catch { }
     }
     foreach ($name in $script:folderNames) { if ($name -ne 'VICTORY' -and -not $script:folderWas.ContainsKey("${name}_CACHE_DIR")) { $script:folderWas["${name}_CACHE_DIR"] = [Environment]::GetEnvironmentVariable("${name}_CACHE_DIR") } }
+    # (A runtime of larp's family is given the window's choices by its own names: $kinAs,
+    # Convert-Switches. Palmline every one; another one those its program has. The upstream's names
+    # it has too are not taken for its own.)
+    if ($script:kin) {
+        $script:palmline = $script:kin -eq 'PALMLINE'
+        $script:knows = @{}
+        foreach ($name in $switchNames) { if ($name -notin 'VICTORY_ADAPTER', 'VICTORY_FRAMEGEN_X') { $script:knows[$name] = Test-KinHas $name } }
+        $script:knows.VICTORY_FRAMEGEN_X = $script:knows.VICTORY_FRAMEGEN
+    }
+    # (A package of larp's: its program in bin\, its start scripts and options.ini one folder up,
+    # where it keeps its saves (data\) and its cache (cache\) as its start scripts give them.)
+    $script:kinPackage = ''
+    if ($script:kin) { $script:kinPackage = Get-PackageRoot $script:victory }
     # (The folder its scripts and its victory.toml are in: the one the build is under.)
-    if ($script:victory -match '^(.+)\\target\\[^\\]+\\[^\\]+\.exe$') { $script:root = $matches[1] } else { $script:root = Split-Path $script:victory }
+    $script:root = Get-RuntimeRoot $script:victory
     $script:fork = Get-ForkOf $script:root
     $lib = Join-Path $script:root 'crates\victory-shader\src\lib.rs'
     if ((Test-Path -LiteralPath $lib) -and ((Get-Content -LiteralPath $lib -Raw) -match 'TRANSLATOR_VERSION: u32 = (\d+)')) { $script:version = $matches[1] }
@@ -1061,6 +1277,10 @@ function Set-Runtime($folder) {
             # (The title's executable: a place it has to be given at, or one it may be: `[EXE]`.)
             $script:verbHas.exe = $said -match '(?m)^\s*Usage:.*(<[A-Za-z_]+>|\[(EXE|GAME|IMAGE|TITLE|TARGET|FILE)\])'
             $script:verbHas.execute = $said -match '--execute\b'; $script:verbHas.console = $said -match '--console\b'
+            # (A console it takes by name and has no default for, Series X among them: Palmline's
+            # takes the one of its own settings menu then. It is told Series X as well, so that what
+            # runs is what the window says.)
+            $script:verbHas.consoleX = $said -match '(?m)^\s+--console\b(?![^\r\n]*\[default:)[^\r\n]*series-x'
             # (`--set <NAME=VALUE>`: how a program that drops the switches it inherits is given them, see Get-StartCommand.)
             $script:verbHas.set = $said -match '(?m)^\s+(?:-\w,\s+)?--set[ =]<'
             $options = @([regex]::Matches($said, '(?m)^\s+(?:-\w,\s+)?(--[a-z][a-z0-9-]+)(?:[ =]<([^>]+)>)?') | ForEach-Object { @{ name = $_.Groups[1].Value; value = $_.Groups[2].Value } } | Where-Object { $_.name -notin '--help', '--version', '--console', '--execute' })
@@ -1101,10 +1321,11 @@ function Set-Runtime($folder) {
         foreach ($o in $options) { if ($o.value) { $script:starterNotes += "$($o.name) <$($o.value.ToLowerInvariant())>" } else { $script:starterFlags += $o.name } }
     }
 }
-# Whether a runtime is running: the one started here, or a program of the name in use.
+# Whether a runtime is running: the one started here, or a program of the name in use, or a
+# victory.exe or palmline.exe (two runtimes of the one title at once take each other's card).
 function Test-Running {
     if ($script:session) { return $true }
-    [bool](Get-Process -Name @(@('victory', "$($script:procName)") | Where-Object { $_ } | Select-Object -Unique) -ErrorAction SilentlyContinue)
+    [bool](Get-Process -Name @(@('victory', 'palmline', 'larp', "$($script:procName)") | Where-Object { $_ } | Select-Object -Unique) -ErrorAction SilentlyContinue)
 }
 # The folder chosen, else the one this file lies in or under.
 # (Only these folders themselves: a fork that happens to lie beside the launcher is not taken.)
@@ -1124,6 +1345,22 @@ if ($config.ContainsKey('translated')) {
 # nothing a trial does touches the owner's.)
 $kept = if ($ConfigFile) { Split-Path ([IO.Path]::GetFullPath($ConfigFile)) } else { $state }
 $savesDir = Join-Path $kept 'saves'; $savesGone = Join-Path $kept 'saves-deleted'; $historyFile = Join-Path $kept 'history.json'
+# The keyboard and mouse bindings made on the Forks tab: a file for each fork, in controls\, named
+# by the fork's key as its cache folder is (owner-name.txt). A folder of one's own has its whole
+# path for a key: that file is named by the fork's name, with a few signs of the key's checksum
+# behind it, as its backups are. '' where there is no fork. (launcher-forks.ps1, "Keyboard and
+# mouse". A controls.txt beside it, of the one file there was before, is neither read nor touched.)
+$script:controlsDir = Join-Path $kept 'controls'
+function Get-ControlsFile($key) {
+    if (-not "$key" -or -not "$($script:controlsDir)") { return '' }
+    $r = $config.forks["$key"]; $name = "$key"
+    if ($name.StartsWith('local:') -or ($r -and $r.local)) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $mark = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($name)), 0, 4).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
+        $name = "$(if ($r -and "$($r.name)") { $r.name } else { 'fork' })-$mark"
+    }
+    Join-Path $script:controlsDir ((($name -replace '[^A-Za-z0-9_.-]+', '-').Trim('-')) + '.txt')
+}
 # What was done, oldest first: when, what kind of thing, and a text by its key with what is put in.
 $script:history = New-Object Collections.ArrayList
 # Its file is kept as the settings' is: one that cannot be read as a list of such entries is not
@@ -1168,6 +1405,12 @@ function Get-PathSettings {
     # (Of the save chosen the folder that holds the title's saves: the save's own, or one further
     # down in it where it was unpacked with a level too many. Get-SaveData, launcher-saves.ps1.)
     $data = if ($config.save) { Get-SaveData $config.save } else { '' }
+    # (A package of larp's keeps its saves and its cache in data\ and cache\ beside its bin\, as its
+    # start scripts give them: so here too, unless the launcher gives its own or Windows has one.)
+    if ($script:kinPackage -and $script:kin) {
+        if (-not $data -and -not [Environment]::GetEnvironmentVariable("$($script:kin)_DATA_DIR")) { $data = Join-Path $script:kinPackage 'data' }
+        if (-not $cache -and -not [Environment]::GetEnvironmentVariable("$($script:kin)_CACHE_DIR")) { $cache = Join-Path $script:kinPackage 'cache' }
+    }
     # (By the upstream's names first, then by those the fork's own program has: a project that was
     # renamed reads <NAME>_DATA_DIR and <NAME>_CACHE_DIR, and takes no notice of VICTORY_*. Where
     # no program is there to read yet, the upstream's alone.)
@@ -1317,6 +1560,62 @@ try {
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
+    <!-- The parts of the first tab, picked as the tabs are, a size smaller (Set-PlayTab). -->
+    <Style x:Key="SubTab" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="#d8caf5"/><Setter Property="Margin" Value="0,0,6,0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+        <Border x:Name="b" CornerRadius="9" Background="#cc0c0719" BorderBrush="#4a2f7a" BorderThickness="1" Padding="15,6,15,7">
+          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#ff5ea8"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="#4a2470"/>
+            <Setter TargetName="b" Property="BorderBrush" Value="#ffb27a"/><Setter Property="Foreground" Value="#ffffff"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <!-- A list to choose from, in the window's own colours (a choice with more values than a row of chips holds). -->
+    <Style x:Key="DropItem" TargetType="ComboBoxItem">
+      <Setter Property="Foreground" Value="#d8caf5"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+        <Border x:Name="b" CornerRadius="6" Background="Transparent" Padding="10,5,10,6" Margin="0,1">
+          <ContentPresenter/></Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="#3a2566"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Glow}"/><Setter Property="Foreground" Value="#ffffff"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
+        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style x:Key="Drop" TargetType="ComboBox">
+      <Setter Property="Foreground" Value="#f2eaff"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,0,8"/>
+      <Setter Property="MaxDropDownHeight" Value="340"/><Setter Property="ItemContainerStyle" Value="{StaticResource DropItem}"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+        <Grid>
+          <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+            <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+              <Border x:Name="b" CornerRadius="8" Background="#241643" BorderBrush="#4a2f7a" BorderThickness="1">
+                <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Data="M0,0 L4.5,4.5 L9,0" Stroke="#cdbdf0" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#ff5ea8"/></Trigger>
+                <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#ffb27a"/></Trigger>
+              </ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
+          </ToggleButton>
+          <ContentPresenter IsHitTestVisible="False" Margin="11,6,34,7" VerticalAlignment="Center" HorizontalAlignment="Left"
+                            Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+          <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
+                 IsOpen="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+            <Border CornerRadius="8" Background="#fa140b2a" BorderBrush="#7a55b8" BorderThickness="1" Padding="3" Margin="0,3,0,0"
+                    MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer>
+            </Border>
+          </Popup>
+        </Grid>
+        <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <!-- An entry of the list of saves: its name, and under it its newest slot. -->
+    <DataTemplate x:Key="SaveItem">
+      <StackPanel Margin="0,1,0,1"><TextBlock Text="{Binding [name]}" FontWeight="SemiBold" FontSize="13"/>
+        <TextBlock Text="{Binding [sub]}" FontSize="11.5" Opacity="0.75" Margin="0,1,0,0"/></StackPanel>
+    </DataTemplate>
     <!-- The window's own two buttons (it has no frame of Windows'). -->
     <Style x:Key="Frame" TargetType="Button">
       <Setter Property="Width" Value="38"/><Setter Property="Height" Value="28"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/>
@@ -1373,39 +1672,174 @@ try {
           <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="#f6e9ff" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Button>
       </StackPanel>
     </Grid>
-    <!-- (No bar of its own: its content is as high as the room it has, and the box of lines takes
-         what the settings leave.) -->
-    <ScrollViewer x:Name="TabPlay" Grid.Row="1" Margin="24,6,24,4" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-      <Grid>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="440*" MinWidth="330"/><ColumnDefinition Width="16"/><ColumnDefinition Width="524*" MinWidth="400"/><ColumnDefinition Width="16"/><ColumnDefinition Width="396*" MinWidth="300"/></Grid.ColumnDefinitions>
-        <Border Style="{StaticResource Card}">
+    <!-- The first tab: its parts side by side as tabs of their own (Set-PlayTab), the first about
+         playing and each other one a group of settings. (No bar of its own: each part is as high
+         as the room it has, and the boxes of lines take what the rest leaves.) -->
+    <Grid x:Name="TabPlay" Grid.Row="1" Margin="24,0,24,4">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <StackPanel Orientation="Horizontal" Margin="4,0,0,8">
+        <RadioButton x:Name="PlayMainPick" GroupName="playTab" Style="{StaticResource SubTab}" Tag="main" IsChecked="True"/>
+        <RadioButton x:Name="PlayPicturePick" GroupName="playTab" Style="{StaticResource SubTab}" Tag="picture"/>
+        <RadioButton x:Name="PlaySettingsPick" GroupName="playTab" Style="{StaticResource SubTab}" Tag="settings"/>
+        <RadioButton x:Name="PlayPrepPick" GroupName="playTab" Style="{StaticResource SubTab}" Tag="prep"/>
+      </StackPanel>
+      <!-- Playing: the save and how far it is, the time played and the frame rate in it; and what a
+           start does now, with the lines of what happens. -->
+      <Grid x:Name="PlayMain" Grid.Row="1">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="780*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="596*"/></Grid.ColumnDefinitions>
+        <Border Style="{StaticResource Card}" Padding="22,16,22,14">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,8">
+              <Button x:Name="PlaySaveManage" DockPanel.Dock="Right" Style="{StaticResource Quiet}" FontSize="11.5" Margin="8,0,0,0"/>
+              <TextBlock x:Name="HSave" Style="{StaticResource Head}" VerticalAlignment="Center" Margin="0"/>
+            </DockPanel>
+            <ComboBox x:Name="PlaySave" Style="{StaticResource Drop}" ItemTemplate="{StaticResource SaveItem}" Margin="0,0,0,6"/>
+            <TextBlock x:Name="SaveNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="2,0,0,0"/>
+            <!-- (The save's chips of before: the list above is their place now. Kept, not shown.) -->
+            <WrapPanel x:Name="Saves" Visibility="Collapsed"/>
+            <TextBlock x:Name="HProgress" Style="{StaticResource Head}" Margin="0,24,0,8"/>
+            <TextBlock x:Name="PlayProgSay" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
+            <Border Height="18" CornerRadius="9" Background="#1a1030" BorderBrush="#4a2f7a" BorderThickness="1" ClipToBounds="True">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition x:Name="PlayProgDone" Width="0*"/><ColumnDefinition x:Name="PlayProgLeft" Width="100*"/></Grid.ColumnDefinitions>
+                <Border CornerRadius="8" Background="{StaticResource Glow}"/></Grid>
+            </Border>
+            <TextBlock x:Name="PlayProgNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="2,6,0,0"/>
+            <Grid Margin="0,26,0,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <Border CornerRadius="12" Background="#cc1e1338" BorderBrush="#4a2f7a" BorderThickness="1" Padding="18,12,18,14">
+                <StackPanel><TextBlock x:Name="HPlayTime" Style="{StaticResource Head}" Margin="0,0,0,2"/>
+                  <TextBlock x:Name="PlayTime" FontSize="30" FontWeight="Bold" Foreground="#ffffff"/>
+                  <TextBlock x:Name="PlayTimeNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </Border>
+              <Border Grid.Column="2" CornerRadius="12" Background="#cc1e1338" BorderBrush="#4a2f7a" BorderThickness="1" Padding="18,12,18,14">
+                <StackPanel><TextBlock x:Name="HPlayFps" Style="{StaticResource Head}" Margin="0,0,0,2"/>
+                  <TextBlock x:Name="PlayFps" FontSize="30" FontWeight="Bold" Foreground="#ffffff"/>
+                  <TextBlock x:Name="PlayFpsNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
+              </Border>
+            </Grid>
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Style="{StaticResource Card}">
           <Grid>
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
-              <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-            <TextBlock x:Name="HGame" Style="{StaticResource Head}"/>
-            <StackPanel Grid.Row="1" Margin="0,0,0,10">
-              <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBox x:Name="Exe" Background="#1a1030" Foreground="#f2eaff" BorderBrush="#4a2f7a" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
-                <Button x:Name="Browse" Grid.Column="1" Style="{StaticResource Quiet}" Content="…" Margin="8,0,0,0" Width="44"/></Grid>
-              <!-- What MicrosoftGame.config beside the executable says of the title, and the time played of it (Show-Game). -->
-              <TextBlock x:Name="GameSay" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,-4,0,8" Visibility="Collapsed"/>
-              <TextBlock x:Name="GameWarn" FontSize="11" Foreground="#ffd166" TextWrapping="Wrap" Margin="0,-4,0,8" Visibility="Collapsed"/>
-              <TextBlock x:Name="HRuntime" Style="{StaticResource Head}"/>
-              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBox x:Name="Runtime" Background="#1a1030" Foreground="#f2eaff" BorderBrush="#4a2f7a" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
-                <Button x:Name="BrowseRuntime" Grid.Column="1" Style="{StaticResource Quiet}" Content="…" Margin="8,0,0,0" Width="44"/></Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <TextBlock x:Name="HPlayReady" Style="{StaticResource Head}"/>
+            <TextBlock x:Name="PlayPrepOpen" HorizontalAlignment="Right" VerticalAlignment="Top" FontSize="11" Foreground="#c9a6ff" Cursor="Hand"/>
+            <TextBlock x:Name="PlayReady" Grid.Row="1" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Opacity="0.92"/>
+            <StackPanel x:Name="Prog3" Grid.Row="2" Margin="0,0,0,8" Visibility="Collapsed">
+              <DockPanel Margin="0,0,0,5">
+                <TextBlock x:Name="ProgNote3" DockPanel.Dock="Right" FontSize="11.5" Foreground="#ffb27a" Margin="10,0,0,0"/>
+                <TextBlock x:Name="ProgText3" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+              <Border Height="12" CornerRadius="6" Background="#1a1030" BorderBrush="#4a2f7a" BorderThickness="1" ClipToBounds="True">
+                <Grid x:Name="ProgTrack3" ClipToBounds="True">
+                  <Border x:Name="ProgFill3" HorizontalAlignment="Left" Width="0" CornerRadius="5" Background="{StaticResource Glow}">
+                    <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+                  </Border>
+                </Grid>
+              </Border>
             </StackPanel>
-            <TextBlock x:Name="HProfile" Grid.Row="2" Style="{StaticResource Head}"/>
-            <UniformGrid Grid.Row="3" Columns="2" Margin="0,0,-8,6">
+            <TextBlock x:Name="HPlayLines" Grid.Row="3" Style="{StaticResource Head}" Margin="0,4,0,6"/>
+            <Border Grid.Row="4" CornerRadius="10" Background="#0c0719" BorderBrush="#2f1f52" BorderThickness="1">
+              <Canvas x:Name="OutRoom3" MinHeight="40" ClipToBounds="True">
+                <TextBox x:Name="Out3" Width="{Binding ActualWidth, ElementName=OutRoom3}" Height="{Binding ActualHeight, ElementName=OutRoom3}"
+                         Background="Transparent" Foreground="#bfb0e6" BorderThickness="0" FontFamily="Consolas" FontSize="11.5" IsReadOnly="True"
+                         TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="10">
+                  <TextBox.Resources><SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="Transparent"/></TextBox.Resources>
+                </TextBox></Canvas></Border>
+          </Grid>
+        </Border>
+      </Grid>
+      <!-- The picture: the profile, the sizes, and how it is drawn. -->
+      <Grid x:Name="PlayPicture" Grid.Row="1" Visibility="Collapsed">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock x:Name="HProfile" Style="{StaticResource Head}"/>
+            <UniformGrid Columns="2" Margin="0,0,-8,10">
               <RadioButton x:Name="P4k" GroupName="p" Style="{StaticResource Pill}"/>
               <RadioButton x:Name="PSmall" GroupName="p" Style="{StaticResource Pill}"/>
               <RadioButton x:Name="PS" GroupName="p" Style="{StaticResource Pill}"/>
               <RadioButton x:Name="PCustom" GroupName="p" Style="{StaticResource Pill}"/>
             </UniformGrid>
-            <TextBlock x:Name="HPrep" Grid.Row="4" Style="{StaticResource Head}"/>
-            <TextBlock x:Name="ReadyMore" Grid.Row="4" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="#c9a6ff" Cursor="Hand"/>
-            <TextBlock x:Name="Ready" Grid.Row="5" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Opacity="0.92"/>
-            <StackPanel Grid.Row="6">
+            <StackPanel x:Name="RowOutput"/>
+            <StackPanel x:Name="RowWindow"/>
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock x:Name="HPicture" Style="{StaticResource Head}"/>
+            <StackPanel x:Name="RowScale"/>
+            <StackPanel x:Name="RowUpscaler"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+      <!-- Settings: in one part, each group under its own heading and a line. On the left the
+           performance (the frame rate's cap, the upscalers and generated frames) and the graphics
+           card; on the right ray tracing and the light without it, and the session (what is shown
+           during it, how it is run, and what the memory guard does). It scrolls only where the
+           window is smaller than the launcher's own size. -->
+      <ScrollViewer x:Name="PlaySettings" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock x:Name="HPerf" Style="{StaticResource Head}"/>
+              <StackPanel x:Name="RowRate"/>
+              <StackPanel x:Name="RowDlss"/>
+              <StackPanel x:Name="RowFg"/>
+              <TextBlock x:Name="NoDlss" FontSize="11" Opacity="0.6" TextWrapping="Wrap" Margin="0,2,0,0"/>
+              <Border Height="1" Background="#4a2f7a" Margin="0,16,0,16"/>
+              <TextBlock x:Name="HCard" Style="{StaticResource Head}"/>
+              <TextBlock x:Name="PlayCardSay" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,6"/>
+              <ComboBox x:Name="PlayCard" Style="{StaticResource Drop}"/>
+              <TextBlock x:Name="PlayCardNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap"/>
+              <Button x:Name="PlayCardPc" Style="{StaticResource Quiet}" HorizontalAlignment="Left" FontSize="11.5" Margin="0,10,0,0"/>
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock x:Name="HLight" Style="{StaticResource Head}"/>
+              <CheckBox x:Name="Rt" Style="{StaticResource Switch}"/>
+              <CheckBox x:Name="Lit" Style="{StaticResource Switch}" IsEnabled="False" Cursor="Arrow"/>
+              <StackPanel x:Name="RowAmbient"/>
+              <StackPanel x:Name="RowAir"/>
+              <Border Height="1" Background="#4a2f7a" Margin="0,16,0,16"/>
+              <TextBlock x:Name="HSession" Style="{StaticResource Head}" Margin="0,0,0,8"/>
+              <CheckBox x:Name="Panel" Style="{StaticResource Switch}"/>
+              <CheckBox x:Name="Log" Style="{StaticResource Switch}"/>
+              <CheckBox x:Name="Safe" Style="{StaticResource Switch}"/>
+              <!-- What the memory guard does when memory runs out during a session (Step-Guard). -->
+              <WrapPanel Margin="0,4,-6,0">
+                <TextBlock x:Name="GuardSay" FontSize="12" Opacity="0.7" VerticalAlignment="Center" Margin="0,0,8,6"/>
+                <RadioButton x:Name="GuardWarn" GroupName="guard" Style="{StaticResource Chip}" Tag="warn"/>
+                <RadioButton x:Name="GuardAsk" GroupName="guard" Style="{StaticResource Chip}" Tag="ask"/>
+                <RadioButton x:Name="GuardEnd" GroupName="guard" Style="{StaticResource Chip}" Tag="end"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </ScrollViewer>
+      <!-- Preparation: the game and the fork, the steps that get a fork ready, and their lines. -->
+      <Grid x:Name="PlayPrep" Grid.Row="1" Visibility="Collapsed">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="660*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="716*"/></Grid.ColumnDefinitions>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock x:Name="HGame" Style="{StaticResource Head}"/>
+            <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="Exe" Background="#1a1030" Foreground="#f2eaff" BorderBrush="#4a2f7a" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
+              <Button x:Name="Browse" Grid.Column="1" Style="{StaticResource Quiet}" Content="…" Margin="8,0,0,0" Width="44"/></Grid>
+            <!-- What MicrosoftGame.config beside the executable says of the title, and the time played of it (Show-Game). -->
+            <TextBlock x:Name="GameSay" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,-4,0,8" Visibility="Collapsed"/>
+            <TextBlock x:Name="GameWarn" FontSize="11" Foreground="#ffd166" TextWrapping="Wrap" Margin="0,-4,0,8" Visibility="Collapsed"/>
+            <TextBlock x:Name="HRuntime" Style="{StaticResource Head}"/>
+            <Grid Margin="0,0,0,14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="Runtime" Background="#1a1030" Foreground="#f2eaff" BorderBrush="#4a2f7a" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
+              <Button x:Name="BrowseRuntime" Grid.Column="1" Style="{StaticResource Quiet}" Content="…" Margin="8,0,0,0" Width="44"/></Grid>
+            <Grid>
+              <TextBlock x:Name="HPrep" Style="{StaticResource Head}"/>
+              <TextBlock x:Name="ReadyMore" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="#c9a6ff" Cursor="Hand"/>
+            </Grid>
+            <TextBlock x:Name="Ready" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Opacity="0.92"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
               <TextBlock x:Name="LoadSay" FontSize="12" Opacity="0.7" VerticalAlignment="Center" Margin="0,0,8,0"/>
               <RadioButton x:Name="LoadFull" GroupName="load" Style="{StaticResource Chip}" Tag="full"/>
@@ -1421,16 +1855,23 @@ try {
               <Button x:Name="Accept" Style="{StaticResource Quiet}" Visibility="Collapsed"/>
               <Button x:Name="Stop" Style="{StaticResource Quiet}" IsEnabled="False"/>
             </WrapPanel>
-            </StackPanel>
+            <!-- What Start does while the preparation is not complete (Start-Play). -->
+            <CheckBox x:Name="PrepFirst" Style="{StaticResource Switch}" Margin="0,10,0,0"/>
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Style="{StaticResource Card}">
+          <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <TextBlock x:Name="HSteps" Style="{StaticResource Head}"/>
             <!-- How far the step that runs is: what it is and how much of it, and the bar. -->
-            <StackPanel x:Name="Prog" Grid.Row="7" Margin="0,4,0,6" Visibility="Collapsed">
-              <DockPanel Margin="0,0,0,5">
-                <TextBlock x:Name="ProgNote" DockPanel.Dock="Right" FontSize="11.5" Foreground="#ffb27a" Margin="10,0,0,0"/>
-                <TextBlock x:Name="ProgText" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <StackPanel x:Name="Prog" Grid.Row="1" Margin="0,2,0,10" Visibility="Collapsed">
+              <DockPanel Margin="0,0,0,6">
+                <TextBlock x:Name="ProgNote" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold" Foreground="#ffb27a" Margin="10,0,0,0" VerticalAlignment="Bottom"/>
+                <TextBlock x:Name="ProgText" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
               </DockPanel>
-              <Border Height="10" CornerRadius="5" Background="#1a1030" BorderBrush="#4a2f7a" BorderThickness="1" ClipToBounds="True">
+              <Border Height="18" CornerRadius="9" Background="#1a1030" BorderBrush="#4a2f7a" BorderThickness="1" ClipToBounds="True">
                 <Grid x:Name="ProgTrack" ClipToBounds="True">
-                  <Border x:Name="ProgFill" HorizontalAlignment="Left" Width="0" CornerRadius="4" Background="{StaticResource Glow}">
+                  <Border x:Name="ProgFill" HorizontalAlignment="Left" Width="0" CornerRadius="8" Background="{StaticResource Glow}">
                     <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
                   </Border>
                 </Grid>
@@ -1439,7 +1880,7 @@ try {
             <!-- The lines of the steps. They take the room that is left and never ask for more (a
                  canvas asks for none, the box is as large as the canvas): however many lines there
                  are, only the box scrolls, not the settings around it. -->
-            <Border Grid.Row="8" CornerRadius="10" Background="#0c0719" BorderBrush="#2f1f52" BorderThickness="1" Margin="0,4,0,0">
+            <Border Grid.Row="2" CornerRadius="10" Background="#0c0719" BorderBrush="#2f1f52" BorderThickness="1">
               <Canvas x:Name="OutRoom" MinHeight="40" ClipToBounds="True">
                 <TextBox x:Name="Out" Width="{Binding ActualWidth, ElementName=OutRoom}" Height="{Binding ActualHeight, ElementName=OutRoom}"
                          Background="Transparent" Foreground="#bfb0e6" BorderThickness="0" FontFamily="Consolas" FontSize="11.5" IsReadOnly="True"
@@ -1449,44 +1890,8 @@ try {
                 </TextBox></Canvas></Border>
           </Grid>
         </Border>
-        <Border Grid.Column="2" Style="{StaticResource Card}">
-          <StackPanel>
-            <TextBlock x:Name="HPicture" Style="{StaticResource Head}"/>
-            <StackPanel x:Name="RowOutput"/>
-            <StackPanel x:Name="RowScale"/>
-            <StackPanel x:Name="RowUpscaler"/>
-            <StackPanel x:Name="RowRate"/>
-            <StackPanel x:Name="RowWindow"/>
-            <StackPanel x:Name="RowDlss"/>
-            <StackPanel x:Name="RowFg"/>
-            <TextBlock x:Name="NoDlss" FontSize="11" Opacity="0.6" TextWrapping="Wrap" Margin="0,2,0,0"/>
-          </StackPanel>
-        </Border>
-        <Border Grid.Column="4" Style="{StaticResource Card}">
-          <StackPanel>
-            <TextBlock x:Name="HLight" Style="{StaticResource Head}"/>
-            <CheckBox x:Name="Rt" Style="{StaticResource Switch}"/>
-            <StackPanel x:Name="RowAmbient"/>
-            <StackPanel x:Name="RowAir"/>
-            <TextBlock x:Name="HSession" Style="{StaticResource Head}" Margin="0,8,0,8"/>
-            <CheckBox x:Name="Panel" Style="{StaticResource Switch}"/>
-            <CheckBox x:Name="Log" Style="{StaticResource Switch}"/>
-            <CheckBox x:Name="Safe" Style="{StaticResource Switch}"/>
-            <!-- What the memory guard does when memory runs out during a session (Step-Guard). (Close
-                 to what is above and below it: the card has no room to spare in German.) -->
-            <WrapPanel Margin="0,-4,-6,-6">
-              <TextBlock x:Name="GuardSay" FontSize="12" Opacity="0.7" VerticalAlignment="Center" Margin="0,0,8,6"/>
-              <RadioButton x:Name="GuardWarn" GroupName="guard" Style="{StaticResource Chip}" Tag="warn"/>
-              <RadioButton x:Name="GuardAsk" GroupName="guard" Style="{StaticResource Chip}" Tag="ask"/>
-              <RadioButton x:Name="GuardEnd" GroupName="guard" Style="{StaticResource Chip}" Tag="end"/>
-            </WrapPanel>
-            <TextBlock x:Name="HSave" Style="{StaticResource Head}" Margin="0,4,0,6"/>
-            <WrapPanel x:Name="Saves"/>
-            <TextBlock x:Name="SaveNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,-2,0,0"/>
-          </StackPanel>
-        </Border>
       </Grid>
-    </ScrollViewer>
+    </Grid>
     <!-- The saves: the fork's own and those the launcher keeps (launcher-saves.ps1 fills it). -->
     <Grid x:Name="TabSaves" Grid.Row="1" Margin="24,6,24,4" Visibility="Collapsed">
       <Grid.ColumnDefinitions><ColumnDefinition Width="740*" MinWidth="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="636*" MinWidth="340"/></Grid.ColumnDefinitions>
@@ -1548,7 +1953,9 @@ try {
             <Button x:Name="PcAgain" Style="{StaticResource Quiet}" Margin="0"/>
             <TextBlock x:Name="PcWhen" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="11" Opacity="0.55"/>
           </StackPanel>
-          <StackPanel x:Name="PcFacts"/>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <StackPanel x:Name="PcFacts"/>
+          </ScrollViewer>
         </DockPanel>
       </Border>
       <Border Grid.Column="2" Style="{StaticResource Card}">
@@ -1675,7 +2082,12 @@ $ui = @{}
 foreach ($n in 'TabSavesPick', 'TabSaves', 'HSaves', 'SNew', 'SImport', 'SFolder','SavesSay', 'SList', 'SDetail', 'TabHistoryPick', 'TabHistory', 'HHistory', 'HClear', 'HPack', 'HList', 'Shade', 'GuardSay', 'GuardWarn', 'GuardAsk', 'GuardEnd', 'FootMemory', 'TabGuidePick', 'TabGuide', 'HGuide', 'GuideIntro', 'GuideNote', 'GuideSteps', 'TabPcPick', 'TabPc', 'HPc', 'PcAgain', 'PcFacts', 'HAdvice', 'PcBasis', 'PcApply', 'PcAdvice', 'RowDlss', 'RowFg', 'TabPlayPick', 'TabForksPick', 'TabPlay', 'TabForks', 'HSave', 'Saves', 'SaveNote', 'FReload', 'FCheck', 'HForks', 'FLink', 'FLinkHint', 'FAdd', 'FAddFolder', 'FHead', 'FScroll', 'FList', 'FSource',
     'HTools', 'FTools', 'FToolsText', 'HInstall', 'FDirPick', 'FDir', 'HUpdates', 'UpdateCheck', 'FDetail', 'Prog2', 'ProgNote2', 'ProgText2', 'ProgTrack2', 'ProgFill2', 'Stop2', 'Out2',
     'HRuntime', 'Runtime', 'BrowseRuntime', 'Verify', 'Accept', 'WinMin', 'WinClose', 'Prog', 'ProgNote', 'ProgText', 'ProgTrack', 'ProgFill', 'LangDe', 'LangEn', 'HGame', 'HProfile', 'HPrep', 'HPicture', 'HLight', 'HSession', 'NoDlss', 'Root', 'SceneBox', 'Scene', 'Photo', 'PhotoShade', 'Sub', 'BgPick', 'BgReset', 'Exe', 'Browse', 'P4k', 'PSmall', 'PS', 'PCustom', 'Ready', 'All', 'Shaders', 'Warm', 'Clear', 'Stop', 'Out',
-    'RowOutput', 'RowScale', 'RowUpscaler', 'RowRate', 'RowWindow', 'Rt', 'RowAmbient', 'RowAir', 'Panel', 'Log', 'Safe', 'Summary', 'Cmd', 'Foot', 'Start', 'Running', 'GameSay', 'GameWarn') { $ui[$n] = $window.FindName($n) }
+    'RowOutput', 'RowScale', 'RowUpscaler', 'RowRate', 'RowWindow', 'Rt', 'Lit', 'RowAmbient', 'RowAir', 'Panel', 'Log', 'Safe', 'Summary', 'Cmd', 'Foot', 'Start', 'Running', 'GameSay', 'GameWarn') { $ui[$n] = $window.FindName($n) }
+# (The parts of the first tab, and what its part "Play" and the third box of lines have.)
+foreach ($n in 'PlayMainPick', 'PlayPicturePick', 'PlaySettingsPick', 'PlayPrepPick', 'PlayMain', 'PlayPicture', 'PlaySettings', 'PlayPrep',
+    'PlaySaveManage', 'PlaySave', 'HProgress', 'PlayProgSay', 'PlayProgDone', 'PlayProgLeft', 'PlayProgNote', 'HPlayTime', 'PlayTime', 'PlayTimeNote', 'HPlayFps', 'PlayFps', 'PlayFpsNote',
+    'HPlayReady', 'PlayPrepOpen', 'PlayReady', 'Prog3', 'ProgNote3', 'ProgText3', 'ProgTrack3', 'ProgFill3', 'HPlayLines', 'Out3', 'HPerf', 'HCard', 'PlayCardSay', 'PlayCard', 'PlayCardNote', 'PlayCardPc',
+    'HSteps', 'PrepFirst') { $ui[$n] = $window.FindName($n) }
 
 # The window is as large as its content and stands in the middle of the primary screen's free
 # area (a little room is left around it); on a desktop with less room the content is made
@@ -1704,6 +2116,8 @@ $window.Add_Activated({
     $null = Update-Saves
     # (And what Windows Firewall says of the fork's program, where that is old: it may have been changed outside.)
     if ($script:victory) { $null = Get-Net $script:victory }
+    # (And how far the save is: a game played meanwhile may have saved. Not while its list is open.)
+    if ($script:tab -eq 'play' -and $script:playTab -eq 'main' -and -not $ui.PlaySave.IsDropDownOpen) { Show-PlayMain }
 })
 $ui.WinClose.Add_Click({ $window.Close() })
 $symbol = @((Join-Path $PSScriptRoot 'launcher.ico'), (Join-Path (Split-Path $PSScriptRoot) 'target\launcher\launcher.ico')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
@@ -1953,7 +2367,7 @@ function Clear-OwnBackdrop { Remove-Item -LiteralPath $ownPictures -Force -Error
 # ---- The choices of PICTURE and LIGHT: a title, what it really does, one chip a value. ----
 # The chips that say a word and not their value: the key of the word.
 $chipText = @{ 'output|' = 'console'; 'renderScale|' = 'gameScale'; 'upscaler|' = 'gameChoice'; 'upscaler|6' = 'gameOwn'; 'upscaler|7' = 'fidelity'
-    'frameInterval|' = 'pace30'; 'frameInterval|16.667' = 'upTo60'; 'windowMax|screen' = 'screenSize'; 'ambient|0' = 'off'; 'ambientAir|0' = 'off'
+    'frameInterval|' = 'pace30'; 'frameInterval|16.667' = 'upTo60'; 'frameInterval|8.333' = 'upTo120'; 'frameInterval|0' = 'uncapped'; 'hostUpscaler|' = 'off'; 'dlss|ultraquality' = 'dlssUltraQuality'; 'dlss|ultraperformance' = 'dlssUltraPerformance'; 'windowMax|screen' = 'screenSize'; 'ambient|0' = 'off'; 'ambientAir|0' = 'off'
     'dlss|' = 'off'; 'dlss|dlaa' = 'dlssDlaa'; 'dlss|quality' = 'dlssQuality'; 'dlss|balanced' = 'dlssBalanced'; 'dlss|performance' = 'dlssPerformance'; 'frameGen|' = 'off' }
 $rows = @{}
 $chipStyle = $window.FindResource('Chip')
@@ -1985,6 +2399,7 @@ function Get-Label($key, $value) {
         'renderScale' { '{0:0.#} %' -f ([double]::Parse($value, $inv) * 100) }
         'frameGen' { T 'times' @($value) }
         'frameInterval' { "$(Format-Decimal $value) ms" }
+        'hostUpscaler' { $(@{ dlss = 'DLSS'; fsr = 'FSR'; dittosr = 'DittoSR'; xess = 'XeSS' }["$value"]) }
         { $_ -in 'output', 'windowMax' } { $value.Replace('x', '×') }
         { $_ -in 'ambient', 'ambientAir' } { Format-Decimal ([double]::Parse($value, $inv).ToString('0.0', $inv)) }
         default { Format-Decimal $value }
@@ -2003,20 +2418,80 @@ function Set-Row($key, [bool]$on, $note) {
 Add-Choice 'RowOutput' 'output' (@('') + $modes)
 Add-Choice 'RowScale' 'renderScale' @('', '0.5', '0.6', '0.75', '0.85', '1.0')
 Add-Choice 'RowUpscaler' 'upscaler' @('', '6', '7')
-Add-Choice 'RowRate' 'frameInterval' @('', '16.667')
+Add-Choice 'RowRate' 'frameInterval' @('', '16.667', '8.333', '0')
 Add-Choice 'RowWindow' 'windowMax' @('screen', '3840x2160', '2560x1440', '1920x1080', '1280x720')
-Add-Choice 'RowAmbient' 'ambient' @('0', '0.4', '0.6', '0.8', '1')
+Add-Choice 'RowAmbient' 'ambient' @('0.2', '0.4', '0.6', '0.8', '1')
 Add-Choice 'RowAir' 'ambientAir' @('0', '1', '1.5', '2', '3')
-Add-Choice 'RowDlss' 'dlss' @('', 'dlaa', 'quality', 'balanced', 'performance')
+Add-Choice 'RowDlss' 'hostUpscaler' @('', 'dlss', 'fsr', 'dittosr', 'xess')
+Add-Choice 'RowDlss' 'dlss' @('', 'dlaa', 'ultraquality', 'quality', 'balanced', 'performance', 'ultraperformance')
 Add-Choice 'RowFg' 'frameGen' @('', '2', '3', '4')
+# A row of chips with more values than a line of the card holds, shown as a list in the window's
+# own look (the style Drop) in the row's place. The chips stay where they are, unseen, and are
+# what is chosen: whatever sets, reads or hides a chip (Set-Choice, Get-Choice, Show-Rows, a click
+# by -Poke) does so as before, and the list follows them. The list is seen where the row is and as
+# far as it can be chosen (bound to the row's own Visibility and IsEnabled); a value chosen in it
+# checks its chip and is a click on that chip. Its entries are the chips that are shown, by their
+# own words (bound to them: another language changes them too).
+$script:dropSync = $false
+function Update-ChipDrop($box) {
+    $wrap = $box.Tag
+    $script:dropSync = $true
+    try {
+        $box.Items.Clear()
+        foreach ($c in @($wrap.Children | Where-Object { $_ -is [Windows.Controls.Primitives.ToggleButton] })) {
+            $item = New-Object Windows.Controls.ComboBoxItem
+            $item.Tag = $c; $item.ToolTip = $c.ToolTip
+            foreach ($pair in @([Windows.Controls.ContentControl]::ContentProperty, 'Content'), @([Windows.UIElement]::VisibilityProperty, 'Visibility')) {
+                $bind = New-Object Windows.Data.Binding $pair[1]; $bind.Source = $c; [void]$item.SetBinding($pair[0], $bind)
+            }
+            [void]$box.Items.Add($item)
+            if ($c.IsChecked) { $box.SelectedItem = $item }
+        }
+    } finally { $script:dropSync = $false }
+}
+function Add-ChipDrop($wrap) {
+    $box = New-Object Windows.Controls.ComboBox
+    $box.Style = $window.FindResource('Drop'); $box.HorizontalAlignment = 'Left'; $box.MinWidth = 240; $box.Tag = $wrap
+    $box.Margin = New-Object Windows.Thickness 0, 0, 0, 10
+    foreach ($pair in @([Windows.UIElement]::VisibilityProperty, 'Visibility'), @([Windows.UIElement]::IsEnabledProperty, 'IsEnabled')) {
+        $bind = New-Object Windows.Data.Binding $pair[1]; $bind.Source = $wrap; [void]$box.SetBinding($pair[0], $bind)
+    }
+    # (The chips: no room of their own, and not reached by the Tab key.)
+    $wrap.MaxHeight = 0; $wrap.Margin = New-Object Windows.Thickness 0; $wrap.ClipToBounds = $true; $wrap.Focusable = $false
+    [Windows.Input.KeyboardNavigation]::SetTabNavigation($wrap, [Windows.Input.KeyboardNavigationMode]::None)
+    $wrap.Tag = $box
+    $box.Add_DropDownOpened({ param($from, $e) Update-ChipDrop $from })
+    $box.Add_SelectionChanged({ param($from, $e)
+            if ($script:dropSync -or -not $from.SelectedItem) { return }
+            $chip = $from.SelectedItem.Tag
+            if ($chip.IsChecked) { return }
+            $chip.IsChecked = $true
+            $chip.RaiseEvent((New-Object Windows.RoutedEventArgs -ArgumentList ([Windows.Controls.Primitives.ButtonBase]::ClickEvent)))
+        })
+    # (A chip checked by anything else: the list shows it; one it does not have yet, it is made anew for.)
+    $wrap.AddHandler([Windows.Controls.Primitives.ToggleButton]::CheckedEvent, [Windows.RoutedEventHandler] { param($from, $e)
+            $box = $from.Tag
+            if ($script:dropSync -or -not $box) { return }
+            $item = @($box.Items | Where-Object { $_.Tag -eq $e.OriginalSource }) | Select-Object -First 1
+            if ($item) { $script:dropSync = $true; try { $box.SelectedItem = $item } finally { $script:dropSync = $false } } else { Update-ChipDrop $box }
+        })
+    $parent = $wrap.Parent
+    if ($parent -is [Windows.Controls.Panel]) { $parent.Children.Insert($parent.Children.IndexOf($wrap) + 1, $box) }
+    Update-ChipDrop $box
+    $box
+}
+# (The sizes: the title's own list of modes, and the largest window, are longer than a row.)
+foreach ($k in 'output', 'windowMax') { $rows[$k].drop = Add-ChipDrop $rows[$k].wrap }
 # A row is there if the fork in use has its switch (all of the usual ones while there is no fork).
 # Where more rows are shown than the card has room for, what a row does is said when the mouse
 # rests on its name.
 $rowSwitch = [ordered]@{ output = 'VICTORY_OUTPUT'; renderScale = 'VICTORY_RENDER_SCALE'; upscaler = 'VICTORY_UPSCALER'; frameInterval = 'VICTORY_FRAME_INTERVAL_MS'; windowMax = 'VICTORY_WINDOW_MAX'
-    dlss = 'VICTORY_DLSS'; frameGen = 'VICTORY_FRAMEGEN'; ambient = 'VICTORY_AMBIENT'; ambientAir = 'VICTORY_AMBIENT_AIR' }
+    hostUpscaler = 'VICTORY_HOST_UPSCALER'; dlss = 'VICTORY_DLSS'; frameGen = 'VICTORY_FRAMEGEN'; ambient = 'VICTORY_AMBIENT'; ambientAir = 'VICTORY_AMBIENT_AIR' }
 function Test-Row($key) {
     if (-not $script:victory) { return $key -notin 'dlss', 'frameGen' }
     # (The time between frames: a program may take it in milliseconds or in microseconds.)
+    # (The runtime's own upscalers: a runtime of larp's family that has the switch.)
+    if ($key -eq 'hostUpscaler') { return [bool]($script:kin -and (Test-KinHas 'VICTORY_HOST_UPSCALER')) }
     if ($key -eq 'frameInterval') { return [bool]($script:knows.VICTORY_FRAME_INTERVAL_MS -or $script:knows.VICTORY_FRAME_INTERVAL_US) }
     if ($key -eq 'frameGen') { return [bool]($script:knows.VICTORY_FRAMEGEN -or $script:knows.VICTORY_FSR_FRAMEGEN -or $script:starterHas -contains 'FrameGen') }
     if ($key -eq 'dlss') { return [bool]($script:knows.VICTORY_DLSS -or $script:starterHas -contains 'Dlss') }
@@ -2024,11 +2499,22 @@ function Test-Row($key) {
 }
 function Show-Rows {
     $picture = @($rowSwitch.Keys | Where-Object { $_ -notin 'ambient', 'ambientAir' -and (Test-Row $_) }).Count
+    # (With a runtime of larp's family the DLSS row is the mode of the upscaler chosen above it, with
+    # the two ultra modes; XeSS only where its program names it.)
+    $mode = [bool]$script:kin
+    $rows.dlss.name.Text = T $(if ($mode) { 'upscaleMode.title' } else { 'dlss.title' }); $rows.dlss.say.Text = T $(if ($mode) { 'upscaleMode.text' } else { 'dlss.text' })
+    foreach ($c in $rows.dlss.wrap.Children) {
+        if ("$($c.Tag)" -in 'ultraquality', 'ultraperformance') { $c.Visibility = $(if ($mode) { 'Visible' } else { 'Collapsed' }) }
+        if ("$($c.Tag)" -eq '') { $c.Content = T $(if ($mode) { 'modeDefault' } else { 'off' }) }
+    }
+    foreach ($c in $rows.hostUpscaler.wrap.Children) { if ("$($c.Tag)" -eq 'xess') { $c.Visibility = $(if ($script:kinXess) { 'Visible' } else { 'Collapsed' }) } }
     foreach ($key in $rowSwitch.Keys) {
         $row = $rows[$key]; $row.shown = Test-Row $key
         $light = $key -in 'ambient', 'ambientAir'
-        # (The light's two rows stay, greyed: they say why they are not to be had.)
-        $there = $row.shown -or $light
+        # (The light's two rows stay, greyed: they say why they are not to be had. So does every
+        # row with a runtime of larp's family whose program lacks its switch: not in this program.)
+        $there = $row.shown -or $light -or ($script:kin -and $key -ne 'hostUpscaler')
+        if ($script:kin -and -not $row.shown -and -not $light -and $key -ne 'hostUpscaler') { Set-Row $key $false (T 'noteNotInFork') }
         foreach ($e in $row.head, $row.wrap) { $e.Visibility = $(if ($there) { 'Visible' } else { 'Collapsed' }) }
         $row.say.Visibility = $(if ($there -and ($light -or $picture -le 5)) { 'Visible' } else { 'Collapsed' })
         $row.name.ToolTip = $row.say.Text
@@ -2062,6 +2548,7 @@ function Set-Texts {
     $ui.TabPlayPick.Content = T 'tabPlay'; $ui.TabForksPick.Content = T 'tabForks'; $ui.TabPcPick.Content = T 'tabPc'; $ui.Stop2.Content = T 'stop'
     $ui.TabSavesPick.Content = T 'tabSaves'; $ui.TabHistoryPick.Content = T 'tabHistory'
     Show-Saves
+    if ($ui.PlayMainPick) { Set-PlayTexts }
     Set-ForkTexts
     Set-PcTexts
     Set-GuideTexts
@@ -2080,7 +2567,9 @@ function Show-Saves {
     foreach ($name in @('') + $names) {
         $chip = New-Object Windows.Controls.RadioButton
         $chip.Style = $window.FindResource('Chip'); $chip.GroupName = 'save'; $chip.Tag = $name
-        $chip.Content = $(if ($name) { $name } else { T 'saveOwn' }); $chip.ToolTip = $(if ($name) { Join-Path $savesDir $name } else { T 'saveOwnTip' })
+        # (Its tooltip names the folder a start hands over: the save's own, or the one further down
+        # in it that holds the title's saves. Get-SaveData, launcher-saves.ps1.)
+        $chip.Content = $(if ($name) { $name } else { T 'saveOwn' }); $chip.ToolTip = $(if ($name) { Get-SaveData $name } else { T 'saveOwnTip' })
         $chip.IsChecked = ($config.save -eq $name)
         $chip.Add_Click({ param($from, $e) Use-Save ([string]$from.Tag) })
         [void]$ui.Saves.Children.Add($chip)
@@ -2091,6 +2580,43 @@ function Show-Saves {
     $b.Add_Click({ Set-Tab 'saves' })
     [void]$ui.Saves.Children.Add($b)
     $ui.SaveNote.Text = $(if ($config.save) { T 'saveNoteNamed' @($config.save) } else { T 'saveNoteOwn' })
+    # (And the list of the first tab's part "Play", with what it says of the save chosen: launcher-saves.ps1.)
+    if ($ui.PlaySave) { Show-PlayMain }
+}
+# The parts of the first tab, each a tab of its own: 'main' (playing), 'picture', 'settings'
+# (performance and the graphics card, ray tracing and light, the session) and 'prep'. Kept while
+# the window is open; it opens on 'main'.
+$script:playTab = 'main'; $script:playFor = ''
+$script:playTabs = [ordered]@{ main = 'PlayMain'; picture = 'PlayPicture'; settings = 'PlaySettings'; prep = 'PlayPrep' }
+function Set-PlayTab($part) {
+    if (-not $script:playTabs.Contains("$part")) { $part = 'main' }
+    $script:playTab = "$part"
+    foreach ($name in $script:playTabs.Keys) {
+        $ui[$script:playTabs[$name]].Visibility = $(if ($name -eq $part) { 'Visible' } else { 'Collapsed' }); $ui["$($script:playTabs[$name])Pick"].IsChecked = ($name -eq $part)
+    }
+    # (A bar of a step that runs begins its sweep anew where it is shown now, as with the tabs.)
+    if ($script:barMode -eq 'sweep') { $script:barMode = '' }
+    if ($part -eq 'main') { Show-PlayMain }
+    if ($part -eq 'settings') { Show-PlayCard }
+}
+function Set-PlayTexts {
+    foreach ($name in $script:playTabs.Keys) { $ui["$($script:playTabs[$name])Pick"].Content = T "play_$name" }
+    foreach ($n in 'HProgress', 'HPlayTime', 'HPlayFps', 'HPlayReady', 'HPlayLines', 'HPerf', 'HCard', 'HSteps') { $ui[$n].Text = T ($n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)) }
+    $ui.PlaySaveManage.Content = T 'saveManage'; $ui.PlaySaveManage.ToolTip = T 'saveManageTip'
+    $ui.PlayPrepOpen.Text = T 'playPrepOpen'; $ui.PlayCardPc.Content = T 'cardToPc'; $ui.PlayCardSay.Text = T 'cardPick'
+    $ui.PrepFirst.Content = T 'prepFirst'; $ui.PrepFirst.Tag = T 'prepFirstTag'; $ui.PrepFirst.IsChecked = [bool]$config.prepareFirst
+    Show-PlayCard
+}
+# What the first tab's part "Play" says of a start: ready, or what is still to be made and what
+# Start does about it (`$need`: what PREPARATION has open, Show-Ready).
+function Show-PlayReady($need) {
+    $missing = @(Get-PrepMissing)
+    $first = if ($missing.Count) { T $(if ($config.prepareFirst) { 'playReadyFirst' } else { 'playReadyOff' }) @((@($missing | ForEach-Object { T "prep_$_" }) -join (T 'prepAnd'))) } else { '' }
+    # (PREPARATION's own lines of those two say it once more: left out where the line above says it.)
+    $said = if ($missing.Count) { @((T 'shadersOpen' @($script:version)), (T 'warmOpen')) } else { @() }
+    $other = @($need | Where-Object { $said -notcontains "$_" })
+    $lines = @(@($first) + $other | Where-Object { $_ })
+    $ui.PlayReady.Text = if ($lines.Count) { $lines -join "`n" } else { T 'playReadyAll' }
 }
 function Set-Tab($tab) {
     if ($tab -notin 'forks', 'pc', 'guide', 'saves', 'history') { $tab = 'play' }
@@ -2116,14 +2642,14 @@ $ui.Exe.Text = $config.exe
 $ui.Runtime.Text = $script:root
 switch ($config.profile) { 'small' { $ui.PSmall.IsChecked = $true } 's' { $ui.PS.IsChecked = $true } 'custom' { $ui.PCustom.IsChecked = $true } default { $ui.P4k.IsChecked = $true } }
 $ui.Rt.IsChecked = [bool]$config.rayTracing; $ui.Panel.IsChecked = [bool]$config.panel; $ui.Log.IsChecked = [bool]$config.log; $ui.Safe.IsChecked = [bool]$config.safe
-foreach ($k in 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'dlss', 'frameGen') { Set-Choice $k $config[$k] }
+foreach ($k in 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen') { Set-Choice $k $config[$k] }
 
 function Read-Form {
     $config.exe = $ui.Exe.Text.Trim(); $config.runtime = $ui.Runtime.Text.Trim()
     $config.profile = if ($ui.PS.IsChecked) { 's' } elseif ($ui.PSmall.IsChecked) { 'small' } elseif ($ui.PCustom.IsChecked) { 'custom' } else { 'x4k' }
     $config.rayTracing = [bool]$ui.Rt.IsChecked; $config.panel = [bool]$ui.Panel.IsChecked
     $config.log = [bool]$ui.Log.IsChecked; $config.safe = [bool]$ui.Safe.IsChecked
-    foreach ($k in 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'dlss', 'frameGen') { $config[$k] = Get-Choice $k }
+    foreach ($k in 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen') { $config[$k] = Get-Choice $k }
 }
 
 # What the choices come to: the sizes in effect, and the settings passed. A switch the fork's
@@ -2145,6 +2671,16 @@ function Get-Plan {
     if ($scaled -and $config.renderScale) { $scale = [double]::Parse($config.renderScale, $inv) } elseif ($upscaler -eq 7 -and -not $seriesS) { $scale = 1.0 }
     $w, $h = $output -split 'x'
     $limit = if ($config.windowMax -eq 'screen') { $screen } else { $config.windowMax }
+    # (The window is kept to the output's shape and never larger than the output: a window wider
+    # or taller than it stretched the picture. The largest one of the output's shape in the size
+    # chosen, at most the output itself.)
+    $chosen = $limit
+    if ("$limit" -match '^(\d+)x(\d+)$' -and [int]$w -gt 0 -and [int]$h -gt 0) {
+        $f = [math]::Min(1.0, [math]::Min([int]$matches[1] / [double][int]$w, [int]$matches[2] / [double][int]$h))
+        $limit = '{0}x{1}' -f [int][math]::Floor([int]$w * $f), [int][math]::Floor([int]$h * $f)
+    }
+    # (Ray tracing as it will run: chosen, and the fork has it. Without it the substitute light.)
+    $rt = [bool]$config.rayTracing -and ((-not $script:victory) -or ($script:starterHas -contains 'RayTracing') -or [bool]$script:knows.VICTORY_BVH_BUILDER)
     $more = [ordered]@{}
     $put = { param($name, $value) if ($script:knows[$name]) { $more[$name] = $value } }
     if ($output -ne $own) { & $put 'VICTORY_OUTPUT' $output }
@@ -2154,20 +2690,24 @@ function Get-Plan {
         # (To a program that takes the time between frames in microseconds, the same time in those;
         # to one that has both switches, both.)
         & $put 'VICTORY_FRAME_INTERVAL_MS' $config.frameInterval
-        & $put 'VICTORY_FRAME_INTERVAL_US' ([long][math]::Round([double]::Parse($config.frameInterval, $inv) * 1000)).ToString($inv)
+        # (No wait at all, 0 ms, is in microseconds the shortest such a program takes: 1000.)
+        & $put 'VICTORY_FRAME_INTERVAL_US' ([long][math]::Max(1000, [math]::Round([double]::Parse($config.frameInterval, $inv) * 1000))).ToString($inv)
     }
     $ours = $script:ours
     if (-not $ours -or $limit -ne '2560x1440') { & $put 'VICTORY_WINDOW_MAX' $limit }
     if (-not $ours) { & $put 'VICTORY_PANEL' $(if ($config.panel) { '1' } else { '0' }) } elseif (-not $config.panel) { & $put 'VICTORY_PANEL' '0' }
-    if (-not $config.rayTracing) {
-        if (-not $ours -or -not (Test-Same $config.ambient '0.8')) { & $put 'VICTORY_AMBIENT' $config.ambient }
+    # (The substitute light runs whenever ray tracing does not, and is always said, never 0; with ray
+    # tracing neither of its switches is given.)
+    if (-not $rt) {
+        $amb = $config.ambient; if (-not (Test-Number $amb 0.2 1)) { $amb = '0.8' }
+        & $put 'VICTORY_AMBIENT' $amb
         if (-not $ours -or -not (Test-Same $config.ambientAir '1.5')) { & $put 'VICTORY_AMBIENT_AIR' $config.ambientAir }
     }
-    @{ seriesS = $seriesS; own = $own; output = $output; upscaler = $upscaler; scaled = $scaled; window = $limit; more = $more
+    @{ seriesS = $seriesS; own = $own; output = $output; upscaler = $upscaler; scaled = $scaled; window = $limit; windowChosen = $chosen; more = $more
         sizes = (-not $script:victory) -or [bool]$script:knows.VICTORY_OUTPUT
         console = (-not $script:victory) -or ($script:starterHas -contains 'SeriesS') -or ($script:starterHas -contains 'Console') -or ($script:starter -eq 'direct' -and $script:verbHas.console)
-        dlss = $(if (Test-Row 'dlss') { $config.dlss } else { '' }); frameGen = $(if (Test-Row 'frameGen') { $config.frameGen } else { '' })
-        rayTracing = [bool]$config.rayTracing -and ((-not $script:victory) -or ($script:starterHas -contains 'RayTracing') -or [bool]$script:knows.VICTORY_BVH_BUILDER)
+        host = $(if (Test-Row 'hostUpscaler') { $config.hostUpscaler } else { '' }); dlss = $(if (Test-Row 'dlss') { $config.dlss } else { '' }); frameGen = $(if (Test-Row 'frameGen') { $config.frameGen } else { '' })
+        rayTracing = $rt
         drawn = ('{0}x{1}' -f [int][math]::Round([int]$w * $scale), [int][math]::Round([int]$h * $scale)) }
 }
 # Whether the fork's program is started in the way of `<program> play <game>` and takes its
@@ -2175,6 +2715,47 @@ function Get-Plan {
 # drops every VICTORY_* variable it is started with but those of its folders, and begins from a
 # set of its own: a switch that is only a variable never arrives.
 function Test-PlayStyle { $script:starter -eq 'direct' -and $script:verb -eq 'play' -and [bool]$script:verbHas.set }
+# The switches `$more` (by the upstream's names) as the runtime chosen is given them: to one of
+# larp's family by its own names, with the values it reads ($kinAs), and only those it has (all
+# of them to Palmline: Test-KinHas); to any other unchanged. A name that is not the upstream's (the
+# fork's own switches, a controls file) stays as it is.
+function Convert-Switches($more) {
+    if (-not $script:kin) { return $more }
+    $as = [ordered]@{}; $made = @{}
+    $put = { param($name, $value) $n = Get-KinName $name; if ($n -and (Test-KinHas $name)) { $as[$n] = "$value" }; if ($n) { $made[$n] = $true } }
+    $on = { param($name) $more.Contains($name) -and "$($more[$name])" -ne '0' -and "$($more[$name])" -ne 'off' -and "$($more[$name])" -ne '' }
+    foreach ($k in @($more.Keys)) {
+        $v = "$($more[$k])"
+        switch ("$k") {
+            { $_ -in 'VICTORY_DLSS', 'VICTORY_HOST_UPSCALER', 'VICTORY_UPSCALER' } {
+                # (What upscales: DLSS, another upscaler of the runtime's, or off; off too where one
+                # of the title's own two upscalers is chosen and none of the runtime's.)
+                $what = if (& $on 'VICTORY_DLSS') { 'dlss' } elseif (& $on 'VICTORY_HOST_UPSCALER') { "$($more['VICTORY_HOST_UPSCALER'])" } elseif ($more.Contains('VICTORY_HOST_UPSCALER') -or $more.Contains('VICTORY_UPSCALER')) { 'off' } else { '' }
+                if ($what -and -not $made.Contains((Get-KinName 'VICTORY_HOST_UPSCALER'))) { & $put 'VICTORY_HOST_UPSCALER' $what }
+                if ($k -eq 'VICTORY_UPSCALER') { & $put 'VICTORY_UPSCALER' $v }
+            }
+            'VICTORY_DLSS_MODE' { $s = $kinScale[$v.ToLowerInvariant().Replace(' ', '')]; if ($s) { & $put 'VICTORY_DLSS_MODE' $s } }
+            { $_ -in 'VICTORY_FRAMEGEN', 'VICTORY_FRAMEGEN_X' } {
+                if ((& $on 'VICTORY_FRAMEGEN') -and -not $made.Contains((Get-KinName 'VICTORY_FRAMEGEN'))) {
+                    $x = "$($more['VICTORY_FRAMEGEN_X'])"; if ($x -notmatch '^[234]$') { $x = '2' }
+                    & $put 'VICTORY_FRAMEGEN' "${x}x"
+                }
+            }
+            'VICTORY_FRAME_INTERVAL_MS' {
+                $ms = 0.0
+                if ([double]::TryParse($v, [Globalization.NumberStyles]::Float, $inv, [ref]$ms) -and $ms -ge 0) { & $put 'VICTORY_FRAME_INTERVAL_MS' $(if ($ms -eq 0) { '0' } else { ([int][math]::Round(1000 / $ms)).ToString($inv) }) }
+            }
+            'VICTORY_ADAPTER' { if (-not $more.Contains('VICTORY_D3D12_ADAPTER')) { & $put 'VICTORY_ADAPTER' $v } }
+            default {
+                if ("$k" -clike 'VICTORY_*' -and "$k" -notin 'VICTORY_CONFIG', 'VICTORY_GAME_DIR', 'VICTORY_CACHE_DIR', 'VICTORY_DATA_DIR') { if (Get-KinName $k) { & $put $k $v } }
+                else { $as[$k] = $more[$k] }
+            }
+        }
+    }
+    $as
+}
+# The name the runtime chosen reads the switch `$name` by (shown where a switch is named).
+function Get-SwitchName($name) { $k = Get-KinName $name; if ($k) { $k } else { "$name" } }
 # The line that starts the title, as PowerShell runs it: through the fork's own script where it
 # has one (with the parameters that script has), else the runtime itself with the settings as
 # variables of its process, or as `--set NAME=VALUE` behind its command where it is started in
@@ -2183,23 +2764,28 @@ function Test-PlayStyle { $script:starter -eq 'direct' -and $script:verb -eq 'pl
 # cuts a command line (Split-Arguments) and each piece is passed as the text it is (to a script,
 # a piece that is a parameter's name stays that: Get-ScriptArguments). Every other text that
 # goes into the line is put in single quotes the same way (Get-Quoted).
-function Get-StartCommand {
-    if (-not $script:victory) { return '' }
+# The switches a start gives the runtime (`more`, by the names its program reads them by, the
+# fork's own as typed last), what is said to its start script (`said`), and what is set before
+# the script (`pre`). A preparation step of a runtime of larp's family is given the same switches
+# (Get-StepSettings): it keeps what it makes under keys of them, and a start with other ones would
+# look in vain.
+function Get-StartSwitches {
     $plan = Get-Plan
     $more = [ordered]@{}; foreach ($k in $plan.more.Keys) { $more[$k] = $plan.more[$k] }
     $extra = Get-Switches
-    $table = { param($m) '@{ ' + (@($m.Keys | ForEach-Object { "$_ = $(Get-Quoted $m[$_])" }) -join '; ') + ' }' }
     $has = { param($name) $script:starterHas -contains $name }
-    $paths = Get-PathSettings
-    $a = (@($paths.Keys | ForEach-Object { "`$env:$_ = $(Get-Quoted $paths[$_])" }) -join '; ')
-    if ($a) { $a += '; ' }
     $script = $script:starter -ne 'direct'
-    $typed = @(Split-Arguments $script:fork.args)
+    $pre = ''
     # (The runtime's lines are read here while it runs, for the frame rates: no script is asked to
     # put them in a file of its own.)
     $said = ''
     if ($plan.rayTracing) { if ($script -and (& $has 'RayTracing')) { $said += ' -RayTracing' } else { $more.VICTORY_BVH_BUILDER = '1' } }
+    # (Palmline traces rays unless told not to: it is told so when ray tracing is not chosen.)
+    elseif ($script:kin -and -not $script) { $more.VICTORY_BVH_BUILDER = '0' }
     if ($script -and (& $has 'Dlss')) { $said += " -Dlss $(if ($plan.dlss) { $plan.dlss } else { 'off' })" }
+    # (A runtime of larp's family has several upscalers of its own and takes one by itself unless
+    # told: it is always told, off where none is chosen. The mode is the DLSS row's.)
+    elseif ($script:kin -and -not $script) { $more.VICTORY_HOST_UPSCALER = $(if ($plan.host) { $plan.host } else { 'off' }); if ($plan.host -and $plan.dlss) { $more.VICTORY_DLSS_MODE = $plan.dlss } }
     elseif ($plan.dlss) { $more.VICTORY_DLSS = '1'; $more.VICTORY_DLSS_MODE = $plan.dlss }
     if ($plan.frameGen) {
         if ($script -and (& $has 'FrameGen')) { $said += ' -FrameGen'; if (& $has 'FrameGenX') { $said += " -FrameGenX $($plan.frameGen)" } }
@@ -2214,8 +2800,45 @@ function Get-StartCommand {
     # (The pipelines the title makes are written down while it is played: a warm-up builds what
     # was written down. Asked of a program that has a warm-up or knows the switch, unless its own
     # start script sets it already; the fork's own switches below have the last word.)
-    if (($script:can.warm -or $script:knows.VICTORY_PIPELINE_BOOK) -and -not (Get-StarterSettings).Contains('VICTORY_PIPELINE_BOOK')) { $more.VICTORY_PIPELINE_BOOK = '1' }
+    # (Not to Palmline, which has no such switch: it always keeps its list of pipelines.)
+    if (($script:can.warm -or $script:knows.VICTORY_PIPELINE_BOOK) -and -not $script:kin -and -not (Get-StarterSettings).Contains('VICTORY_PIPELINE_BOOK')) { $more.VICTORY_PIPELINE_BOOK = '1' }
+    # (Palmline has no start script with -Safe: it is asked by a switch.)
+    if ($config.safe -and $script:kin -and -not $script) { $more.VICTORY_SAFE = '1' }
+    # (A runtime of larp's family is pointed by its start scripts at the files of DLSS and FSR in
+    # dlss\ and fsr\ beside its program: given so here too, where those folders are, its program
+    # has the name, and the variable is not set already.)
+    if ($script:kin) {
+        foreach ($p in 'DLSS', 'FSR') {
+            $dir = Join-Path (Split-Path $script:victory) $p.ToLowerInvariant(); $n = "$($script:kin)_$($p)_PATH"
+            if ($script:kinHas[$n] -and (Test-Path -LiteralPath $dir -PathType Container) -and -not [Environment]::GetEnvironmentVariable($n)) { $more[$n] = $dir }
+        }
+    }
+    # (The fork's keyboard and mouse bindings made on the Forks tab, once it has any: only to a
+    # program that reads such a file, by each name it reads it by (Set-Runtime). A fork's own script
+    # gets it as it gets the folders; the program itself as it gets the switches. What the fork's
+    # own switches say of it has the last word. launcher-forks.ps1, "Keyboard and mouse". A file
+    # whose name cannot be made is none.)
+    $controls = [ordered]@{}
+    $bindings = try { "$(Get-ControlsFile $script:forkKey)" } catch { '' }
+    if ($bindings -and (Test-Path -LiteralPath $bindings -PathType Leaf)) { foreach ($name in @($script:controlsNames | Where-Object { $_ })) { $controls["$($name)_CONTROLS_FILE"] = $bindings } }
+    foreach ($k in $controls.Keys) { if ($script) { if (-not $extra.Contains($k)) { $pre += "`$env:$k = $(Get-Quoted $controls[$k]); " } } else { $more[$k] = $controls[$k] } }
+    # (To Palmline by its own names: Convert-Switches. What the fork's own switches say stays as typed.)
+    $more = Convert-Switches $more
     foreach ($k in $extra.Keys) { $more[$k] = $extra[$k] }
+    @{ plan = $plan; more = $more; said = $said; pre = $pre }
+}
+function Get-StartCommand {
+    if (-not $script:victory) { return '' }
+    $sw = Get-StartSwitches
+    $plan = $sw.plan; $more = $sw.more; $said = $sw.said
+    $table = { param($m) '@{ ' + (@($m.Keys | ForEach-Object { "$_ = $(Get-Quoted $m[$_])" }) -join '; ') + ' }' }
+    $has = { param($name) $script:starterHas -contains $name }
+    $paths = Get-PathSettings
+    $a = (@($paths.Keys | ForEach-Object { "`$env:$_ = $(Get-Quoted $paths[$_])" }) -join '; ')
+    if ($a) { $a += '; ' }
+    $a += $sw.pre
+    $script = $script:starter -ne 'direct'
+    $typed = @(Split-Arguments $script:fork.args)
     if ($script) {
         $a += "& $(Get-Quoted $script:starterFile) -Exe $(Get-Quoted $config.exe)"
         # (The build that is there, where the script would take another by itself.)
@@ -2235,14 +2858,16 @@ function Get-StartCommand {
         if (-not $script:verb -or $script:verbHas.exe) { & $text $config.exe }
         if ($script:verbHas.execute) { & $own '--execute' }
         if ($plan.seriesS -and $script:verbHas.console) { & $own '--console'; & $own 'series-s' }
+        elseif ($script:verbHas.consoleX) { & $own '--console'; & $own 'series-x' }
         if (Test-PlayStyle) { foreach ($k in $more.Keys) { & $own '--set'; & $text "$k=$($more[$k])" } }
         else { foreach ($k in $more.Keys) { $a += "`$env:$k = $(Get-Quoted $more[$k]); " } }
         foreach ($piece in $typed) { & $text $piece }
         $a += "Set-Location -LiteralPath $(Get-Quoted $script:root); "
         # (Windows PowerShell passes a piece on wrongly that is empty, has a double quote in it, or
         # has a blank in it and a backslash at its end: with such a piece the program is started
-        # with its command line written out here, by Windows' own rules: Get-Argument.)
-        if (@($list | Where-Object { $_ -eq '' -or $_.Contains('"') -or ($_ -match '\s' -and $_.EndsWith('\')) }).Count) {
+        # with its command line written out here, by Windows' own rules: Get-Argument. A program
+        # without a console is started so too: run by & it would not pass its code on.)
+        if ($script:windowed -or @($list | Where-Object { $_ -eq '' -or $_.Contains('"') -or ($_ -match '\s' -and $_.EndsWith('\')) }).Count) {
             $line = @($list | ForEach-Object { Get-Argument $_ }) -join ' '
             $a += "`$p = [Diagnostics.Process]::Start((New-Object Diagnostics.ProcessStartInfo -Property @{ FileName = $(Get-Quoted $script:victory); Arguments = $(Get-Quoted $line); WorkingDirectory = $(Get-Quoted $script:root); UseShellExecute = `$false })); `$p.WaitForExit(); `$global:LASTEXITCODE = `$p.ExitCode"
         } else { $a += "& $(Get-Quoted $script:victory) $($shown -join ' ')".TrimEnd() }
@@ -2257,13 +2882,13 @@ function Get-StartLine($a) { "Set-Location -LiteralPath $(Get-Quoted $script:roo
 # The settings a session's frame rates are kept by: those that change what the title has to do.
 function Get-RunSet {
     $set = @{}
-    foreach ($k in 'profile', 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'rayTracing', 'panel', 'safe', 'ambient', 'ambientAir', 'dlss', 'frameGen', 'lossless', 'adapter') { $set[$k] = $config[$k] }
+    foreach ($k in 'profile', 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'rayTracing', 'panel', 'safe', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen', 'lossless', 'adapter') { $set[$k] = $config[$k] }
     $set.switches = (@("$($script:fork.args)".Trim(), "$($script:fork.switches)".Trim()) | Where-Object { $_ }) -join '  '; $set.log = $false
     $set
 }
 function Get-RunKey($set) {
     $lit = if ($set.rayTracing) { 'rt' } else { "$($set.ambient)/$($set.ambientAir)" }
-    @($set.profile, $set.output, $set.renderScale, $set.upscaler, $set.frameInterval, $lit, $(if ($set.safe) { 'safe' } else { '' }), $set.dlss, $set.frameGen, $set.switches) -join '|'
+    @($set.profile, $set.output, $set.renderScale, $set.upscaler, $set.frameInterval, $lit, $(if ($set.safe) { 'safe' } else { '' }), $(if ($set.hostUpscaler) { "$($set.hostUpscaler):$($set.dlss)" } else { $set.dlss }), $set.frameGen, $set.switches) -join '|'
 }
 # The summary of settings kept with a run, in the language shown now.
 function Get-SummaryOf($set) {
@@ -2282,12 +2907,14 @@ function Get-Summary {
         $parts += (& $x $plan.output), (T 'drawn' @(& $x $plan.drawn))
         $parts += $(if ($plan.upscaler -eq 7) { 'FidelityFX' } else { T 'sumUpscaler' })
     }
-    if ($plan.dlss) { $parts += T 'sumDlss' @((Get-ChipLabel 'dlss' $plan.dlss)) }
+    if ($plan.host) { $parts += T 'sumHost' @(((@((Get-ChipLabel 'hostUpscaler' $plan.host)) + @(if ($plan.dlss) { Get-ChipLabel 'dlss' $plan.dlss })) -join ' ')) }
+    elseif ($plan.dlss -and -not $script:kin) { $parts += T 'sumDlss' @((Get-ChipLabel 'dlss' $plan.dlss)) }
     if ($plan.frameGen) { $parts += T 'sumFg' @($plan.frameGen) }
     if ($config.lossless) { $parts += 'Lossless Scaling' }
     if ($config.pad) { $parts += T 'sumPad' }
     # (The title's own pace is said of the fork this was made in; another one may set its own.)
-    if ($config.frameInterval -and ((-not $script:victory) -or (Test-Row 'frameInterval'))) { $parts += T 'sumUpTo' @([int][math]::Round(1000 / [math]::Max(1.0, [double]::Parse($config.frameInterval, $inv)))) }
+    if ($config.frameInterval -and ((-not $script:victory) -or (Test-Row 'frameInterval')) -and (Test-Same $config.frameInterval '0')) { $parts += T 'sumUncapped' }
+    elseif ($config.frameInterval -and ((-not $script:victory) -or (Test-Row 'frameInterval'))) { $parts += T 'sumUpTo' @([int][math]::Round(1000 / [math]::Max(1.0, [double]::Parse($config.frameInterval, $inv)))) }
     elseif ((-not $script:victory) -or $script:ours) { $parts += T 'sum30' }
     if ((-not $script:victory) -or $script:knows.VICTORY_WINDOW_MAX) { $parts += T 'sumWindow' @(& $x $plan.window) }
     # (The light is said of a project that can be told about it.)
@@ -2318,11 +2945,15 @@ function Update-Form {
     else { Set-Row 'renderScale' $true $drawn }
     Set-Row 'upscaler' $true $(if ($config.upscaler -eq '7' -and $config.profile -eq 's' -and $plan.output -ne '1920x1080') { T 'noteFidelityS' } elseif ($config.upscaler) { '' } elseif ($plan.upscaler -eq 7) { T 'noteHereFidelity' } else { T 'noteHereOwn' })
     Set-Row 'frameInterval' $true ''
-    Set-Row 'windowMax' $true ''
+    Set-Row 'windowMax' $true $(if ($plan.window -ne $plan.windowChosen) { T 'noteWindowFit' @(& $x $plan.window) } else { '' })
     Set-Row 'dlss' $true ''
     Set-Row 'frameGen' $true ''
-    $lit = -not $config.rayTracing
-    Set-Row 'ambient' $lit $(if (-not $lit) { T 'noteNoRt' } elseif (Test-Same $config.ambient '0.8') { T 'noteAsBefore' } else { '' })
+    # (The light's rows say what runs: with ray tracing chosen but not to be had in this fork, the
+    # substitute light does, and they can be set.)
+    $lit = -not $plan.rayTracing
+    # (The box only says it: on without ray tracing, off with it; neither can be chosen.)
+    if ($ui.Lit) { $ui.Lit.IsChecked = $lit; $ui.Lit.IsEnabled = $false; $ui.Lit.Opacity = 0.75; $ui.Lit.Content = T 'lit'; $ui.Lit.Tag = $(if ($lit) { T 'litTagOn' } else { T 'litTagOff' }) }
+    Set-Row 'ambient' $lit $(if (-not $lit) { T 'noteNoRt' } elseif ($config.rayTracing) { T 'noteRtNotHere' } elseif (Test-Same $config.ambient '0.8') { T 'noteAsBefore' } else { '' })
     Set-Row 'ambientAir' $lit $(if (-not $lit) { T 'noteNoRt' } elseif (Test-Same $config.ambientAir '1.5') { T 'noteAsBefore' } else { '' })
     $ui.Summary.Text = Get-Summary
     $line = Get-StartCommand
@@ -2334,7 +2965,7 @@ function Update-Form {
     foreach ($n in 'PSmall', 'PCustom') { $ui[$n].IsEnabled = Test-Row 'output'; $ui[$n].Opacity = $(if ($ui[$n].IsEnabled) { 1 } else { 0.45 }) }
     $ui.PS.IsEnabled = [bool]$plan.console; $ui.PS.Opacity = $(if ($plan.console) { 1 } else { 0.45 })
     # (A switch the fork does not have is not offered.)
-    $can = @{ Safe = ($script:starterHas -contains 'Safe'); Rt = (($script:starterHas -contains 'RayTracing') -or [bool]$script:knows.VICTORY_BVH_BUILDER); Panel = [bool]$script:knows.VICTORY_PANEL }
+    $can = @{ Safe = ($script:starterHas -contains 'Safe') -or ($script:kin -and $script:starter -eq 'direct' -and (Test-KinHas 'VICTORY_SAFE')); Rt = (($script:starterHas -contains 'RayTracing') -or [bool]$script:knows.VICTORY_BVH_BUILDER); Panel = [bool]$script:knows.VICTORY_PANEL }
     foreach ($n in $can.Keys) {
         $on = $can[$n] -or -not $script:victory
         $ui[$n].IsEnabled = $on; $ui[$n].Opacity = $(if ($on) { 1 } else { 0.5 }); $ui[$n].ToolTip = $(if ($on) { $null } else { T 'noSwitch' })
@@ -2522,9 +3153,11 @@ function Get-StarterSettings {
 # in pipelines\ under its cache folder. Known only of a program that has that file's name in it
 # (Set-Runtime), and only where the launcher knows the cache folder: the one it gives a fork it
 # downloaded, or the one named by VICTORY_CACHE_DIR when the launcher was started. A folder of
-# the owner's own keeps its cache where its program does by itself: '' then.
+# the owner's own keeps its cache where its program does by itself: '' then. Of Palmline ''
+# too, so that its warm-up is taken to have work: it brings a map of pipelines of its own and
+# always keeps its list, so its warm-up always has some.
 function Get-PipelineBook {
-    if (-not $script:victory -or -not $script:keepsBook) { return '' }
+    if (-not $script:victory -or -not $script:keepsBook -or $script:kin) { return '' }
     $cache = "$((Get-PathSettings).VICTORY_CACHE_DIR)"
     # (A program of another name is told its cache folder by a name of its own: that one first.)
     foreach ($name in @($script:folderNames | Where-Object { $_ -and $_ -ne 'VICTORY' })) { if (-not $cache) { $cache = "$($script:folderWas["${name}_CACHE_DIR"])".Trim() } }
@@ -2755,6 +3388,13 @@ function Show-Ready {
     # Folded: only what is still to be done or looked at (●, ⚠, ✗), or that all is ready.
     $need = @($lines | Where-Object { "$_" -match '^[●⚠✗]' })
     $ui.Ready.Text = if ($config.readyOpen) { $lines -join "`n" } elseif ($need.Count) { $need -join "`n" } else { T 'readyAll' }
+    # (The first tab's part "Play" says it too, with what Start does about it; and where the fork in
+    # use is another one now, what it says of the saves and of playing is read anew.)
+    if ($ui.PlayReady) {
+        Show-PlayReady $need
+        $for = "$($script:forkKey)|$($script:root)"
+        if ($for -ne "$($script:playFor)") { $script:playFor = $for; Show-PlayMain }
+    }
     if ($ui.ReadyMore) { $ui.ReadyMore.Text = T $(if ($config.readyOpen) { 'readyLess' } else { 'readyMore' }) }
     Show-Game
     Show-Guide
@@ -2889,6 +3529,20 @@ namespace VIctoryLauncher
         public static bool End(IntPtr job) { return job != IntPtr.Zero && TerminateJobObject(job, 1); }
 
         public static void Close(IntPtr job) { if (job != IntPtr.Zero) CloseHandle(job); }
+
+        // The most memory all processes of the job together had committed at one time, in bytes
+        // (PeakJobMemoryUsed, the last value of JobObjectExtendedLimitInformation: Windows counts
+        // it for a job with or without a limit, and still says it when the processes are gone);
+        // 0 where Windows does not say.
+        public static long Peak(IntPtr job)
+        {
+            if (job == IntPtr.Zero) return 0;
+            // (The structure has 144 bytes in a program of 64 bits and 112 in one of 32.)
+            int length = IntPtr.Size == 8 ? 144 : 112;
+            IntPtr info = Marshal.AllocHGlobal(length);
+            try { return QueryInformationJobObject(job, 9, info, length, IntPtr.Zero) ? (long)Marshal.ReadIntPtr(info, length - IntPtr.Size) : 0; }
+            finally { Marshal.FreeHGlobal(info); }
+        }
 
         // When a process began (0 where Windows does not say), read through `handle`.
         static long Began(IntPtr handle)
@@ -3035,7 +3689,7 @@ function Stop-SessionNow($x) {
 }
 # "end it" under the start button. The session started here is ended as Stop-Session does it,
 # after a question that says so. A runtime that runs and was not started here (found by the
-# fork's own name and victory.exe: started by hand, or left by a window of the launcher that is
+# fork's own name, victory.exe and palmline.exe: started by hand, or left by a window of the launcher that is
 # closed) is not the launcher's: it is ended only by this question, which says that it is not,
 # and at once, since the launcher has no session of it to ask.
 function Stop-Runtime {
@@ -3051,7 +3705,7 @@ function Stop-Runtime {
         Show-Start
         return
     }
-    $names = @(@('victory', "$($script:procName)") | Where-Object { $_ } | Select-Object -Unique)
+    $names = @(@('victory', 'palmline', 'larp', "$($script:procName)") | Where-Object { $_ } | Select-Object -Unique)
     $found = @(Get-Process -Name $names -ErrorAction SilentlyContinue | ForEach-Object { @{ name = "$($_.ProcessName)"; id = $_.Id; began = $(try { $_.StartTime } catch { $null }); memory = $_.WorkingSet64 } })
     if (-not $found.Count) { Show-Start; return }
     $said = @($found | ForEach-Object { T 'endOne' @("$($_.name).exe", $_.id, $(if ($_.began) { $_.began.ToString((T 'date')) } else { '?' }), ($_.memory / 1GB)) }) -join "`n"
@@ -3103,9 +3757,224 @@ function Get-SessionFigures($readings) {
     for ($i = 0; $i -lt $few; $i++) { $sum += $sorted[$i] }
     @{ median = [math]::Round($median, 1); low = [math]::Round($sum / $few, 1); worst = [math]::Round($sorted[0], 1); count = $n }
 }
+# ---- A session's figures without its warm-up ----
+# The figures above count every reading, and the first part of a session is not how the title
+# runs: the game loads, and the runtime makes its shaders and pipelines. In the two logs of real
+# sessions looked at for this (two forks of this family on two PCs, 2026-11-30, nine and twelve
+# minutes long) the runtime bound 1,813 and 2,187 pipelines for the first time between 60 and 90
+# seconds after its first frame rate and some 650 more in the minute after that; from 150 seconds
+# on it was between none and some three hundred in any half minute. The frame rates of those 150
+# seconds went from 0.9 to 30 and back. So the warm-up is a fixed span: the `$script:warmSeconds`
+# after the first reading, by the session's clock, and a reading counts from then on. (Not "until
+# the frame rate first held near the session's median": one of the two sessions began with a
+# minute of videos at a steady 30, before any of that.)
+# Of the readings after it:
+#   the 1 % low     the mean of the worst hundredth of them, where there are `$script:steadyNeed`
+#                   or more (of fewer, a hundredth is no reading);
+#   held 5 s        the lowest frame rate the session did not get above for `$script:heldSeconds`
+#                   seconds on end: of every run of readings from one to the first that was read
+#                   that much later, the best is taken, and of these the worst. One bad reading
+#                   between good ones is not in it; a dip that lasts is.
+# These runtimes say a frame rate every five seconds, each time that of the last second
+# (crates/victory-gpu/src/host.rs: the meter counts by the second and writes its lines when five
+# have passed), so a run is two readings here, and a hundred readings are some nine minutes; a
+# fork that says one every second gives runs of six. When a reading was read is kept beside it
+# (`times`, Step-Session: the window's timer looks four times a second).
+# `warm`: the span; `count`: the readings after it (0: the session was over before it was);
+# `low1` and `held`: the two, each to one decimal, $null where there are too few readings for it.
+# ($null where no readings or no times were kept.)
+$script:warmSeconds = 150; $script:steadyNeed = 100; $script:heldSeconds = 5
+function Get-SteadyFigures($readings, $times) {
+    if ($null -eq $readings -or $null -eq $times) { return $null }
+    $all = if ($readings -is [Collections.Generic.List[double]]) { $readings.ToArray() } else { [double[]]@($readings) }
+    $at = if ($times -is [Collections.Generic.List[double]]) { $times.ToArray() } else { [double[]]@($times) }
+    $n = [math]::Min($all.Count, $at.Count)
+    if (-not $n) { return $null }
+    $from = 0; $end = $at[0] + $script:warmSeconds
+    while ($from -lt $n -and $at[$from] -lt $end) { $from++ }
+    $steady = @{ warm = [int]$script:warmSeconds; count = $n - $from; low1 = $null; held = $null }
+    if ($steady.count -ge $script:steadyNeed) {
+        $sorted = New-Object double[] $steady.count
+        [array]::Copy($all, $from, $sorted, 0, $steady.count); [array]::Sort($sorted)
+        $few = [int][math]::Floor($steady.count / 100); $sum = 0.0
+        for ($i = 0; $i -lt $few; $i++) { $sum += $sorted[$i] }
+        $steady.low1 = [math]::Round($sum / $few, 1)
+    }
+    # (`$to`: the first reading read `$script:heldSeconds` or more after reading `$i`. It never goes back.)
+    $to = $from; $least = $null
+    for ($i = $from; $i -lt $n; $i++) {
+        if ($to -lt $i) { $to = $i }
+        while ($to -lt $n -and $at[$to] - $at[$i] -lt $script:heldSeconds) { $to++ }
+        if ($to -ge $n) { break }
+        $best = $all[$i]
+        for ($k = $i + 1; $k -le $to; $k++) { if ($all[$k] -gt $best) { $best = $all[$k] } }
+        if ($null -eq $least -or $best -lt $least) { $least = $best }
+    }
+    if ($null -ne $least) { $steady.held = [math]::Round($least, 1) }
+    $steady
+}
+# The mean frame rate of the readings after that same warm-up, to one decimal ($null where none
+# was read after it, or where no readings or no times were kept). Kept with the session as the
+# twenty-first value of its entry: the first tab's average of the save played (launcher-history.ps1,
+# Get-PlayFigures) is that of the steady part.
+function Get-SteadyMean($readings, $times) {
+    if ($null -eq $readings -or $null -eq $times) { return $null }
+    $all = if ($readings -is [Collections.Generic.List[double]]) { $readings.ToArray() } else { [double[]]@($readings) }
+    $at = if ($times -is [Collections.Generic.List[double]]) { $times.ToArray() } else { [double[]]@($times) }
+    $n = [math]::Min($all.Count, $at.Count)
+    if (-not $n) { return $null }
+    $end = $at[0] + $script:warmSeconds; $sum = 0.0; $count = 0
+    for ($i = 0; $i -lt $n; $i++) { if ($at[$i] -ge $end) { $sum += $all[$i]; $count++ } }
+    if (-not $count) { return $null }
+    [math]::Round($sum / $count, 1)
+}
+# ---- A session's peaks of memory ----
+# Of the PC's memory: what all the session's processes together had committed at most ("private
+# bytes": what Windows has promised them, in memory or paged out; the runtime's own panel calls
+# the same its RAM). Windows counts that for the session's job by itself, between any two looks
+# too, and the job is asked once, at the session's end (VIctoryLauncher.Session, Peak). Only
+# where the session has no job is it read from its processes, summed, with each look of the
+# memory guard (once a second: Step-Peaks).
+# Of the graphics card's memory: only what somebody says, never a guess. A runtime of this family
+# names in its own lines how much of the card's own memory the system counts as in use by it
+# (DXGI's QueryVideoMemoryInfo): `$script:videoSaid` has the wording of each such line and where
+# it is from, and Step-Session keeps the highest figure of them (`said`, MB). VIctory-RT writes
+# such a line only at its start and when the system changes the budget, so that alone may be
+# well under the true peak. Beside it Windows keeps a counter of each process's dedicated video
+# memory, the one Task Manager shows ("GPU Process Memory", "Dedicated Usage"; no rights are
+# needed for it), and the guard's look reads it for the session's processes (`seen`, bytes).
+# Tried on a PC with a runtime at work: read through .NET's PerformanceCounterCategory a look
+# took 0.3 to 0.7 ms and moved with the runtime, 17 GB of the 20 GB the card had in use in all;
+# but the first look of a process took 0.5, 2 and near 7 seconds, so that one is made beside the
+# window (`$script:gpuWork`, a runspace as the firewall look's), and the guard reads once it is
+# there. (Get-Counter took a second every time: not used.) The figure said is the higher of the
+# two, with who said it; where neither said anything there is none.
+$script:videoSaid = @(
+    # crates/victory-gpu/src/host.rs, log_video_memory (VIctory-RT, foxhound, VIctory-NVIDIA):
+    # "video memory as the system counts it, <when>: the card's own: budget <n> MB, in use <n> MB, ..."
+    @{ words = 'video memory as the system counts it'; pattern = 'the card''s own: budget \d{1,9} MB, in use (\d{1,9}) MB' }
+    # The same file, video_memory (the same three): "the system changed the budget of the card's
+    # memory from <n> MB to <n> MB (frame <n>); at the last look <n> MB of the card's and <n> MB
+    # of the PC's shared memory were in use"
+    @{ words = 'changed the budget of the card''s memory'; pattern = 'at the last look (\d{1,9}) MB of the card''s' }
+    # The same file, beside the frame-rate line (foxhound, VIctory-NVIDIA; every five seconds):
+    # "the texture queue's room: <n> MB in use - <n> MB free in texture blocks + ..."
+    @{ words = 'the texture queue''s room'; pattern = 'the texture queue''s room: (\d{1,9}) MB in use' }
+)
+# The MB of the card's own memory in use that a line of the runtime names; $null where it names none.
+function Get-VideoMemorySaid($line) {
+    $text = "$line"
+    foreach ($form in $script:videoSaid) {
+        if ($text.IndexOf($form.words, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and $text -match $form.pattern) { return [double]::Parse($matches[1], $inv) }
+    }
+    $null
+}
+# Windows' counter, made beside the window when a session first needs it, and once in a window's
+# life: $null while it is not there yet, and for good where Windows has none or does not answer.
+$script:gpuWork = {
+    try { $counter = New-Object Diagnostics.PerformanceCounterCategory 'GPU Process Memory'; [void]$counter.ReadCategory(); $counter } catch { }
+}
+$script:gpuCounter = $null; $script:gpuLook = $null; $script:gpuTried = $false
+function Get-GpuCounter {
+    if ($script:gpuCounter) { return $script:gpuCounter }
+    $l = $script:gpuLook
+    if ($l) {
+        if (-not $l.handle.IsCompleted) { return $null }
+        $script:gpuLook = $null
+        try { $script:gpuCounter = @($l.shell.EndInvoke($l.handle)) | Where-Object { $_ -is [Diagnostics.PerformanceCounterCategory] } | Select-Object -Last 1 } catch { } finally { $l.shell.Dispose() }
+        return $script:gpuCounter
+    }
+    if ($script:gpuTried) { return $null }
+    $script:gpuTried = $true
+    try {
+        $shell = [powershell]::Create()
+        [void]$shell.AddScript($script:gpuWork.ToString())
+        $script:gpuLook = @{ shell = $shell; handle = $shell.BeginInvoke() }
+    } catch { }
+    $null
+}
+# The bytes of dedicated video memory the counter shows now for the processes `$ids`, on all
+# cards together; $null where it shows none of them. (A process is there once for each card it
+# uses: "pid_<number>_luid_<card>_phys_0".)
+function Get-GpuDedicated($counter, $ids) {
+    try {
+        $all = $counter.ReadCategory()['Dedicated Usage']
+        if (-not $all) { return $null }
+        $sum = 0.0; $any = $false
+        foreach ($name in @($all.Keys)) {
+            if ("$name" -match '^pid_(\d{1,9})_' -and $ids -contains [int]$matches[1]) { $sum += [double]$all[$name].RawValue; $any = $true }
+        }
+        if ($any) { $sum } else { $null }
+    } catch { $null }
+}
+# What the processes `$ids` have committed now, in bytes, summed.
+function Get-PrivateBytes($ids) {
+    $sum = 0.0
+    foreach ($id in $ids) { try { $one = [Diagnostics.Process]::GetProcessById([int]$id); $sum += [double]$one.PrivateMemorySize64; $one.Dispose() } catch { } }
+    $sum
+}
+# One look at what the session's processes hold (each look of the memory guard, once a second):
+# the highest so far is kept with the session (`peak`).
+function Step-Peaks($x) {
+    $counter = Get-GpuCounter
+    $job = $x.job -is [IntPtr] -and $x.job -ne [IntPtr]::Zero
+    if ($job -and -not $counter) { return }
+    $ids = @(Get-SessionProcesses $x)
+    if (-not $ids.Count) { return }
+    if (-not $job) { $now = Get-PrivateBytes $ids; if ($now -gt [double]$x.peak.ram) { $x.peak.ram = $now } }
+    if ($counter) { $now = Get-GpuDedicated $counter $ids; if ($null -ne $now -and $now -gt [double]$x.peak.seen) { $x.peak.seen = $now } }
+}
+# The session's two peaks at its end, in whole MB: `ram` and `vram` ($null where there is no
+# figure: never 0), and who said the latter (`source`: 'runtime', 'windows' or '').
+function Get-SessionPeaks($x) {
+    $ram = [double]$x.peak.ram
+    if ($x.job -is [IntPtr] -and $x.job -ne [IntPtr]::Zero -and (Test-SessionType)) { try { $ram = [math]::Max($ram, [double][VIctoryLauncher.Session]::Peak($x.job)) } catch { } }
+    $said = [double]$x.peak.said * 1MB; $seen = [double]$x.peak.seen
+    $vram = [math]::Max($said, $seen)
+    $whole = { param($bytes) if ($bytes -gt 0) { [math]::Max(1, [int][math]::Round($bytes / 1MB)) } }
+    @{ ram = (& $whole $ram); vram = (& $whole $vram); source = $(if ($vram -le 0) { '' } elseif ($said -ge $seen) { 'runtime' } else { 'windows' }) }
+}
+# What a session's entry in the history holds behind its cause, seven values: the warm-up's
+# seconds, the readings after it, the 1 % low and the frame rate held (Get-SteadyFigures), the
+# peaks of RAM and VRAM in MB and who said the latter (`$peaks`: Get-SessionPeaks). A place is
+# '' where there is no figure for it.
+function Get-SessionMore($x, $peaks) {
+    $steady = Get-SteadyFigures $x.readings $x.times
+    $or = { param($value) if ($null -ne $value) { $value } else { '' } }
+    $more = if ($steady) { @($steady.warm, $steady.count, (& $or $steady.low1), (& $or $steady.held)) } else { @('', '', '', '') }
+    $more + @((& $or $peaks.ram), (& $or $peaks.vram), "$($peaks.source)")
+}
+# How each of a session's figures is counted, for whoever points at them: three paragraphs.
+function Get-FiguresTip { @((T 'figuresTipAll'), (T 'figuresTipSteady' @($script:warmSeconds, $script:steadyNeed, $script:heldSeconds)), (T 'figuresTipPeaks')) -join "`n`n" }
+# So many MB as they are said: in GB from 1,000 on.
+function Format-Memory($mb) { if ([double]$mb -ge 1000) { T 'memGb' @([double]$mb / 1024) } else { T 'memMb' @([double]$mb) } }
+# Those seven values as two lines: `steady` (the figures without the warm-up, or that the session
+# was too short for them) and `peaks`; each '' where the values say nothing of it. Read with
+# care: a file written by hand, or by a launcher that keeps more, may hold anything there.
+function Get-FiguresMore($values) {
+    $v = @($values); $said = @{ steady = ''; peaks = '' }
+    if ($v.Count -lt 7) { return $said }
+    $number = { param($value, $most) $one = 0.0; if ("$value" -and [double]::TryParse("$value", [Globalization.NumberStyles]::Float, $inv, [ref]$one) -and $one -ge 0 -and $one -le $most) { $one } }
+    $warm = & $number $v[0] 86400; $count = & $number $v[1] 1e9
+    if ($warm -gt 0 -and $null -ne $count) {
+        $low = & $number $v[2] 1e9; $held = & $number $v[3] 1e9
+        $said.steady = (T 'steadyHead' @($warm)) + ': ' + $(if ($count -lt 1) { T 'steadyShort' } else {
+            $(if ($null -ne $low) { T 'steadyLow' @($low) } else { T 'steadyLowFew' @($count, $script:steadyNeed) }) + '  ·  ' + $(if ($null -ne $held) { T 'steadyHeld' @($script:heldSeconds, $held) } else { T 'steadyHeldNone' @($script:heldSeconds) }) })
+    }
+    $ram = & $number $v[4] 1e9; $vram = & $number $v[5] 1e9
+    $by = if ("$($v[6])" -cin 'runtime', 'windows') { "$($v[6])" } else { '' }
+    $video = $vram -gt 0 -and $by
+    if ($said.steady -or $ram -gt 0 -or $video) {
+        $said.peaks = (T 'peakHead') + ': ' + $(if ($ram -gt 0) { T 'peakRam' @((Format-Memory $ram)) } else { T 'peakRamNone' }) + '  ·  ' + $(if ($video) { T 'peakVram' @((Format-Memory $vram), (T "peakBy_$by")) } else { T 'peakVramNone' })
+    }
+    $said
+}
 # The title, started with the fork and the settings chosen. Its lines go to two files that are
 # read while it runs: every frame rate the runtime says is a reading of this fork with these
-# settings.
+# settings. Of its other lines the last `$script:tailMost` are kept while it runs (no more signs
+# of a line than `$script:tailWide`): at its end they are looked through for why it ended
+# (launcher-history.ps1, Get-SessionCause).
+$script:tailMost = 200; $script:tailWide = 2000
 $script:session = $null
 function Start-Title {
     Update-Form; Save-Config
@@ -3115,6 +3984,10 @@ function Start-Title {
     # (Its program, where the launcher installed or built it: still the file it was then? If not,
     # that is said and asked about first: launcher-forks.ps1.)
     if (-not (Confirm-Program)) { return }
+    # (A fork whose entry in the launcher's list names a need for Resizable BAR: where the PC check
+    # found that off, or could not find out, one line says so. Only said: the start goes on
+    # whatever it is. launcher-pc.ps1.)
+    if ($script:knownOf.Count) { $line = Get-BarStartLine; if ($line) { Say $line } }
     # (The add-on for PlayStation pads, if it is turned on: laid beside that program where that is
     # right, and said in one line. Whatever comes of it, the start goes on. launcher-update.ps1.)
     if ($config.pad) { Set-Pad }
@@ -3162,21 +4035,50 @@ function Start-Title {
         watch = [Diagnostics.Stopwatch]::StartNew(); guardAt = 0; guard = @{ ram = $false; commit = $false; low = 0; acted = $false }; memory = $null; stoppedBy = ''; own = (-not $config.save)
         # (Every frame rate it says, for the figures beyond the mean; and for the freeze watch the
         # lines it is to look at, the times of the long submissions, and until when it has spoken.)
-        readings = (New-Object Collections.Generic.List[double]); heard = @(); stall = @{ times = @(); until = 0.0 } }
+        readings = (New-Object Collections.Generic.List[double]); heard = @(); stall = @{ times = @(); until = 0.0 }
+        # (When each of those frame rates was read, for the figures without the warm-up. And the most
+        # memory seen of it: `ram` and `seen` in bytes, by the guard's looks; `said` in MB, by its own lines.)
+        times = (New-Object Collections.Generic.List[double]); peak = @{ ram = 0.0; said = 0.0; seen = 0.0 }
+        # (For what is said of its end: its last lines, and its program where that is there now.)
+        tail = (New-Object Collections.Generic.Queue[string]); program = $(if ("$($script:victory)" -and (Test-Path -LiteralPath $script:victory -PathType Leaf)) { "$($script:victory)" } else { '' })
+        # (Of a program without a console: where a log of its own would be, Read-OwnLog.)
+        ownLog = $(if ($script:windowed -and "$($script:victory)") { @{ dir = (Join-Path (Split-Path $script:victory) 'logs'); name = "$($script:procName)-"; file = ''; at = @{ seen = 0; rest = '' }; lookedAt = -10.0 } }) }
     Show-Start
+}
+# The lines a program without a console wrote into a log of its own since the last look: Palmline
+# writes logs\palmline-<date>-<time>.log beside itself where it is handed no place for its output.
+# The newest such log begun since the session's start is the session's. It is looked for every two
+# seconds until there is one, and once more at the end; a program that writes to the launcher
+# makes none, so nothing is read twice.
+function Read-OwnLog($x, [bool]$ended) {
+    $o = $x.ownLog
+    if (-not $o) { return @() }
+    if (-not $o.file) {
+        $now = [double]$x.watch.Elapsed.TotalSeconds
+        if (-not $ended -and $now - [double]$o.lookedAt -lt 2) { return @() }
+        $o.lookedAt = $now
+        $since = $x.began.ToUniversalTime().AddSeconds(-2)
+        $found = @(Get-ChildItem -LiteralPath $o.dir -File -Filter "$($o.name)*.log" -ErrorAction SilentlyContinue | Where-Object { $_.CreationTimeUtc -ge $since } | Sort-Object CreationTimeUtc -Descending) | Select-Object -First 1
+        if (-not $found) { return @() }
+        $o.file = $found.FullName
+    }
+    @(Read-Lines $o.file $o.at)
 }
 # One look at what the title said: frame rates to the readings, its first other lines to the box.
 function Step-Session {
     $x = $script:session
     if (-not $x) { return }
     $ended = $x.process.HasExited
-    foreach ($line in @(Read-Lines $x.log $x.at) + @(Read-Lines "$($x.log).err" $x.atErr)) {
+    # (And what a program without a console wrote into a log of its own: Read-OwnLog.)
+    $own = @(if ($x.ownLog) { Read-OwnLog $x $ended })
+    foreach ($line in @(Read-Lines $x.log $x.at) + @(Read-Lines "$($x.log).err" $x.atErr) + $own) {
         if ($line -match '(\d+(?:\.\d+)?) fps, \d+(?:\.\d+)? ms/frame') {
             $fps = [double]::Parse($matches[1], $inv)
             if ($null -eq $x.firstAt) { $x.firstAt = [double]$x.watch.Elapsed.TotalSeconds; $x.first = Get-Date }
             $x.samples++; $x.sum += $fps; $x.last = $fps
             # (Kept for the session's figures, Get-SessionFigures: no more of them than a session of days says.)
-            if ($null -ne $x.readings -and $x.readings.Count -lt $script:readingsMost) { $x.readings.Add($fps) }
+            # (And when it was read, by the session's clock: Get-SteadyFigures.)
+            if ($null -ne $x.readings -and $x.readings.Count -lt $script:readingsMost) { $x.readings.Add($fps); if ($null -ne $x.times) { $x.times.Add([double]$x.watch.Elapsed.TotalSeconds) } }
             $f = $x.fork
             $f.samples = [int]$f.samples + 1; $f.mean = [double]$f.mean + ($fps - [double]$f.mean) / $f.samples; $f.last = $fps
             $run = $f.runs[$x.run]
@@ -3189,6 +4091,10 @@ function Step-Session {
             if ($plain -match '^\s*\d{4}-\d\d-\d\dT\d\d:') { $x.runtimeSpoke = $true }
             # (A line of a submission that took long is the freeze watch's to look at: Step-Stall.)
             if ($plain.IndexOf('slow host submission', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $x.heard = @($x.heard) + $plain }
+            # (A line that names how much of the card's memory is in use: the most so far is kept.)
+            if ($null -ne $x.peak) { $named = Get-VideoMemorySaid $plain; if ($null -ne $named -and $named -gt [double]$x.peak.said) { $x.peak.said = $named } }
+            # (And every line is kept for a while, for what is said of the session's end.)
+            if ($null -ne $x.tail) { $x.tail.Enqueue($plain.Substring(0, [math]::Min($script:tailWide, $plain.Length))); if ($x.tail.Count -gt $script:tailMost) { [void]$x.tail.Dequeue() } }
             if (-not $x.runtimeSpoke -and $script:starter -ne 'direct' -and $plain.Trim() -and $x.told -lt 12) {
                 $x.told++
                 Say (T 'starterSays' @("scripts\$($script:starter).ps1", $plain.Trim().Substring(0, [math]::Min(220, $plain.Trim().Length))))
@@ -3225,6 +4131,8 @@ function Complete-Session {
         $left = @(Get-SessionProcesses $x | Where-Object { $_ -ne $x.process.Id })
         if ($left.Count) { $unseen = @(Get-Process -Id $left -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -ne 'conhost' } | ForEach-Object { "$($_.ProcessName).exe" } | Select-Object -Unique) }
     }
+    # (The most memory it had taken, asked of the job while it is still held: Get-SessionPeaks.)
+    $peaks = if ($null -ne $x.peak) { Get-SessionPeaks $x }
     # (The job is let go of: what still runs in it, runs on.)
     if ($x.job -is [IntPtr] -and $x.job -ne [IntPtr]::Zero) { try { [VIctoryLauncher.Session]::Close($x.job) } catch { }; $x.job = [IntPtr]::Zero }
     # (By the session's own clock, not the computer's time.)
@@ -3233,6 +4141,15 @@ function Complete-Session {
     # runtime was ended here): kept with the session, and said if it is not 0.
     $code = ''
     if ($x.process.HasExited -and -not $x.stopped) { try { $code = [int]$x.process.ExitCode } catch { } }
+    # Why it ended, where its last lines, its code or its end here say something known
+    # (launcher-history.ps1, Get-SessionCause): kept with the session as the last value of its
+    # entry, and said in one line under its code. It is only said: nothing is done about it.
+    # (Not of a session whose program runs on unseen: that one has not ended.)
+    $cause = $null
+    if ($null -ne $x.tail -and -not $unseen.Count) {
+        $gone = [bool]("$($x.program)" -and -not (Test-Path -LiteralPath $x.program -PathType Leaf))
+        $cause = Get-SessionCause $x.tail.ToArray() $code "$($x.stoppedBy)" ($null -ne $x.firstAt) $gone
+    }
     if ($null -ne $x.firstAt) {
         # (The time counts from the first frame rate said: what comes before is start-up. A time of
         # more than a day is said and kept with the entry, but added to no total: Test-SessionTime.)
@@ -3257,18 +4174,40 @@ function Complete-Session {
             # (With the fork and with these settings: those of the session played last.)
             foreach ($kept in @($x.fork, $run)) { if ($kept) { $kept.lastMedian = $figures.median; $kept.lastLow = $figures.low; $kept.lastWorst = $figures.worst } }
         }
+        # (Under that line two more: the low figures without the warm-up, and the peaks of memory.
+        # Kept with the fork too, as those of the session played last.)
+        $more = @(if ($peaks) { Get-SessionMore $x $peaks })
+        if ($more.Count) {
+            $two = Get-FiguresMore $more
+            foreach ($line in $two.steady, $two.peaks) { if ($line) { Say $line } }
+            $x.fork.lastMore = $more
+        }
+        # (The cause's key is the thirteenth value, wherever there is one: the four places of the
+        # figures stay empty before it where no readings were kept, so that no value moves.)
+        if ($cause) { while ($values.Count -lt 12) { $values += '' }; $values += "$($cause.key)" }
+        # (And behind the cause's place stand those seven values, the fourteenth to the twentieth:
+        # the places before them stay empty where there is no cause or no figure, in the same way.)
+        if ($more.Count) { while ($values.Count -lt 13) { $values += '' }; $values += $more }
+        # (The twenty-first: the mean frame rate without the warm-up, Get-SteadyMean, where there is
+        # one; the places before it stay empty where there is nothing for them, as above.)
+        $calm = Get-SteadyMean $x.readings $x.times
+        if ($null -ne $calm) { while ($values.Count -lt 20) { $values += '' }; $values += $calm }
         Add-History 'session' 'hSession' $values $x.set
     }
     elseif ($unseen.Count) { Say (T 'sessionUnseen' @($unseen -join ', ')); Add-History 'session' 'hSessionUnseen' @($x.name, ($unseen -join ', '), "$($x.title)") }
-    else { Say (T 'sessionEndNone' @((Format-Time $whole))); Add-History 'session' 'hSessionNone' @($x.name, $whole, $code, "$($x.stoppedBy)") }
+    # (Of a session that said no frame rate the cause's key is the fifth value.)
+    else { Say (T 'sessionEndNone' @((Format-Time $whole))); Add-History 'session' 'hSessionNone' (@($x.name, $whole, $code, "$($x.stoppedBy)") + @(if ($cause) { "$($cause.key)" })) }
     Show-Memory; Show-Game
     # (Where the fork kept its own data in this session is remembered for the saves' backup.)
     if ($x.own) { Find-ForkData $x.fork $x.began }
+    # (The first tab's part "Play": the time and the frame rate with this session, and how far the save is now.)
+    if ($ui.PlaySave) { Show-PlayMain }
     if ("$code" -and $code -ne 0) { Say (T 'sessionFailed' @((Get-Exit $code).text)) }
+    if ($cause) { Say "⚠ $(T $cause.key)" }
     if ($x.keep -and $x.process.HasExited) {
         try {
             $kept = Join-Path $state ('logs\{0}-{1}.log' -f ($x.name -replace '[^A-Za-z0-9_.-]+', '-'), $x.began.ToString('yyyyMMdd-HHmm'))
-            Get-Content -LiteralPath "$($x.log).err", $x.log -ErrorAction SilentlyContinue | Set-Content -LiteralPath $kept -Encoding utf8
+            Get-Content -LiteralPath (@("$($x.log).err", $x.log) + @(if ($x.ownLog -and $x.ownLog.file) { $x.ownLog.file })) -ErrorAction SilentlyContinue | Set-Content -LiteralPath $kept -Encoding utf8
             Say (T 'sessionLog' @($kept))
         } catch { }
     }
@@ -3450,6 +4389,8 @@ function Step-Guard($x) {
     Step-Stall $x
     if ($x.watch.ElapsedMilliseconds -lt $x.guardAt) { return }
     $x.guardAt = $x.watch.ElapsedMilliseconds + 1000
+    # (With the same look: what the session's own processes hold, for its peaks.)
+    if ($null -ne $x.peak) { Step-Peaks $x }
     $now = Get-Memory
     if (-not $now) { return }
     $x.memory = $now
@@ -3475,9 +4416,11 @@ $script:stepNo = 0; $script:stepsAll = 0
 # where it is to go (the part done, a few times a second), and the bar glides there; the piece
 # of a step of unknown length runs through evenly without the timer.
 $script:barMode = ''; $script:barPart = 0.0
+# (Three bars show it: under PREPARATION, on the Forks tab, and on the first tab's part "Play".)
+function Get-BarTabs { @('', '2', '3') | Where-Object { $ui["ProgFill$_"] } }
 function Set-BarNow {
     # (Without animation: for a picture of the window, which has no frames.)
-    foreach ($tab in '', '2') {
+    foreach ($tab in Get-BarTabs) {
         $fill = $ui["ProgFill$tab"]; $wide = [math]::Max(0.0, $ui["ProgTrack$tab"].ActualWidth)
         $fill.BeginAnimation([Windows.FrameworkElement]::WidthProperty, $null); $fill.RenderTransform.BeginAnimation([Windows.Media.TranslateTransform]::XProperty, $null)
         if ($script:barMode -eq 'sweep') { $fill.Width = $wide * 0.3; $fill.RenderTransform.X = $wide * 0.35 } else { $fill.Width = $wide * $script:barPart; $fill.RenderTransform.X = 0 }
@@ -3486,7 +4429,7 @@ function Set-BarNow {
 function Set-BarPart($part) {
     $script:barPart = $part
     $glide = $script:barMode -eq 'part'
-    foreach ($tab in '', '2') {
+    foreach ($tab in Get-BarTabs) {
         $fill = $ui["ProgFill$tab"]; $wide = [math]::Max(0.0, $ui["ProgTrack$tab"].ActualWidth)
         if (-not $glide) { $fill.RenderTransform.BeginAnimation([Windows.Media.TranslateTransform]::XProperty, $null); $fill.RenderTransform.X = 0 }
         $move = New-Object Windows.Media.Animation.DoubleAnimation
@@ -3498,7 +4441,7 @@ function Set-BarPart($part) {
 function Set-BarSweep {
     if ($script:barMode -eq 'sweep') { return }
     $started = $true
-    foreach ($tab in '', '2') {
+    foreach ($tab in Get-BarTabs) {
         $fill = $ui["ProgFill$tab"]; $wide = [math]::Max(0.0, $ui["ProgTrack$tab"].ActualWidth)
         # (A bar that is not laid out yet, on the tab not shown, begins at the next look.)
         if ($wide -le 0) { if ($ui["Prog$tab"].IsVisible) { $started = $false }; continue }
@@ -3510,7 +4453,7 @@ function Set-BarSweep {
     if ($started) { $script:barMode = 'sweep' }
 }
 function Show-Progress($title, $done, $total, $seconds, $unit = '') {
-    $ui.Prog.Visibility = 'Visible'; $ui.Prog2.Visibility = 'Visible'
+    foreach ($tab in Get-BarTabs) { $ui["Prog$tab"].Visibility = 'Visible' }
     $note = ''
     if ($total -gt 0) {
         $part = [math]::Max(0.0, [math]::Min(1.0, $done / $total))
@@ -3525,12 +4468,12 @@ function Show-Progress($title, $done, $total, $seconds, $unit = '') {
         Set-BarSweep
         $text = if ($done -gt 0) { T 'progSome' @($title, $done) } else { $title }
     }
-    $ui.ProgText.Text = $text; $ui.ProgText2.Text = $text; $ui.ProgNote.Text = $note; $ui.ProgNote2.Text = $note
+    foreach ($tab in Get-BarTabs) { $ui["ProgText$tab"].Text = $text; $ui["ProgNote$tab"].Text = $note }
 }
 function Hide-Progress {
-    $ui.Prog.Visibility = 'Collapsed'; $ui.Prog2.Visibility = 'Collapsed'
+    foreach ($tab in Get-BarTabs) { $ui["Prog$tab"].Visibility = 'Collapsed' }
     $script:barMode = ''; $script:barPart = 0.0
-    foreach ($tab in '', '2') {
+    foreach ($tab in Get-BarTabs) {
         $ui["ProgFill$tab"].BeginAnimation([Windows.FrameworkElement]::WidthProperty, $null); $ui["ProgFill$tab"].Width = 0
         $ui["ProgFill$tab"].RenderTransform.BeginAnimation([Windows.Media.TranslateTransform]::XProperty, $null)
     }
@@ -3541,7 +4484,7 @@ function Set-Done($s, $n) {
     if ($n -gt $s.done -and $since -gt 0.2) { $s.rate = ($n - $s.done) / $since; $s.pace = $n - $s.done }
     $s.done = $n; $s.said = $now
 }
-function Say($text) { foreach ($box in $ui.Out, $ui.Out2) { $box.AppendText("$text`r`n"); $box.ScrollToEnd() } }
+function Say($text) { foreach ($box in @($ui.Out, $ui.Out2, $ui.Out3) | Where-Object { $_ }) { $box.AppendText("$text`r`n"); $box.ScrollToEnd() } }
 # A question, asked in the window's own look and not in a box of Windows': a card over the
 # window, which is dimmed meanwhile and waits. `$yes` and `$no` are what its two buttons say
 # (Esc is no). True if the answer is yes. With `$shot`, the card is rendered to that file and
@@ -3659,6 +4602,9 @@ function Start-Step($step) {
     $out = Join-Path $state "launcher-$($step.kind).out"
     Remove-Item -LiteralPath $out, "$out.err" -ErrorAction SilentlyContinue
     $step.out = $out; $step.at = @{ seen = 0; rest = '' }; $step.atErr = @{ seen = 0; rest = '' }; $step.lines = New-Object Collections.Generic.List[string]
+    # (Of a download's or a build's lines the last are kept, as a session's are: a step that fails
+    # is looked at for what they say. launcher-forks.ps1, "Why a build or a download failed".)
+    $step.tail = New-Object Collections.Generic.Queue[string]; $step.fault = $null
     if ($step.kind -eq 'tool') {
         # A program other than the runtime (git, cargo, winget), in a folder of its own. What it is
         # called with may be known only now (a build's, once the download is there).
@@ -3688,13 +4634,24 @@ function Start-Step($step) {
         if ($null -ne $value) { Set-Item "Env:$name" $value } else { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
     }
     Get-ChildItem Env:VICTORY_* | Where-Object { $_.Name -notin 'VICTORY_CONFIG', 'VICTORY_GAME_DIR', 'VICTORY_CACHE_DIR', 'VICTORY_DATA_DIR' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
-    foreach ($k in $step.env.Keys) { Set-Item "Env:$k" $step.env[$k] }
+    # (A switch by another name than the upstream's (Palmline's) is set for the step alone and put
+    # back at once, as its data folder below: no VICTORY_* sweep takes it away again, and a start
+    # afterwards would inherit it.)
+    # (A runtime of larp's family: the switches of a start as they are now, when the step begins.)
+    if ($script:kin -and $step.kind -in 'shaders', 'warm') { $step.env = Get-StepSettings @{} }
+    $was = @{}
+    foreach ($k in $step.env.Keys) { if ("$k" -notlike 'VICTORY_*') { $was["$k"] = [Environment]::GetEnvironmentVariable("$k") }; Set-Item "Env:$k" $step.env[$k] }
     $step.began = Get-Date; $step.said = $step.began
     $fixed = Get-StarterSettings
     if ($fixed.Count -and $step.kind -in 'shaders', 'warm') { Say (T 'preparedWith' @($fixed.Count, "scripts\$($script:starter).ps1")) }
     # (How many shaders there are is what the last translation counted, if there was one.)
     if ($step.kind -eq 'shaders') { $step.total = [int]$script:fork.shaderCount }
-    $step.process = Start-Process -FilePath $script:victory -ArgumentList $step.args -WorkingDirectory (Get-Literal $script:root) -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+    # (Palmline's preparation reads its data folder too, its settings.ini, which may name another
+    # folder for its pipelines: given the one a start is given, for the step alone, and in this
+    # process put back as it was at once.)
+    if ($script:kin) { foreach ($k in @($paths.Keys | Where-Object { "$_" -like '*_DATA_DIR' })) { if (-not $was.ContainsKey("$k")) { $was["$k"] = [Environment]::GetEnvironmentVariable("$k") }; [Environment]::SetEnvironmentVariable("$k", "$($paths[$k])") } }
+    try { $step.process = Start-Process -FilePath $script:victory -ArgumentList $step.args -WorkingDirectory (Get-Literal $script:root) -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err" }
+    finally { foreach ($k in $was.Keys) { [Environment]::SetEnvironmentVariable($k, $was[$k]) } }
     # (Windows PowerShell forgets a process's exit code unless its handle was asked for while it ran.)
     $null = $step.process.Handle
     Set-StepLoad $step.process
@@ -3702,12 +4659,23 @@ function Start-Step($step) {
 # A preparation step's settings: what the start script sets whatever is chosen, the card chosen,
 # then the step's own.
 function Get-StepSettings($own) {
+    # (A runtime of larp's family keeps the shaders and pipelines it makes under keys of its
+    # switches, the card's among them: its steps are given exactly those a start is given now, the
+    # fork's own as typed included, else a start would look for them in vain. Its folders and the
+    # program, working folder and shader-replace\ beside it are the same anyway: Start-Step.)
+    if ($script:kin -and $script:starter -eq 'direct') {
+        $all = [ordered]@{}; $m = (Get-StartSwitches).more
+        foreach ($k in $m.Keys) { $all[$k] = $m[$k] }
+        return $all
+    }
     $all = @{}; $fixed = Get-StarterSettings
     foreach ($k in $fixed.Keys) { $all[$k] = $fixed[$k] }
     $cardSwitch = Get-AdapterSwitch
     if ($cardSwitch -and $config.adapter) { $all[$cardSwitch] = "$($config.adapter)" }
     foreach ($k in $own.Keys) { $all[$k] = $own[$k] }
-    $all
+    # (To Palmline by its own names, as at the start; not VICTORY_PIPELINE_BOOK of the warm-up, as
+    # it always keeps its list of pipelines: Convert-Switches.)
+    Convert-Switches $all
 }
 # The switch the fork's program has for which graphics card it uses ('' if it has none).
 function Get-AdapterSwitch { foreach ($name in 'VICTORY_D3D12_ADAPTER', 'VICTORY_ADAPTER') { if ($script:knows[$name]) { return $name } }; '' }
@@ -3767,7 +4735,9 @@ function Add-Step($kind) {
         'warm' {
             # (With no pipelines written down yet the step would have nothing to build: said, not run.)
             if ((Test-PipelineBook) -eq $false) { Say (T 'warmNothing') }
-            else { $script:queue.Enqueue(@{ kind = 'warm'; title = T 'stepWarm'; args = @('warm', '--used', '--again'); env = (Get-StepSettings @{ VICTORY_PIPELINE_BOOK = '1' }); prepared = (Get-PreparedKey) }) }
+            # (A runtime of larp's family makes only what is missing unless told --again: a warm-up
+            # cut short goes on where it ended. It knows the pipelines without an earlier run.)
+            else { $script:queue.Enqueue(@{ kind = 'warm'; title = T 'stepWarm'; args = $(if ($script:kin) { @('warm') } else { @('warm', '--used', '--again') }); env = (Get-StepSettings @{ VICTORY_PIPELINE_BOOK = '1' }); prepared = (Get-PreparedKey) }) }
         }
         # (The check of the game's files is the launcher's own: see FileCheck above.)
         'verify' { $script:queue.Enqueue(@{ kind = 'check'; title = T 'stepVerify'; game = $game; record = $false }) }
@@ -3863,6 +4833,27 @@ function Complete-Check($s) {
     Save-Config
     Add-History 'check' "hCheck_$state1" @($read, [math]::Round($bytes / 1GB, 1), $name1, $changed, $missing, $unreadable.Count)
 }
+# What a preparation step said since the last look (`$lines`, of its output): how far it is goes
+# to the bar, and every thousandth to the lines. Palmline may say it on its error output, as lines
+# of its log (a time, a level and where from before the words): of Palmline those are read too,
+# and the words behind such a beginning.
+function Read-StepLines($s, $lines) {
+    if ($script:kin) { $lines = @($lines) + @(Read-Lines "$($s.out).err" $s.atErr) }
+    foreach ($line in $lines) {
+        $quiet = $false
+        $said = if ($script:kin) { $line -replace '^\d{4}-\d\d-\d\dT[\d:.]+Z?\s+[A-Z]+\s+[\w:]+:\s+', '' } else { $line }
+        if ($said -match '^\s*\d+ pipelines known.*; (\d+) to make') { $s.total = [int]$matches[1]; Set-Done $s 0 }
+        elseif ($said -match '^\s*(\d+) of (\d+), ') { $s.total = [int]$matches[2]; Set-Done $s ([int]$matches[1]); $quiet = ([int]$matches[1] % 1000) -ne 0 }
+        elseif ($said -match '^\s*(\d+) made in ') { Set-Done $s ([int]$matches[1]); $s.total = $s.done }
+        elseif ($said -match '^\s*(\d+) shaders in the cache(, \d+ do not translate)?') {
+            Set-Done $s ([int]$matches[1])
+            if ($matches[2]) { $s.total = $s.done; $script:fork.shaderCount = $s.done }
+            elseif ($s.done -gt $s.total) { $s.total = 0 }
+            else { $quiet = ($s.done % 5000) -ne 0 }
+        }
+        if (-not $quiet) { Say ($said.Substring(0, [math]::Min(150, $said.Length))) }
+    }
+}
 $timer = New-Object Windows.Threading.DispatcherTimer
 $timer.Interval = [TimeSpan]::FromMilliseconds(250)
 $timer.Add_Tick({
@@ -3870,6 +4861,7 @@ $timer.Add_Tick({
     if ($Start -and $script:startedHere -and -not $script:session) { $window.Close(); return }
     Step-Forks
     Step-Self
+    $null = Step-PadFetch
     Step-Pc
     Step-Net
     Step-Pack
@@ -3898,6 +4890,7 @@ $timer.Add_Tick({
     if ($s.kind -eq 'tool') {
         foreach ($line in $lines) { $s.lines.Add($line) }
         foreach ($line in $lines + @(Read-Lines "$($s.out).err" $s.atErr)) {
+            $s.tail.Enqueue($line.Substring(0, [math]::Min($script:tailWide, $line.Length))); if ($s.tail.Count -gt $script:tailMost) { [void]$s.tail.Dequeue() }
             $quiet = $false
             # git says how far a download is, cargo each package it builds; what is written over
             # and over (a bar of signs) is not a line.
@@ -3907,22 +4900,7 @@ $timer.Add_Tick({
             elseif ($line -match '^[\s\-\\|/█▒░0-9.,%KMGTiB]+$') { $quiet = $true }
             if (-not $quiet) { Say ($line.Substring(0, [math]::Min(170, $line.Length))) }
         }
-    } else {
-        foreach ($line in $lines) {
-            # What the step says of how far it is goes to the bar (and every thousandth to the lines).
-            $quiet = $false
-            if ($line -match '^\s*\d+ pipelines known.*; (\d+) to make') { $s.total = [int]$matches[1]; Set-Done $s 0 }
-            elseif ($line -match '^\s*(\d+) of (\d+), ') { $s.total = [int]$matches[2]; Set-Done $s ([int]$matches[1]); $quiet = ([int]$matches[1] % 1000) -ne 0 }
-            elseif ($line -match '^\s*(\d+) made in ') { Set-Done $s ([int]$matches[1]); $s.total = $s.done }
-            elseif ($line -match '^\s*(\d+) shaders in the cache(, \d+ do not translate)?') {
-                Set-Done $s ([int]$matches[1])
-                if ($matches[2]) { $s.total = $s.done; $script:fork.shaderCount = $s.done }
-                elseif ($s.done -gt $s.total) { $s.total = 0 }
-                else { $quiet = ($s.done % 5000) -ne 0 }
-            }
-            if (-not $quiet) { Say ($line.Substring(0, [math]::Min(150, $line.Length))) }
-        }
-    }
+    } else { Read-StepLines $s $lines }
     # The bar, between two sayings as far as the step's speed takes it.
     $shown = $s.done + [math]::Min([double]$s.pace, $s.rate * ((Get-Date) - $s.said).TotalSeconds)
     Show-Progress $title ([int]$shown) $s.total ((Get-Date) - $s.began).TotalSeconds $s.unit
@@ -3931,10 +4909,13 @@ $timer.Add_Tick({
         # (A step that was cancelled has said so already: the code it then ends with is not its failure.)
         $stopped = $s.stopped -and -not $ok
         if (-not $stopped) { Say $(if ($ok) { T 'done' @([int]((Get-Date) - $s.began).TotalSeconds) } else { T 'failed' @((Get-Exit $s.process.ExitCode).text, $s.out) }) }
+        # (What a failed download or build probably is, where its last lines say something known:
+        # one line under its code, and the row's key with its entry. It is only said.)
+        if (-not $ok -and -not $stopped -and $s.kind -eq 'tool') { $s.fault = Get-StepFault $s; if ($s.fault) { Say "⚠ $(Get-BuildFaultText $s.fault)" } }
         # (A translation made with other switches than the last one starts the preparation anew.)
         if ($ok -and $s.kind -eq 'shaders') { if ("$($script:fork.prepared)" -ne "$($s.prepared)") { $script:fork.warmed = '' }; $script:fork.translated = $script:version; $script:fork.prepared = "$($s.prepared)"; Save-Config }
         if ($ok -and $s.kind -eq 'warm') { $script:fork.warmed = $script:version; Find-DriverId $s.began; Save-Config }
-        Add-History 'step' $(if ($ok) { 'hStepDone' } elseif ($stopped) { 'hStepStopped' } else { 'hStepFailed' }) @($s.title, $(if ($ok) { [int]((Get-Date) - $s.began).TotalSeconds } else { $s.process.ExitCode }))
+        Add-History 'step' $(if ($ok) { 'hStepDone' } elseif ($stopped) { 'hStepStopped' } else { 'hStepFailed' }) (@($s.title, $(if ($ok) { [int]((Get-Date) - $s.began).TotalSeconds } else { $s.process.ExitCode })) + @(if ($s.fault) { "$($s.fault.key)" }))
         if ($ok -and $s.then) { & $s.then $s }
         if (-not $ok -and $s.fail) { & $s.fail $s }
         if (-not $ok) { $script:queue.Clear(); Hide-Progress }
@@ -4001,7 +4982,41 @@ $ui.Stop.Add_Click({
     }
     Hide-Progress
 })
-$ui.Start.Add_Click({ Start-Title })
+# What of the preparation is still to be made for the fork in use, as PREPARATION says it
+# (Show-Ready): 'shaders' where its program has that command and the translation was not made for
+# this version of the translator with the switches its start script sets now; 'warm' where it has
+# that command, sessions wrote pipelines down, and those were not built in the same way. (The
+# driver's cache is no part of it: a start never clears anything.)
+function Get-PrepMissing {
+    if (-not $script:victory) { return @() }
+    $fits = "$($script:fork.prepared)" -eq (Get-PreparedKey)
+    $missing = @()
+    if ($script:can.shaders -and -not ($fits -and "$($script:fork.translated)" -eq $script:version)) { $missing += 'shaders' }
+    if ($script:can.warm -and (Test-PipelineBook) -ne $false -and -not ($fits -and "$($script:fork.warmed)" -eq $script:version)) { $missing += 'warm' }
+    $missing
+}
+# Start, as the button does it. With "Prepare before starting" on (`$config.prepareFirst`, on
+# unless turned off) and something of the preparation missing, that is queued first, as its own
+# buttons queue it, and the title is started once the last step has ended without a fault: no
+# pipeline is then built in the game's window. A step that fails or is cancelled stops it there;
+# the title is not started, and that is said. With everything ready, or the switch off, the title
+# starts at once (Start-Title). Nothing is removed or changed for it: only the steps are run.
+function Start-Play {
+    Update-Form; Save-Config
+    if (-not $config.prepareFirst -or $script:step -or $script:queue.Count) { Start-Title; return }
+    $missing = @(Get-PrepMissing)
+    if (-not $missing.Count) { Start-Title; return }
+    if (-not (Test-Game)) { return }
+    if (Test-Running) { Say (T 'running'); return }
+    foreach ($kind in $missing) { Add-Step $kind }
+    $steps = @($script:queue.ToArray())
+    if (-not $steps.Count) { Start-Title; return }
+    foreach ($s in $steps) { $s.fail = { param($s) Say (T $(if ($s.stopped) { 'prepFirstStopped' } else { 'prepFirstFailed' }) @($s.title)) } }
+    # (Started once the step has been put away: after this look of the timer, not within it.)
+    $steps[-1].then = { param($s) Say (T 'prepFirstDone'); [void]$window.Dispatcher.BeginInvoke([Action] { Start-Title }, [Windows.Threading.DispatcherPriority]::Background) }
+    Say (T 'prepFirstQueued' @((@($steps | ForEach-Object { $_.title }) -join ', ')))
+}
+$ui.Start.Add_Click({ Start-Play })
 $ui.Stop2.Add_Click({ $ui.Stop.RaiseEvent((New-Object Windows.RoutedEventArgs -ArgumentList ([Windows.Controls.Primitives.ButtonBase]::ClickEvent))) })
 foreach ($n in 'LoadSay', 'LoadFull', 'LoadGentle', 'LoadBackground', 'ReadyMore', 'EndRuntime') { $ui[$n] = $window.FindName($n) }
 $ui.ReadyMore.Add_MouseLeftButtonUp({ $config.readyOpen = -not [bool]$config.readyOpen; Show-Ready; Save-Config })
@@ -4013,6 +5028,10 @@ $ui.TabForksPick.Add_Click({ Set-Tab 'forks' })
 $ui.TabPcPick.Add_Click({ Set-Tab 'pc' })
 $ui.TabSavesPick.Add_Click({ Set-Tab 'saves' })
 $ui.TabHistoryPick.Add_Click({ Set-Tab 'history' })
+foreach ($n in $script:playTabs.Values) { $ui["${n}Pick"].Add_Click({ param($from, $e) Set-PlayTab "$($from.Tag)" }) }
+$ui.PlayPrepOpen.Add_MouseLeftButtonUp({ Set-PlayTab 'prep' })
+$ui.PlayCardPc.Add_Click({ Set-Tab 'pc' })
+$ui.PrepFirst.Add_Click({ $config.prepareFirst = [bool]$ui.PrepFirst.IsChecked; Save-Config; Show-Ready })
 $window.Add_Closing({ $timer.Stop(); Read-Form; Complete-Session; Stop-Pack; Save-Config })
 
 # The second tab's part of the launcher.
@@ -4051,6 +5070,10 @@ if ($Poke) {
         if ($key -eq 'background') { if ($value) { Set-OwnBackdrop $value } else { Clear-OwnBackdrop }; continue }
         if ($key -eq 'runtime') { $ui.Runtime.Text = $value; Use-Runtime; continue }
         if ($key -eq 'tab') { Set-Tab $value; continue }
+        # (playtab=main, picture, settings or prep: which part of the first tab is shown.)
+        if ($key -eq 'playtab') { if ($script:playTabs.Contains($value)) { Set-Tab 'play'; Set-PlayTab $value } else { throw "-Poke: playtab is one of $(@($script:playTabs.Keys) -join ', ')" }; continue }
+        # (prepfirst=on or off: "Prepare before starting".)
+        if ($key -eq 'prepfirst') { $config.prepareFirst = ($value -ne 'off'); Set-PlayTexts; Show-Ready; continue }
         # (ask=install or ask=uninstall with -Shot: the question's card as a picture, in place of the window.)
         if ($key -eq 'ask' -and $Shot) {
             if ($value -eq 'self') {
@@ -4070,6 +5093,8 @@ if ($Poke) {
             elseif ($value -eq 'program') { $null = Show-Ask (T 'askProgramTitle' @('Example')) (T 'askProgram' @('D:\forks\owner-example\target\release\example.exe', "`n")) (T 'askProgramYes') (T 'askProgramNo') $ShotOut (T 'askProgramTake') }
             elseif ($value -eq 'gone') { $null = Show-Ask (T 'askGoneTitle' @('Example')) (T 'askGone' @('D:\forks\owner-example\target\release\example.exe', "`n")) (T 'askProgramYes') (T 'askProgramNo') $ShotOut }
             elseif ($value -eq 'stall') { $null = Show-Ask (T 'askStallTitle') (T 'askStall' @(3, [int]$script:stallSpan, 2.4, "`n", [int]$config.stopGrace)) (T 'askGuardYes') (T 'askGuardNo') $ShotOut }
+            # (ask=before: before a checkout is set back to the commit it was at before its last update.)
+            elseif ($value -eq 'before') { $null = Show-Ask (T 'askBeforeTitle' @('Example')) (T 'askBefore' @('Example', '4f2a9c1', 'Fix the menu''s flicker', '9d03b7e', 'Faster shader cache', "`n")) (T 'askBeforeYes') (T 'askNo') $ShotOut }
             elseif ($value -eq 'pinned') { $null = Show-Ask (T 'askReleaseTitle' @('Example')) (T 'askReleasePin' @('Example', 'example-win64.zip', 'v1.2.0', 'https://github.com/owner/example/releases/download/v1.2.0/example-win64.zip', "`n", (T 'askPinChecked' @('0123456789abcdef')))) (T 'askReleaseYes') (T 'askNo') $ShotOut }
             else { $null = Show-Ask (T 'askInstallTitle' @('Example')) (T 'askInstall' @('Example', 'https://github.com/owner/example.git', "`n")) (T 'askInstallYes') (T 'askNo') $ShotOut }
             exit 0
@@ -4077,6 +5102,8 @@ if ($Poke) {
         if ($key -eq 'pick') { Select-Fork $value; continue }
         # (part=overview, part=general or part=settings: which part of the project chosen is shown.)
         if ($key -eq 'part') { $script:forkTab = $value; Show-Fork; continue }
+        # (keys=rt/1, after pick=<project>: its part "Keyboard & mouse" with that key waiting to be pressed.)
+        if ($key -eq 'keys') { $fn, $slot = $value -split '/', 2; $script:forkTab = 'keys'; Start-KeyCatch $fn ([int]$slot); continue }
         # (load=gentle or load=background: the choice under PREPARATION; card=<name>: the graphics card.)
         if ($key -eq 'load') { $config.load = $value; Show-Load; continue }
         # (ready=open or ready=folded: the lines under PREPARATION.)
@@ -4089,13 +5116,39 @@ if ($Poke) {
         # figures=28.4/21/14.2/41: a session's line of figures, as at its end.)
         if ($key -eq 'stall') { $count, $longest = $value -split '/', 2; Say (T 'stallWarn' @([int]$count, [int]$script:stallSpan, [double]::Parse($longest, $inv))); continue }
         if ($key -eq 'figures') { $f = @($value -split '/' | ForEach-Object { [double]::Parse($_, $inv) }); Say (T 'figures' @($f[0], $f[1], $f[2], (Format-Time $f[3]))); continue }
+        # (more=150/2300/18.2/20.1/14500/7943/runtime: the two lines under that one, from the seven values a session keeps.)
+        if ($key -eq 'more') { $two = Get-FiguresMore @($value -split '/'); foreach ($line in $two.steady, $two.peaks) { if ($line) { Say $line } }; continue }
+        # (cause=causeDevice/-2005270523: the two lines of a session that ended with that code and for that cause;
+        # cause=causeGuard: the line of the cause alone.)
+        if ($key -eq 'cause') {
+            $name, $code = $value -split '/', 2
+            $known = @($script:causes | ForEach-Object { $_.key } | Select-Object -Unique)
+            if ($known -cnotcontains $name) { throw "-Poke: cause is one of $($known -join ', ')" }
+            if ("$code") { Say (T 'sessionFailed' @((Get-Exit $code).text)) }
+            Say "⚠ $(T $name)"; continue
+        }
+        # (fault=faultNetwork/128: the two lines of a download or a build that failed with that code and for that
+        # reason; fetch=failed, after pick=<project>: the last fetch of its ready-made version as one that failed.)
+        if ($key -eq 'fault') {
+            $name, $code = $value -split '/', 2
+            $known = @($script:faults | ForEach-Object { $_.key } | Select-Object -Unique)
+            if ($known -cnotcontains $name) { throw "-Poke: fault is one of $($known -join ', ')" }
+            if ("$code") { Say (T 'failed' @((Get-Exit $code).text, '%LOCALAPPDATA%\VIctory-Launcher\launcher-tool.out')) }
+            Say "⚠ $(Get-BuildFaultText ($script:faults | Where-Object { $_.key -ceq $name } | Select-Object -First 1))"; continue
+        }
+        if ($key -eq 'fetch') { $e = Get-Entry $script:pick; if ($e -and $value -eq 'failed') { Set-FetchFailed $e.key (Get-ReleaseAsset $e $e.rec); Show-Fork }; continue }
         # (backup=<name>, after tab=saves: that one of the backups listed there chosen; updates=off: the look at the start.)
         if ($key -eq 'backup') { $script:backupPick = $value; Show-SaveDetail; continue }
         # (detail=end, with -Shot: the parts of the Saves and the Forks tab that scroll are rendered at their end.)
         if ($key -eq 'detail') { $script:shotEnd = ($value -eq 'end'); continue }
         if ($key -eq 'updates') { $config.updateCheck = ($value -ne 'off'); Show-UpdateCheck; continue }
+        # (padfetch=on: the pad add-on's switch and the bar as while its package is fetched; nothing is fetched.)
+        if ($key -eq 'padfetch') { $script:padFetch = @{ urls = @(Get-PadUrls); at = 0; why = ''; web = @{ done = $false }; began = (Get-Date).AddSeconds(-3) }; Show-Pad; Show-Progress (T 'padFetchingBar' @($script:padPack.file)) 0 0 3; continue }
         # (cards=<name>, after tab=pc: one more card than this computer has, to see the choice of card.)
         if ($key -eq 'cards') { if ($script:pc) { $script:pc.cards = @($script:pc.cards) + @(@{ name = $value; memory = [double]2GB; driver = '' }); Show-Pc }; continue }
+        # (rebar=off, after tab=pc: the card as the check would have found it with Resizable BAR off, a stand-in for its
+        # list of memory ranges; also on, part, d3d, unknown and own: launcher-pc.ps1, Set-BarStandIn.)
+        if ($key -eq 'rebar') { Set-BarStandIn $value; Show-Pc; Show-Guide; continue }
         # (windows=19045: that for Windows' build, to see what is said of a fork under Windows 10.)
         if ($key -eq 'windows') { $script:windowsBuild = [int]$value; Show-Ready; Show-Forks; Show-Fork; Show-Pc; continue }
         # (self=3: the button of the launcher's own update, as with so many files differing.)

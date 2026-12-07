@@ -22,6 +22,24 @@
 #     program is built from) is not missed. Each file is fetched, checked against that checksum,
 #     and only when all of them are there and right are they put in place. A file the project no
 #     longer has is left.
+#     A release's package first asks without GitHub's API (api.github.com answers each internet
+#     address 60 times an hour, and people who share an address run out of that): the address
+#     <project>/releases/latest on github.com answers with the address of the latest release,
+#     which names its tag. That answer is read; the page is not gone to. A tag that is this
+#     launcher's version, or an older one, ends the look there: one request, and nothing after
+#     it. For a newer one the release's own list of files is fetched by its name from the
+#     files that hang on that release ($selfManifest; it is written when a release is packed,
+#     and names each file of the launcher with its size, its SHA-256 and the checksum Git has
+#     of it, and holds the release's text). The files here are compared with it as with
+#     GitHub's list, and each file fetched for the update, from the same address as before, is
+#     taken only if its size, its SHA-256 and the checksum Git has of it are the ones the list
+#     names: no check is weaker than it was, and one is added. The list is trusted as GitHub's
+#     list is: it comes from the same release as the files, as that one comes from the same
+#     repository, and whoever could change the one could change the other.
+#     Where the answer names no tag, the tag is no version number, or the release has no such
+#     list or one that cannot be read (the releases before 1.6.0 have none), the look goes the
+#     way through the API, as it always did. The code, which follows the newest state, asks
+#     the API alone.
 #   - A Git checkout (.git beside this file): its remote is asked for its newest commit, and the
 #     update is `git pull --ff-only`. A checkout that is ahead of its remote needs none, and one
 #     with changes of its own is left to its owner.
@@ -34,6 +52,10 @@
 # -SelfUpdate check says what there is without a window; -SelfUpdate apply does it without asking.
 
 $script:selfRepo = 'DismalWraps/VIctory-Launcher'
+# (Where that project is asked: its releases, its files as they are in one state, and GitHub's API.)
+$script:selfWeb = @{ releases = "https://github.com/$($script:selfRepo)/releases"; raw = "https://raw.githubusercontent.com/$($script:selfRepo)"; api = "https://api.github.com/repos/$($script:selfRepo)" }
+# (A release's own list of its files: of the same name on every release, since it is asked for by name.)
+$script:selfManifest = 'VIctory-Launcher-manifest.json'
 $script:self = $null      # what the last look found: kind, files (path and checksum each), theirs, error
 $script:selfAsk = $null   # the look on its way
 $script:selfDone = $null  # an update a step made, to be said once that step is over
@@ -60,6 +82,8 @@ foreach ($language in 'de', 'en') {
             askPad = 'Der Launcher holt einmal {0} von{3}{1}{3}{3}und nimmt die Datei nur an, wenn ihre Prüfsumme (SHA-256) stimmt. Sie enthält xinput1_4.dll: einen quelloffenen Zusatz aus einem anderen Projekt (pad-bridge aus VILauncher, GPL-3.0-or-later; Lizenz, Hinweise und Quelltext liegen im Paket). Ausgepackt wird nach{3}{2}{3}{3}Vor jedem Start legt der Launcher die DLL dann neben das Programm des gewählten Forks; sie zeigt dem Spiel DualShock 4, DualSense und DualSense Edge als Xbox-Controller. Manche Virenscanner sehen bei einer DLL dieses Namens neben einem Programm genauer hin. Ausschalten nimmt sie überall wieder weg.'
             askPadYes = 'Holen und einschalten'; padPick = '{0} wählen'
             padFetching = 'Hole {0} …'; padFetchFailed = '! Der Controller-Zusatz wurde nicht angenommen: {0}'
+            padFetchingBar = 'Controller-Zusatz holen: {0}'; padFetchingTag = 'Wird gerade geholt; der Schalter lässt sich erst danach wieder umlegen. Das Fenster bleibt währenddessen bedienbar.'
+            webSlow = 'keine Antwort innerhalb von {0} Sekunden'
             askPadPickTitle = 'Paket von Hand wählen?'
             askPadPick = 'Der Zusatz ließ sich nicht holen:{3}{0}{3}{3}Das kann am Netz liegen, an einer Firewall-Regel für den Launcher, oder das Paket hängt an diesem Release nicht. Wenn du {1} schon hast (es hängt an den Releases unter {2}), kannst du die Datei jetzt wählen. Sie wird mit derselben Prüfsumme geprüft.'
             askPadPickYes = 'Datei wählen'
@@ -79,7 +103,8 @@ foreach ($language in 'de', 'en') {
             hPadFetched = 'Controller-Zusatz geholt: {0}'; hPadOn = 'PlayStation-Controller als Xbox-Controller: ein'; hPadOff = 'PlayStation-Controller als Xbox-Controller: aus ({0} Dateien entfernt)'
             stepSelf = 'Launcher aktualisieren'; hSelf = 'Launcher aktualisiert: {0} Dateien ersetzt'; hSelfGit = 'Launcher aktualisiert (git pull)'
             hUpdates = 'LAUNCHER-UPDATES'; updateCheck = 'Beim Start nach Updates sehen'
-            updateCheckTag = 'Wenn das Fenster aufgeht, fragt der Launcher GitHub einmal, ob es von ihm einen neueren Stand gibt (er nennt dabei nur das Projekt). Aus: Beim Start geht nichts ins Netz; „Auf Updates prüfen“ oben sieht nach, wenn du es drückst.'
+            updateCheckTag = 'Wenn das Fenster aufgeht, fragt der Launcher GitHub, ob es von ihm einen neueren Stand gibt (er nennt dabei nur das Projekt; welche Adressen er fragt, sagt der Tooltip). Aus: Beim Start geht nichts ins Netz; „Auf Updates prüfen“ oben sieht nach, wenn du es drückst.'
+            updateCheckTip = 'Das fertige Paket eines Releases fragt zuerst https://github.com/{0}/releases/latest: Die Antwort nennt das neueste Release. Ist es nicht neuer als diese Version ({1}), folgt keine weitere Anfrage. Ist es neuer, wird von den Dateien dieses Releases die Liste {2} geholt: Sie nennt die Dateien des Launchers mit ihren Prüfsummen und enthält den Text des Releases. Erst wenn du das Update annimmst, werden die Dateien selbst von raw.githubusercontent.com geholt und gegen diese Prüfsummen geprüft. Wo das nicht geht (ein Release ohne diese Liste, keine lesbare Antwort), geht es wie bisher über GitHubs Schnittstelle api.github.com, die jeder Internetadresse 60 Anfragen in der Stunde erlaubt; der Code als ZIP fragt nur sie, ein Git-Checkout fragt mit Git. Jede Anfrage nennt nur das Projekt, nichts von dir oder deinem PC.'
             selfNews = 'Vom Launcher gibt es auf GitHub einen neueren Stand: Der Knopf „Launcher-Update“ oben rechts holt ihn.'; selfCurrent = 'Der Launcher ist auf dem Stand von GitHub.'
             selfNotChecked = 'Ob es ein Update des Launchers gibt, ließ sich nicht prüfen: {0}'; selfInFork = 'Der Launcher liegt in einem Fork und kommt mit ihm: Er aktualisiert sich nicht selbst.'
         }
@@ -102,6 +127,8 @@ foreach ($language in 'de', 'en') {
             askPad = 'The launcher fetches {0} once from{3}{1}{3}{3}and takes the file only if its checksum (SHA-256) is right. It holds xinput1_4.dll: an open-source add-on of another project (pad-bridge of VILauncher, GPL-3.0-or-later; its licence, notice and source are in the package). It is unpacked to{3}{2}{3}{3}Before each start the launcher then lays the DLL beside the program of the fork chosen; it shows the game a DualShock 4, DualSense or DualSense Edge as an Xbox pad. Some virus scanners look twice at a DLL of that name beside a program. Turning the setting off removes it everywhere again.'
             askPadYes = 'Fetch and turn on'; padPick = 'Choose {0}'
             padFetching = 'Fetching {0} …'; padFetchFailed = '! The pad add-on was not taken: {0}'
+            padFetchingBar = 'Fetching the pad add-on: {0}'; padFetchingTag = 'Being fetched; the switch can be turned again once that is done. The window can be used meanwhile.'
+            webSlow = 'no answer within {0} seconds'
             askPadPickTitle = 'Choose the package by hand?'
             askPadPick = 'The add-on could not be fetched:{3}{0}{3}{3}That may be the network, a firewall rule for the launcher, or the package does not hang on this release. If you have {1} already (it hangs on the releases at {2}), you can choose the file now. It is checked with the same checksum.'
             askPadPickYes = 'Choose the file'
@@ -121,7 +148,8 @@ foreach ($language in 'de', 'en') {
             hPadFetched = 'Pad add-on fetched: {0}'; hPadOn = 'PlayStation pads as Xbox pads: on'; hPadOff = 'PlayStation pads as Xbox pads: off ({0} files removed)'
             stepSelf = 'Update the launcher'; hSelf = 'Launcher updated: {0} files replaced'; hSelfGit = 'Launcher updated (git pull)'
             hUpdates = 'LAUNCHER UPDATES'; updateCheck = 'Look for updates at start'
-            updateCheckTag = 'When the window opens, the launcher asks GitHub once whether there is a newer state of it (naming the project and nothing else). Off: nothing goes to the network at the start; "Check for updates" above looks when you press it.'
+            updateCheckTag = 'When the window opens, the launcher asks GitHub whether there is a newer state of it (naming the project and nothing else; the tooltip says which addresses it asks). Off: nothing goes to the network at the start; "Check for updates" above looks when you press it.'
+            updateCheckTip = 'The finished package of a release first asks https://github.com/{0}/releases/latest: the answer names the latest release. If that is not newer than this version ({1}), no further request follows. If it is newer, the list {2} is fetched from that release''s files: it names the launcher''s files with their checksums and holds the release''s text. Only when you take the update are the files themselves fetched from raw.githubusercontent.com and checked against those checksums. Where that does not work (a release without that list, no answer that can be read), it goes as before through GitHub''s interface api.github.com, which allows each internet address 60 requests an hour; the code as a ZIP asks that alone, and a Git checkout asks with Git. Each request names the project, and nothing of you or your PC.'
             selfNews = 'GitHub has a newer state of the launcher: the button "Launcher update" at the top right fetches it.'; selfCurrent = 'The launcher is at the state GitHub has.'
             selfNotChecked = 'Whether there is an update of the launcher could not be looked up: {0}'; selfInFork = 'The launcher lies in a fork and comes with it: it does not update itself.'
         }
@@ -135,7 +163,8 @@ function Set-WebClient($client) {
     # TLS 1.2 and nothing older beside it: the servers asked take nothing older, and a system set
     # to offer the old ones first is one thing less that can go wrong.
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $client.Headers['User-Agent'] = 'VIctory-Launcher'
+    # (A request made by hand keeps the name in a place of its own.)
+    if ($client -is [Net.HttpWebRequest]) { $client.UserAgent = 'VIctory-Launcher' } else { $client.Headers['User-Agent'] = 'VIctory-Launcher' }
     if ($client.Proxy) { $client.Proxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
 }
 function Get-CurlLine($url, $file) {
@@ -146,12 +175,14 @@ function Get-Curl {
     if (Test-Path -LiteralPath $curl) { $curl }
 }
 # A text asked for: what Step-Web looks at. `done` once it is there (`text`) or is not (`error`).
-function Start-Web($url) {
-    $w = @{ url = $url; text = $null; error = ''; done = $false }
+# With -Bytes a file's bytes in place of a text (in `text` as well), and a first way that is given
+# up after `$most` seconds (the second way has its own end).
+function Start-Web($url, [switch]$Bytes, $most = 0) {
+    $w = @{ url = $url; text = $null; error = ''; done = $false; bytes = [bool]$Bytes; most = $most; clock = [Diagnostics.Stopwatch]::StartNew() }
     try {
         $client = New-Object Net.WebClient
         $client.Encoding = [Text.Encoding]::UTF8; Set-WebClient $client
-        $w.client = $client; $w.task = $client.DownloadStringTaskAsync($url)
+        $w.client = $client; $w.task = if ($Bytes) { $client.DownloadDataTaskAsync($url) } else { $client.DownloadStringTaskAsync($url) }
     } catch { $w.error = $_.Exception.Message; $w.client = $null; if (-not (Start-WebOther $w)) { $w.done = $true } }
     $w
 }
@@ -174,14 +205,21 @@ function Step-Web($w) {
     if ($w.process) {
         if (-not $w.process.HasExited) { return $false }
         # (Its failure says less than the first way's did: that one is kept.)
-        if ($w.process.ExitCode -eq 0 -and (Test-Path -LiteralPath $w.file)) { try { $w.text = [IO.File]::ReadAllText($w.file); $w.error = '' } catch { $w.error = $_.Exception.Message } }
+        if ($w.process.ExitCode -eq 0 -and (Test-Path -LiteralPath $w.file)) { try { $w.text = if ($w.bytes) { , [IO.File]::ReadAllBytes($w.file) } else { [IO.File]::ReadAllText($w.file) }; $w.error = '' } catch { $w.error = $_.Exception.Message } }
         Remove-Item -LiteralPath $w.file -ErrorAction SilentlyContinue
         $w.done = $true
         return $true
     }
-    if (-not $w.task.IsCompleted) { return $false }
+    if (-not $w.task.IsCompleted) {
+        # (An answer that does not come in the time given is given up: the second way is tried.)
+        if ($w.most -and $w.clock -and $w.clock.Elapsed.TotalSeconds -gt $w.most) { try { $w.client.CancelAsync() } catch { } }
+        return $false
+    }
     if ($w.task.Status -eq 'RanToCompletion') { $w.text = $w.task.Result }
-    else { $e = $w.task.Exception; while ($e.InnerException) { $e = $e.InnerException }; $w.error = "$($e.Message)" }
+    else {
+        $e = $w.task.Exception; while ($e.InnerException) { $e = $e.InnerException }; $w.error = "$($e.Message)"
+        if (-not $w.error -and $w.task.IsCanceled) { $w.error = T 'webSlow' @([int]$w.most) }
+    }
     $w.client.Dispose(); $w.client = $null
     if ($null -eq $w.text -and (Start-WebOther $w)) { return $false }
     $w.done = $true
@@ -203,6 +241,72 @@ function Get-WebBytes($url) {
         } catch { } finally { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
     }
     throw $first
+}
+# Where an address leads, asked without the window waiting and without going there (looked at on
+# each tick with Step-WebWhere): `done` once it is known; `to` is the address the answer names,
+# '' where it names none or there was no answer (`error`). The same two ways as for a text.
+function Start-WebWhere($url) {
+    $w = @{ url = $url; to = ''; error = ''; done = $false; clock = [Diagnostics.Stopwatch]::StartNew() }
+    try {
+        $request = [Net.WebRequest]::Create($url)
+        $request.AllowAutoRedirect = $false; Set-WebClient $request
+        $w.request = $request; $w.task = $request.GetResponseAsync()
+    } catch { $w.error = $_.Exception.Message; $w.request = $null; if (-not (Start-WebWhereOther $w)) { $w.done = $true } }
+    $w
+}
+# (curl does not go there either: it writes down the lines the answer begins with, which name the address.)
+function Get-CurlWhereLine($url, $file) {
+    @('--silent', '--max-time', '30', '--user-agent', 'VIctory-Launcher', '--output', 'NUL', '--dump-header', ('"{0}"' -f $file), ('"{0}"' -f $url))
+}
+# The second way, where the first got no answer. Whether it was started.
+function Start-WebWhereOther($w) {
+    $curl = Get-Curl
+    if (-not $curl) { return $false }
+    try {
+        $w.file = Join-Path $state ('web-' + [guid]::NewGuid().ToString('n') + '.tmp')
+        $p = Start-Process -FilePath $curl -ArgumentList (Get-CurlWhereLine $w.url $w.file) -WindowStyle Hidden -PassThru
+        $null = $p.Handle
+        $w.process = $p
+        return $true
+    } catch { return $false }
+}
+# Whether what was asked for with Start-WebWhere has ended.
+function Step-WebWhere($w) {
+    if ($w.done) { return $true }
+    if ($w.process) {
+        if (-not $w.process.HasExited) { return $false }
+        if ($w.process.ExitCode -eq 0 -and (Test-Path -LiteralPath $w.file)) {
+            try { $named = @([IO.File]::ReadAllLines($w.file) | Where-Object { $_ -match '^Location:\s*\S' }); if ($named.Count) { $w.to = ($named[-1] -replace '^Location:\s*', '').Trim() }; $w.error = '' } catch { }
+        }
+        Remove-Item -LiteralPath $w.file -ErrorAction SilentlyContinue
+        $w.done = $true
+        return $true
+    }
+    if (-not $w.task.IsCompleted) {
+        # (This way of asking has no end of its own: an answer that does not come is given up.)
+        if ($w.clock.Elapsed.TotalSeconds -gt 30) { try { $w.request.Abort() } catch { } }
+        return $false
+    }
+    $answered = $false
+    if ($w.task.Status -eq 'RanToCompletion') {
+        $answer = $w.task.Result
+        try { $w.to = "$($answer.Headers['Location'])"; $answered = $true } finally { $answer.Close() }
+    } else {
+        $e = $w.task.Exception; while ($e.InnerException) { $e = $e.InnerException }
+        $w.error = "$($e.Message)"
+        # (A server that answered, if with an error, has said what there is to say: not asked a second time.)
+        if ($e -is [Net.WebException] -and $e.Response) { $answered = $true; $e.Response.Close() }
+    }
+    $w.request = $null
+    if (-not $answered -and (Start-WebWhereOther $w)) { return $false }
+    $w.done = $true
+    $true
+}
+# The same, waited for (for the lines without a window).
+function Get-WebWhere($url) {
+    $w = Start-WebWhere $url
+    while (-not (Step-WebWhere $w)) { Start-Sleep -Milliseconds 50 }
+    $w.to
 }
 
 # ---- What there is ----
@@ -232,31 +336,80 @@ function Get-BlobId([byte[]]$bytes) {
         -join ($sha.Hash | ForEach-Object { $_.ToString('x2') })
     } finally { $sha.Dispose() }
 }
-# Which of the project's files (GitHub's list of them, as it answers) are not here as they are there.
-function Compare-Self($json) {
-    $tree = ConvertFrom-Json $json
-    if ($null -eq $tree.tree) { throw 'GitHub''s answer is not a list of files.' }
-    if ($tree.truncated) { throw 'GitHub''s list of files came cut off.' }
+# Whether a path a list names is a plain one inside the launcher's folder.
+function Test-SelfPath($path) { "$path" -match '^[A-Za-z0-9_.][A-Za-z0-9_. /-]*$' -and -not "$path".Contains('..') -and "$path" -notmatch '(^|/)\.git(/|$)' }
+# Which of the files a list names (each with its path and, as `sha`, the checksum Git has of it)
+# are not here as they are there: the list's own entries of those files.
+function Compare-SelfList($entries) {
     $differs = @()
-    foreach ($e in @($tree.tree)) {
-        if ($e.type -ne 'blob') { continue }
+    foreach ($e in @($entries)) {
         $path = "$($e.path)"
-        # (Plain paths inside the launcher's folder only.)
-        if ($path -notmatch '^[A-Za-z0-9_.][A-Za-z0-9_. /-]*$' -or $path.Contains('..') -or $path -match '(^|/)\.git(/|$)' -or "$($e.sha)" -notmatch '^[0-9a-f]{40}$') { continue }
+        if (-not (Test-SelfPath $path) -or "$($e.sha)" -notmatch '^[0-9a-f]{40}$') { continue }
         $file = Join-Path $PSScriptRoot ($path -replace '/', '\')
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
             # (Missing: fetched if the launcher runs or reads it; a download need not have the rest.)
-            if ($path -match '^launcher[^/]*\.ps1$|^launcher-forks\.json$|^launcher\.cmd$|^checksums/[^/]+$') { $differs += @{ path = $path; sha = "$($e.sha)" } }
+            if ($path -match '^launcher[^/]*\.ps1$|^launcher-forks\.json$|^launcher\.cmd$|^checksums/[^/]+$') { $differs += $e }
             continue
         }
         $same = $false
         try { $same = (Get-BlobId ([IO.File]::ReadAllBytes($file))) -eq "$($e.sha)" } catch { }
-        if (-not $same) { $differs += @{ path = $path; sha = "$($e.sha)" } }
+        if (-not $same) { $differs += $e }
     }
     $differs
 }
-function Get-SelfTreeUrl($ref) { "https://api.github.com/repos/$($script:selfRepo)/git/trees/$($ref)?recursive=1" }
-function Get-SelfReleaseUrl { "https://api.github.com/repos/$($script:selfRepo)/releases/latest" }
+# The same for the project's files in one state (GitHub's list of them, as its API answers).
+function Compare-Self($json) {
+    $tree = ConvertFrom-Json $json
+    if ($null -eq $tree.tree) { throw 'GitHub''s answer is not a list of files.' }
+    if ($tree.truncated) { throw 'GitHub''s list of files came cut off.' }
+    Compare-SelfList @(@($tree.tree) | Where-Object { $_.type -eq 'blob' } | ForEach-Object { @{ path = "$($_.path)"; sha = "$($_.sha)" } })
+}
+function Get-SelfTreeUrl($ref) { "$($script:selfWeb.api)/git/trees/$($ref)?recursive=1" }
+function Get-SelfReleaseUrl { "$($script:selfWeb.api)/releases/latest" }
+# Without the API: the address that answers with the latest release's own, and the two a
+# release's list of files is asked for at (that release's files first, then the latest one's).
+function Get-SelfLatestUrl { "$($script:selfWeb.releases)/latest" }
+function Get-SelfManifestUrls($tag) { "$($script:selfWeb.releases)/download/$tag/$($script:selfManifest)", "$($script:selfWeb.releases)/latest/download/$($script:selfManifest)" }
+# The tag in the address of a release's page (…/releases/tag/<tag>): '' where it is not such an address.
+function Read-SelfTag($to) {
+    if ("$to" -match '/releases/tag/([A-Za-z0-9][A-Za-z0-9._-]*)$' -and -not $matches[1].Contains('..')) { $matches[1] } else { '' }
+}
+# Whether the release with that tag is newer than the launcher here. Nothing ($null) where one of
+# the two is not a version number: then it cannot be told this way, and the files are compared.
+function Test-SelfNewer($tag) {
+    $theirs = $null; $ours = $null
+    if (-not [version]::TryParse(("$tag" -replace '^v', ''), [ref]$theirs) -or -not [version]::TryParse("$launcherVersion", [ref]$ours)) { return $null }
+    $theirs -gt $ours
+}
+# A release's own list of its files, from its text: the release's text (`notes`) and the files,
+# each with its path, its size, its SHA-256 and the checksum Git has of it (`sha`, as in GitHub's
+# list). Nothing ($null) where it is not the list of the release asked for, or not such a list in
+# every part: a list is used whole or not at all.
+function Read-SelfManifest($json, $tag) {
+    try { $list = ConvertFrom-Json ("$json".TrimStart([char]0xFEFF)) } catch { return $null }
+    if (-not $list -or "$($list.tag)" -cne "$tag" -or -not @($list.files).Count) { return $null }
+    $files = @()
+    foreach ($e in @($list.files)) {
+        if (-not (Test-SelfPath "$($e.path)") -or "$($e.blob)" -cnotmatch '^[0-9a-f]{40}$' -or "$($e.sha256)" -cnotmatch '^[0-9a-f]{64}$' -or "$($e.size)" -notmatch '^[0-9]{1,9}$') { return $null }
+        $files += @{ path = "$($e.path)"; sha = "$($e.blob)"; sha256 = "$($e.sha256)"; size = [int]"$($e.size)" }
+    }
+    @{ tag = "$tag"; notes = "$($list.notes)"; files = $files }
+}
+# The same fetched and waited for (for the lines without a window): from the first of its
+# addresses that has one that can be read; nothing where none has.
+function Get-SelfManifest($tag) {
+    foreach ($url in @(Get-SelfManifestUrls $tag)) {
+        $list = try { Read-SelfManifest ([Text.Encoding]::UTF8.GetString((Get-WebBytes $url))) $tag } catch { $null }
+        if ($list) { return $list }
+    }
+}
+# Whether the bytes fetched for a file are the file its list names: by the checksum Git has of it,
+# and where the list is a release's own, by its size and its SHA-256 as well.
+function Test-SelfFile($f, [byte[]]$bytes) {
+    if ((Get-BlobId $bytes) -ne $f.sha) { return $false }
+    if ($f.sha256 -and ($bytes.Length -ne $f.size -or (Get-BytesSha256 $bytes) -ne $f.sha256)) { return $false }
+    $true
+}
 # The state to look at, from GitHub's answer about the latest release: its tag, or the newest
 # state of all (HEAD) where there is no release or no answer.
 # What the latest release says of itself, from the same answer ('' if nothing).
@@ -319,8 +472,9 @@ function Start-SelfCheck([switch]$Asked) {
     if ($Asked -and $kind -eq 'fork') { Say (T 'selfInFork'); return }
     if ($Asked -and $kind -eq 'git' -and -not (Get-SelfGit)) { Say (T 'selfNoGit'); return }
     if ($kind -eq 'files') {
-        # (The code follows the newest state; a release's package is first asked which release is the latest.)
-        $script:selfAsk = if (Test-SelfSource) { @{ kind = 'files'; ref = 'HEAD'; web = Start-Web (Get-SelfTreeUrl 'HEAD') } } else { @{ kind = 'files'; ref = ''; web = Start-Web (Get-SelfReleaseUrl) } }
+        # (The code follows the newest state; a release's package is first asked which release is
+        # the latest, by where the address of the latest release leads: without the API.)
+        $script:selfAsk = if (Test-SelfSource) { @{ kind = 'files'; ref = 'HEAD'; web = Start-Web (Get-SelfTreeUrl 'HEAD') } } else { @{ kind = 'files'; ref = ''; where = Start-WebWhere (Get-SelfLatestUrl) } }
     }
     elseif ($kind -eq 'git') {
         $git = Get-SelfGit
@@ -341,7 +495,28 @@ function Step-Self {
     if ($script:selfDone -and -not $script:step) { $d = $script:selfDone; $script:selfDone = $null; Complete-Self $d.key $d.values; return }
     $a = $script:selfAsk
     if (-not $a) { return }
-    if ($a.kind -eq 'files') {
+    if ($a.kind -eq 'files' -and $a.where) {
+        # (A release's package, without the API. First which release is the latest: one that is
+        # not newer than the launcher here ends the look, and nothing more is asked.)
+        if (-not (Step-WebWhere $a.where)) { return }
+        $tag = Read-SelfTag $a.where.to; $a.where = $null
+        $newer = if ($tag) { Test-SelfNewer $tag } else { $null }
+        # (No tag in the answer, or not a version number: the way through the API, as before.)
+        if ($null -eq $newer) { $a.web = Start-Web (Get-SelfReleaseUrl); return }
+        if ($newer) { $a.tag = $tag; $a.lists = @(Get-SelfManifestUrls $tag); $a.web = Start-Web $a.lists[0]; return }
+        $script:selfAsk = $null; $script:self = @{ kind = 'files'; files = @(); theirs = ''; error = ''; ref = $tag; notes = '' }
+    } elseif ($a.kind -eq 'files' -and $a.tag) {
+        # (Then the newer release's own list of its files.)
+        if (-not (Step-Web $a.web)) { return }
+        $list = Read-SelfManifest "$($a.web.text)" $a.tag
+        if (-not $list) {
+            # (Not there, or not to be read: its second address, and after that the way through the API.)
+            $a.lists = @($a.lists | Select-Object -Skip 1)
+            if ($a.lists.Count) { $a.web = Start-Web $a.lists[0] } else { $a.tag = ''; $a.web = Start-Web (Get-SelfReleaseUrl) }
+            return
+        }
+        $script:selfAsk = $null; $script:self = @{ kind = 'files'; files = @(Compare-SelfList $list.files); theirs = ''; error = ''; ref = $a.tag; notes = $list.notes }
+    } elseif ($a.kind -eq 'files') {
         if (-not (Step-Web $a.web)) { return }
         # (First which state, then that state's files.)
         if (-not $a.ref) { $a.ref = Read-SelfRelease "$($a.web.text)"; $a.notes = Read-SelfNotes "$($a.web.text)"; $a.web = Start-Web (Get-SelfTreeUrl $a.ref); return }
@@ -374,7 +549,7 @@ function Step-Self {
 # (The switch on the Forks tab: whether the launcher looks for its own update when the window opens.)
 function Show-UpdateCheck {
     $ui.HUpdates.Text = T 'hUpdates'
-    $ui.UpdateCheck.Content = T 'updateCheck'; $ui.UpdateCheck.Tag = T 'updateCheckTag'; $ui.UpdateCheck.IsChecked = [bool]$config.updateCheck
+    $ui.UpdateCheck.Content = T 'updateCheck'; $ui.UpdateCheck.Tag = T 'updateCheckTag'; $ui.UpdateCheck.ToolTip = New-Tip (T 'updateCheckTip' @($script:selfRepo, $launcherVersion, $script:selfManifest)); $ui.UpdateCheck.IsChecked = [bool]$config.updateCheck
 }
 function Test-SelfNews { $script:self -and ($script:self.files.Count -or $script:self.theirs) }
 function Show-Self {
@@ -393,8 +568,8 @@ function Update-SelfFiles($files, $ref, $say = $null) {
     try {
         foreach ($f in $files) {
             if ($say) { & $say $f.path }
-            $bytes = Get-WebBytes ("https://raw.githubusercontent.com/$($script:selfRepo)/$ref/" + [Uri]::EscapeUriString($f.path))
-            if ((Get-BlobId $bytes) -ne $f.sha) { throw "$($f.path) came other than GitHub's list says (the project may just have changed: try again)." }
+            $bytes = Get-WebBytes ("$($script:selfWeb.raw)/$ref/" + [Uri]::EscapeUriString($f.path))
+            if (-not (Test-SelfFile $f $bytes)) { throw $(if ($f.sha256) { "$($f.path) came other than the release's list of its files says." } else { "$($f.path) came other than GitHub's list says (the project may just have changed: try again)." }) }
             $to = Join-Path $new ($f.path -replace '/', '\')
             New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
             [IO.File]::WriteAllBytes($to, $bytes)
@@ -464,19 +639,36 @@ function Invoke-SelfLine($what) {
         return
     }
     $source = Test-SelfSource
-    $release = if ($source) { '' } else { try { [Text.Encoding]::UTF8.GetString((Get-WebBytes (Get-SelfReleaseUrl))) } catch { '' } }
-    $ref = if ($release) { Read-SelfRelease $release } else { 'HEAD' }
     "the files here are $(if ($source) { 'the code: they follow the newest state' } else { 'the package of a release: they follow the latest release' })"
-    $where = "github.com/$($script:selfRepo), $(if ($ref -eq 'HEAD') { 'its newest state' } else { "release $ref" })"
-    try { $files = @(Compare-Self ([Text.Encoding]::UTF8.GetString((Get-WebBytes (Get-SelfTreeUrl $ref))))) } catch { "not checked: $($_.Exception.Message)"; return }
-    if (-not $files.Count) { "up to date with $where"; return }
-    if ($ref -ne 'HEAD') {
-        $newest = try { @(Compare-Self ([Text.Encoding]::UTF8.GetString((Get-WebBytes (Get-SelfTreeUrl 'HEAD'))))) } catch { @(1) }
-        if (-not $newest.Count) { "ahead of $($where): the files here are the project's newest state"; return }
+    $list = $null
+    if (-not $source) {
+        # (A release's package, without the API: which release is the latest, and if it is newer, its own list of its files.)
+        $tag = Read-SelfTag (Get-WebWhere (Get-SelfLatestUrl))
+        $newer = if ($tag) { Test-SelfNewer $tag } else { $null }
+        if ($null -ne $newer -and -not $newer) { "up to date: the latest release is $tag, and the launcher here is $launcherVersion"; return }
+        if ($newer) { $list = Get-SelfManifest $tag }
+    }
+    if ($list) {
+        $ref = $list.tag; $notes = $list.notes
+        $where = "github.com/$($script:selfRepo), release $ref"
+        $files = @(Compare-SelfList $list.files)
+        if (-not $files.Count) { "up to date with $where"; return }
+    } else {
+        # (The way through the API: for the code, and where the other one led nowhere.)
+        $release = if ($source) { '' } else { try { [Text.Encoding]::UTF8.GetString((Get-WebBytes (Get-SelfReleaseUrl))) } catch { '' } }
+        $ref = if ($release) { Read-SelfRelease $release } else { 'HEAD' }
+        $notes = Read-SelfNotes $release
+        $where = "github.com/$($script:selfRepo), $(if ($ref -eq 'HEAD') { 'its newest state' } else { "release $ref" })"
+        try { $files = @(Compare-Self ([Text.Encoding]::UTF8.GetString((Get-WebBytes (Get-SelfTreeUrl $ref))))) } catch { "not checked: $($_.Exception.Message)"; return }
+        if (-not $files.Count) { "up to date with $where"; return }
+        if ($ref -ne 'HEAD') {
+            $newest = try { @(Compare-Self ([Text.Encoding]::UTF8.GetString((Get-WebBytes (Get-SelfTreeUrl 'HEAD'))))) } catch { @(1) }
+            if (-not $newest.Count) { "ahead of $($where): the files here are the project's newest state"; return }
+        }
     }
     "against $where"
     foreach ($f in $files) { "differs: $($f.path)" }
-    foreach ($line in ((Format-SelfNotes (Read-SelfNotes $release)) -split "`n")) { if ($line) { "says: $line" } }
+    foreach ($line in ((Format-SelfNotes $notes) -split "`n")) { if ($line) { "says: $line" } }
     if ($what -ne 'apply') { return }
     try { "replaced $(Update-SelfFiles $files $ref) files" } catch { "not updated, nothing changed: $($_.Exception.Message)" }
 }
@@ -570,37 +762,63 @@ function Get-PadPick {
     $d.Filter = T 'zipFilter'; $d.Title = T 'padPick' @($script:padPack.file); $d.FileName = $script:padPack.file
     if ($d.ShowDialog() -eq 'OK') { $d.FileName } else { '' }
 }
-# The package fetched from the launcher's releases and unpacked ('' if that worked, else why not:
-# of the last address tried, or what was wrong with what came).
-function Get-PadPack {
-    $why = ''
-    foreach ($url in @(Get-PadUrls)) {
-        try { $bytes = Get-WebBytes $url } catch { $why = "$($_.Exception.Message)".Trim(); if (-not $why) { $why = "$_" }; continue }
-        $why = Install-PadPack $bytes
-        if (-not $why) { return '' }
-    }
-    $why
-}
 # The switch turned on. With the package there already: on. Else the question what is fetched and
-# from where; then the fetch, and where that fails the offer to choose the package by hand.
+# from where; then the fetch, beside the window (Start-PadFetch): the window goes on meanwhile,
+# and the switch waits for it.
 function Enable-Pad {
-    $fetched = $false
-    if (-not (Test-PadThere)) {
-        # (A picture or a printed line asks nobody and fetches nothing.)
-        if ($Shot -or $PrintStart) { $config.pad = $false; Show-Pad; return }
-        $urls = @(Get-PadUrls)
-        if (-not (Show-Ask (T 'askPadTitle') (T 'askPad' @($script:padPack.file, $urls[0], (Get-PadDir), "`n")) (T 'askPadYes') (T 'askNo'))) { $config.pad = $false; Show-Pad; return }
-        Say (T 'padFetching' @($script:padPack.file))
-        $why = Get-PadPack
-        if ($why) {
-            Say (T 'padFetchFailed' @($why))
-            $file = if (Show-Ask (T 'askPadPickTitle') (T 'askPadPick' @($why, $script:padPack.file, "https://github.com/$($script:selfRepo)/releases", "`n")) (T 'askPadPickYes') (T 'askNo')) { Get-PadPick } else { '' }
-            if ($file) { $why = try { Install-PadPack ([IO.File]::ReadAllBytes($file)) } catch { "$($_.Exception.Message)" } }
-            if ($why) { if ($file) { Say (T 'padFetchFailed' @($why)) }; Say (T 'padNotOn'); $config.pad = $false; Show-Pad; return }
-        }
-        $fetched = $true
-        Add-History 'launcher' 'hPadFetched' @($script:padPack.file)
+    if ($script:padFetch) { Show-Pad; return }
+    if (Test-PadThere) { Complete-PadOn; return }
+    # (A picture or a printed line asks nobody and fetches nothing.)
+    if ($Shot -or $PrintStart) { $config.pad = $false; Show-Pad; return }
+    $urls = @(Get-PadUrls)
+    if (-not (Show-Ask (T 'askPadTitle') (T 'askPad' @($script:padPack.file, $urls[0], (Get-PadDir), "`n")) (T 'askPadYes') (T 'askNo'))) { $config.pad = $false; Show-Pad; return }
+    Say (T 'padFetching' @($script:padPack.file))
+    Start-PadFetch
+}
+# The package asked for from its addresses one after the other, as the launcher's other texts are
+# (Start-Web, two ways each): the timer looks at it (Step-PadFetch), and the bar under the steps
+# says that it is fetched. What came is checked and unpacked as before (Install-PadPack); a
+# package that is not the one written down, or no answer, leads to the next address.
+$script:padFetch = $null
+function Start-PadFetch {
+    $urls = @(Get-PadUrls)
+    $script:padFetch = @{ urls = $urls; at = 0; why = ''; web = (Start-Web $urls[0] -Bytes -most 120); began = Get-Date }
+    Show-Pad
+}
+# (Each look of the window's timer.) Whether nothing is being fetched (any more).
+function Step-PadFetch {
+    $f = $script:padFetch
+    if (-not $f) { return $true }
+    if (-not (Step-Web $f.web)) {
+        # (The bar is the steps' own while a step runs: it shows this only when none does.)
+        if ($null -eq $script:step -and -not $script:queue.Count) { Show-Progress (T 'padFetchingBar' @($script:padPack.file)) 0 0 ((Get-Date) - $f.began).TotalSeconds }
+        return $false
     }
+    $why = if ($null -ne $f.web.text) { Install-PadPack ([byte[]]$f.web.text) } else { "$($f.web.error)".Trim() }
+    if (-not $why) { $why = '' }
+    if ($why -and $f.at + 1 -lt $f.urls.Count) {
+        $f.at++; $f.why = $why
+        $f.web = Start-Web $f.urls[$f.at] -Bytes -most 120
+        return $false
+    }
+    $script:padFetch = $null
+    if ($null -eq $script:step -and -not $script:queue.Count) { Hide-Progress }
+    Complete-PadFetch $why
+    $true
+}
+# The fetch has ended ('' if the package is there now, else why not, of the last address): on;
+# or said, with the offer to choose the package by hand.
+function Complete-PadFetch($why) {
+    if ($why) {
+        Say (T 'padFetchFailed' @($why))
+        $file = if (Show-Ask (T 'askPadPickTitle') (T 'askPadPick' @($why, $script:padPack.file, "https://github.com/$($script:selfRepo)/releases", "`n")) (T 'askPadPickYes') (T 'askNo')) { Get-PadPick } else { '' }
+        if ($file) { $why = try { Install-PadPack ([IO.File]::ReadAllBytes($file)) } catch { "$($_.Exception.Message)" } }
+        if ($why) { if ($file) { Say (T 'padFetchFailed' @($why)) }; Say (T 'padNotOn'); $config.pad = $false; Show-Pad; return }
+    }
+    Add-History 'launcher' 'hPadFetched' @($script:padPack.file)
+    Complete-PadOn
+}
+function Complete-PadOn {
     $config.pad = $true; Save-Config
     Say (T 'padOn'); Add-History 'launcher' 'hPadOn' @()
     Update-Form; Show-Pad
@@ -689,7 +907,10 @@ function Set-Pad {
 # The switch and the button beside it, as they are to be shown.
 function Show-Pad {
     if (-not $ui.Pad) { return }
-    $ui.HPad.Text = T 'hPad'; $ui.Pad.Content = T 'pad'; $ui.Pad.Tag = T 'padTag'; $ui.Pad.ToolTip = T 'padTip'; $ui.Pad.IsChecked = [bool]$config.pad
+    $ui.HPad.Text = T 'hPad'; $ui.Pad.Content = T 'pad'; $ui.Pad.ToolTip = T 'padTip'
+    # (While the package is fetched the switch stands on and waits: Step-PadFetch.)
+    $ui.Pad.Tag = $(if ($script:padFetch) { T 'padFetchingTag' } else { T 'padTag' })
+    $ui.Pad.IsChecked = [bool]$config.pad -or [bool]$script:padFetch; $ui.Pad.IsEnabled = -not $script:padFetch
     $ui.PadRemove.Content = T 'padRemove'; $ui.PadRemove.ToolTip = T 'padRemoveTip' @((Join-Path $state 'pad-bridge'))
     $ui.PadRemove.Visibility = $(if (Test-Path -LiteralPath (Join-Path $state 'pad-bridge')) { 'Visible' } else { 'Collapsed' })
 }

@@ -59,6 +59,11 @@ foreach ($language in 'de', 'en') {
     $more = @{
         de = @{
             hSaves = 'SPIELSTÄNDE'; sNew = '+ Neuer Spielstand'; sFolder = 'Ordner öffnen'
+            slotSaid = '{0}  ·  {1:0.0} %  ·  {2:dd.MM.}'; slotNone = 'noch nichts gespeichert'; slotNoFolder = 'Ordner noch unbekannt'
+            slotAuto = 'Automatisch gespeichert'; slotManual = 'Von Hand gespeichert'; slotFrom = '{0} am {1}'
+            progressNone = 'In diesem Spielstand ist noch nichts gespeichert: Das Spiel beginnt von vorn.'
+            progressNoFolder = 'Wo dieser Fork seinen Spielstand ablegt, weiß der Launcher erst nach der ersten Sitzung mit ihm.'
+            progressTip = 'Aus dem Kopf der neuesten Speicherdatei dieses Spielstands gelesen (nur gelesen, nie geschrieben).'
             savesSay = 'Ein Spielstand ist hier der ganze Ordner, in dem die Laufzeit ihre Daten ablegt (Speicherstände und Einstellungen des Spiels). „Aktiver des Forks“ heißt: jeder Fork nimmt seinen eigenen. Wählst du einen Spielstand des Launchers, benutzt ihn jeder Fork, den du hier startest.'
             sUsed = '▶ in Verwendung'; sOwnSub = 'Der Launcher übergibt nichts: jeder Fork benutzt seinen eigenen Ordner.'
             sSub = '{0} · zuletzt geändert {1}'; sEmpty = 'leer (das Spiel beginnt von vorn)'; sMb = '{0:n1} MB'
@@ -71,6 +76,8 @@ foreach ($language in 'de', 'en') {
             takeNone = 'Auf diesem Rechner wurde kein Spielstand einer Laufzeit gefunden.'; takeDo = 'Übernehmen: {0}'; takeSub = '{0} · zuletzt geändert {1}'
             askDeleteTitle = '„{0}“ löschen?'; askDelete = 'Der Spielstand wird aus der Liste genommen und nach{1}{2}{1}verschoben. Dort lässt er sich wiederholen, bis du den Ordner selbst leerst.'; askDeleteYes = 'Löschen'
             saveMade = 'Neuer Spielstand: {0}'; saveCopied = 'Spielstand kopiert: {0}'; saveRenamed = 'Spielstand umbenannt: {0}'; saveDeleted = 'Spielstand verschoben nach {0}'; saveTaken = 'Spielstand übernommen: {0}'
+            saveCopiesMoved = 'Die Kopien seines ganzen Ordners ({0:n0}) sind mit umgezogen und stehen weiter bei ihm: {1}'
+            saveCopiesLeft = 'Die Kopien seines ganzen Ordners ließen sich nicht mit umbenennen ({1}): Sie liegen weiter in {0} und stehen bis dahin nicht bei ihm in der Liste.'
             saveNow = 'Spielstand für den nächsten Start: {0}'
             sPicked = 'nur ausgewählt'
             sdNotUsed = 'Nur ausgewählt, nicht in Verwendung: Der nächste Start benutzt „{0}“. „Diesen verwenden“ oder ein Doppelklick auf die Zeile nimmt stattdessen diesen.'
@@ -147,6 +154,11 @@ foreach ($language in 'de', 'en') {
         }
         en = @{
             hSaves = 'SAVES'; sNew = '+ New save'; sFolder = 'Open folder'
+            slotSaid = '{0}  ·  {1:0.0}%  ·  {2:MMM d}'; slotNone = 'nothing saved yet'; slotNoFolder = 'folder not known yet'
+            slotAuto = 'Saved automatically'; slotManual = 'Saved by hand'; slotFrom = '{0} on {1}'
+            progressNone = 'Nothing is saved in this save yet: the game begins anew.'
+            progressNoFolder = 'Where this fork keeps its save, the launcher knows only after a first session with it.'
+            progressTip = 'Read from the header of this save''s newest save file (only read, never written).'
             savesSay = 'A save here is the whole folder the runtime keeps its data in (the game''s saves and settings). "The fork''s active one" means: every fork takes its own. If you choose one of the launcher''s saves, every fork you start here uses it.'
             sUsed = '▶ in use'; sOwnSub = 'The launcher passes nothing: every fork uses its own folder.'
             sSub = '{0} · last changed {1}'; sEmpty = 'empty (the game begins anew)'; sMb = '{0:n1} MB'
@@ -159,6 +171,8 @@ foreach ($language in 'de', 'en') {
             takeNone = 'No runtime''s save was found on this computer.'; takeDo = 'Take over: {0}'; takeSub = '{0} · last changed {1}'
             askDeleteTitle = 'Delete "{0}"?'; askDelete = 'The save is taken off the list and moved to{1}{2}{1}From there it can be brought back until you empty that folder yourself.'; askDeleteYes = 'Delete'
             saveMade = 'New save: {0}'; saveCopied = 'Save copied: {0}'; saveRenamed = 'Save renamed: {0}'; saveDeleted = 'Save moved to {0}'; saveTaken = 'Save taken over: {0}'
+            saveCopiesMoved = 'The copies of its whole folder ({0:n0}) moved with it and are still listed with it: {1}'
+            saveCopiesLeft = 'The copies of its whole folder could not be moved with it ({1}): they are still in {0}, and until then they are not listed with it.'
             saveNow = 'Save for the next start: {0}'
             sPicked = 'selected only'
             sdNotUsed = 'Only selected, not in use: the next start uses "{0}". "Use this one", or a double click on its row, takes this one instead.'
@@ -467,6 +481,34 @@ function Get-WholePlace($name) {
     $sha = [Security.Cryptography.SHA256]::Create()
     try { $mark = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes("$name".ToLowerInvariant())), 0, 4).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
     Join-Path $backupsDir ("save-" + (("$name" -replace '[^A-Za-z0-9_.-]+', '-').Trim('-')) + "-$mark")
+}
+# A save renamed from `$from` to `$to`: the copies of its whole folder go with it, to the place of
+# the new name, so that they stay listed with it and can be brought back there. Where copies lie
+# at that place already (of a save of that name from before), they stay, and each copy is moved in
+# beside them, with -2, -3 behind its name where that name is taken. What came of it: `moved`
+# (how many copies), `place` (where they lie now: the new place; the old one where not all could
+# be moved) and `why` ('' when all went).
+function Move-WholeCopies($from, $to) {
+    $result = @{ moved = 0; place = ''; why = '' }
+    $old = Get-WholePlace $from; $new = Get-WholePlace $to
+    if ($old.Equals($new, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $old -PathType Container)) { return $result }
+    $copies = { param($dir) @(Get-ChildItem -LiteralPath $dir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d{8}-\d{6}(-\d+)?$' }).Count }
+    try {
+        if (-not (Test-Path -LiteralPath $new)) { [IO.Directory]::Move($old, $new); $result.moved = & $copies $new; $result.place = $new; return $result }
+        foreach ($dir in @(Get-ChildItem -LiteralPath $old -Directory)) {
+            # (A copy's name is its time, with -2, -3 behind it where a second had more than one.)
+            $stem = $dir.Name -replace '^(\d{8}-\d{6})-\d+$', '$1'; $name = $dir.Name; $n = 1
+            while (Test-Path -LiteralPath (Join-Path $new $name)) { $n++; $name = "$stem-$n" }
+            [IO.Directory]::Move($dir.FullName, (Join-Path $new $name))
+            if ($name -match '^\d{8}-\d{6}(-\d+)?$') { $result.moved++ }
+        }
+        if (-not @([IO.Directory]::GetFileSystemEntries($old)).Count) { [IO.Directory]::Delete($old) }
+        $result.place = $new
+    } catch {
+        $why = $_.Exception; while ($why.InnerException) { $why = $why.InnerException }
+        $result.why = "$($why.Message)".Trim(); $result.place = $old
+    }
+    $result
 }
 # The folder of the save `$name` put back as the copy `$backup` has it (one of Get-Backups, made
 # of the whole folder): its files are copied to a folder beside the saves and each compared with
@@ -841,6 +883,10 @@ function Invoke-Save($what, $name = '') {
             Rename-Item -LiteralPath (Join-Path $savesDir $picked) -NewName $to
             if ($config.save -eq $picked) { $config.save = $to; Save-Config; Update-Form }
             Say (T 'saveRenamed' @($to)); Add-History 'save' 'hSaveRename' @($picked, $to)
+            # (The copies of its whole folder, made before its folder was put right, go with it; where
+            # that cannot be done, the line says where they are.)
+            $copies = Move-WholeCopies $picked $to
+            if ($copies.why) { Say (T 'saveCopiesLeft' @($copies.place, $copies.why)) } elseif ($copies.moved) { Say (T 'saveCopiesMoved' @($copies.moved, $copies.place)) }
             $script:savePick = $to; Show-Saves; Show-SaveList; Show-SaveDetail
         }
         'delete' {
@@ -1031,6 +1077,8 @@ function Get-DataGiven {
         $value = "$([Environment]::GetEnvironmentVariable("${name}_DATA_DIR"))".Trim()
         if ($value) { return $value }
     }
+    # (A package of larp's keeps its saves in data\ beside its bin\: Get-PathSettings.)
+    if ($script:kinPackage -and $script:kin) { return (Join-Path $script:kinPackage 'data') }
     ''
 }
 # The folder the fork chosen keeps its data in, as far as the launcher knows it ('' where it does
@@ -1400,6 +1448,115 @@ function Invoke-Backup {
     } catch { try { Say (T 'backupFailed' @($_.Exception.Message)) } catch { } }
     Show-SaveDetail
 }
+# ---- How far a save is: the header of its newest save file (read, never written) ----
+# The title keeps each of its slots as a container SARC00NN~<sixteen signs> in a configuration's
+# folder (see Get-SaveShape): SARC0015 is the one it saves by itself, SARC0000 and on those saved
+# by hand. Each version of a slot is a folder v<k>, the newest the one with the highest k, and its
+# file `0` begins with a header of the title's own: "ASAV", and behind it, little-endian, at 0x20
+# when it was saved (seconds since 1970, UTC), at 0x28 the slot's title in UTF-16 filled up with
+# zeros (the mission, in the game's language; an automatic one has its words for that in brackets
+# before it), at 0x158 the story's completion in per cent (a float) and at 0x15c 15 for the slot
+# it saves by itself, 0 for one saved by hand. Only those first bytes are read, through a stream
+# that lets the game go on writing; nothing is ever written. A file without such a header is no slot.
+$script:slotHead = 0x160
+function Read-SaveHeader($file) {
+    $bytes = New-Object byte[] $script:slotHead; $got = 0
+    try {
+        $fs = New-Object IO.FileStream "$file", ([IO.FileMode]::Open), ([IO.FileAccess]::Read), ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+        try { while ($got -lt $bytes.Length) { $n = $fs.Read($bytes, $got, $bytes.Length - $got); if ($n -le 0) { break }; $got += $n } } finally { $fs.Dispose() }
+    } catch { return $null }
+    if ($got -lt $bytes.Length -or [Text.Encoding]::ASCII.GetString($bytes, 0, 4) -cne 'ASAV') { return $null }
+    $end = 0x28
+    while ($end + 1 -lt 0x158 -and ($bytes[$end] -ne 0 -or $bytes[$end + 1] -ne 0)) { $end += 2 }
+    $title = [Text.Encoding]::Unicode.GetString($bytes, 0x28, $end - 0x28).Trim()
+    $part = [double][BitConverter]::ToSingle($bytes, 0x158)
+    $progress = if ([double]::IsNaN($part) -or [double]::IsInfinity($part) -or $part -lt 0 -or $part -gt 100.5) { $null } else { [math]::Min(100.0, $part) }
+    $seconds = [BitConverter]::ToUInt32($bytes, 0x20)
+    $when = if ($seconds -gt 0) { [DateTimeOffset]::FromUnixTimeSeconds([long]$seconds).LocalDateTime } else { $null }
+    $auto = [BitConverter]::ToUInt32($bytes, 0x15c) -eq 15
+    # (The words in brackets before an automatic one's mission say only that it saved by itself: said apart.)
+    if ($auto -and $title -match '^\([^)]*\)\s*(\S.*)$') { $title = $matches[1] }
+    @{ title = $title; when = $when; progress = $progress; auto = $auto; file = "$file"; slot = -1 }
+}
+# The slots in the data folder `$data` (a save's, or a fork's own), each as its header says it
+# (Read-SaveHeader) with its `slot` number, the newest first. Only the names of folders are looked
+# at on the way down, and of each slot only the file of its newest version.
+function Get-SaveSlots($data) {
+    $slots = @()
+    if (-not "$data" -or -not [IO.Directory]::Exists("$data")) { return $slots }
+    foreach ($title in @(Get-SaveTitles $data)) {
+        $saves = [IO.Path]::Combine("$data", $title, 'saves')
+        foreach ($user in @(Get-SubNames $saves | Where-Object { $_ -match '^[0-9A-Fa-f]{16}$' })) {
+            foreach ($conf in @(Get-SubNames ([IO.Path]::Combine($saves, $user)) | Where-Object { $_ -notlike '*.gone' })) {
+                $at = [IO.Path]::Combine($saves, $user, $conf)
+                foreach ($box in @(Get-SubNames $at | Where-Object { $_ -match '^SARC\d{4}~[0-9A-Fa-f]{16}$' })) {
+                    $versions = @(Get-SubNames ([IO.Path]::Combine($at, $box)) | Where-Object { $_ -match '^v[1-9][0-9]{0,8}$' } | Sort-Object { [long]$_.Substring(1) } -Descending)
+                    foreach ($v in $versions) {
+                        $file = [IO.Path]::Combine($at, $box, $v, '0')
+                        if (-not [IO.File]::Exists($file)) { continue }
+                        $head = Read-SaveHeader $file
+                        if ($head) { $head.slot = [int]$box.Substring(4, 4); if ($head.slot -eq 15) { $head.auto = $true }; $slots += $head }
+                        break
+                    }
+                }
+            }
+        }
+    }
+    @($slots | Sort-Object @{ Expression = { if ($_.when) { $_.when } else { [datetime]::MinValue } }; Descending = $true })
+}
+function Get-NewestSlot($data) { @(Get-SaveSlots $data) | Select-Object -First 1 }
+# The folder the fork chosen keeps its own save in, as far as the launcher knows it: what
+# Get-ForkData says with no save of the launcher's chosen. And the folder of the save `$name`
+# ('' is the fork's own).
+function Get-OwnData { $was = $config.save; try { $config.save = ''; Get-ForkData } finally { $config.save = $was } }
+function Get-ProfileData($name) { if ("$name") { Get-SaveData "$name" } else { Get-OwnData } }
+# A slot in one line, as the language writes its numbers and dates: "Company Cars · 70,3 % · 26.11.".
+function Format-Slot($slot) {
+    if (-not $slot) { return '' }
+    $title = if ("$($slot.title)") { "$($slot.title)" } else { '?' }
+    $pct = if ($null -ne $slot.progress) { [double]$slot.progress } else { 0.0 }
+    T 'slotSaid' @($title, $pct, $slot.when)
+}
+# The first tab's list of saves (its part "Play"): the fork's own and each one the launcher keeps,
+# each with its newest slot. Choosing one does what its chip did (Use-Save): it is the save the
+# next start takes. There is no choice of a slot here: the game has its own.
+$script:playSaveSync = $false; $script:playSaveWanted = ''
+function Show-PlaySaves {
+    if (-not $ui.PlaySave) { return }
+    $script:playSaveSync = $true
+    try {
+        $ui.PlaySave.Items.Clear()
+        foreach ($name in @('') + @(Get-Saves)) {
+            $data = "$(Get-ProfileData $name)"
+            $slot = if ($data) { Get-NewestSlot $data } else { $null }
+            $sub = if ($slot) { Format-Slot $slot } elseif (-not $data) { T 'slotNoFolder' } else { T 'slotNone' }
+            $item = @{ name = $(if ($name) { $name } else { T 'saveOwn' }); sub = $sub; save = $name; slot = $slot; data = $data }
+            [void]$ui.PlaySave.Items.Add($item)
+            if ("$($config.save)" -eq $name) { $ui.PlaySave.SelectedItem = $item }
+        }
+    } finally { $script:playSaveSync = $false }
+    Show-PlayProgress
+}
+# How far the save chosen is, over its bar: its newest slot (Format-Slot), and under it which kind
+# of slot that is and when it was saved.
+function Show-PlayProgress {
+    $item = $ui.PlaySave.SelectedItem
+    $slot = if ($item) { $item.slot } else { $null }
+    $pct = 0.0
+    if ($slot) {
+        if ($null -ne $slot.progress) { $pct = [double]$slot.progress }
+        $ui.PlayProgSay.Text = Format-Slot $slot
+        $ui.PlayProgNote.Text = T 'slotFrom' @((T $(if ($slot.auto) { 'slotAuto' } else { 'slotManual' })), $(if ($slot.when) { $slot.when.ToString((T 'date')) } else { '?' }))
+    } else {
+        $ui.PlayProgSay.Text = T $(if ($item -and -not $item.data) { 'progressNoFolder' } else { 'progressNone' })
+        $ui.PlayProgNote.Text = ''
+    }
+    $ui.PlayProgDone.Width = New-Object Windows.GridLength $pct, ([Windows.GridUnitType]::Star)
+    $ui.PlayProgLeft.Width = New-Object Windows.GridLength (100.0 - $pct), ([Windows.GridUnitType]::Star)
+    $ui.PlayProgSay.ToolTip = $(if ($slot) { T 'progressTip' } else { $null })
+}
+# All the part "Play" says: the saves with their slots, and the time and frame rate played.
+function Show-PlayMain { Show-PlaySaves; Show-PlayStats }
 function Set-SaveTexts {
     $ui.HSaves.Text = T 'hSaves'; $ui.SavesSay.Text = T 'savesSay'; $ui.SNew.Content = T 'sNew'; $ui.SFolder.Content = T 'sFolder'
     $ui.SImport.Content = T 'sImport'; $ui.SImport.ToolTip = T 'sImportTip'
@@ -1408,3 +1565,12 @@ function Set-SaveTexts {
 $ui.SNew.Add_Click({ Invoke-Save 'new' })
 $ui.SImport.Add_Click({ Invoke-Save 'import' })
 $ui.SFolder.Add_Click({ Invoke-Save 'folder' })
+# (Chosen in the list: taken into use once the list has closed, as a click on its chip did.)
+if ($ui.PlaySave) {
+    $ui.PlaySave.Add_SelectionChanged({ param($from, $e)
+            if ($script:playSaveSync -or -not $from.SelectedItem) { return }
+            $script:playSaveWanted = "$($from.SelectedItem.save)"
+            if ($script:playSaveWanted -ne "$($config.save)") { [void]$window.Dispatcher.BeginInvoke([Action] { Use-Save $script:playSaveWanted }, [Windows.Threading.DispatcherPriority]::Background) }
+        })
+    $ui.PlaySaveManage.Add_Click({ Set-Tab 'saves' })
+}

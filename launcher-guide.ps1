@@ -60,7 +60,8 @@ function Show-Guide {
         # (With a fork already there, tools are for a later one: not a step that is in the way.)
         @{ key = 'Tools'; done = -not $need.Count; later = $fork; say = $(if (-not $need.Count) { T 'gToolsOk' } elseif ($fork) { T 'gToolsLater' @($need -join ', ') } else { T 'gToolsNeed' @($need -join ', ') }); show = [bool]$need.Count }
         @{ key = 'Fork'; done = $fork; say = $(if ($fork) { "$(if ($script:fork.name) { $script:fork.name } else { Split-Path $script:root -Leaf })  ·  $($script:root)" } else { T 'gForkSay' }); show = $true }
-        @{ key = 'Pc'; done = [bool]$config.pcSeen; say = T 'gPcSay'; show = $true }
+        # (Where the PC check found Resizable BAR off, or could not find out: said here in short. launcher-pc.ps1.)
+        @{ key = 'Pc'; done = [bool]$config.pcSeen; say = (@((T 'gPcSay'), (Get-BarBrief)) | Where-Object { $_ }) -join ' '; show = $true }
         @{ key = 'Prep'; done = $prepared; say = $(if ($fork -and -not $can) { T 'gPrepNone' } elseif ($prepared) { T 'gPrepDone' } else { T 'gPrepSay' }); show = $game -and $can -and -not $prepared }
         @{ key = 'Start'; done = $false; say = T 'gStartSay'; show = $game -and $fork }
     )
@@ -115,8 +116,8 @@ function Invoke-Guide($key) {
         'Tools' { Set-Tab 'forks'; Install-Tools }
         'Fork' { Set-Tab 'forks' }
         'Pc' { Set-Tab 'pc' }
-        'Prep' { Set-Tab 'play'; $ui.All.RaiseEvent($click) }
-        'Start' { Set-Tab 'play'; Start-Title }
+        'Prep' { Set-Tab 'play'; Set-PlayTab 'prep'; $ui.All.RaiseEvent($click) }
+        'Start' { Set-Tab 'play'; Set-PlayTab 'main'; Start-Play }
     }
 }
 function Set-GuideTexts {
