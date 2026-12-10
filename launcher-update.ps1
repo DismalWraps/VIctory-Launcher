@@ -464,6 +464,8 @@ function Compare-SelfGit($git, $theirs) {
 # tab): nothing is asked of the network then. With -Asked ("Check for updates" was pressed) it
 # looks whatever that switch says, and what it finds is said in the lines as well (Step-Self).
 function Start-SelfCheck([switch]$Asked) {
+    # (The Palmline Launcher comes with its package and is updated with it: launcher-edition.ps1.)
+    if ($script:edition) { return }
     if (-not $keep -or $Shot) { return }
     # (A look that is on its way already is the one whose answer is said.)
     if ($script:selfAsk) { if ($Asked) { $script:selfAsked = $true }; return }
@@ -781,6 +783,8 @@ function Enable-Pad {
 # package that is not the one written down, or no answer, leads to the next address.
 $script:padFetch = $null
 function Start-PadFetch {
+    # (The Palmline Launcher has no pad add-on: it lives on the Forks tab, which it does not have.)
+    if ($script:edition) { return }
     $urls = @(Get-PadUrls)
     $script:padFetch = @{ urls = $urls; at = 0; why = ''; web = (Start-Web $urls[0] -Bytes -most 120); began = Get-Date }
     Show-Pad
@@ -860,7 +864,7 @@ function Remove-PadPack {
 # Before a start, with the setting on: the DLL laid beside the program that is about to be
 # started, where that is right; one line says what was done. Nothing here stops the start.
 function Set-Pad {
-    if (-not $config.pad -or -not $script:victory) { return }
+    if (-not $config.pad -or -not $script:victory -or $script:edition) { return }
     $left = { param($why) Say (T 'padLeft' @($why)) }
     try {
         $program = $script:victory; $dir = Split-Path -LiteralPath $program; $name = Split-Path $program -Leaf

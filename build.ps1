@@ -9,12 +9,43 @@
 # from shapes, gradients and Windows' own Segoe UI, as the launcher's backdrop is: no artwork or
 # logo of anyone's. The launcher finds it for its window
 # when it is started without the program.
-param([string]$Out = '')
+#
+# The Palmline edition (the same launcher, for the Palmline package alone):
+#   powershell -ExecutionPolicy Bypass -File build.ps1 -Edition palmline -Icon <file.ico> -Out <folder>
+# writes <folder>\Palmline-Launcher\ (Palmline-Launcher.exe with the symbol given, that symbol as
+# launcher.ico, the launcher's scripts, launcher.cmd, checksums\, LICENSE, THIRD-PARTY-NOTICES.md
+# and launcher-edition.txt, which makes the launcher the edition) and
+# <folder>\Palmline-Launcher-<version>.zip with that folder in it. No symbol is drawn for it, and
+# nothing is written beside this file.
+param([string]$Out = '', [string]$Edition = '', [string]$Icon = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
 $above = Split-Path $PSScriptRoot
-if ((Split-Path $PSScriptRoot -Leaf) -eq 'scripts' -and (Test-Path -LiteralPath (Join-Path $above 'Cargo.toml'))) {
+if ($Edition) {
+    if ($Edition -ne 'palmline') { throw "There is no edition '$Edition' (there is: palmline)." }
+    if (-not $Icon) { throw '-Edition palmline needs -Icon <file.ico>: the symbol of the edition.' }
+    if (-not $Out) { throw '-Edition palmline needs -Out <folder>: where its folder and its zip are written.' }
+    $Icon = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Icon)
+    if (-not (Test-Path -LiteralPath $Icon -PathType Leaf)) { throw "The symbol was not found: $Icon" }
+    $head = [IO.File]::ReadAllBytes($Icon)
+    if ([IO.Path]::GetExtension($Icon) -ne '.ico' -or $head.Length -lt 6 -or $head[0] -ne 0 -or $head[1] -ne 0 -or $head[2] -ne 1 -or $head[3] -ne 0) { throw "That is no .ico file: $Icon" }
+    $into = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out).TrimEnd('\')
+    $made = Join-Path $into 'Palmline-Launcher'
+    # (Not into the source: what is built there is no part of it.)
+    if ("$made\".StartsWith("$($PSScriptRoot.TrimEnd('\'))\", [StringComparison]::OrdinalIgnoreCase)) { throw "-Out lies in the launcher's source: $into" }
+    if (Test-Path -LiteralPath $made) {
+        if (-not (Test-Path -LiteralPath (Join-Path $made 'launcher-edition.txt'))) { throw "$made is there and is no edition built before: it is left as it is." }
+        Remove-Item -LiteralPath $made -Recurse -Force
+    }
+    New-Item -ItemType Directory -Force $made | Out-Null
+    foreach ($f in @(Get-ChildItem -LiteralPath $PSScriptRoot -File | Where-Object { $_.Name -like 'launcher*.ps1' -or $_.Name -in 'launcher.cmd', 'LICENSE', 'THIRD-PARTY-NOTICES.md' })) { Copy-Item -LiteralPath $f.FullName -Destination $made }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'checksums') -Destination $made -Recurse
+    [IO.File]::WriteAllText((Join-Path $made 'launcher-edition.txt'), "palmline`r`n")
+    Copy-Item -LiteralPath $Icon -Destination (Join-Path $made 'launcher.ico')
+    $Out = Join-Path $made 'Palmline-Launcher.exe'
+    $icon = $Icon
+} elseif ((Split-Path $PSScriptRoot -Leaf) -eq 'scripts' -and (Test-Path -LiteralPath (Join-Path $above 'Cargo.toml'))) {
     if (-not $Out) { $Out = Join-Path $above 'VIctory-Launcher.exe' }
     $made = Join-Path $above 'target\launcher'
 } else {
@@ -22,7 +53,7 @@ if ((Split-Path $PSScriptRoot -Leaf) -eq 'scripts' -and (Test-Path -LiteralPath 
     $made = $PSScriptRoot
 }
 New-Item -ItemType Directory -Force $made | Out-Null
-$icon = Join-Path $made 'launcher.ico'
+if (-not $Edition) { $icon = Join-Path $made 'launcher.ico' }
 
 function Get-Colour($text) { [Windows.Media.ColorConverter]::ConvertFromString($text) }
 function New-Fade($stops) {
@@ -90,22 +121,24 @@ function Get-Symbol([int]$size) {
     $png.Save($stream)
     , $stream.ToArray()
 }
-# An .ico of several sizes, each a PNG (what Windows since Vista reads).
-$sizes = 16, 24, 32, 48, 64, 256
-$pictures = foreach ($size in $sizes) { , (Get-Symbol $size) }
-$file = New-Object IO.MemoryStream
-$w = New-Object IO.BinaryWriter $file
-$w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$sizes.Count)
-$at = 6 + 16 * $sizes.Count
-for ($i = 0; $i -lt $sizes.Count; $i++) {
-    $edge = if ($sizes[$i] -ge 256) { 0 } else { $sizes[$i] }
-    $w.Write([byte]$edge); $w.Write([byte]$edge); $w.Write([byte]0); $w.Write([byte]0)
-    $w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$pictures[$i].Length); $w.Write([uint32]$at)
-    $at += $pictures[$i].Length
+# An .ico of several sizes, each a PNG (what Windows since Vista reads). (The edition brings its own.)
+if (-not $Edition) {
+    $sizes = 16, 24, 32, 48, 64, 256
+    $pictures = foreach ($size in $sizes) { , (Get-Symbol $size) }
+    $file = New-Object IO.MemoryStream
+    $w = New-Object IO.BinaryWriter $file
+    $w.Write([uint16]0); $w.Write([uint16]1); $w.Write([uint16]$sizes.Count)
+    $at = 6 + 16 * $sizes.Count
+    for ($i = 0; $i -lt $sizes.Count; $i++) {
+        $edge = if ($sizes[$i] -ge 256) { 0 } else { $sizes[$i] }
+        $w.Write([byte]$edge); $w.Write([byte]$edge); $w.Write([byte]0); $w.Write([byte]0)
+        $w.Write([uint16]1); $w.Write([uint16]32); $w.Write([uint32]$pictures[$i].Length); $w.Write([uint32]$at)
+        $at += $pictures[$i].Length
+    }
+    foreach ($picture in $pictures) { $w.Write($picture) }
+    $w.Flush()
+    [IO.File]::WriteAllBytes($icon, $file.ToArray())
 }
-foreach ($picture in $pictures) { $w.Write($picture) }
-$w.Flush()
-[IO.File]::WriteAllBytes($icon, $file.ToArray())
 
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { throw "The C# compiler of the .NET Framework was not found: $compiler" }
@@ -119,18 +152,35 @@ $script = Join-Path $PSScriptRoot 'launcher.ps1'
 $said = if (Test-Path -LiteralPath $script) { Select-String -LiteralPath $script -Pattern "^\`$launcherVersion = '(\d+\.\d+\.\d+)'" -CaseSensitive | Select-Object -First 1 }
 if ($said) { $version = $said.Matches[0].Groups[1].Value }
 $about = Join-Path $made 'launcher-about.cs'
+$name = 'VIctory Launcher'; $runtime = 'a VIctory runtime'; $define = @()
+if ($Edition) { $name = 'Palmline Launcher'; $runtime = 'Palmline'; $define = @('/define:PALMLINE') }
 @"
 using System.Reflection;
-[assembly: AssemblyTitle("VIctory Launcher")]
-[assembly: AssemblyProduct("VIctory Launcher")]
-[assembly: AssemblyDescription("Runs launcher.ps1 beside it in a window of its own: prepares and starts a title with a VIctory runtime. Source: launcher-host.cs, built by build.ps1.")]
+[assembly: AssemblyTitle("$name")]
+[assembly: AssemblyProduct("$name")]
+[assembly: AssemblyDescription("Runs launcher.ps1 beside it in a window of its own: prepares and starts a title with $runtime. Source: launcher-host.cs, built by build.ps1.")]
 [assembly: AssemblyCopyright("GPL-3.0-or-later")]
 [assembly: AssemblyVersion("$version.0")]
 [assembly: AssemblyFileVersion("$version.0")]
 [assembly: AssemblyInformationalVersion("$version")]
 "@ | Set-Content -LiteralPath $about -Encoding utf8
 try {
-    & $compiler /nologo /target:winexe /platform:x64 /optimize+ "/out:$Out" "/win32icon:$icon" "/reference:$engine" (Join-Path $PSScriptRoot 'launcher-host.cs') $about
+    & $compiler /nologo /target:winexe /platform:x64 /optimize+ @define "/out:$Out" "/win32icon:$icon" "/reference:$engine" (Join-Path $PSScriptRoot 'launcher-host.cs') $about
     if ($LASTEXITCODE -ne 0) { throw "The compiler ended with $LASTEXITCODE" }
 } finally { Remove-Item -LiteralPath $about -ErrorAction SilentlyContinue }
 "built $Out ($((Get-Item -LiteralPath $Out).Length) bytes, version $version), symbol $icon"
+if ($Edition) {
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $zip = Join-Path $into "Palmline-Launcher-$version.zip"
+    if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+    # (Entry by entry, with / between the folders, as every unpacker reads them.)
+    $archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($f in @(Get-ChildItem -LiteralPath $made -Recurse -File)) {
+            $entry = 'Palmline-Launcher/' + $f.FullName.Substring($made.Length + 1).Replace('\', '/')
+            $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $f.FullName, $entry, [IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally { $archive.Dispose() }
+    "built $zip ($((Get-Item -LiteralPath $zip).Length) bytes)"
+    foreach ($f in $Out, $zip) { "SHA-256 $((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path $f -Leaf)" }
+}

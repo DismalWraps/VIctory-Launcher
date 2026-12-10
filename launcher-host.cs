@@ -20,15 +20,27 @@ static class Program
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
 
+    // The name its boxes carry (build.ps1 -Edition palmline compiles it with PALMLINE).
+#if PALMLINE
+    const string Name = "Palmline Launcher";
+#else
+    const string Name = "VIctory";
+#endif
+
     [STAThread]
     static int Main(string[] args)
     {
+        // Paths beyond 260 signs, given as \\?\...: a program built without a target framework
+        // keeps .NET's old handling of paths, which refuses them (powershell.exe does not). Set
+        // before anything reads a path, as .NET reads these once. Nothing of Windows is changed.
+        AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling", false);
+        AppContext.SetSwitch("Switch.System.IO.BlockLongPaths", false);
         string here = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
         string script = Path.Combine(here, "scripts", "launcher.ps1");
         if (!File.Exists(script)) script = Path.Combine(here, "launcher.ps1");
         if (!File.Exists(script))
         {
-            MessageBoxW(IntPtr.Zero, "scripts\\launcher.ps1 was not found beside this program:\n" + here, "VIctory", 0x10);
+            MessageBoxW(IntPtr.Zero, "scripts\\launcher.ps1 was not found beside this program:\n" + here, Name, 0x10);
             return 2;
         }
         try
@@ -62,7 +74,7 @@ static class Program
                             said.AppendLine(error.ToString());
                             if (error.InvocationInfo != null) said.AppendLine(error.InvocationInfo.PositionMessage);
                         }
-                        MessageBoxW(IntPtr.Zero, said.ToString(), "VIctory", 0x30);
+                        MessageBoxW(IntPtr.Zero, said.ToString(), Name, 0x30);
                     }
                 }
             }
@@ -70,7 +82,7 @@ static class Program
         }
         catch (Exception e)
         {
-            MessageBoxW(IntPtr.Zero, e.Message, "VIctory", 0x10);
+            MessageBoxW(IntPtr.Zero, e.Message, Name, 0x10);
             return 1;
         }
     }

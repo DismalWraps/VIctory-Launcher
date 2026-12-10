@@ -575,7 +575,7 @@ $script:packWork = {
                 }
                 $result.files += Add-HiddenText $zip 'system.txt' (Get-SystemText $job.system) $hiding $job.block
                 $names = @{ home = 'the user''s folder -> %USERPROFILE%'; game = 'the game''s folder -> <game>'; user = 'the user''s name -> <user>'; pc = 'the computer''s name -> <pc>' }
-                $list = @('VIctory Launcher log package', "Made: $($job.made)",
+                $list = @("$($job.name) log package", "Made: $($job.made)",
                     "Replaced in every file, without regard to case: $(@($hiding.keys | ForEach-Object { $names[$_] }) -join '; ') (a name only where it stands as a word of its own).",
                     'Not in it: files of the game, saves, memory dumps.', '',
                     ('{0,-44} {1,13} {2,7} {3,6} {4,6} {5,6}  {6}' -f 'file', 'bytes', 'folder', 'game', 'user', 'pc', 'note'))
@@ -632,14 +632,17 @@ function Get-PackJob {
         foreach ($f in @($near | Where-Object { $_.Extension -eq '.log' } | Sort-Object LastWriteTime -Descending | Select-Object -First 3)) { $files += & $take ('runtime/data/' + $f.FullName.Substring($data.TrimEnd('\').Length + 1).Replace('\', '/')) $f.FullName }
     }
     # What system.txt begins with: the launcher, and the fork with what is chosen (said in English, as the rest of that file).
-    $system = @("VIctory Launcher $launcherVersion", "Made: $($now.ToString('yyyy-MM-dd HH:mm:ss', $inv))")
+    # (The Palmline Launcher names itself, its package's version and its zip by Palmline: Palmline-logs-<time>.zip.)
+    $name = if ($script:edition) { 'Palmline Launcher' } else { 'VIctory Launcher' }
+    $system = @("$name $launcherVersion", "Made: $($now.ToString('yyyy-MM-dd HH:mm:ss', $inv))")
+    if ($script:edition) { $system += "Package: $(if ($script:package -and $script:package.version) { $script:package.version } else { 'unknown' })" }
     if ($script:victory) {
         $system += "Fork: $(if ($script:fork.name) { $script:fork.name } else { Split-Path $script:root -Leaf }) ($(Split-Path $script:victory -Leaf) of $((Get-Item -LiteralPath $script:victory).LastWriteTime.ToString('yyyy-MM-dd HH:mm', $inv)), translator $($script:version))"
         $system += "Started through: $(if ($script:starter -eq 'direct') { "$($script:procName).exe $($script:verb)".Trim() } else { "scripts\$($script:starter).ps1" })"
         $shown = $config.language
         try { $config.language = 'en'; $system += "Settings: $(Get-Summary)" } catch { } finally { $config.language = $shown }
     }
-    @{ zip = (Join-Path $to "VIctory-logs-$($now.ToString('yyyyMMdd-HHmmss', $inv)).zip"); files = @($files | Where-Object { $_ }); cap = 200MB; block = 1MB
+    @{ zip = (Join-Path $to "$(if ($script:edition) { 'Palmline' } else { 'VIctory' })-logs-$($now.ToString('yyyyMMdd-HHmmss', $inv)).zip"); files = @($files | Where-Object { $_ }); cap = 200MB; block = 1MB; name = $name
         hide = @{ home = "$env:USERPROFILE"; game = (Get-Game); user = "$env:USERNAME"; pc = "$env:COMPUTERNAME" }; system = $system; made = $now.ToString('yyyy-MM-dd HH:mm:ss', $inv) }
 }
 # The button is pressed: the work is begun beside the window.

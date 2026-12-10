@@ -14,8 +14,8 @@ foreach ($language in 'de', 'en') {
             guideNote = 'Diese Seite erscheint von selbst, solange das Spiel oder ein Fork fehlt. Über den Tab kommst du jederzeit hierher zurück.'
             gGame = 'Dein Spiel wählen'; gGameSay = 'Die ausführbare Datei (.exe) deines eigenen Exemplars. Der Launcher lädt keine Spieldateien herunter.'; gGameDo = 'Datei wählen…'
             gTools = 'Werkzeuge zum Bauen'; gToolsOk = 'Git, Rust und die C++-Buildtools sind vorhanden.'
-            gToolsNeed = 'Es fehlt: {0}. Das braucht es, um einen Fork aus dem Quelltext zu bauen. Der Launcher installiert es mit winget; Windows fragt jeweils um Erlaubnis.'
-            gToolsLater = 'Es fehlt: {0}. Nur nötig, wenn du einen weiteren Fork aus dem Quelltext bauen willst.'; gToolsDo = 'Fehlende installieren'
+            gToolsNeed = 'Es fehlt: {0}. Das braucht es, um einen Fork aus dem Quelltext zu bauen. Der Launcher installiert nichts selbst: er zeigt die winget-Befehle dafür und legt sie in die Zwischenablage.'
+            gToolsLater = 'Es fehlt: {0}. Nur nötig, wenn du einen weiteren Fork aus dem Quelltext bauen willst.'; gToolsDo = 'Befehle zeigen'
             gFork = 'Einen Fork wählen'; gForkSay = 'Einen Fork aus der Liste herunterladen und bauen (einige Minuten) oder den Ordner eines vorhandenen angeben. Danach dort „Verwenden“ drücken.'; gForkDo = 'Zum Tab FORKS'
             gPc = 'Den PC prüfen'; gPcSay = 'Zeigt, was dein Rechner hat, und empfiehlt Profil und Raytracing. Mit einem Klick übernommen.'; gPcDo = 'PC-Check öffnen'
             gPrep = 'Vorbereiten'; gPrepSay = 'Shader übersetzen und Pipelines vorwärmen: einmal je Fork, einige Minuten. Ohne das ruckelt die erste Sitzung stark.'
@@ -28,8 +28,8 @@ foreach ($language in 'de', 'en') {
             guideNote = 'This page comes up by itself as long as the game or a fork is missing. The tab brings you back here at any time.'
             gGame = 'Choose your game'; gGameSay = 'The executable (.exe) of your own copy. The launcher downloads no game files.'; gGameDo = 'Choose the file…'
             gTools = 'Tools to build with'; gToolsOk = 'Git, Rust and the C++ build tools are there.'
-            gToolsNeed = 'Missing: {0}. It takes these to build a fork from its source. The launcher installs them with winget; Windows asks for permission for each.'
-            gToolsLater = 'Missing: {0}. Only needed if you want to build another fork from its source.'; gToolsDo = 'Install what is missing'
+            gToolsNeed = 'Missing: {0}. It takes these to build a fork from its source. The launcher installs nothing itself: it shows the winget commands for them and puts them on the clipboard.'
+            gToolsLater = 'Missing: {0}. Only needed if you want to build another fork from its source.'; gToolsDo = 'Show the commands'
             gFork = 'Choose a fork'; gForkSay = 'Download and build a fork from the list (a few minutes), or give the folder of one you have. Then press "Use" there.'; gForkDo = 'To the FORKS tab'
             gPc = 'Check the PC'; gPcSay = 'Shows what your computer has and recommends a profile and ray tracing. Applied with one click.'; gPcDo = 'Open the PC check'
             gPrep = 'Prepare'; gPrepSay = 'Translate the shaders and warm up the pipelines: once per fork, a few minutes. Without it the first session stutters badly.'
@@ -46,12 +46,13 @@ function Test-Ready { [bool](Get-Game) -and [bool]$script:victory }
 
 function Show-Guide {
     if ($script:tab -ne 'guide') { return }
-    if (-not $script:tools) { Find-Tools }
+    # (The Palmline Launcher builds nothing and has no forks to choose: no tools, no step "Fork".)
+    if (-not $script:tools -and -not $script:edition) { Find-Tools }
     $panel = $ui.GuideSteps; $panel.Children.Clear(); $script:guideButtons = @{}
     # (A settings file that could not be read and was moved aside: said here too, where the launcher then opens.)
     if ($script:brokenAt) { $note = New-Text (Get-BrokenText) 12 1 '#ffd166' -Wrap; $note.Margin = New-Edge 0 0 0 14; [void]$panel.Children.Add($note) }
     $game = [bool](Get-Game); $fork = [bool]$script:victory
-    $need = @(Get-Missing)
+    $need = if ($script:edition) { @() } else { @(Get-Missing) }
     $can = $fork -and ($script:can.shaders -or $script:can.warm)
     # (A warm-up with nothing to build yet, launcher.ps1's Test-PipelineBook, is not a step that is still open.)
     $prepared = $fork -and (-not $script:can.shaders -or "$($script:fork.translated)" -eq $script:version) -and (-not $script:can.warm -or "$($script:fork.warmed)" -eq $script:version -or (Test-PipelineBook) -eq $false)
@@ -65,6 +66,7 @@ function Show-Guide {
         @{ key = 'Prep'; done = $prepared; say = $(if ($fork -and -not $can) { T 'gPrepNone' } elseif ($prepared) { T 'gPrepDone' } else { T 'gPrepSay' }); show = $game -and $can -and -not $prepared }
         @{ key = 'Start'; done = $false; say = T 'gStartSay'; show = $game -and $fork }
     )
+    if ($script:edition) { $steps = @($steps | Where-Object { $_.key -notin 'Tools', 'Fork' }) }
     # The step to do next: the first one not done (tools that can wait are passed over).
     $next = ''
     foreach ($s in $steps) { if (-not $s.done -and -not $s.later) { $next = $s.key; break } }
@@ -92,7 +94,6 @@ function Show-Guide {
             $b = New-Object Windows.Controls.Button
             $b.Style = $window.FindResource($(if ($s.key -eq 'Start') { 'Go' } else { 'Quiet' })); $b.Content = T "g$($s.key)Do"; $b.Tag = $s.key; $b.VerticalAlignment = 'Center'; $b.Margin = New-Edge 0 0 0 0
             if ($s.key -eq 'Start') { $b.FontSize = 14 } else { $b.FontSize = 12.5; $b.MinWidth = 170 }
-            if ($s.key -eq 'Tools' -and -not $script:tools.winget) { $b.IsEnabled = $false; $b.ToolTip = T 'noWinget' }
             $b.Add_Click({ param($from, $e) Invoke-Guide ([string]$from.Tag) })
             Add-Cell $g 2 $b
             $script:guideButtons[$s.key] = $b

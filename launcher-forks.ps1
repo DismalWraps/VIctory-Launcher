@@ -75,9 +75,9 @@ foreach ($language in 'de', 'en') {
             fSourceLive = 'Liste: PortWatch (portwatch-vi.xyz), Stand {0}. Die Projekte sind die Arbeit ihrer Autoren; ihre Angaben sind ihre eigenen oder die von PortWatch.'
             fSourceCached = 'Liste: PortWatch, gespeicherter Stand {0} (gerade nicht erreichbar: {1}).'
             fSourceNone = 'Die Liste von PortWatch ist nicht geladen ({0}). Meist steht dann etwas zwischen diesem PC und portwatch-vi.xyz: ein Proxy, ein Schutzprogramm oder ein Filter im Netz. Eigene Ordner und Git-Links gehen trotzdem.'; fSourceLoading = 'Die Liste von PortWatch wird geladen …'; fNever = 'noch nie abgerufen'
-            hTools = 'WERKZEUGE ZUM BAUEN'; toolMsvc = 'C++-Buildtools'; fTools = 'Fehlende installieren'
-            fToolsTip = 'Installiert, was fehlt, mit winget, dem Paketmanager von Windows (Windows fragt jeweils um Erlaubnis): {0}.'
-            noWinget = 'winget fehlt auf diesem Rechner: bitte Git, Rust (rustup) und die „Build Tools für Visual Studio“ (Arbeitslast C++) von Hand installieren.'
+            hTools = 'WERKZEUGE ZUM BAUEN'; toolMsvc = 'C++-Buildtools'; fTools = 'Befehle für Fehlendes'
+            fToolsTip = 'Zeigt die winget-Befehle für das, was fehlt, und legt sie in die Zwischenablage; der Launcher selbst installiert nichts: {0}.'
+            noWinget = 'winget fehlt auf diesem Rechner: bitte Git, Rust (rustup) und die „Build Tools für Visual Studio“ (Arbeitslast C++) von Hand installieren.'; toolsCommands = '{0} Befehl(e) in der Zwischenablage; selbst in einer Konsole ausführen; ein weiterer Klick hier sucht danach neu:'; planRelease = '{0}: Dieses Projekt hat keinen Quelltext zum Bauen, nur fertige Versionen. Mit „Fertige Version laden“ holen.'; planUnknown = '{0}: Der Bau braucht ein Programm, das der Launcher nicht startet. Selbst ausführen: {1}'
             hInstall = 'INSTALLATIONSORDNER'; pickInstall = 'Der Ordner, in den Projekte heruntergeladen und in dem sie gebaut werden (mehrere GB je Projekt)'
             pickFolder = 'Der Ordner eines Forks (mit target\…\victory.exe darin, oder der Ordner mit victory.exe); ein Palmline-Ordner (mit palmline.exe oder target\…\palmline.exe darin) geht auch'
             dNone = 'Wähle links ein Projekt.'
@@ -90,6 +90,13 @@ foreach ($language in 'de', 'en') {
             bRelease = '⬇  Fertige Version laden ({0})'; bReleaseTip = 'Lädt das Programm, das das Projekt selbst fertig gebaut veröffentlicht ({0}, {1:n1} MB). Dafür braucht es weder Git noch Rust noch die C++-Buildtools.'
             askReleaseTitle = 'Fertige Version von „{0}“ laden?'; askReleaseYes = 'Laden'
             askRelease = 'Das fertige Programm ({1}, {2:n1} MB) wird von{4}{3}{4}geladen. Es ist vom Projekt selbst gebaut, nicht auf diesem Rechner aus dem einsehbaren Quelltext; beim Starten läuft es hier mit deinen Rechten.{4}{4}Nur fortfahren, wenn du dem Projekt vertraust.'
+            askSums = 'Nach dem Herunterladen wird die Datei mit der Prüfsummenliste {0} der Veröffentlichung verglichen; beide Werte werden angezeigt.'
+            stepSums = 'Prüfsummenliste {0} laden'
+            sumsOk = '✓ {0}: SHA-256 der Datei {1} · laut {2}: {3} – gleich.'
+            sumsBad = '✗ {0}: SHA-256 der Datei {1} · laut {2}: {3} – verschieden. Nicht installiert; „Download noch einmal versuchen“ holt die Datei noch einmal.'
+            sumsNoEntry = '{0} nennt keine Prüfsumme für {1}.'
+            sumsFailed = 'Die Prüfsummenliste {0} kam nicht an; die Datei wird nur mit dem geprüft, was es sonst gibt.'
+            askSha = 'SHA-256 laut GitHub: {0}';askInstaller = 'Das ist ein Installationsprogramm: Der Launcher lädt es nur herunter und prüft es, er führt es nie aus. Starten musst du es selbst.'; installerSaved = '{0}: Installationsprogramm geladen nach {1} (SHA-256 {2}). Der Launcher führt es nicht aus; selbst starten, wenn du dem Projekt vertraust.'
             stepRelease = 'Fertige Version laden: {0}'; releaseDone = '{0}: Version {1} liegt in {2}.'; releaseBad = 'Die geladene Datei hat nicht die Prüfsumme, die GitHub für sie nennt: sie wurde nicht übernommen.'; releaseNone = 'In der geladenen Datei wurde kein Programm gefunden.'
             askUnverifiedTitle = '„{0}“ ohne Prüfsumme installieren?'; askUnverifiedYes = 'Ungeprüft installieren'
             askUnverified = 'GitHub nennt für {0} keine Prüfsumme. Der Launcher kann deshalb nicht prüfen, ob die geladene Datei die ist, die das Projekt veröffentlicht hat.{1}{1}Wird sie trotzdem installiert, steht ihre SHA-256 danach in den Zeilen und im Installationsvermerk, zum Vergleichen von Hand.'
@@ -273,9 +280,9 @@ foreach ($language in 'de', 'en') {
             fSourceLive = 'List: PortWatch (portwatch-vi.xyz), as of {0}. The projects are their authors'' work; what is said of them is their own or PortWatch''s.'
             fSourceCached = 'List: PortWatch, kept from {0} (cannot be reached now: {1}).'
             fSourceNone = 'PortWatch''s list is not loaded ({0}). Mostly something then stands between this PC and portwatch-vi.xyz: a proxy, a security program or a filter in the network. Folders of your own and Git links work all the same.'; fSourceLoading = 'Loading PortWatch''s list …'; fNever = 'never fetched'
-            hTools = 'TOOLS TO BUILD WITH'; toolMsvc = 'C++ build tools'; fTools = 'Install what is missing'
-            fToolsTip = 'Installs what is missing with winget, Windows'' package manager (Windows asks for permission for each): {0}.'
-            noWinget = 'There is no winget on this computer: please install Git, Rust (rustup) and the "Build Tools for Visual Studio" (C++ workload) by hand.'
+            hTools = 'TOOLS TO BUILD WITH'; toolMsvc = 'C++ build tools'; fTools = 'Commands for what is missing'
+            fToolsTip = 'Shows the winget commands for what is missing and puts them on the clipboard; the launcher itself installs nothing: {0}.'
+            noWinget = 'There is no winget on this computer: please install Git, Rust (rustup) and the "Build Tools for Visual Studio" (C++ workload) by hand.'; toolsCommands = '{0} command(s) on the clipboard; run them yourself in a console; another click here looks again afterwards:'; planRelease = '{0}: this project has no source to build, only ready-made versions. Use "Get the ready-made version".'; planUnknown = '{0}: the build needs a program the launcher does not start. Run it yourself: {1}'
             hInstall = 'INSTALL FOLDER'; pickInstall = 'The folder projects are downloaded into and built in (several GB a project)'
             pickFolder = 'The folder of a fork (with target\…\victory.exe in it, or the folder with victory.exe); a Palmline folder (with palmline.exe or target\…\palmline.exe in it) works too'
             dNone = 'Pick a project on the left.'
@@ -288,6 +295,13 @@ foreach ($language in 'de', 'en') {
             bRelease = '⬇  Get the ready-made version ({0})'; bReleaseTip = 'Downloads the program the project itself publishes ready-built ({0}, {1:n1} MB). Neither Git nor Rust nor the C++ build tools are needed for it.'
             askReleaseTitle = 'Get the ready-made version of "{0}"?'; askReleaseYes = 'Download'
             askRelease = 'The ready-made program ({1}, {2:n1} MB) is downloaded from{4}{3}{4}It was built by the project itself, not on this computer from the source you can read; when started it runs here with your rights.{4}{4}Go on only if you trust the project.'
+            askSums = 'After the download the file is compared with the release''s checksum list {0}; both values are shown.'
+            stepSums = 'Fetch the checksum list {0}'
+            sumsOk = '✓ {0}: SHA-256 of the file {1} · in {2}: {3} – the same.'
+            sumsBad = '✗ {0}: SHA-256 of the file {1} · in {2}: {3} – different. Not installed; "Try the download again" fetches the file once more.'
+            sumsNoEntry = '{0} names no checksum for {1}.'
+            sumsFailed = 'The checksum list {0} did not arrive; the file is checked only by what else there is.'
+            askSha = 'SHA-256 as GitHub names it: {0}';askInstaller = 'This is an installer: the launcher only downloads and checks it, it never runs it. You start it yourself.'; installerSaved = '{0}: installer downloaded to {1} (SHA-256 {2}). The launcher does not run it; start it yourself if you trust the project.'
             stepRelease = 'Get the ready-made version: {0}'; releaseDone = '{0}: version {1} is in {2}.'; releaseBad = 'The downloaded file does not have the checksum GitHub names for it: it was not taken.'; releaseNone = 'No program was found in the downloaded file.'
             askUnverifiedTitle = 'Install "{0}" without a checksum?'; askUnverifiedYes = 'Install unverified'
             askUnverified = 'GitHub names no checksum for {0}. So the launcher cannot check that the downloaded file is the one the project published.{1}{1}If it is installed all the same, its SHA-256 is said in the lines afterwards and kept in the install record, to compare by hand.'
@@ -822,8 +836,9 @@ function Read-Catalog($text) {
     $script:catalogAt = try { ([datetime]$data.updated).ToLocalTime().ToString((T 'date')) } catch { "$($data.updated)" }
 }
 function Start-Fetch {
-    # (Not for a picture or a printed line: those show what is kept.)
-    if ($script:fetch -or -not $keep -or $Shot) { return }
+    # (Not for a picture or a printed line: those show what is kept. Never in the Palmline Launcher,
+    # which has no list of forks.)
+    if ($script:fetch -or -not $keep -or $Shot -or $script:edition) { return }
     $script:fetched = Get-Date
     $script:fetch = Start-Web $script:catalogUrl
     Show-Source
@@ -831,6 +846,7 @@ function Start-Fetch {
 # (Each look of the window's timer.)
 function Step-Forks {
     Step-Release; Step-Size
+    if (Get-Command Step-Lab -ErrorAction SilentlyContinue) { Step-Lab }
     $f = $script:fetch
     if (-not $f -or -not (Step-Web $f)) { return }
     $script:fetch = $null; $script:fetched = Get-Date
@@ -945,12 +961,14 @@ function Show-Picked {
         $row.Background = Get-Brush $(if ($on) { '#3a2466' } else { '#1e1338' }); $row.BorderBrush = Get-Brush $(if ($on) { '#ff5ea8' } else { '#352256' })
     }
 }
-function Select-Fork($key) { $script:pick = $key; Show-Picked; Show-Fork }
+function Select-Fork($key) { $script:pick = $key; $script:labView = $false; Show-Picked; Show-Fork }
 
 # ---- One project: what it is, what it ran at here, its settings, what can be done ----
 function Show-Fork {
     if ($script:tab -ne 'forks') { return }
     $panel = $ui.FDetail; $panel.Children.Clear(); $script:forkParts = @{}
+    # (PortWatch's lists, shown in place of a project: launcher-lab.ps1.)
+    if ($script:labView -and (Get-Command Show-LabLists -ErrorAction SilentlyContinue)) { Show-LabLists $panel; return }
     $e = if ($script:pick) { Get-Entry $script:pick } else { $null }
     if (-not $e) { [void]$panel.Children.Add((New-Text (T 'dNone') 12.5 0.7)); return }
     $r = $e.rec
@@ -963,7 +981,7 @@ function Show-Fork {
     & $add (New-Text (($facts | Where-Object { $_ }) -join '  ·  ') 11.5 0.7 $null -Wrap)
     # Its three parts.
     $tabs = New-Object Windows.Controls.WrapPanel; $tabs.Margin = New-Edge 0 2 0 8
-    foreach ($name in 'overview', 'general', 'settings', 'keys') {
+    foreach ($name in @('overview', 'general', 'settings', 'keys') + @(if (Get-Command Show-ForkOptions -ErrorAction SilentlyContinue) { 'options' })) {
         $chip = New-Object Windows.Controls.RadioButton
         $chip.Style = $window.FindResource('Chip'); $chip.GroupName = 'forkTab'; $chip.Tag = $name; $chip.Content = T "dTab_$name"; $chip.IsChecked = ($script:forkTab -eq $name)
         $chip.Add_Click({ param($from, $event) $script:forkTab = "$($from.Tag)"; Show-Fork })
@@ -1243,6 +1261,7 @@ function Show-Fork {
         'general' { & $sayButtons; & $sayAbout; & $sayHelpers; & $sayState; & $sayMine }
         'settings' { & $saySettings }
         'keys' { Show-Controls $panel $r }
+        'options' { Show-ForkOptions $panel $e $r }
         default { & $sayAbout; & $sayOverview }
     }
     Show-ForkButtons
@@ -1254,9 +1273,15 @@ function Get-Helpers($r) {
     if (-not $r -or -not $r.dir -or -not (Test-Path -LiteralPath $r.dir)) { return @() }
     $ws = Get-Workspace $r.dir
     $named = '^(get|setup|install|init|initialize|prepare|bootstrap|fetch|download)[-_.]'
-    $found = @(Get-ChildItem -LiteralPath $ws -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.cmd', '.ps1' -and ($_.Name -match $named -or $_.BaseName -match '^(setup|install|init|bootstrap)$') } | Sort-Object Name | ForEach-Object { $_.Name })
-    if (Test-Path -LiteralPath (Join-Path $ws 'scripts')) { $found += @(Get-ChildItem -LiteralPath (Join-Path $ws 'scripts') -Filter '*.ps1' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $named } | Sort-Object Name | ForEach-Object { "scripts\$($_.Name)" }) }
-    @($found | Select-Object -First 10)
+    $found = @()
+    # (In the checkout's own folder and in its runtime's workspace, where that lies further down:
+    # named from the checkout on.)
+    foreach ($base in @(@($r.dir, $ws) | Where-Object { $_ } | ForEach-Object { "$_".TrimEnd('\') } | Select-Object -Unique)) {
+        $rel = if ($base.Length -gt "$($r.dir)".TrimEnd('\').Length) { $base.Substring("$($r.dir)".TrimEnd('\').Length + 1) + '\' } else { '' }
+        $found += @(Get-ChildItem -LiteralPath $base -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.cmd', '.ps1' -and ($_.Name -match $named -or $_.BaseName -match '^(setup|install|init|bootstrap)$') } | Sort-Object Name | ForEach-Object { "$rel$($_.Name)" })
+        if (Test-Path -LiteralPath (Join-Path $base 'scripts')) { $found += @(Get-ChildItem -LiteralPath (Join-Path $base 'scripts') -Filter '*.ps1' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match $named } | Sort-Object Name | ForEach-Object { "${rel}scripts\$($_.Name)" }) }
+    }
+    @($found | Select-Object -Unique | Select-Object -First 10)
 }
 # What a checkout's source takes in at build time and does not have: files named by
 # include_bytes!("...") or include_str!("...") that are not there. A fork that supplies such a
@@ -1391,7 +1416,16 @@ function Find-Tools {
     # on the path that only opens the Store).
     $python = Get-Command python.exe, py.exe -CommandType Application -ErrorAction SilentlyContinue | Where-Object { $_.Source -notlike '*\WindowsApps\*' } | Select-Object -First 1 | ForEach-Object { $_.Source }
     if (-not $python) { $python = Get-ChildItem "$env:LOCALAPPDATA\Programs\Python\Python3*\python.exe", "$pf\Python3*\python.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 | ForEach-Object { $_.FullName } }
-    $script:tools = @{ git = $git; cargo = $cargo; msvc = $msvc; winget = $winget; python = $python }
+    # (What some projects' builds run besides: CMake and Ninja (also the ones Visual Studio brings),
+    # PowerShell 7, Node and .NET. Only looked for; asked for when a project's build wants one.)
+    $vsCmake = $roots | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe' }
+    $vsNinja = $roots | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe' }
+    $cmake = & $place 'cmake.exe' @(@("$pf\CMake\bin\cmake.exe") + @($vsCmake))
+    $ninja = & $place 'ninja.exe' @($vsNinja)
+    $pwsh = & $place 'pwsh.exe' @("$pf\PowerShell\7\pwsh.exe")
+    $node = & $place 'node.exe' @("$pf\nodejs\node.exe")
+    $dotnet = & $place 'dotnet.exe' @("$pf\dotnet\dotnet.exe")
+    $script:tools = @{ git = $git; cargo = $cargo; msvc = $msvc; winget = $winget; python = $python; cmake = $cmake; ninja = $ninja; pwsh = $pwsh; node = $node; dotnet = $dotnet }
     # (cargo runs rustc and git by their names: their folders are on this window's path.)
     foreach ($t in $git, $cargo) {
         if ($t -and $t.Contains('\')) { $d = Split-Path $t; if (($env:PATH -split ';') -notcontains $d) { $env:PATH = "$d;$env:PATH" } }
@@ -1405,6 +1439,18 @@ function Get-Missing {
     # (Asked for only once a project's build was seen to want it.)
     if ($script:needPython -and -not $script:tools.python) { $need += 'Python' }
     $need
+}
+# Of the tools a project's source says its build runs (launcher-detect.ps1), the ones not here, by name.
+function Get-ToolsLacking($wanted) {
+    if (-not $script:tools) { Find-Tools }
+    $names = @{ cargo = 'Rust (cargo)'; msvc = (T 'toolMsvc'); cmake = 'CMake'; ninja = 'Ninja'; python = 'Python'; pwsh = 'PowerShell 7 (pwsh)'; node = 'Node.js'; dotnet = '.NET SDK'; git = 'Git' }
+    @($wanted | Where-Object { $names.ContainsKey("$_") -and -not $script:tools["$_"] } | ForEach-Object { $names["$_"] } | Select-Object -Unique)
+}
+# The program names a checkout's source builds (its runtime's [[bin]] or package name).
+function Get-SrcExeNames($dir) {
+    if (-not (Get-Command Get-SrcFacts -ErrorAction SilentlyContinue)) { return @() }
+    $f = Get-SrcFacts $dir
+    if ($f -and $f.exe) { @("$($f.exe).exe") } else { @() }
 }
 function Show-Tools {
     if (-not $script:tools) { return }
@@ -1424,22 +1470,28 @@ function Get-ToolSteps {
     if ($script:needPython -and -not $script:tools.python) { $steps += , @('Python', (@('install', '--id', 'Python.Python.3.12') + $common + '--silent')) }
     $steps
 }
+# The launcher installs nothing on the computer: it shows the exact winget commands for what is
+# missing and puts them on the clipboard, for the owner to run them where and when they like.
 function Install-Tools {
+    if ($script:edition) { return }
     Find-Tools
-    if (-not $script:tools.winget) { Say (T 'noWinget'); return }
     $steps = @(Get-ToolSteps)
-    for ($i = 0; $i -lt $steps.Count; $i++) {
-        $step = @{ kind = 'tool'; title = T 'stepWinget' @($steps[$i][0]); exe = $script:tools.winget; args = $steps[$i][1]; dir = $state }
-        if ($i -eq $steps.Count - 1) { $step.then = { Find-Tools; Show-Tools; Say (T 'toolsAgain') } }
-        $script:queue.Enqueue($step)
-    }
+    if (-not $steps.Count) { Show-Tools; Say (T 'toolsAgain'); return }
+    $lines = @($steps | ForEach-Object { 'winget ' + (@($_[1] | ForEach-Object { if ("$_" -match '\s') { "`"$_`"" } else { "$_" } }) -join ' ') })
+    try { [Windows.Clipboard]::SetText(($lines -join "`r`n")) } catch { }
+    Say "$(T 'toolsCommands' @($lines.Count))`n$($lines -join "`n")$(if (-not $script:tools.winget) { "`n" + (T 'noWinget') })"
+    Find-Tools; Show-Tools
 }
 
 # ---- Download, build, update ----
 function Get-InstallDir { if ($config.installDir) { $config.installDir } else { Join-Path $state 'forks' } }
-# The folder of a checkout its Cargo.toml is in (its own, or one folder down).
+# The folder of a checkout its runtime's Cargo workspace is in: as its source says
+# (launcher-detect.ps1: the workspace with the engine and the program that runs a title, which
+# may lie further down, in runtime\, engine\base-d\, larp-src\ ...), else its own folder where its
+# Cargo.toml is there, else the first one down with one.
 function Get-Workspace($dir) {
     if (-not $dir -or -not (Test-Path -LiteralPath $dir)) { return $dir }
+    if (Get-Command Get-SrcFacts -ErrorAction SilentlyContinue) { $f = Get-SrcFacts $dir; if ($f -and $f.ws) { return $f.ws } }
     if (Test-Path -LiteralPath (Join-Path $dir 'Cargo.toml')) { return $dir }
     $sub = Get-ChildItem -LiteralPath $dir -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'Cargo.toml') } | Select-Object -First 1
     if ($sub) { $sub.FullName } else { $dir }
@@ -1487,9 +1539,14 @@ function Get-BuildRecipe($r, [switch]$Automatic) {
     # (Nothing typed: how the launcher's own list says this project is built, where it says so.)
     if (-not $typed -and -not $Automatic) { $listed = Get-KnownOf $r; if ($listed) { $typed = "$($listed.build)".Trim() } }
     if ($typed -and -not $Automatic) {
+        $script:recipeFrom = 'ws'
         return @($typed -split '\s*;\s*' | Where-Object { $_ } | ForEach-Object { if ($_ -match '^(cargo|python3?|py|powershell|pwsh)\s|^\.?[\\/]?[A-Za-z0-9_.\\/-]+\.(ps1|cmd|py)(\s|$)') { $_ } else { "cargo $_" } })
     }
     if (-not $r.dir -or -not (Test-Path -LiteralPath $r.dir)) { return @() }
+    # (What the source says, read by launcher-detect.ps1: a line that runs further down begins
+    # with `cd <folder> && `, every line runs from the checkout on.)
+    if (Get-Command Get-SrcFacts -ErrorAction SilentlyContinue) { $f = Get-SrcFacts $r.dir; if ($f -and $f.recipe.Count) { $script:recipeFrom = 'src'; return @($f.recipe) } }
+    $script:recipeFrom = 'ws'
     $ws = Get-Workspace $r.dir
     $lines = @(); $cargo = $false
     $readme = @((Join-Path $ws 'README.md'), (Join-Path $r.dir 'README.md')) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
@@ -1536,21 +1593,40 @@ function Add-Build($e, $r) {
                 & $stop "$(T 'needsSaid' @($s.name, ($needs -join ', ')))$(if ($helpers.Count) { ' ' + (T 'needsHelpers' @($helpers -join ', ')) })"
                 return
             }
-            if (@($recipe | Where-Object { $_ -match '^(python3?|py)\s' }).Count -and -not $script:tools.python) {
+            $from = "$script:recipeFrom"
+            if (@($recipe | Where-Object { $_ -match '^(cd\s+\S+\s+&&\s+)?(python3?|py)\s|\.py(\s|$)' }).Count -and -not $script:tools.python) {
                 $script:needPython = $true; Show-Tools
                 & $stop (T 'toolsMissing' @('Python')); return
+            }
+            # (What else the project's build runs, as its source says: named, never fetched.)
+            $facts = if (Get-Command Get-SrcFacts -ErrorAction SilentlyContinue) { Get-SrcFacts $r.dir } else { $null }
+            if ($facts) {
+                if ($facts.kind -eq 'release') { & $stop (T 'planRelease' @($s.name)); return }
+                if ($facts.kind -in 'tool', 'cmake', 'python') { Say (T 'planResearch' @($s.name)) }
+                $lack = @(Get-ToolsLacking $facts.tools)
+                if ($lack.Count) { & $stop (T 'toolsMissing' @($lack -join ', ')); return }
             }
             Say (T 'planSaid' @($recipe -join '   →   '))
             $ws = Get-Workspace $r.dir
             for ($i = 0; $i -lt $recipe.Count; $i++) {
-                $tokens = @(Split-Command $recipe[$i]); $tool = $tokens[0]; $rest = @($tokens | Select-Object -Skip 1)
+                # (A line of the source's recipe runs from the checkout on, or from the folder its `cd` names.)
+                $line = $recipe[$i]; $here = if ($from -eq 'src') { $r.dir } else { $ws }
+                if ($line -match '^cd\s+("[^"]+"|\S+)\s+&&\s+(.+)$') { $here = Join-Path $r.dir $matches[1].Trim('"'); $line = $matches[2] }
+                $tokens = @(Split-Command $line); $tool = $tokens[0]; $rest = @($tokens | Select-Object -Skip 1)
                 $exe = $tool
                 if ($tool -eq 'cargo') { $exe = $script:tools.cargo }
                 elseif ($tool -match '^(python3?|py)$') { $exe = $script:tools.python }
-                elseif ($tool -match '\.ps1$') { $exe = (Join-Path $PSHOME 'powershell.exe'); $rest = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $ws $tool)) + $rest }
-                elseif ($tool -match '\.cmd$') { $exe = $env:ComSpec; $rest = @('/c', (Join-Path $ws $tool)) + $rest }
-                elseif ($tool -match '\.py$') { $exe = $script:tools.python; $rest = @((Join-Path $ws $tool)) + $rest }
-                $step = @{ kind = 'tool'; title = "$(T 'stepBuild' @($s.name))$(if ($recipe.Count -gt 1) { "  ·  $($recipe[$i])" })"; exe = $exe; args = $rest; dir = $ws; rec = $r; key = $s.key; name = $s.name
+                elseif ($tool -match '^(?i)powershell(\.exe)?$') { $exe = (Join-Path $PSHOME 'powershell.exe') }
+                elseif ($tool -match '^(?i)pwsh(\.exe)?$') { $exe = $script:tools.pwsh }
+                elseif ($tool -match '^(?i)cmake(\.exe)?$') { $exe = $script:tools.cmake }
+                elseif ($tool -match '\.ps1$') { $exe = (Join-Path $PSHOME 'powershell.exe'); $rest = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $here $tool)) + $rest }
+                elseif ($tool -match '\.(cmd|bat)$') { $exe = $env:ComSpec; $rest = @('/c', (Join-Path $here $tool)) + $rest }
+                elseif ($tool -match '\.py$') { $exe = $script:tools.python; $rest = @((Join-Path $here $tool)) + $rest }
+                # (Nothing else is run: a line of another tool is shown, for the owner to run it.)
+                if (-not $exe -or ($exe -eq $tool -and $tool -notmatch '\\|/')) { & $stop (T 'planUnknown' @($s.name, $recipe[$i])); return }
+                if ($tool -match '^(?i)(pwsh|powershell)(\.exe)?$' -and $rest.Count -and $rest[0] -match '\.ps1$') { $rest = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $here $rest[0])) + @($rest | Select-Object -Skip 1) }
+                elseif ($tool -match '^(?i)(pwsh|powershell)(\.exe)?$') { $rest = @($rest | ForEach-Object { if ($_ -match '\.ps1$' -and -not [IO.Path]::IsPathRooted($_)) { Join-Path $here $_ } else { $_ } }) }
+                $step = @{ kind = 'tool'; title = "$(T 'stepBuild' @($s.name))$(if ($recipe.Count -gt 1) { "  ·  $($recipe[$i])" })"; exe = $exe; args = $rest; dir = $here; rec = $r; key = $s.key; name = $s.name
                     # (A build that fails may want something the fork makes ready with a script of its own.)
                     fail = { param($s) $helpers = @(Get-Helpers $s.rec); if ($helpers.Count) { Say (T 'buildHint' @($helpers -join ', ')) }; Show-Fork } }
                 if ($i -eq $recipe.Count - 1) {
@@ -1560,7 +1636,7 @@ function Add-Build($e, $r) {
                         $commit = Get-Commit $r.dir
                         $r.commit = $(if ($commit) { $commit.Substring(0, [math]::Min(7, $commit.Length)) } else { '' }); $r.built = (Get-Date).ToString((T 'date')); $r.newer = ''
                         $program = Find-Program $r.dir
-                        Say $(if (-not $program) { T 'builtNot' @($s.name) } elseif ((Split-Path $program -Leaf) -notin 'victory.exe', 'palmline.exe', 'larp.exe') { T 'builtOther' @($s.name, $program) } else { T 'builtSaid' @($s.name, $program) })
+                        Say $(if (-not $program) { T 'builtNot' @($s.name) } elseif ((Split-Path $program -Leaf) -notin @(@('victory.exe', 'palmline.exe', 'larp.exe') + @(Get-SrcExeNames $r.dir))) { T 'builtOther' @($s.name, $program) } else { T 'builtSaid' @($s.name, $program) })
                         # (The program as this build left it is written down, to be looked at again before a start.)
                         $null = Set-ProgramRecord $r $program
                         Save-Config
@@ -1575,12 +1651,19 @@ function Add-Build($e, $r) {
 }
 function Install-Fork($e, [switch]$BuildOnly, [switch]$DownloadOnly) {
     Find-Tools; Show-Tools
+    $r = Get-Record $e
     $need = @(Get-Missing)
+    # (What a build needs depends on the project's kind (Rust, C/C++ with CMake, Python): read from
+    # its source once that is here. A copy still to be fetched needs only Git now; its build's tools
+    # are asked for after the clone, by the plan step (Add-Build), and only those of its kind.)
+    $here = $r.local -or ($r.dir -and (Test-Path -LiteralPath (Join-Path $r.dir '.git')))
+    $facts = if ($here -and $r.dir -and (Get-Command Get-SrcFacts -ErrorAction SilentlyContinue)) { Get-SrcFacts $r.dir } else { $null }
+    if (-not $here -and -not $BuildOnly) { $need = @($need | Where-Object { $_ -eq 'Git' }) }
+    elseif ($facts -and $facts.kind -ne 'none') { $need = @(@($need | Where-Object { $_ -eq 'Git' }) + @(Get-ToolsLacking $facts.tools)) }
     if ($BuildOnly) { $need = @($need | Where-Object { $_ -ne 'Git' }) }
     # (To fetch the source only Git is needed.)
     if ($DownloadOnly) { $need = @($need | Where-Object { $_ -eq 'Git' }) }
     if ($need.Count) { Say (T 'toolsMissing' @($need -join ', ')); return }
-    $r = Get-Record $e
     # A project pinned to a commit: its copy is set to exactly that commit, in place of the
     # branch's newest, and nothing is built of a copy that is not at it (the look at the end).
     $pin = Get-Pin $e
@@ -1695,7 +1778,7 @@ function Invoke-Git($dir, [string[]]$list) {
     if (-not $script:tools.git -or -not "$dir" -or -not (Test-Path -LiteralPath (Join-Path "$dir" '.git'))) { return $said }
     try {
         $info = New-Object Diagnostics.ProcessStartInfo $script:tools.git
-        $info.Arguments = @(@('-C', "$dir") + $list | ForEach-Object { if ("$_" -match '[\s"]') { '"' + "$_".TrimEnd('\').Replace('"', '\"') + '"' } else { "$_" } }) -join ' '
+        $info.Arguments = @(@($script:gitQuiet) + @('-C', "$dir") + $list | Where-Object { $null -ne $_ } | ForEach-Object { if ("$_" -match '[\s"]') { '"' + "$_".TrimEnd('\').Replace('"', '\"') + '"' } else { "$_" } }) -join ' '
         $info.UseShellExecute = $false; $info.CreateNoWindow = $true; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
         $info.StandardOutputEncoding = New-Object Text.UTF8Encoding $false; $info.StandardErrorEncoding = $info.StandardOutputEncoding
         $p = [Diagnostics.Process]::Start($info)
@@ -1879,6 +1962,9 @@ function Get-Checkout($e) {
 function Restore-Commit($e) {
     Find-Tools; Show-Tools
     $need = @(Get-Missing)
+    # (Its build's tools by the project's kind, as for Install-Fork.)
+    $facts = if ($e.rec -and $e.rec.dir -and (Get-Command Get-SrcFacts -ErrorAction SilentlyContinue)) { Get-SrcFacts $e.rec.dir } else { $null }
+    if ($facts -and $facts.kind -ne 'none') { $need = @(@($need | Where-Object { $_ -eq 'Git' }) + @(Get-ToolsLacking $facts.tools)) }
     if ($need.Count) { Say (T 'toolsMissing' @($need -join ', ')); return }
     # (Looked at now, not as the pane last saw it.)
     $script:checkoutSeen = @{}
@@ -1919,6 +2005,12 @@ function Restore-Commit($e) {
 # comment over a row says where its wording is from: the tool that writes it (its version, where
 # the text was read from that tool on 2026-12-01), or Windows itself.
 $script:faults = @(
+    # A repository that is not there to be read (deleted, made private, taken down, moved): GitHub
+    # asks for a sign-in then, and git, which is told never to ask (launcher.ps1, $script:gitQuiet),
+    # ends at once ("fatal: could not read Username for 'https://github.com': terminal prompts
+    # disabled"; "remote: Repository not found."; "Authentication failed"; a takedown's "HTTP 451"
+    # or "Access to this repository has been disabled"). (launcher-lab.ps1 has its texts.)
+    @{ key = 'faultGone'; pattern = 'could\s+not\s+read\s+(?:Username|Password)|terminal\s+prompts\s+disabled|Repository\s+not\s+found|repository\s+''[^'']+''\s+not\s+found|Authentication\s+failed|Invalid\s+username\s+or\s+(?:password|token)|(?:HTTP|returned\s+error:)\s*451|451\s+Unavailable|repository\s+has\s+been\s+disabled|access\s+to\s+this\s+repository' }
     # git 2.51 (`git submodule update`: "fatal: No url found for submodule path 'vendor/thing' in
     # .gitmodules"; `git submodule status`: "fatal: no submodule mapping found in .gitmodules for
     # path 'vendor/thing'"); and what the build scripts of projects with vendored sources write
@@ -2094,13 +2186,36 @@ function Read-Release($json) {
     $found = @{ at = (Get-Date).ToString('o'); tag = "$($release.tag_name)" }
     if ($found.tag -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$') { return @{ at = $found.at } }
     $assets = @($release.assets | Where-Object { "$($_.browser_download_url)" -match '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^\s"<>]+$' -and "$($_.name)" -match '^[A-Za-z0-9][A-Za-z0-9 ._+()-]*\.(exe|zip)$' })
-    # (A program before an archive; an archive that names Windows before one that does not; never an installer.)
-    $pick = @($assets | Where-Object { $_.name -match '\.exe$' -and $_.name -notmatch '(?i)setup|install' } | Select-Object -First 1)
-    if (-not $pick.Count) { $pick = @($assets | Where-Object { $_.name -match '\.zip$' -and $_.name -match '(?i)win|x64|x86_64' -and $_.name -notmatch '(?i)linux|mac|darwin|arm|symbols|pdb|source' } | Select-Object -First 1) }
-    if (-not $pick.Count) { $zips = @($assets | Where-Object { $_.name -match '\.zip$' -and $_.name -notmatch '(?i)linux|mac|darwin|arm|symbols|pdb|source' }); if ($zips.Count -eq 1) { $pick = $zips } }
-    if ($pick.Count) {
-        $found.name = "$($pick[0].name)"; $found.url = "$($pick[0].browser_download_url)"; $found.size = [double]$pick[0].size
-        $found.digest = $(if ("$($pick[0].digest)" -match '^sha256:([0-9a-fA-F]{64})$') { $matches[1].ToLowerInvariant() } else { '' })
+    # (The whole package for Windows first (an archive that names Windows, not an update to one);
+    # then the program named like the project; then another archive or program; an installer
+    # last, and that one is only downloaded, never run: Install-Release.)
+    $repoWord = ("$($release.html_url)" -replace '^https://github\.com/[^/]+/([^/]+)/.*$', '$1' -replace '[^A-Za-z0-9]', '').ToLowerInvariant()
+    $i = 0
+    $scored = foreach ($a in $assets) {
+        $i++; $n = "$($a.name)"; $word = ($n -replace '\.(exe|zip)$', '' -replace '[^A-Za-z0-9]', '').ToLowerInvariant()
+        if ($n -match '(?i)linux|mac|darwin|arm64|aarch64|symbols|pdb|source|proton|appimage') { continue }
+        $installer = $n -match '\.exe$' -and $n -match '(?i)setup|install'
+        $s = if ($installer) { 10 }
+            elseif ($n -match '\.zip$' -and $n -match '(?i)setup|install') { 40 }
+            elseif ($n -match '\.zip$' -and $n -match '(?i)update|patch') { 30 }
+            elseif ($n -match '\.zip$' -and $n -match '(?i)win|x64|x86_64|full|portable') { 100 }
+            elseif ($n -match '\.exe$' -and ($word -in 'victory', 'larp', 'palmline' -or ($repoWord.Length -ge 4 -and ($word.StartsWith($repoWord.Substring(0, [math]::Min(6, $repoWord.Length))) -or $repoWord.StartsWith($word))))) { 90 }
+            elseif ($n -match '\.zip$') { 80 } else { 50 }
+        if ($n -match '(?i)\b(amd|nvidia|intel|arc|rdna\d?)\b' -and $s -ge 80) { $s -= 5 }
+        @{ a = $a; s = $s; installer = $installer; i = $i }
+    }
+    $best = @($scored | Sort-Object @{ Expression = { $_.s }; Descending = $true }, @{ Expression = { $_.i } } | Select-Object -First 1)
+    if ($best.Count) {
+        $pick = $best[0].a
+        $found.name = "$($pick.name)"; $found.url = "$($pick.browser_download_url)"; $found.size = [double]$pick.size; $found.installer = [bool]$best[0].installer
+        $found.digest = $(if ("$($pick.digest)" -match '^sha256:([0-9a-fA-F]{64})$') { $matches[1].ToLowerInvariant() } else { '' })
+        # (A list of checksums the release has beside, SHA256SUMS.txt or <file>.sha256: fetched after
+        # the file and compared with it, Install-Release. The one made for the file itself first.)
+        $sums = @($release.assets | Where-Object { "$($_.browser_download_url)" -match '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^\s"<>]+$' -and "$($_.name)" -match '(?i)^(sha256sums?|checksums?|sha256|sums)(\.txt)?$|\.sha256(sums?)?(\.txt)?$' -and [double]$_.size -lt 1MB })
+        $own = @($sums | Where-Object { "$($_.name)" -match "^(?i)$([regex]::Escape($found.name))\.sha256" })
+        $list = @($sums | Where-Object { "$($_.name)" -match '(?i)^(sha256sums?|checksums?|sha256|sums)(\.txt)?$' })
+        $sum = @($own + $list | Select-Object -First 1)
+        if ($sum.Count) { $found.sums = "$($sum[0].browser_download_url)"; $found.sumsName = "$($sum[0].name)" }
     }
     $found
 }
@@ -2352,11 +2467,16 @@ function Install-Release($e, [switch]$Again) {
         # (Of a pinned version the question says that it is, and what its file will be compared with.)
         $asked = if ($asset.pinned) { T 'askReleasePin' @($e.name, $asset.name, $asset.tag, $asset.url, "`n", $(if ($asset.pin) { T 'askPinChecked' @("$($asset.pin)".Substring(0, 16)) } else { T 'askPinUnchecked' })) }
             else { T 'askRelease' @($e.name, $asset.name, ($asset.size / 1MB), $asset.url, "`n") }
+        # (The checksum GitHub names for the file, to be seen before the yes; an installer is only downloaded.)
+        if ($asset.digest) { $asked += "`n`n" + (T 'askSha' @($asset.digest)) }
+        if ($asset.sums) { $asked += "`n`n" + (T 'askSums' @($asset.sumsName)) }
+        if ($asset.installer) { $asked += "`n`n" + (T 'askInstaller') }
         if (-not (Show-Ask (T 'askReleaseTitle' @($e.name)) $asked (T 'askReleaseYes') (T 'askNo'))) { return }
         # (GitHub names a checksum for a file only where it has one: without it the file cannot be
         # checked, and it is not installed unless that is said yes to as well. A pinned SHA-256 is
-        # such a check, and the stronger one: with it nothing more is asked.)
-        if (-not $asset.pin -and -not $asset.digest -and -not (Show-Ask (T 'askUnverifiedTitle' @($e.name)) (T 'askUnverified' @($asset.name, "`n")) (T 'askUnverifiedYes') (T 'askNo'))) { return }
+        # such a check, and the stronger one: with it nothing more is asked. A list of checksums in
+        # the release is one too; where it has no line for the file, that is asked after the fetch.)
+        if (-not $asset.pin -and -not $asset.digest -and -not $asset.sums -and -not (Show-Ask (T 'askUnverifiedTitle' @($e.name)) (T 'askUnverified' @($asset.name, "`n")) (T 'askUnverifiedYes') (T 'askNo'))) { return }
     }
     # (A new fetch: whether the last one failed is what this one says.)
     Set-FetchFailed $e.key
@@ -2375,6 +2495,27 @@ function Install-Release($e, [switch]$Again) {
             # (A file with another checksum may be a damaged download: it can be asked for again.)
             if ($asset.pin) { if ($sha -ne "$($asset.pin)") { Say (T 'pinBad' @($asset.name, "$($asset.pin)", $sha)); Set-FetchFailed $s.key $asset; return } }
             elseif ($asset.digest -and $sha -ne $asset.digest) { Say (T 'releaseBad'); Set-FetchFailed $s.key $asset; return }
+            # (The release's own list of checksums, where it has one: both are said, and a file it
+            # names with another checksum is not installed.)
+            $listed = ''
+            if ($asset.sums) {
+                $listed = if (Test-Path -LiteralPath "$($s.file).sums") { Read-SumsFor "$($s.file).sums" $asset.name -Alone:("$($asset.sumsName)" -match "^(?i)$([regex]::Escape($asset.name))\.sha256") } else { $null }
+                if ($null -eq $listed) { Say (T 'sumsFailed' @($asset.sumsName)); $listed = '' }
+                elseif (-not $listed) { Say (T 'sumsNoEntry' @($asset.sumsName, $asset.name)) }
+                elseif ($listed -ne $sha) { Say (T 'sumsBad' @($asset.name, $sha, $asset.sumsName, $listed)); Set-FetchFailed $s.key $asset; return }
+                else { Say (T 'sumsOk' @($asset.name, $sha, $asset.sumsName, $listed)) }
+                # (Nothing else to check it by: asked now, as it is before a fetch without any checksum.)
+                if (-not $listed -and -not $asset.pin -and -not $asset.digest -and -not (Show-Ask (T 'askUnverifiedTitle' @($s.name)) (T 'askUnverified' @($asset.name, "`n")) (T 'askUnverifiedYes') (T 'askNo'))) { return }
+            }
+            # (An installer is put in a folder of its own and left there: the launcher never runs it.)
+            if ($asset.installer) {
+                $keepDir = "$($s.folder)-installer"; [void][IO.Directory]::CreateDirectory($keepDir)
+                $kept = Join-Path $keepDir $asset.name
+                if (Test-Path -LiteralPath $kept) { Remove-Item -LiteralPath $kept -Force }
+                Move-Item -LiteralPath $s.file -Destination $kept
+                Say (T 'installerSaved' @($s.name, $kept, $sha))
+                return
+            }
             if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction Stop }
             [void][IO.Directory]::CreateDirectory($new)
             if ($s.file -match '\.zip$') { Expand-Release $s.file $new } else { [IO.File]::Copy($s.file, (Join-Path $new $asset.name)) }
@@ -2386,8 +2527,13 @@ function Install-Release($e, [switch]$Again) {
                 else { Say (T 'releaseNone'); return }
             }
             $record = [ordered]@{ project = "$($s.name)"; repository = "$($s.repo)"; tag = "$($asset.tag)"; file = "$($asset.name)"; from = "$($asset.url)"; installed = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', $inv)
-                sha256 = $sha; published = "$($asset.digest)"; verified = [bool]($asset.digest -and $sha -eq $asset.digest); pin = "$($asset.pin)" }
+                sha256 = $sha; published = "$($asset.digest)"; verified = [bool](($asset.digest -and $sha -eq $asset.digest) -or ($listed -and $sha -eq $listed)); pin = "$($asset.pin)"
+                sums = "$($asset.sumsName)"; listed = "$listed" }
             Write-Whole (Join-Path $from $script:installRecord) (($record | ConvertTo-Json) + "`r`n")
+            # (A Palmline package: the player's mods of the version it replaces come over, launcher-mods.ps1.)
+            if ((Test-Path -LiteralPath $s.folder -PathType Container) -and (Get-Command Merge-ModsFolder -ErrorAction SilentlyContinue) -and (Get-ModsTargetOf (Find-Program $from))) {
+                try { $carried = @(Merge-ModsFolder $s.folder $from); if ($carried.Count) { Say (T 'modsCarried' @($carried.Count)) } } catch { Say (T 'releaseFailed' @("$($_.Exception.Message)".Trim())) }
+            }
             # (What the runtime keeps lies elsewhere: the folder holds the program only.)
             $why = Switch-Release $from $s.folder
             if ($why) { Say (T 'releaseFailed' @($why)); return }
@@ -2400,7 +2546,7 @@ function Install-Release($e, [switch]$Again) {
             $null = Set-ProgramRecord $r
             Save-Config
             Say (T 'releaseDone' @($s.name, $asset.tag, $s.folder))
-            if ($asset.pin) { Say (T 'pinOk') } elseif (-not $asset.digest) { Say (T 'releaseSha' @($sha)) }
+            if ($asset.pin) { Say (T 'pinOk') } elseif (-not $asset.digest -and -not $listed) { Say (T 'releaseSha' @($sha)) }
             if (Test-Path -LiteralPath "$($s.folder).old") { Say (T 'releaseKept' @("$($s.folder).old")) }
             if ($s.key -eq $script:forkKey) { Use-Runtime }
         } catch {
@@ -2408,7 +2554,7 @@ function Install-Release($e, [switch]$Again) {
             Say $(if ($placed) { "! $($why.Message)" } else { T 'releaseFailed' @("$($why.Message)".Trim()) })
         } finally {
             if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue }
-            Remove-Item -LiteralPath $s.file -ErrorAction SilentlyContinue; Show-Forks; Show-Fork
+            Remove-Item -LiteralPath $s.file, "$($s.file).sums" -ErrorAction SilentlyContinue; Show-Forks; Show-Fork
         }
     }
     $step = @{ kind = 'tool'; title = T 'stepRelease' @($e.name); dir = (Get-InstallDir); rec = $r; asset = $asset; file = $file; folder = $folder; name = $e.name; repo = "$($e.repo)"; key = $e.key; then = $done
@@ -2429,7 +2575,32 @@ function Install-Release($e, [switch]$Again) {
         }
         $step.exe = $env:ComSpec; $step.args = @('/c', 'rem')
     }
+    # (With a list of checksums in the release: that list is fetched after the file, and the file is
+    # checked and installed when it is there; a list that does not come is said, not a failure.)
+    if ($asset.sums) {
+        $sums = @{}; foreach ($k in $step.Keys) { $sums[$k] = $step[$k] }
+        $sums.title = T 'stepSums' @($asset.sumsName); $sums.fail = $done; $sums.faults = $false
+        $step.then = $null
+        if ($curl) { $sums.exe = $curl; $sums.args = @('--silent', '--show-error', '--fail', '--location', '--max-time', '120', '--max-filesize', '1048576', '--user-agent', 'VIctory-Launcher', '--output', "$file.sums", $asset.sums) }
+        else { try { [IO.File]::WriteAllBytes("$file.sums", (Get-WebBytes $asset.sums)) } catch { }; $sums.exe = $env:ComSpec; $sums.args = @('/c', 'rem') }
+        $script:queue.Enqueue($step); $script:queue.Enqueue($sums)
+        return
+    }
     $script:queue.Enqueue($step)
+}
+# The SHA-256 a list of checksums names for the file `$name`: lines "<hex>  <name>" (also "*<name>"
+# and a folder before it), "SHA256 (<name>) = <hex>", or a file of one checksum alone (<file>.sha256).
+# '' where it names none for it; $null where the list cannot be read.
+function Read-SumsFor($file, $name, [switch]$Alone) {
+    try { $text = [IO.File]::ReadAllText($file) } catch { return $null }
+    if ($text.Length -gt 1MB) { return $null }
+    $lines = @($text -split '\r?\n' | Where-Object { $_.Trim() })
+    foreach ($line in $lines) {
+        if ($line -match '^\s*([0-9a-fA-F]{64})\s+\*?(?:.*[\\/])?(.+?)\s*$' -and $matches[2] -ieq $name) { return $matches[1].ToLowerInvariant() }
+        if ($line -match '^\s*SHA256\s*\((?:.*[\\/])?(.+?)\)\s*=\s*([0-9a-fA-F]{64})\s*$' -and $matches[1] -ieq $name) { return $matches[2].ToLowerInvariant() }
+    }
+    if ($Alone -and $lines.Count -eq 1 -and $lines[0] -match '^\s*([0-9a-fA-F]{64})(?![0-9a-fA-F])') { return $matches[1].ToLowerInvariant() }
+    ''
 }
 
 # ---- The room a project takes ----
@@ -2472,6 +2643,7 @@ function Step-Size {
 }
 # Whether the projects downloaded have a newer version (asked of their repositories; nothing is fetched).
 function Find-Updates {
+    if ($script:edition) { return }
     Find-Tools
     if (-not $script:tools.git) { Say (T 'toolsMissing' @('Git')); return }
     foreach ($e in Get-Entries) {
@@ -2582,7 +2754,8 @@ function Invoke-Fork($what) {
         # (Only one of the scripts found there, in a window of its own that stays open.)
         $file = $what.Substring(7)
         if (@(Get-Helpers $e.rec) -notcontains $file) { return }
-        $ws = Get-Workspace $e.rec.dir; $full = Join-Path $ws $file
+        # (Named from the checkout on; run in the folder it belongs to: its own, or the one its scripts\ is in.)
+        $full = Join-Path $e.rec.dir $file; $ws = Split-Path $full; if ((Split-Path $ws -Leaf) -eq 'scripts') { $ws = Split-Path $ws }
         if ($file -like '*.cmd') { Start-Process $env:ComSpec -ArgumentList '/k', "`"$full`"" -WorkingDirectory (Get-Literal $ws) }
         else { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', "`"$full`"" -WorkingDirectory (Get-Literal $ws) }
         return
@@ -3079,8 +3252,10 @@ $ui.FAddFolder.Add_Click({
     $d.Description = T 'pickFolder'; $d.ShowNewFolderButton = $false
     if ($d.ShowDialog() -ne 'OK') { return }
     $program = Find-Program $d.SelectedPath
-    if (-not $program) { Say (T 'noProgramIn' @($d.SelectedPath)); return }
-    $root = Get-RuntimeRoot $program
+    # (A checkout not built yet is taken too, where its source says what it builds: launcher-detect.ps1.)
+    $facts = if (-not $program -and (Get-Command Get-SrcFacts -ErrorAction SilentlyContinue)) { Get-SrcFacts $d.SelectedPath } else { $null }
+    if (-not $program -and -not ($facts -and $facts.kind -in 'rust', 'tool', 'cmake', 'python')) { Say (T 'noProgramIn' @($d.SelectedPath)); return }
+    $root = if ($program) { Get-RuntimeRoot $program } else { "$($d.SelectedPath)".TrimEnd('\') }
     $known = $false; foreach ($key in @($config.forks.Keys)) { if ("$($config.forks[$key].dir)".TrimEnd('\') -eq $root) { $known = $true; $script:pick = $key } }
     if (-not $known) { $script:pick = 'local:' + $root.ToLowerInvariant(); $config.forks[$script:pick] = New-Fork @{ name = (Split-Path $root -Leaf); dir = $root; local = $true } }
     Save-Config; Show-Forks; Show-Fork

@@ -25,7 +25,8 @@
 # The second tab ("Forks", launcher-forks.ps1 beside this file) holds several forks side by side:
 # the public list of projects (PortWatch, fetched when the tab is opened) and folders or Git links
 # of one's own; each can be downloaded into a folder chosen there, built (Git, Rust and the C++
-# build tools are looked for, and installed with winget when asked), used and started. What a
+# build tools are looked for; for what is missing the exact winget commands are shown, the launcher
+# installs nothing itself), used and started. What a
 # fork ran at here is kept with it: the frame rates the runtime says while the title runs, as an
 # average by fork and by the settings chosen, and the time played.
 # A project need not be a VIctory fork with a victory.exe. What it is, is read from the project:
@@ -182,12 +183,14 @@
 # launcher.json is not written):
 #   -Shot -ShotOut <png>   the window laid out and rendered to a picture (-ShotSize 1280x700: as on a
 #                          desktop with that much room)
-#   -PrintStart            the line "Start game" would run, and the summary, printed
+#   -PrintStart            the line "Start game" would run, and the summary, printed (of a checkout not
+#                          built yet: the line it will be, read from its source, marked planned)
 #   -Run 'FCheck,fork:build'   clicks buttons by name once the window is there (fork:<what>: a button of the
 #                          project shown: build, install, use, pin ...), as the mouse would; what they ask,
 #                          they ask; the window closes when the steps they began are done
 #   -PrintBuild <folder>   what the launcher reads of a checkout there: how it is built, what it lacks,
-#                          its own scripts, its program (nothing is built)
+#                          its own scripts, its program (nothing is built), and what its source says:
+#                          kind, workspace, program, start command, family, prefix, tools (launcher-detect.ps1)
 #   -PcSpeed <number>      the PC check's measure of the processor given, not taken (for pictures)
 #   -ConfigFile <json>     another file than launcher.json (with it, -Shot does write it back)
 #   -Poke 'PSmall,Rt,output=1920x1080'   clicks pills and switches by name and choices by key=value first
@@ -225,20 +228,48 @@
 #                          backup=<name> (after tab=saves) chooses one of the backups listed there;
 #                          detail=end with -Shot renders the parts of the Saves and Forks tab that scroll at their end;
 #                          updates=off sets the look for updates at the start (on, off);
+#                          part=options (after pick=) shows "All options", lab=search:<words> its search,
+#                          lab=view PortWatch's lists, lab=files:<folder> those lists read from lab_builds.json
+#                          and tracker.json in that folder, lab=preset the preset "Lab test" (launcher-lab.ps1);
 #                          dlss=quality and frameGen=2 are choices like the others)
 param([switch]$Shot, [string]$ShotOut = '', [switch]$Prepare, [switch]$Verify, [string]$MakeList = '', [string]$ListTitle = '', [string]$PcSpeed = '', [string]$Install = '', [switch]$Start, [string]$Run = '', [string]$PrintBuild = '', [switch]$PrintStart, [string]$ConfigFile = '', [string]$Poke = '', [string]$SelfUpdate = '', [string]$ShotSize = '')
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
+# What is read of a project's source before it is built: its workspace, its program, how it is
+# built and started, the names of its switches (launcher-detect.ps1, which needs nothing else).
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-detect.ps1')) { . (Join-Path $PSScriptRoot 'launcher-detect.ps1') }
+# Git, as this launcher runs it (a download, an update, a look into a checkout), never asks for a
+# sign-in: not in a console, not in a window of a credential helper, not in a browser. A project
+# whose repository was deleted, made private or moved asks for one: that ends the step at once,
+# and the lines say why (launcher-forks.ps1, "Why a build or a download failed"). (Only this
+# window's own environment and the programs it starts: nothing of Git's settings is changed.)
+$env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'; $env:GIT_ASKPASS = $null; $env:SSH_ASKPASS = $null
+$script:gitQuiet = @('-c', 'credential.helper=', '-c', 'core.askPass=', '-c', 'credential.interactive=false')
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.6.0'
+$launcherVersion = '1.7.1'
+
+# The edition: a file launcher-edition.txt beside the scripts whose first word is `palmline` makes
+# this the Palmline Launcher, which goes with a Palmline package (build.ps1 -Edition palmline
+# writes it). It knows that one runtime only: the palmline.exe in its own folder or the one
+# above. It has no list of forks, no downloads, builds or updates of forks or of itself, and looks
+# for no other runtime; the rest is the same. Its name is Palmline Launcher, and it keeps what it
+# keeps apart from this launcher's.
+$script:edition = ''
+$editionFile = Join-Path $PSScriptRoot 'launcher-edition.txt'
+if (Test-Path -LiteralPath $editionFile -PathType Leaf) {
+    $word = @("$(Get-Content -LiteralPath $editionFile -TotalCount 1 -ErrorAction SilentlyContinue)".Trim().ToLowerInvariant() -split '\s+')[0]
+    if ($word -eq 'palmline') { $script:edition = 'palmline' }
+}
+$script:appName = if ($script:edition) { 'Palmline Launcher' } else { 'VIctory' }
+$script:stateName = if ($script:edition) { 'Palmline-Launcher' } else { 'VIctory-Launcher' }
 
 # What the launcher keeps is its own, whichever fork it starts.
-$state = Join-Path $env:LOCALAPPDATA 'VIctory-Launcher'
+$state = Join-Path $env:LOCALAPPDATA $script:stateName
 New-Item -ItemType Directory -Force $state | Out-Null
 # (It kept it beside one fork's state at first: taken over from there once.)
 $earlier = Join-Path $env:LOCALAPPDATA 'VIctory-7900XTX'
-if (-not $ConfigFile -and -not (Test-Path -LiteralPath (Join-Path $state 'launcher.json')) -and (Test-Path -LiteralPath (Join-Path $earlier 'launcher.json'))) {
+if (-not $script:edition -and -not $ConfigFile -and -not (Test-Path -LiteralPath (Join-Path $state 'launcher.json')) -and (Test-Path -LiteralPath (Join-Path $earlier 'launcher.json'))) {
     foreach ($f in 'launcher.json', 'launcher-background.jpg', 'launcher-background.png') {
         if (Test-Path -LiteralPath (Join-Path $earlier $f)) { Copy-Item -LiteralPath (Join-Path $earlier $f) -Destination $state -Force }
     }
@@ -257,7 +288,26 @@ $config = @{
     exe = ''; runtime = ''
     profile = 'x4k'; rayTracing = $true; panel = $true; log = $false; safe = $false
     output = ''; renderScale = ''; upscaler = ''; frameInterval = ''; windowMax = 'screen'; dlss = ''; frameGen = ''; hostUpscaler = ''
+    # (A runtime of larp's family: what makes the frames in between, NVIDIA Reflex and the DLSS
+    # model; '' leaves each to the runtime.)
+    frameGenerator = ''; reflex = ''; dlssPreset = ''
+    # (A runtime of larp's family: its threads' priorities, 'on', 'off', or '' for automatic: on
+    # with an Intel card, else not passed. Get-Plan.)
+    threadPriority = ''
+    # (The folder of a game installed here whose nvngx_dlss.dll a runtime of larp's family is pointed
+    # at, found or chosen: launcher-dlss.ps1.)
+    dlssDir = ''
+    # (So XeSS's libxess.dll: launcher-dlss.ps1.)
+    xessDir = ''
     ambient = '0.8'; ambientAir = '1.5'
+    # (The checksum of the last palmline-start.ini whose changes from the game were taken over:
+    # launcher-startfile.ps1.)
+    startTaken = ''
+    # (The game's start: the intro films skipped, and the package's save after the prologue put in
+    # as a new slot where the save in use is still before it: Get-Plan, Invoke-SkipPrologue.)
+    skipIntro = $true; skipPrologue = $false
+    # (Palmline's "no nudity": the trainer keeps the player dressed (PALMLINE_NO_NUDITY; Show-Startup).)
+    noNudity = $false
     language = ''; installDir = ''; save = ''; forks = @{}; pcSeen = $false; pcFacts = $null; readyOpen = $false; lossless = $false; load = 'full'; adapter = ''
     # (Whether Start makes what is missing of the preparation first: Start-Play.)
     prepareFirst = $true
@@ -409,9 +459,16 @@ if ($config.output -notin $modes) { $config.output = '' }
 if (-not (Test-Number $config.renderScale 0.5 1)) { $config.renderScale = '' }
 if ($config.upscaler -notin '6', '7') { $config.upscaler = '' }
 $config.dlss = "$($config.dlss)"; $config.frameGen = "$($config.frameGen)"; $config.hostUpscaler = "$($config.hostUpscaler)"
-if ($config.dlss -notin 'dlaa', 'quality', 'balanced', 'performance') { $config.dlss = '' }
+# (The two ultra modes are offered with a runtime of larp's family: kept too.)
+if ($config.dlss -notin 'dlaa', 'ultraquality', 'quality', 'balanced', 'performance', 'ultraperformance') { $config.dlss = '' }
 if ($config.frameGen -notin '2', '3', '4') { $config.frameGen = '' }
 if ($config.hostUpscaler -notin 'dlss', 'fsr', 'dittosr', 'xess') { $config.hostUpscaler = '' }
+$config.dlssDir = "$($config.dlssDir)".Trim(); $config.xessDir = "$($config.xessDir)".Trim()
+$config.frameGenerator = "$($config.frameGenerator)"; $config.reflex = "$($config.reflex)"; $config.dlssPreset = "$($config.dlssPreset)".ToUpperInvariant(); $config.startTaken = "$($config.startTaken)"
+if ($config.frameGenerator -notin 'dlss', 'fsr', 'mvfg', 'ditto') { $config.frameGenerator = '' }
+if ($config.reflex -notin 'off', 'on', 'boost') { $config.reflex = '' }
+if ($config.dlssPreset -cnotmatch '^[A-O]$') { $config.dlssPreset = '' }
+if ("$($config.threadPriority)" -notin 'on', 'off') { $config.threadPriority = '' }
 if (-not (Test-Number $config.frameInterval 0 1000)) { $config.frameInterval = '' }
 if ($config.windowMax -ne 'screen' -and $config.windowMax -notmatch '^[1-9]\d*x[1-9]\d*$') { $config.windowMax = 'screen' }
 # (The substitute light goes with ray tracing: it runs whenever ray tracing does not, and never
@@ -420,6 +477,9 @@ if (-not (Test-Number $config.ambient 0.2 1)) { $config.ambient = '0.8' }
 if (-not (Test-Number $config.ambientAir 0 100)) { $config.ambientAir = '1.5' }
 if ("$($config.load)" -notin 'full', 'gentle', 'background') { $config.load = 'full' }
 if ($config.prepareFirst -isnot [bool]) { $config.prepareFirst = $true }
+if ($config.skipIntro -isnot [bool]) { $config.skipIntro = $true }
+if ($config.skipPrologue -isnot [bool]) { $config.skipPrologue = $false }
+if ($config.noNudity -isnot [bool]) { $config.noNudity = $false }
 $config.adapter = "$($config.adapter)"
 # (The saves' backup: on unless turned off; so many copies a fork, 1 to 50.)
 if ($config.backup -isnot [bool]) { $config.backup = $true }
@@ -462,8 +522,14 @@ function New-Fork($from = @{}) {
     $f = @{ name = ''; repo = ''; url = ''; branch = ''; dir = ''; local = $false; pinned = $false; commit = ''; commitOld = ''; built = ''; newer = ''; build = ''; switches = ''; args = ''; has = ''; hasAt = ''; needs = $false
         pinTag = ''; pinAsset = ''; pinSha256 = ''; pinCommit = ''; pinOff = $false
         programFile = ''; programSize = 0; programTime = ''; programSha256 = ''; lastMedian = 0.0; lastLow = 0.0; lastWorst = 0.0; lastMore = @()
-        translated = ''; warmed = ''; prepared = ''; release = ''; releaseOld = ''; releaseSeen = $null; sourceDir = ''; shaderCount = 0; driverCache = ''; data = ''; samples = 0; mean = 0.0; last = 0.0; seconds = 0; played = ''; runs = @{} }
+        translated = ''; warmed = ''; prepared = ''; release = ''; releaseOld = ''; releaseSeen = $null; sourceDir = ''; shaderCount = 0; driverCache = ''; data = ''; samples = 0; mean = 0.0; last = 0.0; seconds = 0; played = ''; runs = @{}
+        # (Its options set in "All options": 'env:<NAME>' or 'cli:--<flag>' and the value. launcher-lab.ps1.)
+        options = @{}
+        # (Started through the fork's own start script although its program has a start the launcher
+        # knows: off unless chosen in its details, "All options". Set-Runtime.)
+        ownScript = $false }
     foreach ($k in @($from.Keys)) { $f[$k] = $from[$k] }
+    $f.options = ConvertTo-Table $f.options
     $runs = @{}; $were = ConvertTo-Table $f.runs
     foreach ($k in $were.Keys) { $run = ConvertTo-Table $were[$k]; $run.set = ConvertTo-Table $run.set; $runs[$k] = $run }
     $f.runs = $runs
@@ -648,7 +714,7 @@ $script:texts = @{
         'frameInterval.title' = 'Bildrate'
         'frameInterval.text' = 'Das Spiel taktet auf 30 Bilder in der Sekunde. Die anderen Werte erlauben ihm 60 oder 120 (VICTORY_FRAME_INTERVAL_MS=16.667 oder 8.333) oder nehmen die Grenze weg (0): Menüs und Videos erreichen das, die Spielwelt mit dem heutigen Build nicht unbedingt.'
         'hostUpscaler.title' = 'Hochskalierer der Laufzeit'
-        'hostUpscaler.text' = 'Welcher Hochskalierer der Laufzeit anstelle des spieleigenen vergrößert: DLSS (NVIDIA RTX), FSR (jede Karte), DittoSR; XeSS nur, wo das Programm es nennt. Aus: keiner, das Spiel skaliert selbst. Die Stufe steht darunter.'
+        'hostUpscaler.text' = 'Welcher Hochskalierer der Laufzeit anstelle des spieleigenen vergrößert: DLSS (NVIDIA RTX), FSR (jede Karte), DittoSR, XeSS (jede Karte; bei Palmline immer, sonst nur, wo das Programm es nennt). Aus: keiner, das Spiel skaliert selbst. Die Stufe steht darunter.'
         'upscaleMode.title' = 'Stufe des Hochskalierers'
         'upscaleMode.text' = 'Wie groß gerechnet wird, bevor der Hochskalierer der Laufzeit vergrößert: nativ (100 %) bis Ultra Performance (33 %). Nur mit einem Hochskalierer darüber.'
         'windowMax.title' = 'Fenstergröße'
@@ -766,6 +832,18 @@ $script:texts = @{
         chkFailed = 'Der Ordner ließ sich nicht lesen: {0}'
         hRuntime = 'LAUFZEIT (VIctory-Fork oder Palmline)'; pickRuntime = 'Der Ordner eines VIctory-Forks (mit target\…\victory.exe darin) oder der Ordner mit victory.exe; ein Palmline-Ordner (mit palmline.exe oder target\…\palmline.exe darin) geht auch'
         startVia = 'ⓘ Start über {0}.'; startDirect = '{0} direkt (dieses Projekt hat kein Startskript; Schalter, die sein Programm nicht kennt, bleiben ohne Wirkung)'
+        startDirectOwn = '{0} direkt; das eigene Startskript des Forks ({1}) wird nicht benutzt (wählbar in seinen Details unter „Alle Optionen“)'
+        startResearch = '⚠ Kann das Spiel nicht starten: Dieses Projekt ist ein Werkzeug oder eine Forschungsarbeit ({0}), sein Start ist keiner, den der Launcher kennt. Wie es benutzt wird, steht in seiner eigenen Anleitung.'
+        sumStart = 'Start: {0}'; sumResearch = 'startet das Spiel nicht (Werkzeug)'
+        dllKind_streamline = 'NVIDIA DLSS (Streamline)'; dllKind_fidelityfx = 'AMD FSR (FidelityFX)'; dllKind_xess = 'Intel XeSS'; dllKind_d3d12 = 'Direct3D 12 Agility'
+        dllMissing = '⚠ {0} ist gewählt, aber die Dateien dafür fehlen in diesem Fork; ohne sie läuft das Spiel ohne diesen Hochskalierer. Sein Skript {1} holt sie (einmal, vom Hersteller). Beim Start wird gefragt.'
+        dllAskTitle = 'Dateien für {0} fehlen'
+        dllAsk = 'Gewählt ist {0}, aber dieser Fork hat die Dateien dafür nicht (er sucht sie über {2}).{3}{3}Sein eigenes Skript {1} holt sie vom Hersteller; es läuft in einem eigenen Fenster und sagt dort, was es tut. Danach erneut starten.{3}{3}Ohne sie startet das Spiel ohne diesen Hochskalierer.'
+        dllRun = '{0} ausführen'; dllWithout = 'Ohne starten'; dllUseFound = 'Gefundene DLSS-DLL nehmen'; dllFind = 'DLSS-DLL suchen'
+        dllRunning = '{0} läuft in einem eigenen Fenster. Wenn es fertig ist, erneut starten.'
+        dllWithoutSaid = 'Gestartet ohne {0}: Die Dateien fehlen.'
+        dllMissingDoc = '⚠ {0} ist gewählt, aber der Ordner mit den Dateien dafür wurde nicht gefunden (der Fork liest ihn aus {1}); ohne sie läuft das Spiel ohne diesen Hochskalierer. Wie man sie bekommt, steht in der Anleitung des Forks.'
+        dllAskDoc = 'Gewählt ist {0}, aber der Ordner mit den Dateien dafür wurde nicht gefunden (der Fork liest ihn aus {1}).{2}{2}Dieser Fork hat kein Skript, das sie holt; wie man sie bekommt, steht in seiner Anleitung. Ohne sie startet das Spiel ohne diesen Hochskalierer.'
         startPlay = 'scripts\play.ps1 dieses Forks (Schalter, die er nicht kennt, bleiben ohne Wirkung)'; startNvidia = 'scripts\play-nvidia.ps1'
         noCommand = 'Die Laufzeit dieses Forks kennt den Befehl „{0}“ nicht.'; noSwitch = 'Dieser Fork kennt diesen Schalter nicht.'
         verDiffers = '✗ Spieldateien am {0} geprüft: {1}. Einzelheiten stehen in der Ausgabe der Prüfung.'
@@ -773,7 +851,7 @@ $script:texts = @{
         noExe = '● Bitte oben die ausführbare Datei (.exe) des eigenen Spiel-Exemplars wählen.'
         clearNone = 'Auf diesem Rechner gibt es keinen Treiber-Cache von NVIDIA: nichts zu leeren.'
         progCount = '{0}  ·  {1:n0} von {2:n0}{3}'; progSome = '{0}  ·  {1:n0}'; progNote = '{0:0} %  ·  noch etwa {1}'; progPct = '{0:0} %'
-        play_main = 'Spielen'; play_picture = 'Bild'; play_settings = 'Einstellungen'; play_prep = 'Vorbereitung'
+        play_main = 'Spielen'; play_picture = 'Bild'; play_settings = 'Einstellungen'; play_prep = 'Vorbereitung'; play_controls = 'Steuerung'
         hProgress = 'FORTSCHRITT'; hPlayReady = 'BEREIT ZUM SPIELEN'; hPlayLines = 'WAS GERADE PASSIERT'; hPerf = 'BILDRATE UND HOCHSKALIERUNG'; hCard = 'GRAFIKKARTE'; hSteps = 'SCHRITTE'
         playPrepOpen = 'Zur Vorbereitung ›'; playReadyAll = '✓ Alles bereit: Start startet das Spiel sofort.'
         playReadyFirst = '● Noch nicht vorbereitet: {0}. Start baut das zuerst und startet das Spiel danach von selbst.'
@@ -784,6 +862,20 @@ $script:texts = @{
         prepFirstFailed = '✗ „{0}“ ist mit einem Fehler beendet. Das Spiel wird nicht gestartet, sonst baute es die fehlenden Pipelines im Spielfenster. Warum, steht in den Zeilen darüber.'
         prepFirstStopped = '„{0}“ wurde abgebrochen. Das Spiel wird nicht gestartet.'
         secs = '{0} s'; mins = '{0} min'; stepOf = '{0}  ({1}/{2})'
+        'frameGenerator.title' = 'Erzeuger der Zwischenbilder'
+        'frameGenerator.text' = 'Was die Zwischenbilder rechnet (VICTORY_FRAME_GENERATOR): DLSS (nur NVIDIA), FSR (jede Karte), MVFG (der eigene der Laufzeit, jede Karte) oder DittoSR. „Wie die Laufzeit“: sie wählt selbst. Nur mit Frame Generation und einem Hochskalierer der Laufzeit.'
+        'reflex.title' = 'NVIDIA Reflex'
+        'reflex.text' = 'Weniger Verzögerung zwischen Eingabe und Bild (VICTORY_REFLEX). Boost hält die Karte zusätzlich auf ihrem höchsten Takt. Nur auf NVIDIA-Karten; „Wie die Laufzeit“ ist an.'
+        'dlssPreset.title' = 'DLSS-Modell'
+        'dlssPreset.text' = 'Welches Modell DLSS nimmt (VICTORY_DLSS_PRESET): J bis M sind die neueren Transformer-Modelle und brauchen eine neuere nvngx_dlss.dll. Nur mit DLSS; „Wie die Laufzeit“ ist M.'
+        reflexOn = 'An'; reflexBoost = 'Boost'
+        'threadPriority.title' = 'Thread-Prioritäten'
+        'threadPriority.text' = 'Hebt die Threads der Laufzeit, auf die ein Bild wartet, und die untersten Threads des Spiels an (VICTORY_HELPER_PRIORITY, VICTORY_TITLE_PRIORITIES). Hilft auf Intel-Karten und Prozessoren mit wenigen Kernen; auf dem 8-Kern-Rechner mit NVIDIA-Karte kostete es etwa 3 Bilder/s. „Automatisch“: an mit einer Intel-Karte, sonst aus.'
+        prioAuto = 'Automatisch'; prioOn = 'An'; prioHereOn = 'hier: an (Intel-Karte)'; prioHereOff = 'hier: aus (keine Intel-Karte)'
+        upNoNvidia = 'nur mit einer NVIDIA-Karte'; upNoDlss = 'nvngx_dlss.dll fehlt (darunter: „DLSS-/XeSS-DLL suchen“)'; upNoDlssg = 'nvngx_dlssg.dll fehlt (darunter: „DLSS-/XeSS-DLL suchen“)'
+        upNoFsr = 'amd_fidelityfx_loader_dx12.dll fehlt (Ordner fsr\ neben {0})'; upNoDitto = 'amd_fidelityfx_dx12.dll fehlt (Ordner dittosr\ neben {0})'
+        upNoXess = 'libxess.dll fehlt (darunter: „DLSS-/XeSS-DLL suchen“)'
+        upChosenNot = '⚠ {0}: {1}. Gestartet wird ohne.'; upFgNeedsHost = 'nur mit einem Hochskalierer der Laufzeit (oben)'; upPresetNeedsDlss = 'nur mit DLSS als Hochskalierer'
     }
     en = @{
         sub = 'Runtime launcher  ·  {0}'
@@ -829,7 +921,7 @@ $script:texts = @{
         'frameInterval.title' = 'Frame rate'
         'frameInterval.text' = 'The game paces itself at 30 frames a second. The other values allow it 60 or 120 (VICTORY_FRAME_INTERVAL_MS=16.667 or 8.333) or take the cap away (0): menus and videos reach that, the game world not necessarily with today''s build.'
         'hostUpscaler.title' = 'Upscaler of the runtime'
-        'hostUpscaler.text' = 'Which of the runtime''s upscalers enlarges the picture in place of the game''s own: DLSS (NVIDIA RTX), FSR (any card), DittoSR; XeSS only where the program names it. Off: none, the game scales by itself. The mode is below.'
+        'hostUpscaler.text' = 'Which of the runtime''s upscalers enlarges the picture in place of the game''s own: DLSS (NVIDIA RTX), FSR (any card), DittoSR, XeSS (any card; always with Palmline, else only where the program names it). Off: none, the game scales by itself. The mode is below.'
         'upscaleMode.title' = 'Upscaler mode'
         'upscaleMode.text' = 'How large the picture is rendered before the runtime''s upscaler enlarges it: native (100 %) to ultra performance (33 %). Only with an upscaler chosen above.'
         'windowMax.title' = 'Window size'
@@ -947,6 +1039,18 @@ $script:texts = @{
         chkFailed = 'The folder could not be read: {0}'
         hRuntime = 'RUNTIME (VIctory fork or Palmline)'; pickRuntime = 'The folder of a VIctory fork (with target\…\victory.exe in it) or the folder with victory.exe; a Palmline folder (with palmline.exe or target\…\palmline.exe in it) works too'
         startVia = 'ⓘ Started through {0}.'; startDirect = '{0} itself (this project has no start script; a switch its program does not know does nothing)'
+        startDirectOwn = '{0} itself; the fork''s own start script ({1}) is not used (it can be chosen in its details under "All options")'
+        startResearch = '⚠ Cannot start the game: this project is a tool or research work ({0}); its start is not one the launcher knows. Its own instructions say how it is used.'
+        sumStart = 'start: {0}'; sumResearch = 'cannot start the game (tool)'
+        dllKind_streamline = 'NVIDIA DLSS (Streamline)'; dllKind_fidelityfx = 'AMD FSR (FidelityFX)'; dllKind_xess = 'Intel XeSS'; dllKind_d3d12 = 'Direct3D 12 Agility'
+        dllMissing = '⚠ {0} is chosen, but this fork lacks its files; without them the game runs without that upscaler. Its script {1} fetches them (once, from the maker). The start asks.'
+        dllAskTitle = 'Files for {0} missing'
+        dllAsk = '{0} is chosen, but this fork does not have its files (it looks for them by {2}).{3}{3}Its own script {1} fetches them from the maker; it runs in a window of its own and says there what it does. Start again afterwards.{3}{3}Without them the game starts without that upscaler.'
+        dllRun = 'Run {0}'; dllWithout = 'Start without'; dllUseFound = 'Use the DLSS DLL found'; dllFind = 'Find DLSS DLL'
+        dllRunning = '{0} runs in a window of its own. Start again when it is done.'
+        dllWithoutSaid = 'Started without {0}: its files are missing.'
+        dllMissingDoc = '⚠ {0} is chosen, but the folder of its files was not found (the fork reads it from {1}); without them the game runs without that upscaler. The fork''s own instructions say how to get them.'
+        dllAskDoc = '{0} is chosen, but the folder of its files was not found (the fork reads it from {1}).{2}{2}This fork has no script that fetches them; its own instructions say how to get them. Without them the game starts without that upscaler.'
         startPlay = 'this fork''s scripts\play.ps1 (a switch it does not know does nothing)'; startNvidia = 'scripts\play-nvidia.ps1'
         noCommand = 'This fork''s runtime has no command "{0}".'; noSwitch = 'This fork does not have this switch.'
         verDiffers = '✗ Game files verified on {0}: {1}. The details are in the check''s output.'
@@ -954,7 +1058,7 @@ $script:texts = @{
         noExe = '● Please pick the executable (.exe) of your own copy of the game above.'
         clearNone = 'There is no NVIDIA driver cache on this computer: nothing to clear.'
         progCount = '{0}  ·  {1:n0} of {2:n0}{3}'; progSome = '{0}  ·  {1:n0}'; progNote = '{0:0} %  ·  about {1} left'; progPct = '{0:0} %'
-        play_main = 'Play'; play_picture = 'Picture'; play_settings = 'Settings'; play_prep = 'Preparation'
+        play_main = 'Play'; play_picture = 'Picture'; play_settings = 'Settings'; play_prep = 'Preparation'; play_controls = 'Controls'
         hProgress = 'PROGRESS'; hPlayReady = 'READY TO PLAY'; hPlayLines = 'WHAT IS HAPPENING'; hPerf = 'FRAME RATE AND UPSCALING'; hCard = 'GRAPHICS CARD'; hSteps = 'STEPS'
         playPrepOpen = 'To the preparation ›'; playReadyAll = '✓ Everything is ready: Start starts the game at once.'
         playReadyFirst = '● Not prepared yet: {0}. Start builds that first and then starts the game by itself.'
@@ -965,6 +1069,20 @@ $script:texts = @{
         prepFirstFailed = '✗ "{0}" ended with an error. The game is not started; it would build the missing pipelines in its window. Why is in the lines above.'
         prepFirstStopped = '"{0}" was cancelled. The game is not started.'
         secs = '{0} s'; mins = '{0} min'; stepOf = '{0}  ({1}/{2})'
+        'frameGenerator.title' = 'Frame generator'
+        'frameGenerator.text' = 'What makes the frames in between (VICTORY_FRAME_GENERATOR): DLSS (NVIDIA only), FSR (any card), MVFG (the runtime''s own, any card) or DittoSR. "As the runtime does": it picks by itself. Only with frame generation and an upscaler of the runtime.'
+        'reflex.title' = 'NVIDIA Reflex'
+        'reflex.text' = 'Less delay between input and picture (VICTORY_REFLEX). Boost also holds the card at its highest clock. NVIDIA cards only; "As the runtime does" is on.'
+        'dlssPreset.title' = 'DLSS model'
+        'dlssPreset.text' = 'Which model DLSS takes (VICTORY_DLSS_PRESET): J to M are the newer transformer models and need a newer nvngx_dlss.dll. DLSS only; "As the runtime does" is M.'
+        reflexOn = 'On'; reflexBoost = 'Boost'
+        'threadPriority.title' = 'Thread priorities'
+        'threadPriority.text' = 'Raises the runtime''s threads a frame waits for, and the game''s lowest threads (VICTORY_HELPER_PRIORITY, VICTORY_TITLE_PRIORITIES). Helps on Intel cards and processors with few cores; on the 8-core computer with an NVIDIA card it cost about 3 frames a second. "Automatic": on with an Intel card, else off.'
+        prioAuto = 'Automatic'; prioOn = 'On'; prioHereOn = 'here: on (Intel card)'; prioHereOff = 'here: off (no Intel card)'
+        upNoNvidia = 'NVIDIA cards only'; upNoDlss = 'nvngx_dlss.dll is missing (below: "Find DLSS/XeSS DLL")'; upNoDlssg = 'nvngx_dlssg.dll is missing (below: "Find DLSS/XeSS DLL")'
+        upNoFsr = 'amd_fidelityfx_loader_dx12.dll is missing (folder fsr\ beside {0})'; upNoDitto = 'amd_fidelityfx_dx12.dll is missing (folder dittosr\ beside {0})'
+        upNoXess = 'libxess.dll is missing (below: "Find DLSS/XeSS DLL")'
+        upChosenNot = '⚠ {0}: {1}. Started without it.'; upFgNeedsHost = 'only with an upscaler of the runtime (above)'; upPresetNeedsDlss = 'only with DLSS as the upscaler'
     }
 }
 # The text of `$key` in the language chosen, with `$values` put in.
@@ -996,6 +1114,14 @@ function Get-Exit($code) {
 # package's palmline.exe.
 function Find-Program($folder, [switch]$Here) {
     if (-not "$folder" -or -not (Test-Path -LiteralPath $folder -PathType Container)) { return $null }
+    # (The Palmline Launcher knows palmline.exe alone.)
+    if ($script:edition -eq 'palmline') {
+        foreach ($p in 'palmline.exe', 'bin\palmline.exe', 'target\release\palmline.exe', 'target\diag\palmline.exe') { $file = Join-Path $folder $p; if (Test-Path -LiteralPath $file -PathType Leaf) { return $file } }
+        return $null
+    }
+    # A checkout: the program its source builds (launcher-detect.ps1: the runtime's [[bin]] or
+    # package, in its workspace however far down, or in the package a build script made of it).
+    if (-not $Here -and (Get-Command Find-SrcProgram -ErrorAction SilentlyContinue)) { $src = Find-SrcProgram $folder; if ($src) { return $src } }
     # (A checkout whose workspace lies one folder down is looked into as well.)
     $places = @($folder)
     if (-not $Here) { $places += @(Get-ChildItem -LiteralPath $folder -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'Cargo.toml') } | ForEach-Object { $_.FullName }) }
@@ -1057,7 +1183,8 @@ function Get-ForkOf($root) {
 }
 # The switches the window sets, by name: a fork's program that does not have one is not given it.
 $switchNames = 'VICTORY_D3D12_ADAPTER', 'VICTORY_ADAPTER', 'VICTORY_OUTPUT', 'VICTORY_RENDER_SCALE', 'VICTORY_UPSCALER', 'VICTORY_FRAME_INTERVAL_MS', 'VICTORY_FRAME_INTERVAL_US', 'VICTORY_WINDOW_MAX', 'VICTORY_PANEL', 'VICTORY_AMBIENT', 'VICTORY_AMBIENT_AIR',
-    'VICTORY_BVH_BUILDER', 'VICTORY_DLSS', 'VICTORY_FRAMEGEN', 'VICTORY_FRAMEGEN_X', 'VICTORY_FSR_FRAMEGEN', 'VICTORY_PIPELINE_BOOK'
+    'VICTORY_BVH_BUILDER', 'VICTORY_DLSS', 'VICTORY_FRAMEGEN', 'VICTORY_FRAMEGEN_X', 'VICTORY_FSR_FRAMEGEN', 'VICTORY_PIPELINE_BOOK', 'VICTORY_SKIP_INTRO',
+    'VICTORY_FRAME_GENERATOR', 'VICTORY_REFLEX', 'VICTORY_DLSS_PRESET', 'VICTORY_HELPER_PRIORITY', 'VICTORY_TITLE_PRIORITIES'
 # Runtimes of larp's family (larp, and Palmline, which is larp renamed, and forks of them): a
 # program that reads its folders from <NAME>_DATA_DIR and has switches by that name as larp has
 # them (<NAME>_RESOLUTION, <NAME>_UPSCALER, <NAME>_PERF_OVERLAY: Set-Runtime, $script:kin). Such
@@ -1201,9 +1328,28 @@ function Get-RuntimeRoot($program) {
 # Takes `$folder` for the runtime's and looks up what it has: the program, the translator's
 # version (a change of it means everything is translated and made again; without the source the
 # program's own date stands for it), the commands of the preparation, and how the title is started.
-function Set-Runtime($folder) {
+function Set-Runtime($folder, [switch]$Planned) {
     $script:root = "$folder".Trim().TrimEnd('\')
     $script:victory = Find-Program $script:root
+    # (A checkout not built yet, with -Planned: what its source says stands for its program, at the
+    # place its build will put it (launcher-detect.ps1). Nothing of it is run; -PrintStart alone asks so.)
+    $script:planned = ''; $script:prefix = ''; $script:verbFlags = @(); $src = $null; $script:research = ''; $script:starterSkipped = ''
+    $script:startEnv = [ordered]@{}; $script:dllDirs = [ordered]@{}; $script:dllRoot = ''; $script:dllPathName = ''
+    # (A research toolkit, a project of C/C++, Python or Rust without a start the launcher knows: its
+    # program, built or not, is not taken for a start of the title. Said where the start would be.)
+    if ($script:root -and (Get-Command Get-SrcFacts -ErrorAction SilentlyContinue)) {
+        $facts = Get-SrcFacts $script:root
+        # (Only a checkout: a package or a game folder with scripts beside is none.)
+        $checkout = @('.git', 'Cargo.toml', 'CMakeLists.txt' | Where-Object { Test-Path -LiteralPath (Join-Path $script:root $_) }).Count
+        if ($facts -and $checkout -and $facts.kind -in 'tool', 'cmake', 'python') { $script:research = $facts.kind }
+    }
+    if (-not $script:victory -and $Planned -and -not $script:research -and (Get-Command Get-SrcFacts -ErrorAction SilentlyContinue)) {
+        $src = Get-SrcFacts $script:root
+        if ($src -and $src.kind -eq 'rust' -and @($src.programs).Count) { $script:victory = @($src.programs)[0]; $script:planned = $script:victory } else { $src = $null }
+    }
+    if (-not $script:planned -and $script:victory -and (Get-Command Get-SrcFacts -ErrorAction SilentlyContinue)) {
+        $src = Get-SrcFacts $script:root; if (-not $src -or $src.kind -ne 'rust') { $src = $null }
+    }
     $script:version = ''
     $script:can = @{ shaders = $false; warm = $false }
     $script:starter = 'direct'; $script:starterHas = @(); $script:starterNotes = @(); $script:starterFlags = @(); $script:starterChoices = [ordered]@{}; $script:starterBuild = ''; $script:ours = $false
@@ -1219,23 +1365,36 @@ function Set-Runtime($folder) {
     $script:procName = [IO.Path]::GetFileNameWithoutExtension($script:victory)
     if ($script:procName -ne 'victory') { $script:kind = 'other' }
     $beside = Split-Path $script:victory
-    $programs = @($script:victory) + @(Get-ChildItem -LiteralPath @($beside, (Join-Path $beside 'native') | Where-Object { Test-Path -LiteralPath $_ }) -Filter '*.exe' -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $script:victory } | Select-Object -First 6 | ForEach-Object { $_.FullName })
+    $programs = @($script:victory) + @(if (-not $script:planned) { Get-ChildItem -LiteralPath @($beside, (Join-Path $beside 'native') | Where-Object { Test-Path -LiteralPath $_ }) -Filter '*.exe' -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $script:victory } | Select-Object -First 6 | ForEach-Object { $_.FullName } })
+    # (A program not built yet is looked at in its source: the names stand there in quotes.)
+    $srcNames = if ($src -and (Get-Command Get-SrcNames -ErrorAction SilentlyContinue)) { Get-SrcNames $src.dir } else { $null }
     foreach ($program in $programs) {
         try {
-            $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($program))
+            $text = if ($script:planned) { "$($srcNames.text)" } else { [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($program)) }
             foreach ($name in $switchNames) { if ($text.Contains($name)) { $script:knows[$name] = $true } }
             # (And whether it keeps the file a warm-up builds from: Get-PipelineBook.)
             if ($text.Contains('known-pipelines.bin')) { $script:keepsBook = $true }
             # (And the names it reads its folders from: Get-PathSettings sets those too.)
-            foreach ($name in @(Get-FolderNames $program $text)) { if ($script:folderNames -notcontains $name) { $script:folderNames += $name } }
+            $named = if ($script:planned) { @($srcNames.count.Keys | Where-Object { $_ -match '^([A-Z][A-Z0-9]{1,23})_DATA_DIR$' } | ForEach-Object { $matches[1] } | Sort-Object) } else { @(Get-FolderNames $program $text) }
+            foreach ($name in $named) { if ($script:folderNames -notcontains $name) { $script:folderNames += $name } }
             # (And whether it is of larp's family, by which name; and which of the names such a
             # runtime reads the window's switches by it has: $kinAs.)
             # (Where it has the names of more than one, as Palmline has larp's beside its own, the
             # one its program is named by first.)
             if (-not $script:kin) { foreach ($name in @(@($script:folderNames | Where-Object { $_ -eq $script:procName.ToUpperInvariant() }) + @($script:folderNames | Where-Object { $_ -ne 'VICTORY' -and $_ -ne $script:procName.ToUpperInvariant() }))) { if (-not $script:kin -and @('RESOLUTION', 'UPSCALER', 'PERF_OVERLAY' | Where-Object { Test-Word $text "${name}_$_" }).Count -ge 2) { $script:kin = $name } } }
             if ($script:kin) {
-                foreach ($k in @($switchNames) + @('VICTORY_HOST_UPSCALER', 'VICTORY_DLSS_MODE', 'VICTORY_SAFE', 'VICTORY_DLSS_PATH', 'VICTORY_FSR_PATH')) { $as = Get-KinName $k; if ($as -and -not $script:kinHas[$as] -and (Test-Word $text $as)) { $script:kinHas[$as] = $true } }
+                foreach ($k in @($switchNames) + @('VICTORY_HOST_UPSCALER', 'VICTORY_DLSS_MODE', 'VICTORY_SAFE', 'VICTORY_DLSS_PATH', 'VICTORY_FSR_PATH', 'VICTORY_XESS_PATH')) { $as = Get-KinName $k; if ($as -and -not $script:kinHas[$as] -and (Test-Word $text $as)) { $script:kinHas[$as] = $true } }
                 if (-not $script:kinXess -and $text.IndexOf('xess', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $script:kinXess = $true }
+            }
+            # (A fork of the upstream's kind that renamed its switches, DARNER_OUTPUT for VICTORY_OUTPUT:
+            # the prefix more of the window's switches have in it than VICTORY_. Convert-Switches.)
+            if (-not $script:kin -and $program -eq $script:victory) {
+                $cands = @(@($script:folderNames) + @(if ($srcNames -and $srcNames.prefix) { $srcNames.prefix }) | Where-Object { $_ -and $_ -ne 'VICTORY' } | Select-Object -Unique)
+                $most = @($script:knows.Keys).Count
+                foreach ($p in $cands) {
+                    $hasP = @($switchNames | Where-Object { Test-Word $text "$($p)_$($_.Substring(8))" })
+                    if ($hasP.Count -gt $most -and $hasP.Count -ge 3) { $most = $hasP.Count; $script:prefix = $p; $script:knows = @{}; foreach ($n in $hasP) { $script:knows[$n] = $true } }
+                }
             }
             # (And whether it reads a file of keyboard and mouse bindings, by which of those names: Get-StartCommand.)
             foreach ($name in @(Find-ControlsNames $text $script:folderNames)) { if ($script:controlsNames -notcontains $name) { $script:controlsNames += $name } }
@@ -1261,11 +1420,19 @@ function Set-Runtime($folder) {
     $script:fork = Get-ForkOf $script:root
     $lib = Join-Path $script:root 'crates\victory-shader\src\lib.rs'
     if ((Test-Path -LiteralPath $lib) -and ((Get-Content -LiteralPath $lib -Raw) -match 'TRANSLATOR_VERSION: u32 = (\d+)')) { $script:version = $matches[1] }
+    elseif ($script:planned) { $script:version = 'planned' }
     else { $script:version = (Get-Item -LiteralPath $script:victory).LastWriteTimeUtc.ToString('yyyyMMdd-HHmm') }
     # What the program says of itself: the commands of the preparation, and the command that runs
     # a title with what it takes (the title's executable, --execute, --console, options of its own).
     $options = @()
-    try {
+    # (A program not built yet: what its source's command line says (launcher-detect.ps1); nothing is run.)
+    if ($script:planned) {
+        $script:can.shaders = @($src.verbs) -contains 'shaders'; $script:can.warm = @($src.verbs) -contains 'warm'
+        $script:verb = "$($src.verb)"
+        if ($script:verb) { $script:verbHas = @{ exe = [bool]$src.has.exe; execute = [bool]$src.has.execute; console = [bool]$src.has.console; set = [bool]$src.has.set; consoleX = [bool]$src.has.consoleX } }
+        $options = @($src.flags | Where-Object { $_.long -and $_.long -notin '--help', '--version', '--console', '--execute' } | ForEach-Object { @{ name = $_.long; value = $(if ($_.type -eq 'bool') { '' } else { 'value' }) } })
+    }
+    else { try {
         $help = (& $script:victory --help 2>$null | Out-String)
         $script:can.shaders = $help -match '(?m)^\s+shaders\s'
         $script:can.warm = $help -match '(?m)^\s+warm\s'
@@ -1285,25 +1452,43 @@ function Set-Runtime($folder) {
             $script:verbHas.set = $said -match '(?m)^\s+(?:-\w,\s+)?--set[ =]<'
             $options = @([regex]::Matches($said, '(?m)^\s+(?:-\w,\s+)?(--[a-z][a-z0-9-]+)(?:[ =]<([^>]+)>)?') | ForEach-Object { @{ name = $_.Groups[1].Value; value = $_.Groups[2].Value } } | Where-Object { $_.name -notin '--help', '--version', '--console', '--execute' })
         }
-    } catch { }
+    } catch { } }
+    # (A built program that names a start of its own is no research toolkit, whatever its source looked like.)
+    if ($script:research -and $script:verb -and -not $script:planned) { $script:research = '' }
+    # (The flags its start command has, by name: Get-StartCommand gives a `play` its own flags for
+    # the output, the upscaler, frame generation and the frame cap where it has them.)
+    $script:verbFlags = @($options | ForEach-Object { $_.name })
+    if ($script:planned -or -not $script:verbFlags.Count) { $script:verbFlags = @(@($script:verbFlags) + @(if ($src -and $src.verb -eq $script:verb) { $src.flags | ForEach-Object { $_.long } }) | Where-Object { $_ } | Select-Object -Unique) }
     # (A victory.exe that does not say: as upstream's is run.)
     if (-not $script:verb -and $script:kind -eq 'victory') { $script:verb = 'run'; $script:verbHas = @{ exe = $true; execute = $true; console = $true; set = $false } }
-    foreach ($name in 'play-nvidia', 'play') {
-        $file = Join-Path $script:root "scripts\$name.ps1"
+    # The fork's own start script: scripts\play-nvidia.ps1 or scripts\play.ps1 (the upstream's), else
+    # one of its own named play... or start... in its folder or its scripts\ (also the checkout's,
+    # where the runtime's workspace lies further down) that takes the title's executable or its
+    # folder by a parameter (-Exe, -Game, -GameDir, -GameDirectory, -Executable ...).
+    $script:starterExeParam = 'Exe'; $script:starterExeFolder = $false; $script:starterVia = ''; $script:starterSources = @()
+    $exeParams ='Exe', 'Executable', 'TitleExe', 'GameExe', 'GameDir', 'GameDirectory', 'GameFolder', 'GamePath', 'Game'
+    $candidates = @('play-nvidia', 'play' | ForEach-Object { Join-Path $script:root "scripts\$_.ps1" })
+    $bases = @(@($script:root, $(if ($src) { $src.dir })) | Where-Object { $_ } | Select-Object -Unique)
+    foreach ($b in $bases) { foreach ($sub in '', 'scripts') { $d = if ($sub) { Join-Path $b $sub } else { $b }; $candidates += @(Get-ChildItem -LiteralPath $d -Filter '*.ps1' -File -ErrorAction SilentlyContinue | Where-Object { $_.BaseName -match '(?i)^(play|start)([-_]|$)' -and $_.Length -lt 512KB } | Sort-Object Name | ForEach-Object { $_.FullName }) } }
+    foreach ($file in @($candidates | Select-Object -Unique)) {
         if (-not (Test-Path -LiteralPath $file)) { continue }
         # (A script that only passes everything on to another one of the fork's is followed to it.)
         $raw = Get-Content -LiteralPath $file -Raw
-        if ($raw -match '(?m)^\s*&\s*"\$PSScriptRoot\\([A-Za-z0-9_.-]+\.ps1)"\s+@args\s*$' -and (Test-Path -LiteralPath (Join-Path $script:root "scripts\$($matches[1])"))) { $file = Join-Path $script:root "scripts\$($matches[1])" }
+        $first = $file
+        if ($raw -match '(?m)^\s*&\s*"\$PSScriptRoot\\([A-Za-z0-9_.-]+\.ps1)"\s+@args\s*$' -and (Test-Path -LiteralPath (Join-Path (Split-Path $file) $matches[1]))) { $file = Join-Path (Split-Path $file) $matches[1] }
         try {
             $command = Get-Command -Name $file -ErrorAction Stop
-            if (-not $command.Parameters.ContainsKey('Exe')) { continue }
+            $exeParam = @($exeParams | Where-Object { $command.Parameters.ContainsKey($_) } | Select-Object -First 1)
+            if (-not $exeParam.Count) { continue }
+            $script:starterExeParam = $exeParam[0]; $script:starterExeFolder = $exeParam[0] -match 'Dir|Folder|^Game$|GamePath'
+            if ($first -ne $file) { $script:starterVia = [IO.Path]::GetFileNameWithoutExtension($first) }
             $script:starter = [IO.Path]::GetFileNameWithoutExtension($file); $script:starterFile = $file
             $script:starterHas = @($command.Parameters.Keys)
             # What it has beyond what the window sets: said with the fork, to be typed there.
             foreach ($p in $command.ScriptBlock.Ast.ParamBlock.Parameters) {
                 $n = $p.Name.VariablePath.UserPath
                 if ($n -eq 'Build' -and $p.DefaultValue) { $script:starterBuild = "$($p.DefaultValue.Extent.Text)".Trim("'", '"') }
-                if ($n -in 'Exe', 'RayTracing', 'SeriesS', 'Console', 'Safe', 'More', 'Dlss', 'FrameGen', 'FrameGenX', 'Log', 'Build') { continue }
+                if ($n -eq $script:starterExeParam -or $n -in 'Exe', 'RayTracing', 'SeriesS', 'Console', 'Safe', 'More', 'Dlss', 'FrameGen', 'FrameGenX', 'Log', 'Build') { continue }
                 $set = $p.Attributes | Where-Object { $_.TypeName.Name -eq 'ValidateSet' } | Select-Object -First 1
                 if (-not $set -and $p.StaticType -eq [switch]) { $script:starterFlags += "-$n"; continue }
                 # (A parameter with a set of values is a choice: one click each with the project.)
@@ -1313,8 +1498,44 @@ function Set-Runtime($folder) {
             # (The script of the fork this was made in has values of its own for the window, the panel
             # and the substitute light: only what differs is passed to it.)
             $script:ours = ($script:starter -eq 'play-nvidia') -and ($script:starterHas -contains 'Smaller') -and ($script:starterHas -contains 'More')
+            $script:starterSources = @(@($first, $file) | Select-Object -Unique)
             break
         } catch { }
+    }
+    # The program is started itself where it has a start the launcher knows (`play`, `run`, the
+    # renamed forks' the same): so every choice of the window reaches it as the launcher gives it, and
+    # no script of the fork's changes settings or files on its own. The fork's script only where the
+    # program has no such start, or where it was chosen in the fork's details ($fork.ownScript).
+    if ($script:starter -ne 'direct' -and $script:verb -and -not $script:fork.ownScript) {
+        $script:starterSkipped = $(if ($script:starterVia) { $script:starterVia } else { $script:starter })
+        $script:starter = 'direct'; $script:starterFile = ''; $script:starterHas = @(); $script:starterNotes = @(); $script:starterFlags = @(); $script:starterChoices = [ordered]@{}
+        $script:starterBuild = ''; $script:ours = $false; $script:starterExeParam = 'Exe'; $script:starterExeFolder = $false; $script:starterVia = ''
+    }
+    # What the fork's own start script would have given its program besides the window's settings,
+    # where that script is not used (launcher-detect.ps1, Get-SrcStartEnv): the folders of the card
+    # makers' files it points the program to, and the values it always sets. Below the window's
+    # settings and "All options" (Get-StartCommand). And the folders of those files its fetching
+    # scripts make in the checkout (Get-SrcDllDirs), by the names its source reads them by.
+    if ($script:starter -eq 'direct' -and (Get-Command Get-SrcStartEnv -ErrorAction SilentlyContinue)) {
+        $pfx = @(@($script:kin, $script:prefix, $(if ($script:kind -eq 'victory' -or -not ($script:kin -or $script:prefix)) { 'VICTORY' })) | Where-Object { $_ } | Select-Object -Unique)
+        $mine = @('HOST_UPSCALER', 'DLSS_MODE', 'SAFE', 'DATA_DIR', 'CACHE_DIR', 'LOG', 'CONFIG', 'GAME_DIR') + @($switchNames | ForEach-Object { $_.Substring(8) })
+        $skip = @(foreach ($p in $pfx) { foreach ($m in $mine) { "$($p)_$m" } })
+        $others = @($candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique)
+        try { $script:startEnv = Get-SrcStartEnv $script:starterSources $pfx $skip $others } catch { $script:startEnv = [ordered]@{} }
+        $checkout = if ($src -and $src.dir) { $src.dir } else { $script:root }
+        try { $script:dllDirs = Get-SrcDllDirs $checkout } catch { $script:dllDirs = [ordered]@{} }
+        $script:dllRoot = $checkout
+        $known = if (Get-Command Get-SrcNames -ErrorAction SilentlyContinue) { $n = Get-SrcNames $checkout; if ($n) { @($n.count.Keys) } else { @() } } else { @() }
+        # (A switch for the folder of nvngx_dlss.dll alone: there the DLSS DLL the launcher finds on this PC can stand in. launcher-dlss.ps1.)
+        $script:dllPathName = "$(@($known | Where-Object { $nm = "$_"; @($pfx | Where-Object { $nm -ceq "$($_)_DLSS_PATH" }).Count }) | Select-Object -First 1)"
+        foreach ($kind in @($script:dllDirs.Keys)) {
+            $d = $script:dllDirs[$kind]
+            $names = @($known | Where-Object { $nm = "$_"; @($pfx | Where-Object { $nm.StartsWith("$($_)_") }).Count -and $nm -cmatch $script:srcDllKinds[$kind].names })
+            $d.names = $names
+            if ($d.dir) { foreach ($nm in $names) { if (-not $script:startEnv.Contains($nm)) { $script:startEnv[$nm] = $d.dir } } }
+            # (Already given by the script's own reading: its folder is there.)
+            if (-not $d.dir -and @($names | Where-Object { $script:startEnv.Contains($_) }).Count) { $d.dir = "$($script:startEnv[@($names | Where-Object { $script:startEnv.Contains($_) })[0]])" }
+        }
     }
     # (Without a script of the fork's, the options are those of the program's own command.)
     if ($script:starter -eq 'direct') {
@@ -1330,6 +1551,12 @@ function Test-Running {
 # The folder chosen, else the one this file lies in or under.
 # (Only these folders themselves: a fork that happens to lie beside the launcher is not taken.)
 $found = @("$($config.runtime)", $PSScriptRoot, (Split-Path $PSScriptRoot)) | Where-Object { $_ -and (Find-Program $_ -Here:($_ -ne "$($config.runtime)")) } | Select-Object -First 1
+# (The Palmline Launcher: the palmline.exe in its own folder, else in the one above; no other.)
+function Get-EditionRuntime {
+    $found = @($PSScriptRoot, (Split-Path $PSScriptRoot)) | Where-Object { $_ -and (Find-Program $_ -Here) } | Select-Object -First 1
+    if ($found) { "$found" } else { "$PSScriptRoot" }
+}
+if ($script:edition) { $found = Get-EditionRuntime }
 Set-Runtime $(if ($found) { $found } else { "$($config.runtime)" })
 # (A file from before there were several forks: what was prepared was the one fork's.)
 if ($config.ContainsKey('translated')) {
@@ -1414,7 +1641,9 @@ function Get-PathSettings {
     # (By the upstream's names first, then by those the fork's own program has: a project that was
     # renamed reads <NAME>_DATA_DIR and <NAME>_CACHE_DIR, and takes no notice of VICTORY_*. Where
     # no program is there to read yet, the upstream's alone.)
-    foreach ($name in @('VICTORY') + @($script:folderNames | Where-Object { $_ -and $_ -ne 'VICTORY' })) {
+    # (The Palmline Launcher by Palmline's names alone.)
+    $names = if ($script:edition) { @($(if ($script:kin) { $script:kin } else { 'PALMLINE' })) } else { @('VICTORY') + @($script:folderNames | Where-Object { $_ -and $_ -ne 'VICTORY' }) }
+    foreach ($name in $names) {
         if ($cache) { $paths["${name}_CACHE_DIR"] = $cache }
         if ($data) { $paths["${name}_DATA_DIR"] = $data }
     }
@@ -1423,16 +1652,22 @@ function Get-PathSettings {
 # The fork's own switches, as typed (NAME=value; ...).
 function Get-Switches {
     $more = [ordered]@{}
+    # (First the switches set in "All options", by the names the fork reads them by; what is typed has the last word.)
+    $set = ConvertTo-Table $script:fork.options
+    foreach ($k in @($set.Keys | Sort-Object)) { if ("$k" -match '^env:([A-Za-z_][A-Za-z0-9_]*)$' -and "$($set[$k])".Trim() -ne '') { $more[$matches[1].ToUpperInvariant()] = "$($set[$k])".Trim() } }
     foreach ($item in ("$($script:fork.switches)" -split '[;\r\n]+')) {
         if ($item -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') { $more[$matches[1].ToUpperInvariant()] = $matches[2] }
     }
     $more
 }
 $card = ''
+# (And each card's maker by its PCI vendor number, by the card's name: 8086 is Intel. Test-IntelCard.)
+$script:cardVendors = @{}
 try {
     $largest = -1.0
     foreach ($k in Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}' -ErrorAction SilentlyContinue) {
         $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
+        if ($p -and $p.DriverDesc -and "$($p.MatchingDeviceId)" -match 'ven_([0-9a-f]{4})') { $script:cardVendors["$($p.DriverDesc)".Trim()] = $matches[1].ToLowerInvariant() }
         if ($p -and $p.DriverDesc -and $null -ne $p.'HardwareInformation.qwMemorySize' -and [double]$p.'HardwareInformation.qwMemorySize' -gt $largest) { $largest = [double]$p.'HardwareInformation.qwMemorySize'; $card = "$($p.DriverDesc)" }
     }
 } catch { }
@@ -1647,7 +1882,7 @@ try {
       </LinearGradientBrush></Rectangle.Fill>
     </Rectangle>
     <Grid>
-      <TextBlock Margin="40,34,0,0" Text="VIctory" FontSize="58" FontWeight="Black" Foreground="#ffffff" HorizontalAlignment="Left" VerticalAlignment="Top">
+      <TextBlock x:Name="Brand" Margin="40,34,0,0" Text="VIctory" FontSize="58" FontWeight="Black" Foreground="#ffffff" HorizontalAlignment="Left" VerticalAlignment="Top">
         <TextBlock.Effect><DropShadowEffect Color="#ff3d9a" BlurRadius="26" ShadowDepth="0" Opacity="0.9"/></TextBlock.Effect></TextBlock>
       <TextBlock x:Name="Sub" Margin="44,110,0,0" FontSize="14" Foreground="#f6d7ff" HorizontalAlignment="Left" VerticalAlignment="Top">
         <TextBlock.Effect><DropShadowEffect Color="#0b0726" BlurRadius="6" ShadowDepth="0" Opacity="0.9"/></TextBlock.Effect></TextBlock>
@@ -1657,6 +1892,7 @@ try {
         <RadioButton x:Name="TabPlayPick" GroupName="tab" Style="{StaticResource Tab}" IsChecked="True"/>
         <RadioButton x:Name="TabForksPick" GroupName="tab" Style="{StaticResource Tab}"/>
         <RadioButton x:Name="TabSavesPick" GroupName="tab" Style="{StaticResource Tab}"/>
+        <RadioButton x:Name="TabModsPick" GroupName="tab" Style="{StaticResource Tab}"/>
         <RadioButton x:Name="TabPcPick" GroupName="tab" Style="{StaticResource Tab}"/>
         <RadioButton x:Name="TabHistoryPick" GroupName="tab" Style="{StaticResource Tab}"/>
       </StackPanel>
@@ -1682,6 +1918,7 @@ try {
         <RadioButton x:Name="PlayPicturePick" GroupName="playTab" Style="{StaticResource SubTab}" Tag="picture"/>
         <RadioButton x:Name="PlaySettingsPick" GroupName="playTab" Style="{StaticResource SubTab}" Tag="settings"/>
         <RadioButton x:Name="PlayPrepPick" GroupName="playTab" Style="{StaticResource SubTab}" Tag="prep"/>
+        <RadioButton x:Name="PlayControlsPick" GroupName="playTab" Style="{StaticResource SubTab}" Tag="controls"/>
       </StackPanel>
       <!-- Playing: the save and how far it is, the time played and the frame rate in it; and what a
            start does now, with the lines of what happens. -->
@@ -1761,6 +1998,7 @@ try {
               <RadioButton x:Name="PS" GroupName="p" Style="{StaticResource Pill}"/>
               <RadioButton x:Name="PCustom" GroupName="p" Style="{StaticResource Pill}"/>
             </UniformGrid>
+            <Button x:Name="PLab" Style="{StaticResource Quiet}" HorizontalAlignment="Left" Margin="0,-4,0,10"/>
             <StackPanel x:Name="RowOutput"/>
             <StackPanel x:Name="RowWindow"/>
           </StackPanel>
@@ -1794,6 +2032,13 @@ try {
               <ComboBox x:Name="PlayCard" Style="{StaticResource Drop}"/>
               <TextBlock x:Name="PlayCardNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap"/>
               <Button x:Name="PlayCardPc" Style="{StaticResource Quiet}" HorizontalAlignment="Left" FontSize="11.5" Margin="0,10,0,0"/>
+              <StackPanel x:Name="RowPrio" Margin="0,14,0,0"/>
+              <Border Height="1" Background="#4a2f7a" Margin="0,16,0,16"/>
+              <!-- The game's start: the intro films, and the package's save after the prologue (Show-Startup). -->
+              <TextBlock x:Name="HStartup" Style="{StaticResource Head}" Margin="0,0,0,8"/>
+              <CheckBox x:Name="SkipIntro" Style="{StaticResource Switch}"/>
+              <CheckBox x:Name="SkipPrologue" Style="{StaticResource Switch}"/>
+              <CheckBox x:Name="NoNudity" Style="{StaticResource Switch}"/>
             </StackPanel>
           </Border>
           <Border Grid.Column="2" Style="{StaticResource Card}">
@@ -1835,6 +2080,16 @@ try {
             <Grid Margin="0,0,0,14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <TextBox x:Name="Runtime" Background="#1a1030" Foreground="#f2eaff" BorderBrush="#4a2f7a" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
               <Button x:Name="BrowseRuntime" Grid.Column="1" Style="{StaticResource Quiet}" Content="…" Margin="8,0,0,0" Width="44"/></Grid>
+            <!-- The Palmline Launcher's package: its version, and its update when asked (launcher-edition.ps1). -->
+            <StackPanel x:Name="PkgBox" Margin="0,-6,0,12" Visibility="Collapsed">
+              <TextBlock x:Name="PkgSay" FontSize="12" TextWrapping="Wrap" Opacity="0.92" Margin="0,0,0,6"/>
+              <WrapPanel Margin="0,0,-6,0">
+                <Button x:Name="PkgCheck" Style="{StaticResource Quiet}"/>
+                <Button x:Name="PkgApply" Style="{StaticResource Quiet}" Visibility="Collapsed"/>
+                <Button x:Name="PkgBack" Style="{StaticResource Quiet}" Visibility="Collapsed"/>
+                <CheckBox x:Name="PkgAtStart" Style="{StaticResource Switch}" VerticalAlignment="Center" Margin="4,0,0,0"/>
+              </WrapPanel>
+            </StackPanel>
             <Grid>
               <TextBlock x:Name="HPrep" Style="{StaticResource Head}"/>
               <TextBlock x:Name="ReadyMore" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="#c9a6ff" Cursor="Hand"/>
@@ -1891,6 +2146,10 @@ try {
           </Grid>
         </Border>
       </Grid>
+      <!-- Controls: the keys and pad buttons (launcher-bindings.ps1 fills ControlsHost, when it is there). -->
+      <ScrollViewer x:Name="PlayControls" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="ControlsHost"/>
+      </ScrollViewer>
     </Grid>
     <!-- The saves: the fork's own and those the launcher keeps (launcher-saves.ps1 fills it). -->
     <Grid x:Name="TabSaves" Grid.Row="1" Margin="24,6,24,4" Visibility="Collapsed">
@@ -1929,6 +2188,37 @@ try {
           <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel x:Name="HList" Margin="0,0,12,0"/>
           </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
+    <!-- The mods of a Palmline package and the hotkey slots of its mod menu (launcher-mods.ps1 fills it). -->
+    <Grid x:Name="TabMods" Grid.Row="1" Margin="24,6,24,4" Visibility="Collapsed">
+      <Border Style="{StaticResource Card}" MaxWidth="1120">
+        <DockPanel>
+          <TextBlock x:Name="HMods" DockPanel.Dock="Top" Style="{StaticResource Head}"/>
+          <TextBlock x:Name="ModsPkg" DockPanel.Dock="Top" FontSize="11.5" Opacity="0.65" TextWrapping="Wrap" Margin="0,0,0,8"/>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button x:Name="ModsInstallZip" Style="{StaticResource Quiet}" Margin="6,0,0,0"/>
+              <Button x:Name="ModsInstallDir" Style="{StaticResource Quiet}" Margin="6,0,0,0"/>
+              <Button x:Name="ModsRefresh" Style="{StaticResource Quiet}" Margin="6,0,0,0"/>
+              <Button x:Name="ModsOpen" Style="{StaticResource Quiet}" Margin="6,0,0,0"/>
+              <Button x:Name="ModsSdk" Style="{StaticResource Quiet}" Margin="6,0,0,0"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+              <RadioButton x:Name="ModsListPick" GroupName="modsTab" Style="{StaticResource SubTab}" IsChecked="True"/>
+              <RadioButton x:Name="ModsKeysPick" GroupName="modsTab" Style="{StaticResource SubTab}"/>
+            </StackPanel>
+          </DockPanel>
+          <TextBlock x:Name="ModsSay" DockPanel.Dock="Bottom" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
+          <Grid>
+            <ScrollViewer x:Name="ModsListHost" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+              <StackPanel x:Name="ModsList" Margin="0,0,12,0"/>
+            </ScrollViewer>
+            <ScrollViewer x:Name="ModsKeysHost" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False" Visibility="Collapsed">
+              <StackPanel x:Name="ModsKeys" Margin="0,0,12,0"/>
+            </ScrollViewer>
+          </Grid>
         </DockPanel>
       </Border>
     </Grid>
@@ -1976,6 +2266,7 @@ try {
             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
           <DockPanel>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+              <Button x:Name="FLab" Style="{StaticResource Quiet}" Margin="6,0,0,6"/>
               <Button x:Name="FReload" Style="{StaticResource Quiet}" Margin="6,0,0,6"/>
               <Button x:Name="FCheck" Style="{StaticResource Quiet}" Margin="6,0,0,6"/>
             </StackPanel>
@@ -2079,15 +2370,23 @@ try {
 '@
 $window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
 $ui = @{}
-foreach ($n in 'TabSavesPick', 'TabSaves', 'HSaves', 'SNew', 'SImport', 'SFolder','SavesSay', 'SList', 'SDetail', 'TabHistoryPick', 'TabHistory', 'HHistory', 'HClear', 'HPack', 'HList', 'Shade', 'GuardSay', 'GuardWarn', 'GuardAsk', 'GuardEnd', 'FootMemory', 'TabGuidePick', 'TabGuide', 'HGuide', 'GuideIntro', 'GuideNote', 'GuideSteps', 'TabPcPick', 'TabPc', 'HPc', 'PcAgain', 'PcFacts', 'HAdvice', 'PcBasis', 'PcApply', 'PcAdvice', 'RowDlss', 'RowFg', 'TabPlayPick', 'TabForksPick', 'TabPlay', 'TabForks', 'HSave', 'Saves', 'SaveNote', 'FReload', 'FCheck', 'HForks', 'FLink', 'FLinkHint', 'FAdd', 'FAddFolder', 'FHead', 'FScroll', 'FList', 'FSource',
+foreach ($n in 'TabModsPick', 'TabMods', 'HMods', 'ModsPkg', 'ModsListPick', 'ModsKeysPick', 'ModsInstallZip', 'ModsInstallDir', 'ModsRefresh', 'ModsOpen', 'ModsSdk', 'ModsSay', 'ModsListHost', 'ModsKeysHost', 'ModsList', 'ModsKeys') { $ui[$n] = $window.FindName($n) }
+foreach ($n in 'TabSavesPick', 'TabSaves', 'HSaves', 'SNew', 'SImport', 'SFolder','SavesSay', 'SList', 'SDetail', 'TabHistoryPick', 'TabHistory', 'HHistory', 'HClear', 'HPack', 'HList', 'Shade', 'GuardSay', 'GuardWarn', 'GuardAsk', 'GuardEnd', 'FootMemory', 'TabGuidePick', 'TabGuide', 'HGuide', 'GuideIntro', 'GuideNote', 'GuideSteps', 'TabPcPick', 'TabPc', 'HPc', 'PcAgain', 'PcFacts', 'HAdvice', 'PcBasis', 'PcApply', 'PcAdvice', 'RowDlss', 'RowFg', 'RowPrio','TabPlayPick', 'TabForksPick', 'TabPlay', 'TabForks', 'HSave', 'Saves', 'SaveNote', 'FLab', 'PLab', 'FReload', 'FCheck', 'HForks', 'FLink', 'FLinkHint', 'FAdd', 'FAddFolder', 'FHead', 'FScroll', 'FList', 'FSource',
     'HTools', 'FTools', 'FToolsText', 'HInstall', 'FDirPick', 'FDir', 'HUpdates', 'UpdateCheck', 'FDetail', 'Prog2', 'ProgNote2', 'ProgText2', 'ProgTrack2', 'ProgFill2', 'Stop2', 'Out2',
     'HRuntime', 'Runtime', 'BrowseRuntime', 'Verify', 'Accept', 'WinMin', 'WinClose', 'Prog', 'ProgNote', 'ProgText', 'ProgTrack', 'ProgFill', 'LangDe', 'LangEn', 'HGame', 'HProfile', 'HPrep', 'HPicture', 'HLight', 'HSession', 'NoDlss', 'Root', 'SceneBox', 'Scene', 'Photo', 'PhotoShade', 'Sub', 'BgPick', 'BgReset', 'Exe', 'Browse', 'P4k', 'PSmall', 'PS', 'PCustom', 'Ready', 'All', 'Shaders', 'Warm', 'Clear', 'Stop', 'Out',
     'RowOutput', 'RowScale', 'RowUpscaler', 'RowRate', 'RowWindow', 'Rt', 'Lit', 'RowAmbient', 'RowAir', 'Panel', 'Log', 'Safe', 'Summary', 'Cmd', 'Foot', 'Start', 'Running', 'GameSay', 'GameWarn') { $ui[$n] = $window.FindName($n) }
 # (The parts of the first tab, and what its part "Play" and the third box of lines have.)
-foreach ($n in 'PlayMainPick', 'PlayPicturePick', 'PlaySettingsPick', 'PlayPrepPick', 'PlayMain', 'PlayPicture', 'PlaySettings', 'PlayPrep',
+foreach ($n in 'PlayMainPick', 'PlayPicturePick', 'PlaySettingsPick', 'PlayPrepPick', 'PlayControlsPick', 'PlayMain', 'PlayPicture', 'PlaySettings', 'PlayPrep', 'PlayControls', 'ControlsHost',
     'PlaySaveManage', 'PlaySave', 'HProgress', 'PlayProgSay', 'PlayProgDone', 'PlayProgLeft', 'PlayProgNote', 'HPlayTime', 'PlayTime', 'PlayTimeNote', 'HPlayFps', 'PlayFps', 'PlayFpsNote',
     'HPlayReady', 'PlayPrepOpen', 'PlayReady', 'Prog3', 'ProgNote3', 'ProgText3', 'ProgTrack3', 'ProgFill3', 'HPlayLines', 'Out3', 'HPerf', 'HCard', 'PlayCardSay', 'PlayCard', 'PlayCardNote', 'PlayCardPc',
-    'HSteps', 'PrepFirst') { $ui[$n] = $window.FindName($n) }
+    'HSteps', 'PrepFirst', 'HStartup', 'SkipIntro', 'SkipPrologue', 'NoNudity') { $ui[$n] = $window.FindName($n) }
+# (The Palmline Launcher: its own name, no Forks tab, and the runtime is the package's: shown, not chosen.)
+if ($script:edition) {
+    $window.Title = $script:appName
+    $ui.Brand = $window.FindName('Brand'); $ui.Brand.Text = $script:appName; $ui.Brand.FontSize = 50
+    $ui.TabForksPick.Visibility = 'Collapsed'
+    $ui.BrowseRuntime.Visibility = 'Collapsed'; $ui.Runtime.IsReadOnly = $true; $ui.Runtime.Opacity = 0.8
+}
 
 # The window is as large as its content and stands in the middle of the primary screen's free
 # area (a little room is left around it); on a desktop with less room the content is made
@@ -2368,7 +2667,9 @@ function Clear-OwnBackdrop { Remove-Item -LiteralPath $ownPictures -Force -Error
 # The chips that say a word and not their value: the key of the word.
 $chipText = @{ 'output|' = 'console'; 'renderScale|' = 'gameScale'; 'upscaler|' = 'gameChoice'; 'upscaler|6' = 'gameOwn'; 'upscaler|7' = 'fidelity'
     'frameInterval|' = 'pace30'; 'frameInterval|16.667' = 'upTo60'; 'frameInterval|8.333' = 'upTo120'; 'frameInterval|0' = 'uncapped'; 'hostUpscaler|' = 'off'; 'dlss|ultraquality' = 'dlssUltraQuality'; 'dlss|ultraperformance' = 'dlssUltraPerformance'; 'windowMax|screen' = 'screenSize'; 'ambient|0' = 'off'; 'ambientAir|0' = 'off'
-    'dlss|' = 'off'; 'dlss|dlaa' = 'dlssDlaa'; 'dlss|quality' = 'dlssQuality'; 'dlss|balanced' = 'dlssBalanced'; 'dlss|performance' = 'dlssPerformance'; 'frameGen|' = 'off' }
+    'dlss|' = 'off'; 'dlss|dlaa' = 'dlssDlaa'; 'dlss|quality' = 'dlssQuality'; 'dlss|balanced' = 'dlssBalanced'; 'dlss|performance' = 'dlssPerformance'; 'frameGen|' = 'off'
+    'frameGenerator|' = 'modeDefault'; 'reflex|' = 'modeDefault'; 'reflex|off' = 'off'; 'reflex|on' = 'reflexOn'; 'reflex|boost' = 'reflexBoost'; 'dlssPreset|' = 'modeDefault'
+    'threadPriority|' = 'prioAuto'; 'threadPriority|on' = 'prioOn'; 'threadPriority|off' = 'off' }
 $rows = @{}
 $chipStyle = $window.FindResource('Chip')
 function Get-ChipLabel($key, $value) {
@@ -2400,6 +2701,8 @@ function Get-Label($key, $value) {
         'frameGen' { T 'times' @($value) }
         'frameInterval' { "$(Format-Decimal $value) ms" }
         'hostUpscaler' { $(@{ dlss = 'DLSS'; fsr = 'FSR'; dittosr = 'DittoSR'; xess = 'XeSS' }["$value"]) }
+        'frameGenerator' { $n = @{ dlss = 'DLSS'; fsr = 'FSR'; mvfg = 'MVFG'; ditto = 'DittoSR' }["$value"]; if ($n) { $n } else { "$value" } }
+        'dlssPreset' { "$value" }
         { $_ -in 'output', 'windowMax' } { $value.Replace('x', '×') }
         { $_ -in 'ambient', 'ambientAir' } { Format-Decimal ([double]::Parse($value, $inv).ToString('0.0', $inv)) }
         default { Format-Decimal $value }
@@ -2424,7 +2727,11 @@ Add-Choice 'RowAmbient' 'ambient' @('0.2', '0.4', '0.6', '0.8', '1')
 Add-Choice 'RowAir' 'ambientAir' @('0', '1', '1.5', '2', '3')
 Add-Choice 'RowDlss' 'hostUpscaler' @('', 'dlss', 'fsr', 'dittosr', 'xess')
 Add-Choice 'RowDlss' 'dlss' @('', 'dlaa', 'ultraquality', 'quality', 'balanced', 'performance', 'ultraperformance')
+Add-Choice 'RowDlss' 'dlssPreset' @('', 'J', 'K', 'L', 'M')
 Add-Choice 'RowFg' 'frameGen' @('', '2', '3', '4')
+Add-Choice 'RowFg' 'frameGenerator' @('', 'dlss', 'fsr', 'mvfg', 'ditto')
+Add-Choice 'RowFg' 'reflex' @('', 'off', 'on', 'boost')
+Add-Choice 'RowPrio' 'threadPriority' @('', 'on', 'off')
 # A row of chips with more values than a line of the card holds, shown as a list in the window's
 # own look (the style Drop) in the row's place. The chips stay where they are, unseen, and are
 # what is chosen: whatever sets, reads or hides a chip (Set-Choice, Get-Choice, Show-Rows, a click
@@ -2486,9 +2793,13 @@ foreach ($k in 'output', 'windowMax') { $rows[$k].drop = Add-ChipDrop $rows[$k].
 # Where more rows are shown than the card has room for, what a row does is said when the mouse
 # rests on its name.
 $rowSwitch = [ordered]@{ output = 'VICTORY_OUTPUT'; renderScale = 'VICTORY_RENDER_SCALE'; upscaler = 'VICTORY_UPSCALER'; frameInterval = 'VICTORY_FRAME_INTERVAL_MS'; windowMax = 'VICTORY_WINDOW_MAX'
-    hostUpscaler = 'VICTORY_HOST_UPSCALER'; dlss = 'VICTORY_DLSS'; frameGen = 'VICTORY_FRAMEGEN'; ambient = 'VICTORY_AMBIENT'; ambientAir = 'VICTORY_AMBIENT_AIR' }
+    hostUpscaler = 'VICTORY_HOST_UPSCALER'; dlss = 'VICTORY_DLSS'; dlssPreset = 'VICTORY_DLSS_PRESET'; frameGen = 'VICTORY_FRAMEGEN'; frameGenerator = 'VICTORY_FRAME_GENERATOR'; reflex = 'VICTORY_REFLEX'
+    threadPriority = 'VICTORY_HELPER_PRIORITY'; ambient ='VICTORY_AMBIENT'; ambientAir = 'VICTORY_AMBIENT_AIR' }
+# (Rows a runtime of larp's family alone has, shown only where its program has their switch.)
+$kinRows = 'hostUpscaler', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority'
 function Test-Row($key) {
-    if (-not $script:victory) { return $key -notin 'dlss', 'frameGen' }
+    if (-not $script:victory) { return $key -notin 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority' }
+    if ($key -in 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority') { return [bool]($script:kin -and $script:knows[$rowSwitch[$key]]) }
     # (The time between frames: a program may take it in milliseconds or in microseconds.)
     # (The runtime's own upscalers: a runtime of larp's family that has the switch.)
     if ($key -eq 'hostUpscaler') { return [bool]($script:kin -and (Test-KinHas 'VICTORY_HOST_UPSCALER')) }
@@ -2507,14 +2818,14 @@ function Show-Rows {
         if ("$($c.Tag)" -in 'ultraquality', 'ultraperformance') { $c.Visibility = $(if ($mode) { 'Visible' } else { 'Collapsed' }) }
         if ("$($c.Tag)" -eq '') { $c.Content = T $(if ($mode) { 'modeDefault' } else { 'off' }) }
     }
-    foreach ($c in $rows.hostUpscaler.wrap.Children) { if ("$($c.Tag)" -eq 'xess') { $c.Visibility = $(if ($script:kinXess) { 'Visible' } else { 'Collapsed' }) } }
+    foreach ($c in $rows.hostUpscaler.wrap.Children) { if ("$($c.Tag)" -eq 'xess') { $c.Visibility = $(if ($script:kinXess -or $script:palmline) { 'Visible' } else { 'Collapsed' }) } }
     foreach ($key in $rowSwitch.Keys) {
         $row = $rows[$key]; $row.shown = Test-Row $key
         $light = $key -in 'ambient', 'ambientAir'
         # (The light's two rows stay, greyed: they say why they are not to be had. So does every
         # row with a runtime of larp's family whose program lacks its switch: not in this program.)
-        $there = $row.shown -or $light -or ($script:kin -and $key -ne 'hostUpscaler')
-        if ($script:kin -and -not $row.shown -and -not $light -and $key -ne 'hostUpscaler') { Set-Row $key $false (T 'noteNotInFork') }
+        $there = $row.shown -or $light -or ($script:kin -and $key -notin $kinRows)
+        if ($script:kin -and -not $row.shown -and -not $light -and $key -notin $kinRows) { Set-Row $key $false (T 'noteNotInFork') }
         foreach ($e in $row.head, $row.wrap) { $e.Visibility = $(if ($there) { 'Visible' } else { 'Collapsed' }) }
         $row.say.Visibility = $(if ($there -and ($light -or $picture -le 5)) { 'Visible' } else { 'Collapsed' })
         $row.name.ToolTip = $row.say.Text
@@ -2529,6 +2840,8 @@ function Set-Texts {
     $ui.Sub.Text = T 'sub' @($card)
     $ui.BgPick.Content = T 'bgPick'; $ui.BgPick.ToolTip = T 'bgPickTip'; $ui.BgReset.Content = T 'bgReset'; $ui.BgReset.ToolTip = T 'bgResetTip'
     foreach ($n in 'HGame', 'HRuntime', 'HProfile', 'HPrep', 'HPicture', 'HLight', 'HSession', 'HSave', 'NoDlss', 'Running') { $ui[$n].Text = T ($n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)) }
+    # (The link "end it" beside the line that says a runtime runs: in the language chosen, too.)
+    $end = $window.FindName('EndRuntime'); if ($end) { $end.Text = T 'endRuntime' }
     foreach ($n in 'P4k', 'PSmall', 'PS', 'PCustom', 'Rt', 'Panel', 'Log', 'Safe') {
         $key = $n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)
         $ui[$n].Content = T $key; $ui[$n].Tag = T "${key}Tag"
@@ -2544,6 +2857,7 @@ function Set-Texts {
     $ui.WinMin.ToolTip = T 'winMin'; $ui.WinClose.ToolTip = T 'winClose'
     if ($ui.SelfUpdate) { Show-Self; Show-UpdateCheck; Show-Pad }
     if ($ui.LoadSay) { Show-Load }
+    if ($ui.PkgBox) { Show-Package }
     Show-Guard; $ui.FootMemory.ToolTip = T 'footMemoryTip'
     $ui.TabPlayPick.Content = T 'tabPlay'; $ui.TabForksPick.Content = T 'tabForks'; $ui.TabPcPick.Content = T 'tabPc'; $ui.Stop2.Content = T 'stop'
     $ui.TabSavesPick.Content = T 'tabSaves'; $ui.TabHistoryPick.Content = T 'tabHistory'
@@ -2552,8 +2866,10 @@ function Set-Texts {
     Set-ForkTexts
     Set-PcTexts
     Set-GuideTexts
+    if (Get-Command Set-LabTexts -ErrorAction SilentlyContinue) { Set-LabTexts }
     Set-SaveTexts
     Set-HistoryTexts
+    if (Get-Command Set-ModsTexts -ErrorAction SilentlyContinue) { Set-ModsTexts }
 }
 # The saves: the fork's own, and those the launcher keeps (folders under saves\, each what the
 # runtime is told to keep its data in).
@@ -2587,7 +2903,7 @@ function Show-Saves {
 # (performance and the graphics card, ray tracing and light, the session) and 'prep'. Kept while
 # the window is open; it opens on 'main'.
 $script:playTab = 'main'; $script:playFor = ''
-$script:playTabs = [ordered]@{ main = 'PlayMain'; picture = 'PlayPicture'; settings = 'PlaySettings'; prep = 'PlayPrep' }
+$script:playTabs = [ordered]@{ main = 'PlayMain'; picture = 'PlayPicture'; settings = 'PlaySettings'; prep = 'PlayPrep'; controls = 'PlayControls' }
 function Set-PlayTab($part) {
     if (-not $script:playTabs.Contains("$part")) { $part = 'main' }
     $script:playTab = "$part"
@@ -2606,6 +2922,8 @@ function Set-PlayTexts {
     $ui.PlayPrepOpen.Text = T 'playPrepOpen'; $ui.PlayCardPc.Content = T 'cardToPc'; $ui.PlayCardSay.Text = T 'cardPick'
     $ui.PrepFirst.Content = T 'prepFirst'; $ui.PrepFirst.Tag = T 'prepFirstTag'; $ui.PrepFirst.IsChecked = [bool]$config.prepareFirst
     Show-PlayCard
+    # (The game's start: launcher-saves.ps1.)
+    Show-Startup
 }
 # What the first tab's part "Play" says of a start: ready, or what is still to be made and what
 # Start does about it (`$need`: what PREPARATION has open, Show-Ready).
@@ -2619,9 +2937,11 @@ function Show-PlayReady($need) {
     $ui.PlayReady.Text = if ($lines.Count) { $lines -join "`n" } else { T 'playReadyAll' }
 }
 function Set-Tab($tab) {
-    if ($tab -notin 'forks', 'pc', 'guide', 'saves', 'history') { $tab = 'play' }
+    if ($tab -notin 'forks', 'pc', 'guide', 'saves', 'history', 'mods') { $tab = 'play' }
+    # (The Palmline Launcher has no Forks tab: what would lead there leads to the first tab.)
+    if ($script:edition -and $tab -eq 'forks') { $tab = 'play' }
     $script:tab = $tab
-    foreach ($name in 'play', 'forks', 'pc', 'guide', 'saves', 'history') {
+    foreach ($name in 'play', 'forks', 'pc', 'guide', 'saves', 'history', 'mods') {
         $part = $name.Substring(0, 1).ToUpperInvariant() + $name.Substring(1)
         $ui["Tab$part"].Visibility = $(if ($tab -eq $name) { 'Visible' } else { 'Collapsed' }); $ui["Tab${part}Pick"].IsChecked = ($tab -eq $name)
     }
@@ -2632,6 +2952,7 @@ function Set-Tab($tab) {
     # (The folders under saves\ are looked at anew: one put there by hand is on the list at once.)
     if ($tab -eq 'saves') { if (-not (Update-Saves)) { Show-SaveList; Show-SaveDetail } }
     if ($tab -eq 'history') { Show-History }
+    if ($tab -eq 'mods' -and (Get-Command Show-Mods -ErrorAction SilentlyContinue)) { Show-Mods }
 }
 function Set-Language($language) {
     $config.language = $language
@@ -2642,16 +2963,94 @@ $ui.Exe.Text = $config.exe
 $ui.Runtime.Text = $script:root
 switch ($config.profile) { 'small' { $ui.PSmall.IsChecked = $true } 's' { $ui.PS.IsChecked = $true } 'custom' { $ui.PCustom.IsChecked = $true } default { $ui.P4k.IsChecked = $true } }
 $ui.Rt.IsChecked = [bool]$config.rayTracing; $ui.Panel.IsChecked = [bool]$config.panel; $ui.Log.IsChecked = [bool]$config.log; $ui.Safe.IsChecked = [bool]$config.safe
-foreach ($k in 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen') { Set-Choice $k $config[$k] }
+foreach ($k in 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority') { Set-Choice $k $config[$k] }
 
 function Read-Form {
     $config.exe = $ui.Exe.Text.Trim(); $config.runtime = $ui.Runtime.Text.Trim()
     $config.profile = if ($ui.PS.IsChecked) { 's' } elseif ($ui.PSmall.IsChecked) { 'small' } elseif ($ui.PCustom.IsChecked) { 'custom' } else { 'x4k' }
     $config.rayTracing = [bool]$ui.Rt.IsChecked; $config.panel = [bool]$ui.Panel.IsChecked
     $config.log = [bool]$ui.Log.IsChecked; $config.safe = [bool]$ui.Safe.IsChecked
-    foreach ($k in 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen') { $config[$k] = Get-Choice $k }
+    foreach ($k in 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority') { $config[$k] = Get-Choice $k }
 }
 
+# What a runtime of larp's family can do of its upscalers and generated frames: whether the card
+# that runs it is NVIDIA's (the one chosen, else the largest; $null where none is known), and
+# whether the files they need lie where it looks for them (its folder named by <KIN>_DLSS_PATH,
+# _FSR_PATH or _DITTOSR_PATH, else dlss\, fsr\ or dittosr\ beside its program, and for DLSS its
+# program's own folder). For any other runtime everything (nothing is checked).
+function Get-UpscaleHas {
+    $h = @{ nvidia = $null; dlss = $true; dlssg = $true; fsr = $true; ditto = $true }
+    if (-not $script:victory -or -not $script:kin) { return $h }
+    $name = if ("$($config.adapter)") { "$($config.adapter)" } else { "$card" }
+    if ($name) { $h.nvidia = $name -match 'NVIDIA|GeForce|Quadro|TITAN|\bRTX\b' }
+    $beside = Split-Path "$($script:victory)"
+    $look = {
+        param($var, $sub, $file)
+        $dirs = @(); $set = [Environment]::GetEnvironmentVariable("$($script:kin)_$var"); if ($set) { $dirs += $set }
+        # (DLSS's: also the folder its files were found in, in a game installed here: launcher-dlss.ps1.)
+        if ($sub -eq 'dlss' -and "$($config.dlssDir)") { $dirs += "$($config.dlssDir)" }
+        if ($sub -eq 'xess' -and "$($config.xessDir)") { $dirs += "$($config.xessDir)" }
+        $dirs += Join-Path $beside $sub; if ($sub -in 'dlss', 'xess') { $dirs += $beside }
+        [bool]@($dirs | Where-Object { Test-Path -LiteralPath (Join-Path $_ $file) -PathType Leaf }).Count
+    }
+    $h.dlss = & $look 'DLSS_PATH' 'dlss' 'nvngx_dlss.dll'
+    $h.dlssg = & $look 'DLSS_PATH' 'dlss' 'nvngx_dlssg.dll'
+    $h.fsr = & $look 'FSR_PATH' 'fsr' 'amd_fidelityfx_loader_dx12.dll'
+    $h.ditto = & $look 'DITTOSR_PATH' 'dittosr' 'amd_fidelityfx_dx12.dll'
+    $h.xess = & $look 'XESS_PATH' 'xess' 'libxess.dll'
+    $h
+}
+# Whether the card the runtime draws with is Intel's: the one chosen (PALMLINE_D3D12_ADAPTER),
+# else the one the PC check took as the main card, else the largest Windows lists. Intel by its
+# PCI vendor number 8086 where Windows names it, else by "Intel" or "Arc" in its name.
+function Test-IntelCard {
+    $name = "$($config.adapter)".Trim()
+    if (-not $name -and $script:pc -and $script:pc.card) { $name = "$($script:pc.card.name)".Trim() }
+    if (-not $name) { $name = "$card".Trim() }
+    if (-not $name) { return $false }
+    $vendor = $script:cardVendors[$name]
+    if ($vendor) { return $vendor -eq '8086' }
+    [bool]($name -match '\bIntel\b|\bArc\b')
+}
+# Why `$value` of the upscaler ('host'), the frame generator ('fg') or Reflex ('reflex') does
+# nothing here: the key of the text that says so, '' where it can run. NVIDIA's DLSS, its frame
+# generation and Reflex only on an NVIDIA card; FSR and the rest on every card.
+function Get-UpscaleWhy($has, $kind, $value) {
+    $nv = ($has.nvidia -eq $false)
+    switch ("$kind|$value") {
+        'host|dlss' { if ($nv) { 'upNoNvidia' } elseif (-not $has.dlss) { 'upNoDlss' } else { '' } }
+        'host|fsr' { if (-not $has.fsr) { 'upNoFsr' } else { '' } }
+        'host|dittosr' { if (-not $has.ditto) { 'upNoDitto' } else { '' } }
+        'host|xess' { if (-not $has.xess) { 'upNoXess' } else { '' } }
+        'fg|dlss' { if ($nv) { 'upNoNvidia' } elseif (-not $has.dlssg) { 'upNoDlssg' } else { '' } }
+        'fg|fsr' { if (-not $has.fsr) { 'upNoFsr' } else { '' } }
+        'fg|ditto' { if (-not $has.ditto) { 'upNoDitto' } else { '' } }
+        { "$_" -like 'reflex|*' } { if ($nv -and "$value" -ne 'off') { 'upNoNvidia' } else { '' } }
+        default { '' }
+    }
+}
+# The rows of the runtime's upscalers as its card and files allow: a chip that would do nothing is
+# greyed, with why on it; a choice that cannot run says so in its row.
+function Show-UpscaleOffer($plan) {
+    $has = Get-UpscaleHas
+    $exe = [IO.Path]::GetFileName("$($script:victory)")
+    $why = { param($kind, $value) $k = Get-UpscaleWhy $has $kind $value; if ($k) { T $k @($exe) } else { '' } }
+    foreach ($pair in @('hostUpscaler', 'host'), @('frameGenerator', 'fg'), @('reflex', 'reflex')) {
+        foreach ($c in $rows[$pair[0]].wrap.Children) {
+            $w = if ($script:kin -and "$($c.Tag)") { & $why $pair[1] "$($c.Tag)" } else { '' }
+            $c.IsEnabled = -not $w; $c.ToolTip = $(if ($w) { $w } else { $null })
+        }
+    }
+    if (-not $script:kin) { return }
+    $chosen = { param($key, $kind) $v = "$($config[$key])"; if ($v) { $w = & $why $kind $v; if ($w) { T 'upChosenNot' @((Get-ChipLabel $key $v), $w) } else { '' } } else { '' } }
+    Set-Row 'hostUpscaler' $true (& $chosen 'hostUpscaler' 'host')
+    Set-Row 'frameGen' $true $(if ($config.frameGen -and -not $plan.host) { T 'upFgNeedsHost' } else { '' })
+    Set-Row 'frameGenerator' ([bool]$config.frameGen) (& $chosen 'frameGenerator' 'fg')
+    Set-Row 'reflex' ($has.nvidia -ne $false) $(if ($has.nvidia -eq $false) { T 'upNoNvidia' } else { '' })
+    Set-Row 'dlssPreset' ($plan.host -eq 'dlss') $(if ($plan.host -ne 'dlss') { T 'upPresetNeedsDlss' } else { '' })
+    # (Which nvngx_dlss.dll is taken, and the search for one: launcher-dlss.ps1.)
+    if (Get-Command Show-Dlss -ErrorAction SilentlyContinue) { Show-Dlss }
+}
 # What the choices come to: the sizes in effect, and the settings passed. A switch the fork's
 # program does not have is not passed; the script of the fork this was made in is given only
 # what differs from what it does by itself.
@@ -2696,6 +3095,9 @@ function Get-Plan {
     $ours = $script:ours
     if (-not $ours -or $limit -ne '2560x1440') { & $put 'VICTORY_WINDOW_MAX' $limit }
     if (-not $ours) { & $put 'VICTORY_PANEL' $(if ($config.panel) { '1' } else { '0' }) } elseif (-not $config.panel) { & $put 'VICTORY_PANEL' '0' }
+    # (The intro films: skipped where chosen (PALMLINE_SKIP_INTRO, or the fork's name for it); else
+    # nothing is said, and the program does as it does by itself.)
+    if ($config.skipIntro) { & $put 'VICTORY_SKIP_INTRO' '1' }
     # (The substitute light runs whenever ray tracing does not, and is always said, never 0; with ray
     # tracing neither of its switches is given.)
     if (-not $rt) {
@@ -2703,10 +3105,24 @@ function Get-Plan {
         & $put 'VICTORY_AMBIENT' $amb
         if (-not $ours -or -not (Test-Same $config.ambientAir '1.5')) { & $put 'VICTORY_AMBIENT_AIR' $config.ambientAir }
     }
+    # (The runtime's upscaler, what makes the frames in between, Reflex and the DLSS model: only
+    # what its card and the files beside its program can do. What cannot is not passed, and its row
+    # says why: Get-UpscaleWhy. Its frame generation needs one of its upscalers: without one it is
+    # not passed, and the choice stays for when one is chosen.)
+    $has = Get-UpscaleHas
+    $hostPick = if (Test-Row 'hostUpscaler') { "$($config.hostUpscaler)" } else { '' }
+    if ($hostPick -and (Get-UpscaleWhy $has 'host' $hostPick)) { $hostPick = '' }
+    $fgBy = if ((Test-Row 'frameGenerator') -and $config.frameGenerator -and -not (Get-UpscaleWhy $has 'fg' $config.frameGenerator)) { "$($config.frameGenerator)" } else { '' }
+    $reflex = if ((Test-Row 'reflex') -and $config.reflex -and -not (Get-UpscaleWhy $has 'reflex' $config.reflex)) { "$($config.reflex)" } else { '' }
+    $preset = if ((Test-Row 'dlssPreset') -and $config.dlssPreset -and $hostPick -eq 'dlss') { "$($config.dlssPreset)" } else { '' }
+    # (Its threads' priorities: '1' on, '0' off, '' not passed. Automatic is on with an Intel card,
+    # where they help; elsewhere they cost frames, and nothing is passed.)
+    $prio = if (-not (Test-Row 'threadPriority')) { '' } elseif ($config.threadPriority -eq 'on') { '1' } elseif ($config.threadPriority -eq 'off') { '0' } elseif (Test-IntelCard) { '1' } else { '' }
     @{ seriesS = $seriesS; own = $own; output = $output; upscaler = $upscaler; scaled = $scaled; window = $limit; windowChosen = $chosen; more = $more
         sizes = (-not $script:victory) -or [bool]$script:knows.VICTORY_OUTPUT
         console = (-not $script:victory) -or ($script:starterHas -contains 'SeriesS') -or ($script:starterHas -contains 'Console') -or ($script:starter -eq 'direct' -and $script:verbHas.console)
-        host = $(if (Test-Row 'hostUpscaler') { $config.hostUpscaler } else { '' }); dlss = $(if (Test-Row 'dlss') { $config.dlss } else { '' }); frameGen = $(if (Test-Row 'frameGen') { $config.frameGen } else { '' })
+        host = $hostPick; dlss = $(if ((Test-Row 'dlss') -and ($script:kin -or $config.dlss -notin 'ultraquality', 'ultraperformance')) { $config.dlss } else { '' }); frameGen = $(if ((Test-Row 'frameGen') -and -not ((Test-Row 'hostUpscaler') -and -not $hostPick)) { $config.frameGen } else { '' })
+        fgBy = $fgBy; reflex = $reflex; preset = $preset; prio = $prio
         rayTracing = $rt
         drawn = ('{0}x{1}' -f [int][math]::Round([int]$w * $scale), [int][math]::Round([int]$h * $scale)) }
 }
@@ -2720,6 +3136,13 @@ function Test-PlayStyle { $script:starter -eq 'direct' -and $script:verb -eq 'pl
 # of them to Palmline: Test-KinHas); to any other unchanged. A name that is not the upstream's (the
 # fork's own switches, a controls file) stays as it is.
 function Convert-Switches($more) {
+    # (A fork of the upstream's kind that renamed its switches (DARNER_, CTAVI_, LEILA_ ...: Set-Runtime,
+    # $script:prefix) is given them by its own prefix, with the upstream's values.)
+    if (-not $script:kin -and $script:prefix) {
+        $as = [ordered]@{}
+        foreach ($k in @($more.Keys)) { if ("$k" -clike 'VICTORY_*') { $as["$($script:prefix)_$("$k".Substring(8))"] = $more[$k] } else { $as[$k] = $more[$k] } }
+        return $as
+    }
     if (-not $script:kin) { return $more }
     $as = [ordered]@{}; $made = @{}
     $put = { param($name, $value) $n = Get-KinName $name; if ($n -and (Test-KinHas $name)) { $as[$n] = "$value" }; if ($n) { $made[$n] = $true } }
@@ -2755,7 +3178,7 @@ function Convert-Switches($more) {
     $as
 }
 # The name the runtime chosen reads the switch `$name` by (shown where a switch is named).
-function Get-SwitchName($name) { $k = Get-KinName $name; if ($k) { $k } else { "$name" } }
+function Get-SwitchName($name) { $k = Get-KinName $name; if ($k) { $k } elseif ($script:prefix -and "$name" -clike 'VICTORY_*') { "$($script:prefix)_$("$name".Substring(8))" } else { "$name" } }
 # The line that starts the title, as PowerShell runs it: through the fork's own script where it
 # has one (with the parameters that script has), else the runtime itself with the settings as
 # variables of its process, or as `--set NAME=VALUE` behind its command where it is started in
@@ -2787,6 +3210,14 @@ function Get-StartSwitches {
     # told: it is always told, off where none is chosen. The mode is the DLSS row's.)
     elseif ($script:kin -and -not $script) { $more.VICTORY_HOST_UPSCALER = $(if ($plan.host) { $plan.host } else { 'off' }); if ($plan.host -and $plan.dlss) { $more.VICTORY_DLSS_MODE = $plan.dlss } }
     elseif ($plan.dlss) { $more.VICTORY_DLSS = '1'; $more.VICTORY_DLSS_MODE = $plan.dlss }
+    # (Of larp's family: what makes the frames in between, Reflex and the DLSS model, where chosen
+    # and to be had: Get-Plan. Nothing chosen passes nothing: the runtime's own.)
+    if ($script:kin -and -not $script) {
+        if ($plan.frameGen -and $plan.fgBy) { $more.VICTORY_FRAME_GENERATOR = $plan.fgBy }
+        if ($plan.reflex) { $more.VICTORY_REFLEX = $plan.reflex }
+        if ($plan.preset) { $more.VICTORY_DLSS_PRESET = $plan.preset }
+        if ($plan.prio) { $more.VICTORY_HELPER_PRIORITY = $plan.prio; $more.VICTORY_TITLE_PRIORITIES = $plan.prio }
+    }
     if ($plan.frameGen) {
         if ($script -and (& $has 'FrameGen')) { $said += ' -FrameGen'; if (& $has 'FrameGenX') { $said += " -FrameGenX $($plan.frameGen)" } }
         else {
@@ -2804,13 +3235,20 @@ function Get-StartSwitches {
     if (($script:can.warm -or $script:knows.VICTORY_PIPELINE_BOOK) -and -not $script:kin -and -not (Get-StarterSettings).Contains('VICTORY_PIPELINE_BOOK')) { $more.VICTORY_PIPELINE_BOOK = '1' }
     # (Palmline has no start script with -Safe: it is asked by a switch.)
     if ($config.safe -and $script:kin -and -not $script) { $more.VICTORY_SAFE = '1' }
+    # (No nudity: said only where it is on, and only to a runtime that reads it (Palmline: PALMLINE_NO_NUDITY).)
+    if ($config.noNudity -and $script:kin -and -not $script) { $more.VICTORY_NO_NUDITY = '1' }
     # (A runtime of larp's family is pointed by its start scripts at the files of DLSS and FSR in
     # dlss\ and fsr\ beside its program: given so here too, where those folders are, its program
     # has the name, and the variable is not set already.)
     if ($script:kin) {
-        foreach ($p in 'DLSS', 'FSR') {
+        foreach ($p in 'DLSS', 'FSR', 'XESS') {
             $dir = Join-Path (Split-Path $script:victory) $p.ToLowerInvariant(); $n = "$($script:kin)_$($p)_PATH"
-            if ($script:kinHas[$n] -and (Test-Path -LiteralPath $dir -PathType Container) -and -not [Environment]::GetEnvironmentVariable($n)) { $more[$n] = $dir }
+            # (DLSS's and XeSS's files are not in the package: the folder of a game installed here
+            # that has them, found or chosen for it, where it still has nvngx_dlss.dll or
+            # libxess.dll. launcher-dlss.ps1.)
+            if ($p -eq 'DLSS' -and "$($config.dlssDir)" -and (Test-Path -LiteralPath (Join-Path "$($config.dlssDir)" 'nvngx_dlss.dll') -PathType Leaf)) { $dir = "$($config.dlssDir)" }
+            if ($p -eq 'XESS' -and "$($config.xessDir)" -and (Test-Path -LiteralPath (Join-Path "$($config.xessDir)" 'libxess.dll') -PathType Leaf)) { $dir = "$($config.xessDir)" }
+            if (($script:palmline -or $script:kinHas[$n]) -and (Test-Path -LiteralPath $dir -PathType Container) -and -not [Environment]::GetEnvironmentVariable($n)) { $more[$n] = $dir }
         }
     }
     # (The fork's keyboard and mouse bindings made on the Forks tab, once it has any: only to a
@@ -2821,9 +3259,15 @@ function Get-StartSwitches {
     $controls = [ordered]@{}
     $bindings = try { "$(Get-ControlsFile $script:forkKey)" } catch { '' }
     if ($bindings -and (Test-Path -LiteralPath $bindings -PathType Leaf)) { foreach ($name in @($script:controlsNames | Where-Object { $_ })) { $controls["$($name)_CONTROLS_FILE"] = $bindings } }
+    # (And the file of the part "Controls" of the first tab, once the player changed something there: by
+    # PALMLINE_CONTROLS_INI, or <KIN>_CONTROLS_INI. launcher-bindings.ps1, Get-BindingsSwitch.)
+    if (Get-Command Get-BindingsSwitch -ErrorAction SilentlyContinue) { $ini = Get-BindingsSwitch; if ($ini) { $controls[$ini.name] = $ini.file } }
     foreach ($k in $controls.Keys) { if ($script) { if (-not $extra.Contains($k)) { $pre += "`$env:$k = $(Get-Quoted $controls[$k]); " } } else { $more[$k] = $controls[$k] } }
     # (To Palmline by its own names: Convert-Switches. What the fork's own switches say stays as typed.)
     $more = Convert-Switches $more
+    # (Frame generation is said off too where none is chosen, as the upscaler is: a runtime of larp's
+    # family never takes it by itself then.)
+    if ($script:kin -and -not $script -and -not $plan.frameGen -and (Test-KinHas 'VICTORY_FRAMEGEN')) { $more[(Get-KinName 'VICTORY_FRAMEGEN')] = 'off' }
     foreach ($k in $extra.Keys) { $more[$k] = $extra[$k] }
     @{ plan = $plan; more = $more; said = $said; pre = $pre }
 }
@@ -2834,15 +3278,22 @@ function Get-StartCommand {
     $table = { param($m) '@{ ' + (@($m.Keys | ForEach-Object { "$_ = $(Get-Quoted $m[$_])" }) -join '; ') + ' }' }
     $has = { param($name) $script:starterHas -contains $name }
     $paths = Get-PathSettings
+    # (And the file of the start settings shared with Palmline's in-game menu, as a folder is: by
+    # its variable, whichever way the switches go. launcher-startfile.ps1.)
+    if (Get-Command Get-StartFile -ErrorAction SilentlyContinue) { $shared = Get-StartFile; if ($shared) { $paths['PALMLINE_START_SETTINGS'] = $shared } }
     $a = (@($paths.Keys | ForEach-Object { "`$env:$_ = $(Get-Quoted $paths[$_])" }) -join '; ')
     if ($a) { $a += '; ' }
     $a += $sw.pre
     $script = $script:starter -ne 'direct'
     $typed = @(Split-Arguments $script:fork.args)
     if ($script) {
-        $a += "& $(Get-Quoted $script:starterFile) -Exe $(Get-Quoted $config.exe)"
+        # (The title's executable, or its folder where the script takes that; the switches as variables
+        # of the process where it has no -More to be given them by.)
+        if ($more.Count -and -not (& $has 'More')) { foreach ($k in $more.Keys) { $a += "`$env:$k = $(Get-Quoted $more[$k]); " } }
+        $exeGiven = if ($script:starterExeFolder -and "$($config.exe)") { Split-Path "$($config.exe)" } else { "$($config.exe)" }
+        $a += "& $(Get-Quoted $script:starterFile) -$($script:starterExeParam) $(Get-Quoted $exeGiven)"
         # (The build that is there, where the script would take another by itself.)
-        if ((& $has 'Build') -and $script:victory -match '\\target\\(diag|release)\\victory\.exe$') { $a += " -Build $($matches[1])" }
+        if ((& $has 'Build') -and $script:victory -match '\\target\\(diag|release)\\[^\\]+\.exe$') { $a += " -Build $($matches[1])" }
         if ($plan.seriesS) { if (& $has 'SeriesS') { $a += ' -SeriesS' } elseif (& $has 'Console') { $a += ' -Console series-s' } }
         if ($config.safe -and (& $has 'Safe')) { $a += ' -Safe' }
         $a += $said
@@ -2851,6 +3302,8 @@ function Get-StartCommand {
     } else {
         # What the program is given, piece by piece (`$list`), and each piece as it stands in the
         # line (`$shown`: the launcher's own words bare, every other text in single quotes).
+        # (What the fork's own start script would have given it besides, below everything set here: Set-Runtime.)
+        foreach ($k in @($script:startEnv.Keys)) { if (-not $more.Contains($k) -and -not $paths.Contains($k)) { $more[$k] = $script:startEnv[$k] } }
         $list = New-Object Collections.Generic.List[string]; $shown = New-Object Collections.Generic.List[string]
         $own = { param($word) $list.Add("$word"); $shown.Add("$word") }
         $text = { param($word) $list.Add("$word"); $shown.Add((Get-Quoted $word)) }
@@ -2859,6 +3312,31 @@ function Get-StartCommand {
         if ($script:verbHas.execute) { & $own '--execute' }
         if ($plan.seriesS -and $script:verbHas.console) { & $own '--console'; & $own 'series-s' }
         elseif ($script:verbHas.consoleX) { & $own '--console'; & $own 'series-x' }
+        # (A `play` that has flags of its own for what the window sets (the output, DLSS, frame
+        # generation, the frame cap, Series S: the upstream's NVIDIA line and its forks) is given
+        # those, and the same switches are not passed besides.)
+        if ($script:verb -eq 'play' -and @($script:verbFlags).Count) {
+            $fl = @($script:verbFlags); $drop = @()
+            $res = @{ '3840x2160' = '4k'; '2560x1440' = '1440' }["$($plan.output)"]
+            if ($fl -contains '--series-s' -and $plan.seriesS -and -not $script:verbHas.console) { & $own '--series-s' }
+            if ($fl -contains '--res' -and $res -and -not $plan.seriesS) { & $own '--res'; & $own $res; $drop += 'OUTPUT' }
+            if ($fl -contains '--dlss' -and $plan.dlss -and -not $script:kin) { & $own '--dlss'; & $own "$($plan.dlss)"; $drop += 'DLSS', 'DLSS_MODE' }
+            if ($fl -contains '--framegen' -and $plan.frameGen -and -not $script:kin) { & $own '--framegen'; & $own "$($plan.frameGen)"; $drop += 'FRAMEGEN', 'FRAMEGEN_X' }
+            $ms = 0.0
+            if ($fl -contains '--fps' -and "$($config.frameInterval)" -ne '' -and [double]::TryParse("$($config.frameInterval)", [Globalization.NumberStyles]::Float, $inv, [ref]$ms)) {
+                & $own '--fps'; & $own $(if ($ms -gt 0) { ([int][math]::Max(1, [math]::Round(1000 / $ms))).ToString($inv) } else { '1000' }); $drop += 'FRAME_INTERVAL_MS', 'FRAME_INTERVAL_US'
+            }
+            if ($drop.Count) {
+                $gone = @($more.Keys | Where-Object { $n = "$_"; @($drop | Where-Object { $n -cmatch "^[A-Z][A-Z0-9]*_$($_)$" }).Count -and -not (Get-Switches).Contains($n) })
+                foreach ($k in $gone) { $more.Remove($k) }
+            }
+        }
+        # (The flags set in "All options" for its start command: a flag alone ('+'), else with its value.)
+        $opts = ConvertTo-Table $script:fork.options
+        foreach ($k in @($opts.Keys | Sort-Object)) {
+            if ("$k" -notmatch '^cli:(--?[A-Za-z0-9][A-Za-z0-9-]*)$' -or "$($opts[$k])".Trim() -eq '') { continue }
+            & $own $matches[1]; if ("$($opts[$k])".Trim() -ne '+') { & $text "$($opts[$k])".Trim() }
+        }
         if (Test-PlayStyle) { foreach ($k in $more.Keys) { & $own '--set'; & $text "$k=$($more[$k])" } }
         else { foreach ($k in $more.Keys) { $a += "`$env:$k = $(Get-Quoted $more[$k]); " } }
         foreach ($piece in $typed) { & $text $piece }
@@ -2882,13 +3360,20 @@ function Get-StartLine($a) { "Set-Location -LiteralPath $(Get-Quoted $script:roo
 # The settings a session's frame rates are kept by: those that change what the title has to do.
 function Get-RunSet {
     $set = @{}
-    foreach ($k in 'profile', 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'rayTracing', 'panel', 'safe', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen', 'lossless', 'adapter') { $set[$k] = $config[$k] }
-    $set.switches = (@("$($script:fork.args)".Trim(), "$($script:fork.switches)".Trim()) | Where-Object { $_ }) -join '  '; $set.log = $false
+    foreach ($k in 'profile', 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'rayTracing', 'panel', 'safe', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority', 'lossless', 'adapter') { $set[$k] = $config[$k] }
+    $opts = ConvertTo-Table $script:fork.options
+    $optText = (@($opts.Keys | Sort-Object | Where-Object { "$($opts[$_])".Trim() -ne '' } | ForEach-Object { "$($_ -replace '^(env|cli):', '')=$($opts[$_])" }) -join ' ')
+    $set.switches = (@("$($script:fork.args)".Trim(), "$($script:fork.switches)".Trim(), $optText) | Where-Object { $_ }) -join '  '; $set.log = $false
     $set
 }
 function Get-RunKey($set) {
     $lit = if ($set.rayTracing) { 'rt' } else { "$($set.ambient)/$($set.ambientAir)" }
-    @($set.profile, $set.output, $set.renderScale, $set.upscaler, $set.frameInterval, $lit, $(if ($set.safe) { 'safe' } else { '' }), $(if ($set.hostUpscaler) { "$($set.hostUpscaler):$($set.dlss)" } else { $set.dlss }), $set.frameGen, $set.switches) -join '|'
+    $key = @($set.profile, $set.output, $set.renderScale, $set.upscaler, $set.frameInterval, $lit, $(if ($set.safe) { 'safe' } else { '' }), $(if ($set.hostUpscaler) { "$($set.hostUpscaler):$($set.dlss)" } else { $set.dlss }), $set.frameGen, $set.switches) -join '|'
+    # (The frame generator, Reflex and the DLSS model only where one is chosen: the keys of runs
+    # from before them stay what they were.)
+    if ("$($set.frameGenerator)$($set.reflex)$($set.dlssPreset)") { $key += "|$($set.frameGenerator)/$($set.reflex)/$($set.dlssPreset)" }
+    if ("$($set.threadPriority)") { $key += "|prio:$($set.threadPriority)" }
+    $key
 }
 # The summary of settings kept with a run, in the language shown now.
 function Get-SummaryOf($set) {
@@ -2899,6 +3384,8 @@ function Get-SummaryOf($set) {
     $text
 }
 function Get-Summary {
+    # (A research toolkit is not started from here: nothing else is said of a start.)
+    if ($script:research) { return "⚠ $(T 'sumResearch')" }
     $plan = Get-Plan; $x = { param($size) $size.Replace('x', '×') }
     # (The console is said where the project can be told one.)
     $parts = @($(if ($plan.seriesS -and $plan.console) { 'Series S' } elseif ($script:victory -and $script:kind -ne 'victory' -and -not $plan.console) { "$($script:procName).exe" } else { 'Series X' }))
@@ -2926,6 +3413,8 @@ function Get-Summary {
     if (-not $config.panel) { $parts += T 'sumNoPanel' }
     if ($config.safe) { $parts += T 'sumSafe' }
     if ($config.log) { $parts += T 'sumLog' }
+    # (Which start is used: the program itself or the fork's own script; a research toolkit none.)
+    if ($script:victory) { $parts += T 'sumStart' @($(if ($script:starter -ne 'direct') { Get-StarterName } else { "$($script:procName).exe $($script:verb)".Trim() })) }
     $parts -join '  ·  '
 }
 # After every change: what goes together, which profile that is, and what will be started.
@@ -2948,6 +3437,11 @@ function Update-Form {
     Set-Row 'windowMax' $true $(if ($plan.window -ne $plan.windowChosen) { T 'noteWindowFit' @(& $x $plan.window) } else { '' })
     Set-Row 'dlss' $true ''
     Set-Row 'frameGen' $true ''
+    foreach ($k in 'hostUpscaler', 'frameGenerator', 'reflex', 'dlssPreset') { Set-Row $k $true '' }
+    # (What the card and the runtime's files allow of its upscalers and generated frames.)
+    Show-UpscaleOffer $plan
+    # (The threads' priorities: what "Automatic" comes to here.)
+    Set-Row 'threadPriority' $true $(if ($config.threadPriority) { '' } elseif ($plan.prio) { T 'prioHereOn' } else { T 'prioHereOff' })
     # (The light's rows say what runs: with ray tracing chosen but not to be had in this fork, the
     # substitute light does, and they can be set.)
     $lit = -not $plan.rayTracing
@@ -2970,6 +3464,8 @@ function Update-Form {
         $on = $can[$n] -or -not $script:victory
         $ui[$n].IsEnabled = $on; $ui[$n].Opacity = $(if ($on) { 1 } else { 0.5 }); $ui[$n].ToolTip = $(if ($on) { $null } else { T 'noSwitch' })
     }
+    # (The game's start, as the runtime chosen has it: launcher-saves.ps1, read in after this.)
+    if ($ui.SkipIntro -and (Get-Command Show-Startup -ErrorAction SilentlyContinue)) { Show-Startup }
 }
 
 # The runtime's files of the driver's shader cache: those a warm-up wrote (their names share the
@@ -3343,13 +3839,49 @@ function Step-Net {
         if (-not $ui.FDetail.IsKeyboardFocusWithin) { Show-Fork }
     }
 }
+# (The fork's start script in use, as it lies in its folder: scripts\play-nvidia.ps1.)
+function Get-StarterName {
+    $file = "$($script:starterFile)"
+    if ($file -and $script:root -and $file.StartsWith("$($script:root)\", [StringComparison]::OrdinalIgnoreCase)) { return $file.Substring($script:root.Length + 1) }
+    if ($file) { return (Split-Path $file -Leaf) }
+    "scripts\$($script:starter).ps1"
+}
+# The card makers' files the window's choice wants (DLSS: NVIDIA's Streamline; FSR: AMD's FidelityFX;
+# XeSS: Intel's) that the fork's checkout does not have, where the fork reads their folder by a switch
+# and has a script of its own that fetches them (Set-Runtime, $script:dllDirs). Started without them,
+# the title would run without that upscaler.
+function Get-DllMissing {
+    if (-not $script:victory -or $script:starter -ne 'direct' -or -not $script:dllDirs.Count) { return @() }
+    $plan = Get-Plan
+    $want = @()
+    if (($plan.dlss -and "$($plan.dlss)" -ne 'off') -or "$($plan.host)" -eq 'dlss' -or "$($config.frameGenerator)" -eq 'dlss') { $want += 'streamline' }
+    if ("$($plan.host)" -eq 'fsr' -or "$($config.frameGenerator)" -match 'fsr') { $want += 'fidelityfx' }
+    if ("$($plan.host)" -eq 'xess') { $want += 'xess' }
+    @(foreach ($k in $want) {
+        $d = $script:dllDirs[$k]
+        if (-not $d -or $d.dir -or -not @($d.names).Count) { continue }
+        # (A folder named by Windows' own variable of that name counts as there.)
+        if (@($d.names | Where-Object { $v = [Environment]::GetEnvironmentVariable("$_"); $v -and (Test-Path -LiteralPath $v) }).Count) { continue }
+        @{ kind = $k; helper = $d.helper; names = $d.names }
+    })
+}
+# A fetching script of the fork's, in a window of its own that stays open, in the folder it belongs to.
+function Invoke-ForkHelper($root, $file) {
+    $full = Join-Path $root $file
+    if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return }
+    $ws = Split-Path $full; if ((Split-Path $ws -Leaf) -eq 'scripts') { $ws = Split-Path $ws }
+    if ($file -match '(?i)\.(cmd|bat)$') { Start-Process $env:ComSpec -ArgumentList '/k', "`"$full`"" -WorkingDirectory $ws }
+    else { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', "`"$full`"" -WorkingDirectory $ws }
+}
 function Show-Ready {
     $built = [bool]$script:victory
     $lines = @()
     # (What the PC check found of Direct3D 12, where it found that it is not to be had.)
     $checked = if ($script:pc) { $script:pc } else { ConvertTo-Table $config.pcFacts }
     if ("$($checked.d3d12)" -eq 'no') { $lines += T 'd3dOpen' }
-    if (-not $built) { $lines += T 'noBuildFound' }
+    # (A research toolkit: no start of the title from here, built or not. Set-Runtime.)
+    if ($script:research) { $lines += T 'startResearch' @($script:research) }
+    if (-not $built) { if (-not $script:research) { $lines += T 'noBuildFound' } }
     else {
         # (Under Windows 10: the newer Direct3D 12 the runtime needs is not beside its program. Only said.)
         if (Get-AgilityNote $script:victory) { $lines += "⚠ $(T 'w10Open')" }
@@ -3360,7 +3892,12 @@ function Show-Ready {
         if ($script:can.warm) { $lines += $(if ((Test-PipelineBook) -eq $false) { T 'warmNothing' } elseif ($fits -and "$($script:fork.warmed)" -eq $script:version) { T 'warmDone' } else { T 'warmOpen' }) }
         $files = Get-DriverFiles
         if ($files.Count) { $lines += T 'cacheSize' @(($files | Measure-Object Length -Sum).Sum / 1GB) }
-        $lines += T 'startVia' @($(if ($script:starter -eq 'direct') { T 'startDirect' @("$($script:procName).exe $($script:verb)".Trim()) } else { "scripts\$($script:starter).ps1" }))
+        $what = "$($script:procName).exe $($script:verb)".Trim()
+        if ($script:research) { }
+        elseif ($script:starter -ne 'direct') { $lines += T 'startVia' @((Get-StarterName)) }
+        elseif ($script:starterSkipped) { $lines += T 'startVia' @((T 'startDirectOwn' @($what, "$($script:starterSkipped).ps1"))) }
+        else { $lines += T 'startVia' @((T 'startDirect' @($what))) }
+        foreach ($m in @(Get-DllMissing)) { $lines += $(if ($m.helper) { T 'dllMissing' @((T "dllKind_$($m.kind)"), $m.helper) } else { T 'dllMissingDoc' @((T "dllKind_$($m.kind)"), (@($m.names) -join ', ')) }) }
         # (Whether Windows Firewall keeps its program off the network, once that is read.)
         $net = Get-Net $script:victory
         if ($net) { $lines += Get-NetLine $net }
@@ -3399,11 +3936,13 @@ function Show-Ready {
     Show-Game
     Show-Guide
     $ui.Foot.Text = T 'foot' @($(if ($built) { (Get-Item -LiteralPath $script:victory).LastWriteTime.ToString((T 'date')) } else { T 'missing' }), $script:version, $script:root, $launcherVersion)
+    # (The Palmline Launcher says its package's version too: launcher-edition.ps1.)
+    if ($script:edition -and $script:package) { $ui.Foot.Text += T 'footPkg' @($(if ($script:package.version) { $script:package.version } else { T 'pkgUnknown' })) }
 }
 # (Only one runtime at a time: while one runs there is nothing to start.)
 function Show-Start {
     $runs = (Test-Running)
-    $ui.Start.IsEnabled = -not $ui.Stop.IsEnabled -and -not $runs -and [bool]$script:victory
+    $ui.Start.IsEnabled = -not $ui.Stop.IsEnabled -and -not $runs -and [bool]$script:victory -and -not $script:research
     $ui.Running.Visibility = $(if ($runs) { 'Visible' } else { 'Collapsed' })
     if ($ui.EndRuntime) { $ui.EndRuntime.Text = T 'endRuntime'; $ui.EndRuntime.Visibility = $ui.Running.Visibility }
     $x = $script:session
@@ -3980,7 +4519,30 @@ function Start-Title {
     Update-Form; Save-Config
     if (-not (Test-Game)) { return }
     if (-not $script:victory) { Say (T 'noBuildFound'); return }
+    if ($script:research) { Say (T 'startResearch' @($script:research)); return }
     if (Test-Running) { Say (T 'running'); return }
+    # (The upscaler's files are not there: their script fetches them, or the start goes on without them;
+    # where the fork takes nvngx_dlss.dll's folder by a switch, the one found on this PC can stand in.)
+    foreach ($m in @(Get-DllMissing)) {
+        $alt = ''
+        if ($m.kind -eq 'streamline' -and $script:dllPathName) { $alt = if ("$($config.dlssDir)" -and (Test-Path -LiteralPath "$($config.dlssDir)")) { T 'dllUseFound' } else { T 'dllFind' } }
+        # (Without a script of the fork's that fetches them: only said, and the start goes on or not.)
+        if (-not $m.helper) {
+            $answer = Show-Ask (T 'dllAskTitle' @((T "dllKind_$($m.kind)"))) (T 'dllAskDoc' @((T "dllKind_$($m.kind)"), (@($m.names) -join ', '), "`n")) (T 'dllWithout') (T 'askNo') '' $alt
+            if ("$answer" -ne 'other') { if ($answer -eq $true) { Say (T 'dllWithoutSaid' @((T "dllKind_$($m.kind)"))); continue }; return }
+            if ("$($config.dlssDir)" -and (Test-Path -LiteralPath "$($config.dlssDir)")) { $script:startEnv[$script:dllPathName] = "$($config.dlssDir)"; continue }
+            if (Get-Command Start-DlssSearch -ErrorAction SilentlyContinue) { Start-DlssSearch (Get-DlssRoots) }
+            return
+        }
+        $answer = Show-Ask (T 'dllAskTitle' @((T "dllKind_$($m.kind)"))) (T 'dllAsk' @((T "dllKind_$($m.kind)"), $m.helper, (@($m.names) -join ', '), "`n")) (T 'dllRun' @($m.helper)) (T 'dllWithout') '' $alt
+        if ("$answer" -eq 'other') {
+            if ("$($config.dlssDir)" -and (Test-Path -LiteralPath "$($config.dlssDir)")) { $script:startEnv[$script:dllPathName] = "$($config.dlssDir)"; continue }
+            if (Get-Command Start-DlssSearch -ErrorAction SilentlyContinue) { Start-DlssSearch (Get-DlssRoots) }
+            return
+        }
+        if ($answer -eq $true) { Invoke-ForkHelper $script:dllRoot $m.helper; Say (T 'dllRunning' @($m.helper)); return }
+        Say (T 'dllWithoutSaid' @((T "dllKind_$($m.kind)")))
+    }
     # (Its program, where the launcher installed or built it: still the file it was then? If not,
     # that is said and asked about first: launcher-forks.ps1.)
     if (-not (Confirm-Program)) { return }
@@ -3997,6 +4559,13 @@ function Start-Title {
     # (The folder of the save in use is looked at: one laid out with a level too many or too few is
     # put right before the runtime is given it, and what cannot be is said. launcher-saves.ps1.)
     if ($config.save) { $null = Repair-SaveShape $config.save }
+    # (With "Skip prologue" on: the package's save after the prologue put in as a new slot where the
+    # save in use is still before it, after the backup above; one line says what was done. Whatever
+    # comes of it, the start goes on. launcher-saves.ps1.)
+    if ($config.skipPrologue) { Invoke-SkipPrologue }
+    # (The start settings shared with Palmline's in-game menu: written with what this start gives
+    # it. Whatever comes of it, the start goes on. launcher-startfile.ps1.)
+    if (Get-Command Write-StartFile -ErrorAction SilentlyContinue) { Write-StartFile }
     $a = Get-StartCommand
     # (Lossless Scaling, if asked for: opened before the game, which it then finds as a window.)
     if ($config.lossless) {
@@ -4213,6 +4782,12 @@ function Complete-Session {
     }
     # (The two files the lines went to are of this session only.)
     if ($x.process.HasExited) { Remove-Item -LiteralPath $x.log, "$($x.log).err", (Join-Path (Split-Path $x.log) 'session.in') -ErrorAction SilentlyContinue }
+    # (What was changed in Palmline's in-game menu: its start settings taken over, and its controls
+    # read again. launcher-startfile.ps1, launcher-bindings.ps1.)
+    if ($x.process.HasExited) {
+        if (Get-Command Read-StartFile -ErrorAction SilentlyContinue) { Read-StartFile }
+        if (Get-Command Reset-BindRead -ErrorAction SilentlyContinue) { Reset-BindRead }
+    }
     Save-Config
     Show-Forks; Show-Fork
 }
@@ -4516,6 +5091,7 @@ function Show-Ask($title, $text, $yes, $no, $shot = '', $other = '') {
 </Window>
 '@
     $box = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $form))
+    $box.Title = $script:appName
     $card = $box.FindName('Card'); $box.FindName('Head').Text = "$title"; $box.FindName('Body').Text = "$text"
     $refuse = New-Object Windows.Controls.Button
     $refuse.Style = $window.FindResource('Quiet'); $refuse.Content = "$no"; $refuse.IsCancel = $true; $refuse.FontSize = 13; $refuse.MinWidth = 110; $refuse.Margin = New-Object Windows.Thickness 0, 0, 10, 0; $refuse.VerticalAlignment = 'Center'
@@ -4568,7 +5144,7 @@ function Set-Busy([bool]$busy) {
     if (-not $script:can.shaders) { $ui.Shaders.IsEnabled = $false; $ui.Shaders.ToolTip = T 'noCommand' @('shaders') } else { $ui.Shaders.ToolTip = $null }
     if (-not $script:can.warm) { $ui.Warm.IsEnabled = $false; $ui.Warm.ToolTip = T 'noCommand' @('warm') } else { $ui.Warm.ToolTip = $null }
     if (-not ($script:can.shaders -or $script:can.warm)) { $ui.All.IsEnabled = $false }
-    if (-not $script:victory) { $ui.Start.IsEnabled = $false }
+    if (-not $script:victory -or $script:research) { $ui.Start.IsEnabled = $false }
     # (The driver's cache this clears is NVIDIA's: without one there is nothing to clear.)
     if (-not (Test-Path -LiteralPath $driverCache)) { $ui.Clear.IsEnabled = $false }
     $ui.Stop.IsEnabled = $busy; $ui.Stop2.IsEnabled = $busy
@@ -4611,6 +5187,8 @@ function Start-Step($step) {
         # (A step may say first that it cannot be done yet, and why: then nothing is run.)
         if ($step.ready -is [scriptblock] -and -not (& $step.ready $step)) { $script:queue.Clear(); $script:step = $null; return }
         $list = @(if ($step.args -is [scriptblock]) { & $step.args $step } else { $step.args })
+        # (Git never asks for a sign-in here: see $script:gitQuiet.)
+        if ([IO.Path]::GetFileName("$($step.exe)") -ieq 'git.exe' -and $list.Count -and $script:gitQuiet) { $list = @($script:gitQuiet) + $list }
         $dir = if ($step.dir -is [scriptblock]) { & $step.dir $step } else { $step.dir }
         if (-not $dir -or -not (Test-Path -LiteralPath $dir -PathType Container)) { $dir = $state }
         if (-not $list.Count -or -not $step.exe) { Say (T 'stepNothing'); $script:queue.Clear(); $script:step = $null; return }
@@ -4930,6 +5508,8 @@ $ui.Browse.Add_Click({
 })
 # Another fork: what it has is looked up anew.
 function Use-Runtime {
+    # (The Palmline Launcher takes no other folder: its package's palmline.exe is looked for anew.)
+    if ($script:edition) { $ui.Runtime.Text = Get-EditionRuntime }
     Set-Runtime $ui.Runtime.Text
     if ($script:victory) { $ui.Runtime.Text = $script:root }
     Update-Form; Show-Ready; if (-not $ui.Stop.IsEnabled) { Set-Busy $false }; Show-Start
@@ -5028,10 +5608,14 @@ $ui.TabForksPick.Add_Click({ Set-Tab 'forks' })
 $ui.TabPcPick.Add_Click({ Set-Tab 'pc' })
 $ui.TabSavesPick.Add_Click({ Set-Tab 'saves' })
 $ui.TabHistoryPick.Add_Click({ Set-Tab 'history' })
+$ui.TabModsPick.Add_Click({ Set-Tab 'mods' })
 foreach ($n in $script:playTabs.Values) { $ui["${n}Pick"].Add_Click({ param($from, $e) Set-PlayTab "$($from.Tag)" }) }
 $ui.PlayPrepOpen.Add_MouseLeftButtonUp({ Set-PlayTab 'prep' })
 $ui.PlayCardPc.Add_Click({ Set-Tab 'pc' })
 $ui.PrepFirst.Add_Click({ $config.prepareFirst = [bool]$ui.PrepFirst.IsChecked; Save-Config; Show-Ready })
+$ui.SkipIntro.Add_Click({ $config.skipIntro = [bool]$ui.SkipIntro.IsChecked; Save-Config; Update-Form })
+$ui.SkipPrologue.Add_Click({ $config.skipPrologue = [bool]$ui.SkipPrologue.IsChecked; Save-Config })
+if ($ui.NoNudity) { $ui.NoNudity.Add_Click({ $config.noNudity = [bool]$ui.NoNudity.IsChecked; Save-Config; Update-Form }) }
 $window.Add_Closing({ $timer.Stop(); Read-Form; Complete-Session; Stop-Pack; Save-Config })
 
 # The second tab's part of the launcher.
@@ -5045,6 +5629,22 @@ $window.Add_Closing({ $timer.Stop(); Read-Form; Complete-Session; Stop-Pack; Sav
 . (Join-Path $PSScriptRoot 'launcher-history.ps1')
 # The web, and the launcher's own update.
 . (Join-Path $PSScriptRoot 'launcher-update.ps1')
+# The Palmline edition's own part: its texts, and the update of its package.
+. (Join-Path $PSScriptRoot 'launcher-edition.ps1')
+# The keys and pad buttons (the part "Controls" of the first tab), when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-bindings.ps1')) { . (Join-Path $PSScriptRoot 'launcher-bindings.ps1') }
+# (Without it the part is not offered.)
+else { $ui.PlayControlsPick.Visibility = 'Collapsed' }
+# The start settings shared with Palmline's in-game menu (F1), when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-startfile.ps1')) { . (Join-Path $PSScriptRoot 'launcher-startfile.ps1') }
+# DLSS's files found in the games installed here, when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-dlss.ps1')) { . (Join-Path $PSScriptRoot 'launcher-dlss.ps1') }
+# Every fork's options, PortWatch's lists and the preset "Lab test", when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-lab.ps1')) { . (Join-Path $PSScriptRoot 'launcher-lab.ps1') }
+# The mods of a Palmline package, when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-mods.ps1')) { . (Join-Path $PSScriptRoot 'launcher-mods.ps1') }
+# (In the Palmline Launcher every text is said in its words: once all the tables are read.)
+if ($script:edition) { Use-EditionTexts }
 
 Set-Texts
 Show-Backdrop
@@ -5056,8 +5656,12 @@ Show-Start
 Show-Broken
 # (Opened on the steps as long as the game or a fork is missing.)
 Set-Tab $(if (Test-Ready) { 'play' } else { 'guide' })
-if ($SelfUpdate) { Invoke-SelfLine $SelfUpdate; exit 0 }
+if ($SelfUpdate) { if ($script:edition) { 'not updated: the Palmline Launcher comes with its package and is updated with it' } else { Invoke-SelfLine $SelfUpdate }; exit 0 }
 Start-SelfCheck
+Start-PackageAtStart
+# (What was changed in Palmline's in-game menu since the launcher last saw it: taken over as the
+# window opens. Not for a printed line.)
+if (-not ($PrintStart -or $PrintBuild) -and (Get-Command Read-StartFile -ErrorAction SilentlyContinue)) { Read-StartFile }
 
 # For whoever changes it: clicks by name, as the mouse would make them (pills and switches, and
 # choices as key=value; background=<file> takes a picture, background= removes it). Nothing that
@@ -5070,10 +5674,15 @@ if ($Poke) {
         if ($key -eq 'background') { if ($value) { Set-OwnBackdrop $value } else { Clear-OwnBackdrop }; continue }
         if ($key -eq 'runtime') { $ui.Runtime.Text = $value; Use-Runtime; continue }
         if ($key -eq 'tab') { Set-Tab $value; continue }
+        # (pkgnews=<version>: as if a look had found that newer version of the package; nothing is fetched.)
+        if ($key -eq 'pkgnews') { $script:pkgFound = @{ version = $value; url = ''; sha256 = ''; size = 0; notes = '' }; Show-Package; continue }
         # (playtab=main, picture, settings or prep: which part of the first tab is shown.)
         if ($key -eq 'playtab') { if ($script:playTabs.Contains($value)) { Set-Tab 'play'; Set-PlayTab $value } else { throw "-Poke: playtab is one of $(@($script:playTabs.Keys) -join ', ')" }; continue }
         # (prepfirst=on or off: "Prepare before starting".)
         if ($key -eq 'prepfirst') { $config.prepareFirst = ($value -ne 'off'); Set-PlayTexts; Show-Ready; continue }
+        # (prologue=1 with -Shot: what a start does first with "Skip prologue" on, and the line it says,
+        # without starting anything. Only for a picture of a package and saves set up for it.)
+        if ($key -eq 'prologue' -and $Shot) { Invoke-SkipPrologue; Show-PlayMain; continue }
         # (ask=install or ask=uninstall with -Shot: the question's card as a picture, in place of the window.)
         if ($key -eq 'ask' -and $Shot) {
             if ($value -eq 'self') {
@@ -5092,6 +5701,13 @@ if ($Poke) {
             elseif ($value -eq 'restore') { $null = Show-Ask (T 'askRestoreTitle' @((Get-Date -Year 2026 -Month 11 -Day 30 -Hour 10 -Minute 0 -Second 0).ToString((T 'date')))) (T 'askRestore' @(3, (T 'sMb' @(1.2)), 'D:\Example\data', "`n", (T 'askRestoreFrom' @('D:\Example-old\data', "`n")))) (T 'askRestoreYes') (T 'askNo') $ShotOut }
             elseif ($value -eq 'program') { $null = Show-Ask (T 'askProgramTitle' @('Example')) (T 'askProgram' @('D:\forks\owner-example\target\release\example.exe', "`n")) (T 'askProgramYes') (T 'askProgramNo') $ShotOut (T 'askProgramTake') }
             elseif ($value -eq 'gone') { $null = Show-Ask (T 'askGoneTitle' @('Example')) (T 'askGone' @('D:\forks\owner-example\target\release\example.exe', "`n")) (T 'askProgramYes') (T 'askProgramNo') $ShotOut }
+            # (ask=pkg, ask=pkgolder, ask=pkgback: the Palmline Launcher's questions of its package's update.)
+            elseif ($value -eq 'pkg') { $null = Show-Ask (T 'askPkgTitle' @('2026.12.07')) (T 'askPkg' @('2026.12.07', '2026.12.06', (T 'askPkgSize' @(412.5)), 'https://…/palmline-2026.12.07.zip', (T 'askPkgNotes' @('An example of what a version says of itself.', "`n")), '%LOCALAPPDATA%\Palmline-Launcher\update', "`n", 'Palmline.old-2026.12.06', '')) (T 'askPkgYes') (T 'askNo') $ShotOut }
+            elseif ($value -eq 'pkgolder') { $null = Show-Ask (T 'askPkgOlderTitle') (T 'askPkgOlder' @('2026.12.06', '  Palmline.old-2026.12.01', "`n")) (T 'askPkgOlderYes') (T 'askPkgOlderNo') $ShotOut }
+            elseif ($value -eq 'pkgback') { $null = Show-Ask (T 'askBackTitle' @('2026.12.06')) (T 'askBack' @('2026.12.06', 'D:\Palmline', 'Palmline.new', 'Palmline.old-2026.12.06', "`n")) (T 'askBackYes') (T 'askNo') $ShotOut }
+            # (ask=modconfirm, ask=modrelease: the Mods tab's questions, launcher-mods.ps1.)
+            elseif ($value -eq 'modconfirm') { $null = Show-Ask (T 'askModConfirmTitle' @('legacy-tool.dll')) (T 'askModConfirm' @('legacy-tool.dll', "`n", 'c3aca7cf9f25', 'mods\legacy-confirmed.toml')) (T 'askModConfirmYes') (T 'askNo') $ShotOut }
+            elseif ($value -eq 'modrelease') { $null = Show-Ask (T 'askModReleaseTitle' @('Crashy')) (T 'askModRelease' @('Crashy', "`n", (T 'modQuarantineReason' @('its tick has blocked the game for 6.2 s')), 'mods\quarantine.toml')) (T 'askModReleaseYes') (T 'askNo') $ShotOut }
             elseif ($value -eq 'stall') { $null = Show-Ask (T 'askStallTitle') (T 'askStall' @(3, [int]$script:stallSpan, 2.4, "`n", [int]$config.stopGrace)) (T 'askGuardYes') (T 'askGuardNo') $ShotOut }
             # (ask=before: before a checkout is set back to the commit it was at before its last update.)
             elseif ($value -eq 'before') { $null = Show-Ask (T 'askBeforeTitle' @('Example')) (T 'askBefore' @('Example', '4f2a9c1', 'Fix the menu''s flicker', '9d03b7e', 'Faster shader cache', "`n")) (T 'askBeforeYes') (T 'askNo') $ShotOut }
@@ -5100,10 +5716,19 @@ if ($Poke) {
             exit 0
         }
         if ($key -eq 'pick') { Select-Fork $value; continue }
+        # (mods=disable:<id>, enable:, confirm:, release:, install:<path>, sub:keys, slot:<n>=<id:action>, key:<n>=<key>: launcher-mods.ps1, Invoke-ModsPoke.)
+        if ($key -eq 'mods' -and (Get-Command Invoke-ModsPoke -ErrorAction SilentlyContinue)) { Invoke-ModsPoke $value; continue }
+        # (lab=view, lab=files:<folder>, lab=search:<words>, lab=preset: launcher-lab.ps1, Invoke-LabPoke.)
+        if ($key -eq 'lab' -and (Get-Command Invoke-LabPoke -ErrorAction SilentlyContinue)) { Invoke-LabPoke $value; continue }
         # (part=overview, part=general or part=settings: which part of the project chosen is shown.)
         if ($key -eq 'part') { $script:forkTab = $value; Show-Fork; continue }
         # (keys=rt/1, after pick=<project>: its part "Keyboard & mouse" with that key waiting to be pressed.)
         if ($key -eq 'keys') { $fn, $slot = $value -split '/', 2; $script:forkTab = 'keys'; Start-KeyCatch $fn ([int]$slot); continue }
+        # (bindview=, bindcatch=, bindset=, bindask=, bindstate: the part "Controls" of the first tab, launcher-bindings.ps1.)
+        if ($key -like 'bind*' -and (Get-Command Invoke-BindingsPoke -ErrorAction SilentlyContinue)) { Invoke-BindingsPoke $key $value; continue }
+        # (startfile=write or startfile=read: palmline-start.ini written as before a start, or read as
+        # after one, without starting anything; startfile=show, a line of what it is. launcher-startfile.ps1.)
+        if ($key -eq 'startfile' -and (Get-Command Invoke-StartFilePoke -ErrorAction SilentlyContinue)) { Invoke-StartFilePoke $value; continue }
         # (load=gentle or load=background: the choice under PREPARATION; card=<name>: the graphics card.)
         if ($key -eq 'load') { $config.load = $value; Show-Load; continue }
         # (ready=open or ready=folded: the lines under PREPARATION.)
@@ -5133,7 +5758,7 @@ if ($Poke) {
             $name, $code = $value -split '/', 2
             $known = @($script:faults | ForEach-Object { $_.key } | Select-Object -Unique)
             if ($known -cnotcontains $name) { throw "-Poke: fault is one of $($known -join ', ')" }
-            if ("$code") { Say (T 'failed' @((Get-Exit $code).text, '%LOCALAPPDATA%\VIctory-Launcher\launcher-tool.out')) }
+            if ("$code") { Say (T 'failed' @((Get-Exit $code).text, "%LOCALAPPDATA%\$($script:stateName)\launcher-tool.out")) }
             Say "⚠ $(Get-BuildFaultText ($script:faults | Where-Object { $_.key -ceq $name } | Select-Object -First 1))"; continue
         }
         if ($key -eq 'fetch') { $e = Get-Entry $script:pick; if ($e -and $value -eq 'failed') { Set-FetchFailed $e.key (Get-ReleaseAsset $e $e.rec); Show-Fork }; continue }
@@ -5176,8 +5801,16 @@ if ($Poke) {
     }
 }
 if ($PrintStart) {
+    # (A checkout not built yet: the line its start will be once it is, read from its source; said so on a line of its own.)
+    if (-not $script:victory -and $script:root -and -not $script:edition) { Set-Runtime $script:root -Planned }
     # (The whole line as powershell.exe is given it: what runs, and nothing shortened.)
-    $(if ($script:victory) { Get-StartLine (Get-StartCommand) } else { '' }); Get-Summary
+    # (A research toolkit has no start line: the line says so in its place.)
+    $(if ($script:research) { "research: $($script:research) (cannot start the game from here)" } elseif ($script:victory) { Get-StartLine (Get-StartCommand) } else { '' }); Get-Summary
+    if ($script:planned) { "planned: $($script:planned) (not built yet)" }
+    "runtime: kind=$($script:kind) verb=$($script:verb) kin=$($script:kin) prefix=$($script:prefix) starter=$($script:starter) via=$($script:starterVia) exeparam=$($script:starterExeParam) skipped=$($script:starterSkipped) research=$($script:research) flags=$(@($script:verbFlags) -join ' ')"
+    "from the fork's script: $(@($script:starterSources | Where-Object { $_ } | ForEach-Object { Split-Path $_ -Leaf }) -join ', ') -> $(@($script:startEnv.Keys) -join ' ')"
+    foreach ($k in @($script:dllDirs.Keys)) { $d = $script:dllDirs[$k]; if ($d.dir -or $d.helper -or @($d.names).Count) { "files $($k): dir=$($d.dir) helper=$($d.helper) names=$(@($d.names) -join ',')" } }
+    foreach ($m in @(Get-DllMissing)) { "missing: $($m.kind) (fetched by $(if ($m.helper) { $m.helper } else { 'none: the fork''s instructions' }))" }
     if ($script:forkKey) { foreach ($line in @(Get-BuildRecipe $script:fork)) { "build: $line" }; "options: $(@($script:starterFlags) + @($script:starterNotes) -join '   ')"; "choices: $(@($script:starterChoices.Keys | ForEach-Object { "-$_ [$($script:starterChoices[$_].values -join '|')] usual $($script:starterChoices[$_].usual)" }) -join '   ')"; "prepared with: $(@((Get-StarterSettings).Keys) -join ' ')"; "own settings: $(@(Get-OwnSettings) -join ', ')" }
     exit 0
 }
@@ -5186,6 +5819,18 @@ if ($PrintBuild) {
     $r = New-Fork @{ dir = $PrintBuild.TrimEnd('\'); name = (Split-Path $PrintBuild -Leaf) }
     foreach ($line in @(Get-BuildRecipe $r)) { "build: $line" }
     "missing: $(@(Get-BuildNeeds $r) -join ', ')"; "scripts: $(@(Get-Helpers $r) -join ', ')"; "program: $(Find-Program $r.dir)"
+    # (What the source says beside: launcher-detect.ps1.)
+    if (Get-Command Get-SrcFacts -ErrorAction SilentlyContinue) {
+        $f = Get-SrcFacts $r.dir
+        if ($f) {
+            $n = Get-SrcNames $r.dir
+            "kind: $($f.kind)"; "workspace: $($f.ws)"; "exe: $($f.exe)"; "planned: $(@($f.programs) | Select-Object -First 1)"
+            "start: $($f.verb)$(if ($f.has.exe) { ' <exe>' })$(if ($f.has.execute) { ' --execute' })$(if ($f.has.console) { ' --console' })$(if ($f.has.set) { ' --set' })"
+            "family: $(if ($n) { $n.family }); prefix: $(if ($n) { $n.prefix }); prefixes: $(if ($n) { @($n.prefixes) -join ' ' })"
+            "tools: $(@($f.tools) -join ', '); lacking: $(@(Get-ToolsLacking $f.tools) -join ', ')"
+            "options: $(@(Get-SrcOptions $r.dir).Count)"
+        }
+    }
     exit 0
 }
 if ($Shot) {

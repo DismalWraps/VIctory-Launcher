@@ -61,6 +61,18 @@ foreach ($language in 'de', 'en') {
             hSaves = 'SPIELSTÄNDE'; sNew = '+ Neuer Spielstand'; sFolder = 'Ordner öffnen'
             slotSaid = '{0}  ·  {1:0.0} %  ·  {2:dd.MM.}'; slotNone = 'noch nichts gespeichert'; slotNoFolder = 'Ordner noch unbekannt'
             slotAuto = 'Automatisch gespeichert'; slotManual = 'Von Hand gespeichert'; slotFrom = '{0} am {1}'
+            hStartup = 'SPIELSTART'; skipIntro = 'Intro überspringen'; skipIntroTag = 'Die Filme vor dem Hauptmenü werden übersprungen ({0}=1).'
+            skipPrologue = 'Prolog überspringen'
+            skipPrologueTag = 'Ohne Spielstand oder mit dem neuesten noch im Prolog kommt vor dem Start der Spielstand nach dem Prolog ({0:0.0} %) als neuer Platz dazu. Nichts wird überschrieben oder gelöscht.'
+            noPrologueSave = 'Kein Prolog-Spielstand im Paket'
+            noNudity = 'Keine Nacktheit'; noNudityTag = 'Der Trainer zieht deine Figur nicht aus und wieder an, wenn sie nichts mehr trägt ({0}=1). Andere Figuren und Zwischensequenzen bleiben, wie das Spiel sie zeigt. Auch im Spiel unter F1 > Anzeige > Inhalt.'
+            prologueCopied = 'Prolog übersprungen: Der Spielstand nach dem Prolog ({1}, {2:0.0} %) ist als {0} dazugekommen; im Spiel unter Laden wählen.'
+            prologuePast = 'Prolog: Der neueste Spielstand steht bei {0:0.0} %, nach dem Prolog ({1:0.0} %); nichts geändert.'
+            prologueThere = 'Prolog: Der Spielstand nach dem Prolog ist schon da ({0}); nichts geändert.'
+            prologueNoSlot = 'Prolog nicht übersprungen: Alle Spielstand-Plätze sind belegt, und keiner wird überschrieben. Das Spiel startet ohne ihn.'
+            prologueNoPlace = 'Prolog nicht übersprungen: Für dieses Spielstand-Profil gibt es noch keinen Spielstand-Ordner (das Spiel legt ihn beim ersten Start an). Das Spiel startet ohne ihn.'
+            prologueFailed = 'Prolog nicht übersprungen: {0}. Kein Spielstand wurde geändert; das Spiel startet ohne ihn.'
+            prologueNoTemplate = 'Prolog nicht übersprungen: Im Paket liegt kein Spielstand nach dem Prolog (saves-template\after-prologue). Das Spiel startet ohne ihn.'
             progressNone = 'In diesem Spielstand ist noch nichts gespeichert: Das Spiel beginnt von vorn.'
             progressNoFolder = 'Wo dieser Fork seinen Spielstand ablegt, weiß der Launcher erst nach der ersten Sitzung mit ihm.'
             progressTip = 'Aus dem Kopf der neuesten Speicherdatei dieses Spielstands gelesen (nur gelesen, nie geschrieben).'
@@ -156,6 +168,18 @@ foreach ($language in 'de', 'en') {
             hSaves = 'SAVES'; sNew = '+ New save'; sFolder = 'Open folder'
             slotSaid = '{0}  ·  {1:0.0}%  ·  {2:MMM d}'; slotNone = 'nothing saved yet'; slotNoFolder = 'folder not known yet'
             slotAuto = 'Saved automatically'; slotManual = 'Saved by hand'; slotFrom = '{0} on {1}'
+            hStartup = 'GAME START'; skipIntro = 'Skip intro'; skipIntroTag = 'The films before the main menu are skipped ({0}=1).'
+            skipPrologue = 'Skip prologue'
+            skipPrologueTag = 'With no save, or the newest still in the prologue, the save after the prologue ({0:0.0} %) is added as a new slot before the start. Nothing is overwritten or deleted.'
+            noPrologueSave = 'No prologue save in the package'
+            noNudity = 'No nudity'; noNudityTag = 'The trainer does not undress your character, and dresses them again when they wear nothing ({0}=1). Other characters and cutscenes stay as the game shows them. Also in the game under F1 > Display > Content.'
+            prologueCopied = 'Prologue skipped: the save after the prologue ({1}, {2:0.0} %) was added as {0}; choose it under Load in the game.'
+            prologuePast = 'Prologue: the newest save is at {0:0.0} %, past the prologue ({1:0.0} %); nothing changed.'
+            prologueThere = 'Prologue: the save after the prologue is there already ({0}); nothing changed.'
+            prologueNoSlot = 'Prologue not skipped: every save slot is taken, and none is overwritten. The game starts without it.'
+            prologueNoPlace = 'Prologue not skipped: this save profile has no save folder yet (the game makes it at its first start). The game starts without it.'
+            prologueFailed = 'Prologue not skipped: {0}. No save was changed; the game starts without it.'
+            prologueNoTemplate = 'Prologue not skipped: the package holds no save after the prologue (saves-template\after-prologue). The game starts without it.'
             progressNone = 'Nothing is saved in this save yet: the game begins anew.'
             progressNoFolder = 'Where this fork keeps its save, the launcher knows only after a first session with it.'
             progressTip = 'Read from the header of this save''s newest save file (only read, never written).'
@@ -1483,6 +1507,9 @@ function Read-SaveHeader($file) {
 # at on the way down, and of each slot only the file of its newest version.
 function Get-SaveSlots($data) {
     $slots = @()
+    # (A save folder deep under %LOCALAPPDATA% has slot files beyond 260 signs: read by the long
+    # form, Get-LongPath; each slot's `file` is said in the usual form.)
+    $data = Get-LongPath "$data"
     if (-not "$data" -or -not [IO.Directory]::Exists("$data")) { return $slots }
     foreach ($title in @(Get-SaveTitles $data)) {
         $saves = [IO.Path]::Combine("$data", $title, 'saves')
@@ -1495,7 +1522,7 @@ function Get-SaveSlots($data) {
                         $file = [IO.Path]::Combine($at, $box, $v, '0')
                         if (-not [IO.File]::Exists($file)) { continue }
                         $head = Read-SaveHeader $file
-                        if ($head) { $head.slot = [int]$box.Substring(4, 4); if ($head.slot -eq 15) { $head.auto = $true }; $slots += $head }
+                        if ($head) { $head.slot = [int]$box.Substring(4, 4); if ($head.slot -eq 15) { $head.auto = $true }; $head.file = Get-ShortPath $head.file; $slots += $head }
                         break
                     }
                 }
@@ -1516,6 +1543,227 @@ function Format-Slot($slot) {
     $title = if ("$($slot.title)") { "$($slot.title)" } else { '?' }
     $pct = if ($null -ne $slot.progress) { [double]$slot.progress } else { 0.0 }
     T 'slotSaid' @($title, $pct, $slot.when)
+}
+# ---- Skipping the prologue: the package's save after it, put in as a new slot ----
+# A package may hold the save after the game's prologue in saves-template\after-prologue (laid out
+# as a data folder is, <title>\saves\<user>\<configuration>\SARC00NN~..., or only its container).
+# With "Skip prologue" on, a start puts it in as a slot of its own where the save profile in use has
+# no save, or its newest save is still in the prologue (a completion below the template's). A slot
+# that is there is never written, renamed or removed; where every slot is taken nothing is done.
+# The same as the Linux launcher does (saves.rs, skip_prologue).
+# The folder name the runtime gives the container `$name`: the name, `~`, and the 64-bit FNV-1a
+# hash of the name in 16 small hex signs (SARC0000~f3a9b4e1a0576c96).
+function Get-ContainerFolder([string]$name) {
+    $h = [Numerics.BigInteger]::Parse('14695981039346656037', $inv); $prime = [Numerics.BigInteger]1099511628211; $mod = [Numerics.BigInteger]::Pow(2, 64)
+    foreach ($b in [Text.Encoding]::UTF8.GetBytes($name)) {
+        # (The xor touches the lowest byte alone.)
+        $low = [int][Numerics.BigInteger]::Remainder($h, 256)
+        $h = [Numerics.BigInteger]::Remainder((($h - $low + ($low -bxor $b)) * $prime), $mod)
+    }
+    "$name~" + $h.ToString('x', $inv).TrimStart('0').PadLeft(16, '0')
+}
+# A path in the form Windows takes beyond 260 signs (\\?\C:\..., \\?\UNC\server\share\...), and
+# back. A package unpacked deep in a downloads folder, and the saves under %LOCALAPPDATA%, reach
+# that with a slot's folders in them. The path must be whole (it is not put right in that form).
+function Get-LongPath([string]$path) {
+    if (-not $path) { return '' }
+    $p = $path.Replace('/', '\')
+    if ($p.StartsWith('\\?\')) { return $p }
+    if ($p.StartsWith('\\')) { return '\\?\UNC\' + $p.Substring(2) }
+    if ($p -match '^[A-Za-z]:\\') { return '\\?\' + $p }
+    $p
+}
+function Get-ShortPath([string]$path) {
+    if ($path.StartsWith('\\?\UNC\')) { return '\\' + $path.Substring(8) }
+    if ($path.StartsWith('\\?\')) { return $path.Substring(4) }
+    $path
+}
+# The slot number of a container's folder (SARC00NN~...), -1 for none.
+function Get-SlotNumber([string]$folder) { if ($folder -match '^SARC(\d{4})~') { [int]$matches[1] } else { -1 } }
+# The save after the prologue in the folder `$dir`: of the slot containers found in it (eight
+# levels deep at most) the newest whose newest version has its manifest and a file 0 with a header.
+# `rel` is the way from `$dir` to the folder holding it where that is three levels or more (laid out
+# as a data folder), else ''. Nothing is written.
+function Find-PrologueTemplate($dir) {
+    $best = $null
+    # (Its folders may lie beyond 260 signs: everything below is read by the long form.)
+    $dir = Get-LongPath "$dir"
+    if (-not "$dir" -or -not [IO.Directory]::Exists("$dir")) { return $null }
+    $todo = New-Object Collections.Generic.Stack[object]; $todo.Push(@("$dir", 0))
+    while ($todo.Count) {
+        $d, $depth = $todo.Pop()
+        foreach ($n in @(Get-SubNames $d | Sort-Object)) {
+            $p = [IO.Path]::Combine($d, $n)
+            if ((Get-SlotNumber $n) -ge 0) {
+                $v = @(Get-SubNames $p | Where-Object { $_ -match '^v[1-9][0-9]{0,8}$' } | Sort-Object { [long]$_.Substring(1) } -Descending) | Select-Object -First 1
+                if (-not $v) { continue }
+                $version = [IO.Path]::Combine($p, $v)
+                if (-not [IO.File]::Exists([IO.Path]::Combine($version, 'manifest'))) { continue }
+                $head = Read-SaveHeader ([IO.Path]::Combine($version, '0'))
+                if (-not $head) { continue }
+                $rel = if ($d.Length -gt "$dir".Length) { $d.Substring("$dir".TrimEnd('\').Length + 1) } else { '' }
+                if (@($rel -split '\\' | Where-Object { $_ }).Count -lt 3) { $rel = '' }
+                $when = if ($head.when) { $head.when } else { [datetime]::MinValue }
+                if (-not $best -or $when -gt $best.when) {
+                    $best = @{ rel = $rel; version = $version; container = $n; slot = (Get-SlotNumber $n); title = $head.title; when = $when; progress = $(if ($null -ne $head.progress) { [double]$head.progress } else { 0.0 }) }
+                }
+            } elseif ($depth -lt 8) { $todo.Push(@($p, ($depth + 1))) }
+        }
+    }
+    $best
+}
+# Where a package's template is looked for: saves-template\after-prologue beside the launcher (its
+# folder and the one above, the package's), then beside the runtime's program (its folder and the
+# one above). The first found is taken.
+function Get-PrologueTemplate {
+    $places = @("$PSScriptRoot", "$(if ("$PSScriptRoot") { Split-Path "$PSScriptRoot" })", "$($script:root)", "$(if ("$($script:root)") { Split-Path "$($script:root)" })") | Where-Object { $_ } | Select-Object -Unique
+    foreach ($place in $places) {
+        $t = Find-PrologueTemplate ([IO.Path]::Combine($place, 'saves-template', 'after-prologue'))
+        if ($t) { return $t }
+    }
+    $null
+}
+# Before a start, in the data folder `$data` of the save profile in use, with the template `$t`:
+#   past     the newest save is at or past the template's completion (`percent`): nothing done;
+#   there    a slot holds the template already, put in at an earlier start (`name`): nothing done;
+#   copied   the template is in as the new slot `name` (`path`);
+#   noSlot   every slot the player saves in is taken: nothing done;
+#   noPlace  no folder for the saves is known yet: nothing done;
+#   failed   it could not be put in (`why`); nothing that was there is changed.
+function Add-PrologueSave($data, $t) {
+    # (Read and written by the long form: Get-LongPath.)
+    $data = Get-LongPath "$data"
+    $slots = @(Get-SaveSlots $data)
+    if ($slots.Count) {
+        $newest = $slots[0]; $pct = if ($null -ne $newest.progress) { [double]$newest.progress } else { 0.0 }
+        if ($pct -ge $t.progress) { return @{ state = 'past'; percent = $pct } }
+    }
+    # (Put in before and not played on since: not a second time. Its own time stays the template's,
+    # so a newer save in the prologue would otherwise bring it in at every start.)
+    foreach ($s in $slots) {
+        $when = if ($s.when) { $s.when } else { [datetime]::MinValue }
+        if ("$($s.title)" -eq "$($t.title)" -and $when -eq $t.when -and [math]::Abs([double]$s.progress - $t.progress) -lt 0.0001) { return @{ state = 'there'; name = ('SARC{0:0000}' -f $s.slot) } }
+    }
+    if (-not "$data" -or -not [IO.Directory]::Exists("$data")) { return @{ state = 'noPlace' } }
+    # (Where the slots go: as the template is laid out, else beside the profile's own slots.)
+    $conf = ''
+    if ($t.rel) { $conf = [IO.Path]::Combine("$data", $t.rel) }
+    else {
+        foreach ($title in @(Get-SaveTitles $data)) {
+            $saves = [IO.Path]::Combine("$data", $title, 'saves')
+            foreach ($user in @(Get-SubNames $saves | Where-Object { $_ -match '^[0-9A-Fa-f]{16}$' } | Sort-Object)) {
+                $c = @(Get-SubNames ([IO.Path]::Combine($saves, $user)) | Where-Object { $_ -notlike '*.gone' } | Sort-Object) | Select-Object -First 1
+                if ($c -and -not $conf) { $conf = [IO.Path]::Combine($saves, $user, $c) }
+            }
+        }
+        if (-not $conf) { return @{ state = 'noPlace' } }
+    }
+    $used = @(Get-SubNames $conf | ForEach-Object { Get-SlotNumber $_ } | Where-Object { $_ -ge 0 })
+    # (The template's own slot where it is free; else the first free one of those the player saves
+    # in, never the game's own automatic one, 15, taken for another.)
+    $own = [math]::Max(0, [int]$t.slot)
+    $n = @(@($(if ($own -ne 15) { $own })) + @(0..14) | Where-Object { $used -notcontains $_ }) | Select-Object -First 1
+    if ($null -eq $n) { return @{ state = 'noSlot' } }
+    $name = 'SARC{0:0000}' -f $n
+    try { $path = Copy-PrologueSlot $conf $t $n $own } catch { return @{ state = 'failed'; why = $_.Exception.Message } }
+    @{ state = 'copied'; name = $name; path = (Get-ShortPath $path) }
+}
+# The template's newest version written as slot `$n` (SARC00NN, v1) into the configuration's folder
+# `$conf`: its files copied, the manifest's name (and display name, where it was the name) made
+# the new one, and the slot number in the header's 0x15c where the template has its own there.
+# Made in a folder of its own first (no `~` in its name: the runtime takes only such folders for
+# containers) and then renamed into place, so the game never sees half of it.
+function Copy-PrologueSlot($conf, $t, [int]$n, [int]$own) {
+    $name = 'SARC{0:0000}' -f $n
+    $to = [IO.Path]::Combine("$conf", (Get-ContainerFolder $name))
+    if ([IO.Directory]::Exists($to) -or [IO.File]::Exists($to)) { throw "$name is taken" }
+    [void][IO.Directory]::CreateDirectory("$conf")
+    $stage = [IO.Path]::Combine("$conf", ".launcher-$name-$PID")
+    if ([IO.Directory]::Exists($stage)) { [IO.Directory]::Delete($stage, $true) }
+    $v1 = [IO.Path]::Combine($stage, 'v1')
+    try {
+        [void][IO.Directory]::CreateDirectory($v1)
+        foreach ($f in [IO.Directory]::GetFiles($t.version)) { [IO.File]::Copy($f, [IO.Path]::Combine($v1, [IO.Path]::GetFileName($f))) }
+        $m = [IO.File]::ReadAllBytes([IO.Path]::Combine($v1, 'manifest'))
+        $names = New-Object Collections.Generic.List[string]; $at = 0
+        while ($at + 4 -le $m.Length) {
+            $len = [BitConverter]::ToUInt32($m, $at)
+            if ($at + 4 + $len -gt $m.Length) { throw 'the manifest of the template cannot be read' }
+            $names.Add([Text.Encoding]::UTF8.GetString($m, $at + 4, [int]$len)); $at += 4 + [int]$len
+        }
+        if ($names.Count -lt 2) { throw 'the manifest of the template cannot be read' }
+        $old = $names[0]; $names[0] = $name
+        if ($names[1] -eq $old) { $names[1] = $name }
+        $out = New-Object IO.MemoryStream
+        foreach ($s in $names) { $b = [Text.Encoding]::UTF8.GetBytes($s); $out.Write([BitConverter]::GetBytes([uint32]$b.Length), 0, 4); $out.Write($b, 0, $b.Length) }
+        [IO.File]::WriteAllBytes([IO.Path]::Combine($v1, 'manifest'), $out.ToArray())
+        # (The header's slot number, where the template's is its own slot's.)
+        $file = [IO.Path]::Combine($v1, '0')
+        $b = [IO.File]::ReadAllBytes($file)
+        if ($n -ne $own -and $b.Length -ge 0x160 -and [BitConverter]::ToUInt32($b, 0x15c) -eq $own) {
+            [Array]::Copy([BitConverter]::GetBytes([uint32]$n), 0, $b, 0x15c, 4)
+            [IO.File]::WriteAllBytes($file, $b)
+        }
+        if ([IO.Directory]::Exists($to)) { throw "$name is taken" }
+        [IO.Directory]::Move($stage, $to)
+    } catch {
+        if ([IO.Directory]::Exists($stage)) { try { [IO.Directory]::Delete($stage, $true) } catch { } }
+        throw
+    }
+    $to
+}
+# At a start with "Skip prologue" on: the template put in where it is wanted (Add-PrologueSave),
+# and what was done said in one line. Whatever comes of it, the start goes on.
+function Invoke-SkipPrologue {
+    try {
+        $t = Get-PrologueTemplate
+        if (-not $t) { Say (T 'prologueNoTemplate'); return }
+        $data = Get-ForkData
+        $r = Add-PrologueSave $data $t
+        switch ($r.state) {
+            'past' { Say (T 'prologuePast' @($r.percent, $t.progress)) }
+            'there' { Say (T 'prologueThere' @($r.name)) }
+            'copied' { Say (T 'prologueCopied' @($r.name, $t.title, $t.progress)) }
+            'noSlot' { Say (T 'prologueNoSlot') }
+            'noPlace' { Say (T 'prologueNoPlace') }
+            default { Say (T 'prologueFailed' @($r.why)) }
+        }
+    } catch { try { Say (T 'prologueFailed' @($_.Exception.Message)) } catch { } }
+}
+# The settings' part "Game start": "Skip intro" (offered where the program has the switch, or none
+# is chosen yet; named by the name the program reads it by) and "Skip prologue" (offered where the
+# package has the save after the prologue; greyed out with that said where it has none). The
+# template is looked for again at most every ten seconds, and whenever the runtime is another.
+$script:prologueSeen = @{ key = $null; at = [datetime]::MinValue; t = $null }
+function Show-Startup {
+    if (-not $ui.SkipIntro -or -not $ui.SkipPrologue) { return }
+    $ui.HStartup.Text = T 'hStartup'
+    $named = if ($script:victory) { Get-SwitchName 'VICTORY_SKIP_INTRO' } elseif ($script:edition) { 'PALMLINE_SKIP_INTRO' } else { 'VICTORY_SKIP_INTRO' }
+    $can = (-not $script:victory) -or [bool]$script:knows.VICTORY_SKIP_INTRO
+    $ui.SkipIntro.Content = T 'skipIntro'; $ui.SkipIntro.Tag = T 'skipIntroTag' @($named)
+    $ui.SkipIntro.IsChecked = [bool]$config.skipIntro; $ui.SkipIntro.IsEnabled = $can; $ui.SkipIntro.Opacity = $(if ($can) { 1 } else { 0.5 })
+    $ui.SkipIntro.ToolTip = $(if ($can) { $null } else { T 'noSwitch' })
+    # (No nudity: offered where no runtime is chosen yet or the one chosen reads the switch.)
+    if ($ui.NoNudity) {
+        $nudeCan = (-not $script:victory) -or (Test-KinHas 'VICTORY_NO_NUDITY')
+        $nudeNamed = if ($script:kin) { Get-KinName 'VICTORY_NO_NUDITY' } else { 'PALMLINE_NO_NUDITY' }
+        $ui.NoNudity.Content = T 'noNudity'; $ui.NoNudity.Tag = T 'noNudityTag' @($nudeNamed)
+        $ui.NoNudity.IsChecked = [bool]$config.noNudity; $ui.NoNudity.IsEnabled = $nudeCan; $ui.NoNudity.Opacity = $(if ($nudeCan) { 1 } else { 0.5 })
+        $ui.NoNudity.ToolTip = $(if ($nudeCan) { $null } else { T 'noSwitch' })
+    }
+    $key = "$PSScriptRoot|$($script:root)"
+    if ($script:prologueSeen.key -ne $key -or ((Get-Date) - $script:prologueSeen.at).TotalSeconds -gt 10) {
+        $script:prologueSeen = @{ key = $key; at = (Get-Date); t = $(try { Get-PrologueTemplate } catch { $null }) }
+    }
+    $t = $script:prologueSeen.t
+    $ui.SkipPrologue.Content = T 'skipPrologue'
+    if ($t) {
+        $ui.SkipPrologue.Tag = T 'skipPrologueTag' @($t.progress); $ui.SkipPrologue.IsEnabled = $true; $ui.SkipPrologue.Opacity = 1
+        $ui.SkipPrologue.IsChecked = [bool]$config.skipPrologue
+    } else {
+        $ui.SkipPrologue.Tag = T 'noPrologueSave'; $ui.SkipPrologue.IsEnabled = $false; $ui.SkipPrologue.Opacity = 0.5
+        $ui.SkipPrologue.IsChecked = $false
+    }
 }
 # The first tab's list of saves (its part "Play"): the fork's own and each one the launcher keeps,
 # each with its newest slot. Choosing one does what its chip did (Use-Save): it is the save the

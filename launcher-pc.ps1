@@ -611,7 +611,11 @@ function Show-Pc {
     & $say (T $a.why)
     if ($pc.speed) { & $say (T 'adviceFps' @($a.scenes, $a.world)) 13.5 1 $null 4 -Bold; & $say (T 'adviceFpsNote') 11.5 0.7 }
     if ($a.rayTracing) { & $say (T 'adviceRtCost') 12 0.85 }
-    if ((Test-Row 'dlss') -or (Test-Row 'frameGen')) { & $say (T 'adviceDlss') 12 1 '#9df0c0' }
+    if (-not $script:edition -and ((Test-Row 'dlss') -or (Test-Row 'frameGen'))) { & $say (T 'adviceDlss') 12 1 '#9df0c0' }
+    # (The Palmline Launcher's own advice on upscalers and frame generation, by the card: launcher-edition.ps1.)
+    if ($script:edition -and (Get-Command Get-PcUpscaleAdvice -ErrorAction SilentlyContinue)) {
+        foreach ($l in @(Get-PcUpscaleAdvice $pc)) { & $say $l.text 12 $(if ($l.colour) { 1 } else { 0.85 }) $l.colour 6 }
+    }
     if ($script:victory -and -not $script:ours) { & $say (T 'adviceOther') 12 1 '#ffd166' }
     # (Resizable BAR off, or not known: that it is needed and for what, then how it is turned on.)
     for ($i = 0; $i -lt @($bar.need).Count; $i++) { & $say $bar.need[$i] 12 1 '#ffd166' $(if ($i + 1 -lt @($bar.need).Count) { 4 } else { 8 }) }
