@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# Pictures of every tab, German and English, from the built AppImage (or another program given),
+# with a data folder of sample content of its own: a stand-in game folder and fork (a few bytes
+# that look like a Windows program and name the switches), saves of several shapes, a history.
+# Nothing of the real data folder is read or written, and nothing is started.
+#   tests/shots.sh <AppImage or victory-launcher> <folder for the pictures>
+set -u
+prog=$(realpath "$1"); out=$(realpath -m "$2")
+mkdir -p "$out"
+w=$(mktemp -d)
+trap 'rm -rf "$w"' EXIT
+export XDG_DATA_HOME="$w/share" APPIMAGE_EXTRACT_AND_RUN=1
+d="$XDG_DATA_HOME/victory-launcher"
+mkdir -p "$d"
+make_pe() {
+  local f=$1; shift
+  { printf 'MZ'; head -c 58 /dev/zero; printf '\x40\x00\x00\x00PE\x00\x00\x64\x86'; head -c 200 /dev/zero
+    for s in "$@"; do printf '%s\0' "$s"; done; } >"$f"
+}
+game="$w/Games/Example Game"; fork="$d/forks/owner-VIctory-Example-release"
+mkdir -p "$game" "$fork"
+printf 'MZ' >"$game/game_scarlett_master.exe"
+printf '<Game><Identity Name="Example.Game" Version="1.0.2.1"/><ShellVisuals DefaultDisplayName="Example Game"/><TitleId>1A2B3C4D</TitleId><ExecutableList><Executable Name="game_scarlett_master.exe"/></ExecutableList></Game>' >"$game/MicrosoftGame.config"
+make_pe "$fork/victory.exe" VICTORY_OUTPUT VICTORY_RENDER_SCALE VICTORY_UPSCALER VICTORY_FRAME_INTERVAL_MS VICTORY_WINDOW_MAX VICTORY_PANEL \
+  VICTORY_AMBIENT VICTORY_AMBIENT_AIR VICTORY_BVH_BUILDER VICTORY_SKIP_INTRO VICTORY_DATA_DIR VICTORY_CACHE_DIR NAME=VALUE d3dcompiler_47
+# (A start script of the kind some forks have, with a setting that cannot be worked out here.)
+mkdir -p "$fork/scripts"
+cat >"$fork/scripts/play.ps1" <<'EOF'
+param([Parameter(Mandatory)][string]$Exe, [switch]$Safe, [switch]$RayTracing, [switch]$Prepare, [hashtable]$More = @{})
+$cores = [Environment]::ProcessorCount
+$settings = @{
+    VICTORY_PANEL = '1'; VICTORY_AMBIENT = '0.8'
+    VICTORY_TEXTURE_NO_WAIT = '1'
+}
+if ($Safe) { $settings.VICTORY_UNDER_WIDE = '0' } else { $settings.VICTORY_THIN = '1' }
+if ($RayTracing) { $settings.VICTORY_BVH_BUILDER = '1' }
+if ($cores -ge 16) { $settings.VICTORY_LAND_THREADS = '6' }
+if ($env:EXAMPLE_TUNING) { $settings.VICTORY_EXAMPLE = $env:EXAMPLE_TUNING }
+foreach ($k in $More.Keys) { $settings[$k] = $More[$k] }
+if ($Prepare) { & $victory shaders (Split-Path -Parent $Exe) }
+& $victory run $Exe --execute
+EOF
+# (What an earlier setup did, for the picture of "What the setup did".)
+mkdir -p "$d/setup" "$d/tools/protons/GE-Proton11-16-x86_64"
+printf '%s\n' "2026-12-01 20:10:02 added $d/tools/protons/GE-Proton11-16-x86_64" \
+  "2026-12-01 20:11:40 system max-map revert: rm /etc/sysctl.d/80-victory-launcher.conf" \
+  "2026-12-01 20:11:40 system max-map revert: sysctl -w vm.max_map_count=65530" >"$d/setup/setup.log"
+cat >"$d/launcher.json" <<EOF
+{
+  "exe": "$game/game_scarlett_master.exe",
+  "runtime": "$fork",
+  "profile": "x4k",
+  "save": "Save 1",
+  "forks": {
+    "owner/VIctory-Example": { "name": "VIctory-Example", "repo": "owner/VIctory-Example", "dir": "$fork", "release": "v2026.11.30.03", "samples": 1260, "mean": 23.4, "seconds": 8880 },
+    "owner/Other-Fork": { "name": "Other-Fork", "repo": "owner/Other-Fork" }
+  }
+}
+EOF
+u=0009000000000001; c="Slot~0123456789ABCDEF/v1"
+for p in "Save 1/1A2B3C4D/saves/$u/default/$c" "From Windows/From Windows/1A2B3C4D/saves/$u/default/$c" "Old copy/$u/default/$c"; do
+  mkdir -p "$d/saves/$p"; printf 'save' >"$d/saves/$p/0"
+done
+# (A save slot as the game writes its header: "ASAV", the time, the mission, the story's percent.)
+le32() { local h; h=$(printf '%08x' "$1"); printf '%b' "\\x${h:6:2}\\x${h:4:2}\\x${h:2:2}\\x${h:0:2}"; }
+slot() { # file, title, Unix time, percent as the f32's hex, autosave (15) or not (0)
+  local t; t=$(printf '%s' "$2" | iconv -f UTF-8 -t UTF-16LE | od -An -v -tx1 | tr -s ' \n' ' ')
+  mkdir -p "$(dirname "$1")"
+  { printf 'ASAV'; head -c 28 /dev/zero; le32 "$3"; head -c 4 /dev/zero
+    for b in $t; do printf '%b' "\\x$b"; done; head -c $((0x130 - ${#2} * 2)) /dev/zero
+    le32 "$4"; le32 "$5"; head -c 64 /dev/zero; } >"$1"
+}
+slot "$d/saves/Save 1/1A2B3C4D/saves/$u/default/SARC0015~0123456789ABCDEF/v3/0" "Company Cars" 1764158400 $((0x428C999A)) 15
+slot "$d/saves/Save 1/1A2B3C4D/saves/$u/default/SARC0001~0123456789ABCDEF/v1/0" "Pier Pressure" 1763900000 $((0x42200000)) 0
+mkdir -p "$d/prefixes/owner-VIctory-Example/umu/drive_c/users/steamuser/AppData/Local/victory/data/1A2B3C4D/saves/$u/default/$c"
+printf 'save' >"$d/prefixes/owner-VIctory-Example/umu/drive_c/users/steamuser/AppData/Local/victory/data/1A2B3C4D/saves/$u/default/$c/0"
+cat >"$d/history.json" <<'EOF'
+[
+  { "at": "2026-11-30 18:02:11", "kind": "fork", "key": "hForkAdd", "values": ["owner/VIctory-Example"] },
+  { "at": "2026-11-30 18:04:40", "kind": "fork", "key": "hInstalled", "values": ["VIctory-Example", "v2026.11.30.03", "3f5c…"] },
+  { "at": "2026-11-30 19:41:05", "kind": "session", "key": "histSession", "values": ["VIctory-Example", "5520", "23.9", "5400", "0", "", "24.1", "17.2", "11.0", "1A2B3C4D", "Save 1", "24.6", "owner/VIctory-Example"] },
+  { "at": "2026-11-30 21:10:33", "kind": "session", "key": "histSession", "values": ["VIctory-Example", "3360", "22.6", "3300", "5", "causeCompiler", "22.9", "15.8", "9.4", "1A2B3C4D", "Save 1", "23.1", "owner/VIctory-Example"] },
+  { "at": "2026-12-01 09:12:00", "kind": "save", "key": "hSaveFix", "values": ["Save 1", "inner/1A2B3C4D → 1A2B3C4D"] }
+]
+EOF
+n=0
+# (SHOTS_LANGS="de" or "en" takes the pictures of one language only.)
+for lang in ${SHOTS_LANGS:-de en}; do
+  for tab in guide play forks saves pc history; do
+    extra=""
+    [ "$tab" = play ] && extra=",check=1"
+    [ "$tab" = forks ] && extra=",pick=owner/VIctory-Example"
+    [ "$tab" = saves ] && extra=",save=From Windows"
+    if timeout 90 "$prog" --shot "$out/$tab.$lang.png" --poke "tab=$tab,language=$lang$extra" >/dev/null 2>"$w/err.txt"; then
+      n=$((n + 1)); echo "  $tab.$lang.png"
+    else
+      echo "  $tab.$lang.png: no picture ($(tail -n 3 "$w/err.txt" | tr '\n' ' '))"
+    fi
+  done
+  # The parts of PLAY.
+  for sub in picture settings controls preparation advanced; do
+    if timeout 90 "$prog" --shot "$out/play-$sub.$lang.png" --poke "tab=play,language=$lang,sub=$sub,check=1" >/dev/null 2>"$w/err.txt"; then
+      n=$((n + 1)); echo "  play-$sub.$lang.png"
+    else
+      echo "  play-$sub.$lang.png: no picture ($(tail -n 3 "$w/err.txt" | tr '\n' ' '))"
+    fi
+  done
+  # The dialogs: the setup's plan, what the setup did, the scripts' list, the question before a
+  # start without d3dcompiler_47.dll, and the choice of two cards (with example cards).
+  # The bindings of CONTROLS: a changed one, the controller in both signs, the capture, a clash.
+  for shot in "setup:setup=open" "setup-ticked:setup=ticked" "setup-undo:setup=undo" "scripts:scripts=open" "d3dc:ask=d3dc" "cards:sub=preparation,cards=sample" \
+              "controls-changed:sub=controls,bind=jump:G" "controls-ps:sub=controls,ctlview=ps,bind=rt:lb" "controls-xbox:sub=controls,ctlview=xbox" \
+              "controls-capture:sub=controls,capture=jump" "controls-clash:sub=controls,clash=jump:W" "controls-clash-pad:sub=controls,ctlview=xbox,clash=a:rb"; do
+    name=${shot%%:*}
+    if timeout 90 "$prog" --shot "$out/$name.$lang.png" --poke "tab=play,language=$lang,${shot#*:}" >/dev/null 2>"$w/err.txt"; then
+      n=$((n + 1)); echo "  $name.$lang.png"
+    else
+      echo "  $name.$lang.png: no picture ($(tail -n 3 "$w/err.txt" | tr '\n' ' '))"
+    fi
+  done
+  # SETTINGS with a save after the prologue beside the fork's program ("Skip prologue" can be chosen).
+  tp="$fork/saves-template/after-prologue/7952987A/saves/$u/00000000-0000-0000-0000-00007952987a/SARC0000~f3a9b4e1a0576c96/v1"
+  slot "$tp/0" "Prologue end" 1764000000 $((0x40600000)) 0
+  printf 'data' >"$tp/1"
+  { for s in SARC0000 SARC0000 "Save Game Data" "Save Game Header"; do le32 "${#s}"; printf '%s' "$s"; done; } >"$tp/manifest"
+  if timeout 90 "$prog" --shot "$out/settings-prologue.$lang.png" --poke "tab=play,language=$lang,sub=settings,check=1" >/dev/null 2>"$w/err.txt"; then
+    n=$((n + 1)); echo "  settings-prologue.$lang.png"
+  else
+    echo "  settings-prologue.$lang.png: no picture ($(tail -n 3 "$w/err.txt" | tr '\n' ' '))"
+  fi
+  rm -rf "$fork/saves-template"
+  # The MODS tab and the PortWatch lists: a stand-in Palmline package with a mods folder of its own
+  # (a data folder of its own too; the list is read from the folder, nothing is started).
+  pk="$w/Palmline-Example"; m="$pk/mods"
+  mkdir -p "$pk/bin" "$m/hello/src" "$m/closed-tool" "$m/.disabled/old-one"
+  make_pe "$pk/bin/palmline.exe" PALMLINE_PANEL
+  printf '[mod]\nid = "hello"\nname = "Hello"\nversion = "1.0.0"\nauthors = ["Example"]\nlicense = "MIT"\nsource = "https://example.org/hello"\nkind = "sdk"\nentry = "hello.dll"\nabi = 1\n[actions]\nwave = "Wave"\n' >"$m/hello/mod.toml"
+  printf 'print("hello")\n' >"$m/hello/src/hello.lua"; printf 'MZ' >"$m/hello/hello.dll"
+  printf '[mod]\nid = "closed-tool"\nname = "Closed tool"\nversion = "0.3.0"\nlicense = "Proprietary"\nkind = "native"\nentry = "tool.dll"\nabi = 1\n' >"$m/closed-tool/mod.toml"
+  printf 'MZ' >"$m/closed-tool/tool.dll"
+  printf '[mod]\nid = "old-one"\nname = "Old one"\nversion = "0.1.0"\nkind = "script"\nentry = "a.lua"\nabi = 1\n' >"$m/.disabled/old-one/mod.toml"
+  printf 'MZ-overlay' >"$m/fps-overlay.dll"
+  printf '[[quarantined]]\nid = "crashy"\nsha256 = "00"\nreason = "crashed twice"\n' >"$m/quarantine.toml"
+  mkdir -p "$m/crashy"; printf '[mod]\nid = "crashy"\nname = "Crashy"\nversion = "2.0.0"\nkind = "script"\nentry = "c.lua"\nabi = 1\n' >"$m/crashy/mod.toml"
+  d2="$w/share2/victory-launcher"; mkdir -p "$d2"
+  printf '{ "runtime": "%s", "profile": "x4k" }\n' "$pk" >"$d2/launcher.json"
+  for shot in "mods:tab=mods" "mods-keys:tab=mods,mods=keys" "lab:tab=forks,lab=sample"; do
+    name=${shot%%:*}
+    if XDG_DATA_HOME="$w/share2" timeout 90 "$prog" --shot "$out/$name.$lang.png" --poke "language=$lang,${shot#*:}" >/dev/null 2>"$w/err.txt"; then
+      n=$((n + 1)); echo "  $name.$lang.png"
+    else
+      echo "  $name.$lang.png: no picture ($(tail -n 3 "$w/err.txt" | tr '\n' ' '))"
+    fi
+  done
+done
+echo "$n pictures in $out"

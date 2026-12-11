@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=VIctory Launcher
+Comment=Prepares and starts a VIctory fork or Palmline under Proton
+Comment[de]=Startet einen VIctory-Fork unter Proton
+Exec=victory-launcher
+Icon=victory-launcher
+Categories=Game;
+Terminal=false
+StartupWMClass=victory-launcher

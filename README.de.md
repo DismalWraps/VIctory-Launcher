@@ -126,6 +126,7 @@ Den Launcher gibt es auch für **Linux**: eine Datei, ein AppImage (`VIctory-Lau
 - Vor einem Start prüft er, was fehlt (der Vulkan-Treiber, vkd3d-proton, `d3dcompiler_47.dll`, die Grenze offener Dateien, `vm.max_map_count`, der Spielordner, der Aufbau des Spielstand-Ordners), und sagt, was zu tun ist. Für einen Start installiert er nichts und ändert keine Einstellung des Systems.
 - **Umgebung einrichten** listet, was dieser PC und der Fork brauchen, als Schritte mit den genauen Befehlen, Downloads (mit SHA-256), wohin sie schreiben, ob sie root brauchen und wie man sie rückgängig macht. Nichts läuft ohne dein Häkchen und die Bestätigung unter der Liste.
 - Er hat eine eigene Versionsnummer; er ist noch jung, und das Spiel lief darunter erst auf wenigen PCs. Berichte, wie er auf deinem läuft, sind willkommen.
+- Sein Quelltext liegt im Ordner [`linux/`](linux/) dieses Repositorys (Rust, GPL-3.0-or-later wie der Launcher). `linux/build.sh` baut das AppImage auf jedem x86-64-Linux oder in WSL; `linux/build.sh --edition palmline` baut aus demselben Quelltext den Palmline Launcher für Linux. Siehe [linux/README.de.md](linux/README.de.md).
 
 ## Herunterladen und starten
 

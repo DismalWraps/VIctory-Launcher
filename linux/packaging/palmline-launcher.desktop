@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Palmline Launcher
+Comment=Prepares and starts Palmline under Proton
+Comment[de]=Bereitet Palmline vor und startet es unter Proton
+Exec=victory-launcher
+Icon=palmline-launcher
+Categories=Game;
+Terminal=false
+StartupWMClass=palmline-launcher

@@ -1,0 +1,466 @@
+// What the launcher keeps, and where: $XDG_DATA_HOME/victory-launcher (~/.local/share/
+// victory-launcher), the same folder victory-proton keeps its prefixes, caches and logs in.
+//   launcher.json      the choices, the forks known, what was measured
+//   history.json       what was done (the last 400 entries)
+//   saves/, saves-deleted/, save-backups/   the saves the launcher keeps (as on Windows)
+//   forks/             ready-made versions of forks fetched here (unless another folder is chosen)
+//   controls/          a fork's key bindings, once there are any
+//   palmline-start.ini the start settings shared with Palmline's in-game menu (startfile.rs)
+// A file is written beside its place first and then put there in one step; one that cannot be
+// read is not written over but moved aside (<name>.broken-<time>), and that is said.
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+pub fn data_home() -> PathBuf {
+    if let Ok(d) = std::env::var("VICTORY_LAUNCHER_HOME") {
+        if !d.is_empty() {
+            return PathBuf::from(d);
+        }
+    }
+    let base = match std::env::var("XDG_DATA_HOME") {
+        Ok(d) if d.starts_with('/') => PathBuf::from(d),
+        _ => home().join(".local/share"),
+    };
+    base.join(data_name())
+}
+
+/// The edition: Palmline Launcher (only Palmline, no list of forks, no downloads) where the file
+/// `launcher-edition.txt` beside the program says `palmline` (the build's `--edition palmline`
+/// puts it there; the Windows launcher reads the same file), or LAUNCHER_EDITION=palmline says
+/// it; else VIctory Launcher.
+pub fn palmline_edition() -> bool {
+    static ED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ED.get_or_init(|| {
+        if let Ok(v) = std::env::var("LAUNCHER_EDITION") {
+            return v.trim().eq_ignore_ascii_case("palmline");
+        }
+        std::env::current_exe()
+            .ok()
+            .and_then(|me| me.parent().map(|d| d.join("launcher-edition.txt")))
+            .and_then(|f| fs::read_to_string(f).ok())
+            .map(|s| s.trim().eq_ignore_ascii_case("palmline"))
+            .unwrap_or(false)
+    })
+}
+/// The name of the data folder (and of the program, as the desktop knows it).
+pub fn data_name() -> &'static str {
+    if palmline_edition() { "palmline-launcher" } else { "victory-launcher" }
+}
+/// The window's name.
+pub fn product_name() -> &'static str {
+    if palmline_edition() { "Palmline Launcher" } else { "VIctory Launcher" }
+}
+pub fn home() -> PathBuf {
+    std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("/"))
+}
+
+/// A fork as the launcher knows it (the fields the Windows launcher's record has, where they
+/// mean the same here).
+#[derive(Serialize, Deserialize, Clone, Default, Debug)]
+#[serde(default)]
+pub struct Fork {
+    pub name: String,
+    pub repo: String,
+    pub dir: String,
+    pub local: bool,
+    pub args: String,
+    pub switches: String,
+    pub verb: String,
+    pub release: String,
+    #[serde(rename = "releaseOld")]
+    pub release_old: String,
+    #[serde(rename = "programFile")]
+    pub program_file: String,
+    #[serde(rename = "programSha256")]
+    pub program_sha256: String,
+    pub samples: u64,
+    pub mean: f64,
+    pub seconds: u64,
+    pub played: String,
+    /// The program (size and time) whose pipelines `warm` built last, as the Windows launcher
+    /// keeps `warmed`.
+    pub warmed: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(default)]
+pub struct Config {
+    pub exe: String,
+    pub runtime: String,
+    pub profile: String,
+    #[serde(rename = "rayTracing")]
+    pub ray_tracing: bool,
+    pub panel: bool,
+    pub output: String,
+    #[serde(rename = "renderScale")]
+    pub render_scale: String,
+    pub upscaler: String,
+    #[serde(rename = "frameInterval")]
+    pub frame_interval: String,
+    #[serde(rename = "windowMax")]
+    pub window_max: String,
+    pub dlss: String,
+    #[serde(rename = "frameGen")]
+    pub frame_gen: String,
+    pub ambient: String,
+    #[serde(rename = "ambientAir")]
+    pub ambient_air: String,
+    pub language: String,
+    #[serde(rename = "installDir")]
+    pub install_dir: String,
+    pub save: String,
+    pub forks: BTreeMap<String, Fork>,
+    pub backup: bool,
+    #[serde(rename = "backupKeep")]
+    pub backup_keep: u32,
+    #[serde(rename = "stopGrace")]
+    pub stop_grace: u32,
+    #[serde(rename = "updateCheck")]
+    pub update_check: bool,
+    pub proton: String,
+    #[serde(rename = "pcSeen")]
+    pub pc_seen: bool,
+    /// The fork's scripts' -Safe (shown for a fork whose scripts have it).
+    pub safe: bool,
+    /// The graphics card the game is to take, by its PCI address ('' = as the system orders them).
+    pub card: String,
+    /// The card maker's defaults turned on or off by the player (id → on); those not here are
+    /// as victory-proton offers them.
+    #[serde(rename = "cardDefaults")]
+    pub card_defaults: BTreeMap<String, bool>,
+    /// Palmline's budgets (MB, '' = its own choice) and the game's language ('' = as the system).
+    #[serde(rename = "streamBudget")]
+    pub stream_budget: String,
+    #[serde(rename = "cardBudget")]
+    pub card_budget: String,
+    #[serde(rename = "gameLanguage")]
+    pub game_lang: String,
+    /// What programs said of their commands (`--help`), by their file; asked once per size and time.
+    #[serde(rename = "helpSeen")]
+    pub help_seen: BTreeMap<String, crate::plan::Help>,
+    /// On "Play": what is missing (shaders, pipelines) is built first, and the title starts only
+    /// when all is ready.
+    #[serde(rename = "prepareOnPlay")]
+    pub prepare_on_play: bool,
+    /// How much of the PC the building of pipelines may take: full, gentle, background.
+    #[serde(rename = "warmLoad")]
+    pub warm_load: String,
+    /// The intro films skipped (the fork's <NAME>_SKIP_INTRO=1).
+    #[serde(rename = "skipIntro")]
+    pub skip_intro: bool,
+    /// On "Play": the package's save after the prologue put in as a new slot where the save
+    /// profile has no save or its newest is still in the prologue.
+    #[serde(rename = "skipPrologue")]
+    pub skip_prologue: bool,
+    /// Palmline's "no nudity": the trainer keeps the player dressed (PALMLINE_NO_NUDITY=1); off
+    /// unless chosen, and not passed at all while off.
+    #[serde(rename = "noNudity")]
+    pub no_nudity: bool,
+    /// Where the desktop has no inhibitor of its own (X11 without GNOME or KDE): the X server's
+    /// screensaver and DPMS switched off while the game runs, and put back afterwards. A change
+    /// of the system's settings, so only where ticked.
+    #[serde(rename = "screenAwakeXset")]
+    pub screen_awake_xset: bool,
+    /// Palmline's own upscaler (PALMLINE_UPSCALER): '' off (the default), dlss, fsr, dittosr. Its
+    /// mode is `dlss` (dlaa … ultraperformance, '' = Palmline's own).
+    #[serde(rename = "hostUpscaler")]
+    pub host_upscaler: String,
+    /// What generates the frames between (PALMLINE_FRAME_GENERATOR): '' Palmline's pick, dlss,
+    /// fsr, mvfg, ditto.
+    #[serde(rename = "frameGenerator")]
+    pub frame_generator: String,
+    /// NVIDIA Reflex (PALMLINE_REFLEX): '' Palmline's own, off, on, boost.
+    pub reflex: String,
+    /// DLSS's model preset (PALMLINE_DLSS_PRESET): '' Palmline's own, J … M.
+    #[serde(rename = "dlssPreset")]
+    pub dlss_preset: String,
+    /// Palmline's thread priorities (PALMLINE_HELPER_PRIORITY, PALMLINE_TITLE_PRIORITIES): ''
+    /// automatic (on for an Intel card, nothing passed on others), on, off.
+    #[serde(rename = "threadPriorities")]
+    pub thread_priorities: String,
+    /// The player's own nvngx_dlss.dll (or a folder with it), chosen or found in the Steam
+    /// libraries ('' = looked for beside Palmline and in the launcher's dlss folder). Only read.
+    #[serde(rename = "dlssDll")]
+    pub dlss_dll: String,
+    /// The player's own libxess.dll (Intel's XeSS), chosen or found in the Steam libraries ('' =
+    /// looked for beside Palmline and in the launcher's xess folder). Only read.
+    #[serde(rename = "xessDll")]
+    pub xess_dll: String,
+    /// The SHA-256 of the last palmline-start.ini whose changes from the game were taken.
+    #[serde(rename = "startTaken")]
+    pub start_taken: String,
+    /// The switches written into palmline-start.ini at the last start (taken out again when not
+    /// set any more; keys the launcher never wrote stay as they are).
+    #[serde(rename = "startKeys")]
+    pub start_keys: Vec<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config {
+            exe: String::new(),
+            runtime: String::new(),
+            profile: "x4k".into(),
+            ray_tracing: true,
+            panel: true,
+            output: String::new(),
+            render_scale: String::new(),
+            upscaler: String::new(),
+            frame_interval: String::new(),
+            window_max: "screen".into(),
+            dlss: String::new(),
+            frame_gen: String::new(),
+            ambient: "0.8".into(),
+            ambient_air: "1.5".into(),
+            language: String::new(),
+            install_dir: String::new(),
+            save: String::new(),
+            forks: BTreeMap::new(),
+            backup: true,
+            backup_keep: 10,
+            stop_grace: 5,
+            update_check: false,
+            proton: String::new(),
+            pc_seen: false,
+            safe: false,
+            card: String::new(),
+            card_defaults: BTreeMap::new(),
+            stream_budget: String::new(),
+            card_budget: String::new(),
+            game_lang: String::new(),
+            help_seen: BTreeMap::new(),
+            prepare_on_play: true,
+            warm_load: "gentle".into(),
+            skip_intro: true,
+            skip_prologue: false,
+            no_nudity: false,
+            screen_awake_xset: false,
+            host_upscaler: String::new(),
+            frame_generator: String::new(),
+            reflex: String::new(),
+            dlss_preset: String::new(),
+            thread_priorities: String::new(),
+            dlss_dll: String::new(),
+            xess_dll: String::new(),
+            start_taken: String::new(),
+            start_keys: Vec::new(),
+        }
+    }
+}
+
+impl Config {
+    /// The substitute light is never off: a setting from before (off, or weaker than the launcher
+    /// offers) is turned back on when read. With ray tracing on it is not passed at all.
+    pub fn fix_light(&mut self) {
+        self.ambient = crate::plan::light_strength(&self.ambient);
+    }
+}
+
+/// An entry of the history: when, what kind, a text by its key, and what is put in it.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Entry {
+    pub at: String,
+    pub kind: String,
+    pub key: String,
+    pub values: Vec<String>,
+}
+
+pub fn now_text() -> String {
+    format_time(now_secs(), "%Y-%m-%d %H:%M:%S")
+}
+pub fn stamp() -> String {
+    format_time(now_secs(), "%Y%m%d-%H%M%S")
+}
+pub fn now_secs() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+/// A time as local time, by strftime (the C library's own: it knows the time zone).
+pub fn format_time(secs: i64, form: &str) -> String {
+    unsafe {
+        let t: libc::time_t = secs as libc::time_t;
+        let mut tm: libc::tm = std::mem::zeroed();
+        if libc::localtime_r(&t, &mut tm).is_null() {
+            return String::new();
+        }
+        let mut buf = [0u8; 64];
+        let f = std::ffi::CString::new(form).unwrap_or_default();
+        let n = libc::strftime(buf.as_mut_ptr() as *mut libc::c_char, buf.len(), f.as_ptr(), &tm);
+        String::from_utf8_lossy(&buf[..n]).into_owned()
+    }
+}
+
+/// Written whole or not at all: beside its place first, then renamed.
+pub fn write_whole(file: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = file.with_extension(format!("tmp-{}", std::process::id()));
+    {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()?;
+    }
+    fs::rename(&tmp, file)
+}
+
+/// A file that cannot be read is moved aside; the name it was moved to.
+pub fn move_aside(file: &Path) -> Option<PathBuf> {
+    let to = PathBuf::from(format!("{}.broken-{}", file.display(), stamp()));
+    fs::rename(file, &to).ok().map(|_| to)
+}
+
+pub struct Store {
+    pub dir: PathBuf,
+    pub broken: Vec<PathBuf>,
+}
+
+impl Store {
+    pub fn new() -> Store {
+        let dir = data_home();
+        let _ = fs::create_dir_all(&dir);
+        Store { dir, broken: Vec::new() }
+    }
+    pub fn file(&self, name: &str) -> PathBuf {
+        self.dir.join(name)
+    }
+    pub fn load_config(&mut self) -> Config {
+        let f = self.file("launcher.json");
+        match fs::read_to_string(&f) {
+            Ok(text) if !text.trim().is_empty() => match serde_json::from_str::<Config>(&text) {
+                Ok(mut c) => {
+                    c.fix_light();
+                    c
+                }
+                Err(_) => {
+                    if let Some(to) = move_aside(&f) {
+                        self.broken.push(to);
+                    }
+                    Config::default()
+                }
+            },
+            _ => Config::default(),
+        }
+    }
+    pub fn save_config(&self, c: &Config) -> Result<(), String> {
+        let text = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
+        write_whole(&self.file("launcher.json"), &(text + "\n")).map_err(|e| e.to_string())
+    }
+    pub fn load_history(&mut self) -> Vec<Entry> {
+        let f = self.file("history.json");
+        match fs::read_to_string(&f) {
+            Ok(text) if !text.trim().is_empty() => match serde_json::from_str::<Vec<Entry>>(&text) {
+                Ok(h) => h,
+                Err(_) => {
+                    if let Some(to) = move_aside(&f) {
+                        self.broken.push(to);
+                    }
+                    Vec::new()
+                }
+            },
+            _ => Vec::new(),
+        }
+    }
+    pub fn save_history(&self, h: &[Entry]) -> Result<(), String> {
+        let text = serde_json::to_string_pretty(h).map_err(|e| e.to_string())?;
+        write_whole(&self.file("history.json"), &(text + "\n")).map_err(|e| e.to_string())
+    }
+}
+
+/// A name as a folder's name may have it: [A-Za-z0-9_.-], others as '-'.
+pub fn safe_name(s: &str) -> String {
+    let mut out: String = s.chars().map(|c| if c.is_ascii_alphanumeric() || "_.-".contains(c) { c } else { '-' }).collect();
+    while out.contains("--") {
+        out = out.replace("--", "-");
+    }
+    out.trim_matches('-').to_string()
+}
+
+/// The first eight signs of a text's SHA-256.
+pub fn mark(s: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let h = Sha256::digest(s.as_bytes());
+    h.iter().take(4).map(|b| format!("{:02x}", b)).collect()
+}
+
+pub fn sha256_file(p: &Path) -> std::io::Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut f = fs::File::open(p)?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    Ok(h.finalize().iter().map(|b| format!("{:02x}", b)).collect())
+}
+
+/// Whether `inner` is `outer` or lies in it (both made whole first).
+pub fn within(inner: &Path, outer: &Path) -> bool {
+    let a = fs::canonicalize(inner).unwrap_or_else(|_| inner.to_path_buf());
+    let b = fs::canonicalize(outer).unwrap_or_else(|_| outer.to_path_buf());
+    if b.as_os_str().is_empty() {
+        return false;
+    }
+    a.starts_with(&b)
+}
+
+/// The files under a folder (count, bytes, newest change in seconds).
+pub fn folder_info(dir: &Path) -> (u64, u64, i64) {
+    let (mut n, mut bytes, mut last) = (0u64, 0u64, 0i64);
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        if let Ok(rd) = fs::read_dir(&d) {
+            for e in rd.flatten() {
+                let Ok(m) = e.metadata() else { continue };
+                if m.is_dir() {
+                    stack.push(e.path());
+                } else {
+                    n += 1;
+                    bytes += m.len();
+                    if let Ok(t) = m.modified() {
+                        if let Ok(d) = t.duration_since(std::time::UNIX_EPOCH) {
+                            last = last.max(d.as_secs() as i64);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if n == 0 {
+        if let Ok(m) = fs::metadata(dir) {
+            if let Ok(t) = m.modified() {
+                if let Ok(d) = t.duration_since(std::time::UNIX_EPOCH) {
+                    last = d.as_secs() as i64;
+                }
+            }
+        }
+    }
+    (n, bytes, last)
+}
+
+/// A folder copied whole (files and folders); symbolic links are left out.
+pub fn copy_tree(from: &Path, to: &Path) -> std::io::Result<u64> {
+    fs::create_dir_all(to)?;
+    let mut n = 0;
+    for e in fs::read_dir(from)? {
+        let e = e?;
+        let ft = e.file_type()?;
+        let dest = to.join(e.file_name());
+        if ft.is_dir() {
+            n += copy_tree(&e.path(), &dest)?;
+        } else if ft.is_file() {
+            fs::copy(e.path(), &dest)?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}

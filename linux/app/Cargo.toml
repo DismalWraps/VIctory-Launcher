@@ -1,0 +1,35 @@
+[package]
+name = "victory-launcher"
+version = "0.4.1"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "VIctory Launcher for Linux: prepares and starts a VIctory fork's Windows program under Proton"
+publish = false
+rust-version = "1.81"
+
+[[bin]]
+name = "victory-launcher"
+path = "src/main.rs"
+
+[dependencies]
+# The window: egui drawn with OpenGL (glow) on X11 or Wayland. The system's libraries for these
+# (libGL/libEGL, libX11 or libwayland, libxkbcommon) are opened when the program starts, not
+# linked: the program itself needs nothing but the C library.
+eframe = { version = "=0.31.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+memchr = "2"
+# The network, only when a button asks for it: HTTPS with its own certificates (no OpenSSL of
+# the system's), and zip archives (a fork's ready-made version; saves in and out).
+ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

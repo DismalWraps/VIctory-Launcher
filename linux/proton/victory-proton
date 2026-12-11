@@ -1,0 +1,2722 @@
+#!/usr/bin/env bash
+# victory-proton: starts a VIctory fork's Windows program (victory.exe), or Palmline's
+# (palmline.exe), under Proton on Linux.
+# Part of VIctory Launcher for Linux (the launcher's linux/ folder). GPL-3.0-or-later.
+#
+# Usable by itself from a terminal, and by the launcher's window, which starts it with the
+# choices made there. What it does, in order:
+#   1. looks at what is given: the fork's program, the game's folder, the saves' folder;
+#   2. finds a runner and says which: umu-run (umu-launcher) with a Proton it finds or is given,
+#      else Steam's Proton by PROTONPATH, else plain wine, the last resort;
+#   3. checks what the start needs and says in plain words what is missing (a 64-bit prefix, a
+#      Vulkan driver, vkd3d-proton with the Proton chosen, d3dcompiler_47.dll and the DXC files
+#      where the program uses them, the file-descriptor limit, vm.max_map_count, the game
+#      folder's shape, the saves' folder's shape). It installs nothing, fetches nothing, and
+#      changes no setting of the system; where something is to be done, it says what and how;
+#   4. starts the program with the settings as VICTORY_* variables (or as `play --set NAME=VALUE`
+#      for a program that takes them so), the saves' and cache folders as Windows paths
+#      (Z:\..., which is how Wine shows the Linux file system), each fork in a prefix of its own;
+#   5. writes everything it said and everything the program printed to a log in its data
+#      folder, and ends with the program's exit code.
+# `--print` shows the whole command and every variable it sets, and starts nothing.
+#
+# Its own data folder: $XDG_DATA_HOME/victory-launcher (~/.local/share/victory-launcher):
+#   prefixes/<fork>/<runner>/   one Wine prefix for each fork and runner
+#   cache/<fork>/               the fork's cache folder, unless one is given
+#   logs/                       session-<date>-<time>.log, last.log (the newest 20 are kept)
+# Nothing is ever written under the game's folder.
+#
+# All of it is one function, called on the last line: bash reads a script as it goes, and one
+# that lies in an AppImage's mount was lost under it once while the game ran ("script file read
+# error"); so the whole file is read before anything runs.
+
+main() {
+set -u
+shopt -s nullglob
+
+VERSION=0.3.0
+SAVE_USER=0009000000000001
+TITLE_EXE_DEFAULT=game_scarlett_master.exe
+
+# ---- Language ----
+ui_lang=en
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) ui_lang=de ;; esac
+
+# Every text by its key, in both languages. %s are filled in order.
+text() {
+  case "$ui_lang:$1" in
+    de:usage) printf '%s' 'Aufruf: victory-proton --program <victory.exe> --game <Ordner des Spiels> [Optionen] [-- weitere Argumente]
+Startet das Windows-Programm eines VIctory-Forks unter Proton. --help sagt alles.' ;;
+    en:usage) printf '%s' 'Usage: victory-proton --program <victory.exe> --game <game folder> [options] [-- more arguments]
+Starts a VIctory fork'"'"'s Windows program under Proton. --help says everything.' ;;
+    de:bad_option) printf '%s' 'Unbekannte Option: %s' ;;
+    en:bad_option) printf '%s' 'Unknown option: %s' ;;
+    de:needs_value) printf '%s' 'Die Option %s braucht einen Wert.' ;;
+    en:needs_value) printf '%s' 'The option %s needs a value.' ;;
+    de:bad_set) printf '%s' 'Eine Einstellung wird als NAME=WERT angegeben (Name aus Großbuchstaben, Ziffern und _): %s' ;;
+    en:bad_set) printf '%s' 'A setting is given as NAME=VALUE (a name of capitals, digits and _): %s' ;;
+    de:no_program) printf '%s' 'Das Programm des Forks fehlt: Mit --program die victory.exe angeben (oder den Ordner, in dem sie liegt).' ;;
+    en:no_program) printf '%s' 'The fork'"'"'s program is missing: give its victory.exe with --program (or the folder it lies in).' ;;
+    de:program_gone) printf '%s' 'Das Programm des Forks gibt es nicht: %s' ;;
+    en:program_gone) printf '%s' 'The fork'"'"'s program is not there: %s' ;;
+    de:program_found) printf '%s' 'Programm des Forks: %s' ;;
+    en:program_found) printf '%s' 'The fork'"'"'s program: %s' ;;
+    de:program_not_pe) printf '%s' 'Das ist kein Windows-Programm (keine .exe): %s' ;;
+    en:program_not_pe) printf '%s' 'This is not a Windows program (no .exe): %s' ;;
+    de:program_not_64) printf '%s' 'Das ist kein 64-Bit-Windows-Programm: %s' ;;
+    en:program_not_64) printf '%s' 'This is not a 64-bit Windows program: %s' ;;
+    de:no_game) printf '%s' 'Der Ordner des Spiels fehlt: Mit --game den Ordner angeben, in dem %s liegt (oder die Datei selbst).' ;;
+    en:no_game) printf '%s' 'The game'"'"'s folder is missing: give the folder that holds %s with --game (or the file itself).' ;;
+    de:game_gone) printf '%s' 'Den Ordner des Spiels gibt es nicht: %s' ;;
+    en:game_gone) printf '%s' 'The game'"'"'s folder is not there: %s' ;;
+    de:game_no_exe) printf '%s' 'Im Ordner des Spiels liegt keine %s: %s. Das ist der Ordner, in dem die ausführbare Datei des eigenen Exemplars liegt.' ;;
+    en:game_no_exe) printf '%s' 'There is no %s in the game'"'"'s folder: %s. It is the folder that holds the executable of your own copy.' ;;
+    de:game_ok) printf '%s' 'Spiel: %s' ;;
+    en:game_ok) printf '%s' 'Game: %s' ;;
+    de:game_no_config) printf '%s' 'Neben der ausführbaren Datei liegt keine MicrosoftGame.config: Ist das der ganze Ordner des Spiels?' ;;
+    en:game_no_config) printf '%s' 'There is no MicrosoftGame.config beside the executable: is this the game'"'"'s whole folder?' ;;
+    de:in_game) printf '%s' 'Der Ordner %s liegt im Ordner des Spiels, und dorthin wird nie etwas geschrieben. Bitte einen Ordner außerhalb wählen.' ;;
+    en:in_game) printf '%s' 'The folder %s lies in the game'"'"'s folder, and nothing is ever written there. Please choose a folder outside it.' ;;
+    de:no_windows_path) printf '%s' 'Dieser Pfad lässt sich einem Windows-Programm nicht übergeben (er enthält eines der Zeichen \ : * ? " < > |): %s. Bitte einen anderen Ordner wählen.' ;;
+    en:no_windows_path) printf '%s' 'This path cannot be handed to a Windows program (it holds one of the signs \ : * ? " < > |): %s. Please choose another folder.' ;;
+    de:runner_umu) printf '%s' 'Läufer: umu-run (%s) mit %s' ;;
+    en:runner_umu) printf '%s' 'Runner: umu-run (%s) with %s' ;;
+    de:runner_umu_named) printf '%s' 'Läufer: umu-run (%s) mit PROTONPATH=%s: umu-run holt diesen Proton selbst, wenn er noch nicht da ist (so verlangt durch PROTONPATH).' ;;
+    en:runner_umu_named) printf '%s' 'Runner: umu-run (%s) with PROTONPATH=%s: umu-run fetches that Proton itself if it is not there yet (as PROTONPATH asks).' ;;
+    de:runner_proton) printf '%s' 'Läufer: Steams Proton ohne umu-launcher: %s (umu-run ist nicht installiert)' ;;
+    en:runner_proton) printf '%s' 'Runner: Steam'"'"'s Proton without umu-launcher: %s (umu-run is not installed)' ;;
+    de:runner_wine) printf '%s' 'Läufer: wine (%s). Das ist der letzte Ausweg: Die Forks sind unter Proton erprobt, und Wines eigenes Direct3D 12 ist nicht vkd3d-proton.' ;;
+    en:runner_wine) printf '%s' 'Runner: wine (%s). This is the last resort: the forks are tried under Proton, and Wine'"'"'s own Direct3D 12 is not vkd3d-proton.' ;;
+    de:runner_none) printf '%s' 'Kein Läufer gefunden: weder umu-run noch ein Proton noch wine. Am besten umu-launcher über die Paketverwaltung der Distribution installieren (Paket umu-launcher; sonst https://github.com/Open-Wine-Components/umu-launcher) und Proton Experimental in Steam (Bibliothek › Werkzeuge) oder GE-Proton.' ;;
+    en:runner_none) printf '%s' 'No runner found: neither umu-run nor a Proton nor wine. Best install umu-launcher with your distribution'"'"'s package manager (package umu-launcher; else https://github.com/Open-Wine-Components/umu-launcher) and Proton Experimental in Steam (Library › Tools) or GE-Proton.' ;;
+    de:runner_umu_no_proton) printf '%s' 'umu-run ist da, aber kein Proton auf diesem Rechner: Ohne PROTONPATH würde umu-run selbst einen herunterladen, und das lässt dieses Programm nicht ungefragt zu. Proton Experimental in Steam installieren (Bibliothek › Werkzeuge), oder ausdrücklich erlauben: PROTONPATH=GE-Proton (umu-run holt dann GE-Proton) oder --proton <Ordner>.' ;;
+    en:runner_umu_no_proton) printf '%s' 'umu-run is there, but no Proton on this computer: without PROTONPATH umu-run would download one itself, and this program does not let it do that unasked. Install Proton Experimental in Steam (Library › Tools), or allow it in so many words: PROTONPATH=GE-Proton (umu-run then fetches GE-Proton) or --proton <folder>.' ;;
+    de:runner_asked_missing) printf '%s' 'Der verlangte Läufer %s ist nicht da.' ;;
+    en:runner_asked_missing) printf '%s' 'The runner asked for, %s, is not there.' ;;
+    de:proton_bad) printf '%s' 'Das ist kein Proton-Ordner (darin fehlt die Datei „proton“): %s' ;;
+    en:proton_bad) printf '%s' 'This is not a Proton folder (the file "proton" is missing in it): %s' ;;
+    de:proton_cachyos) printf '%s' 'Hinweis: Mit proton-cachyos 11.0-20261015 stürzte NVIDIAs Shader-Compiler nach etwa einer Minute ab; Proton Experimental 11.0-20261123b lief weiter (docs/linux-proton.md des Forks VIctory-NVIDIA).' ;;
+    en:proton_cachyos) printf '%s' 'Note: with proton-cachyos 11.0-20261015 NVIDIA'"'"'s shader compiler crashed after about a minute; Proton Experimental 11.0-20261123b went on (docs/linux-proton.md of the fork VIctory-NVIDIA).' ;;
+    de:proton_umu_proton) printf '%s' 'Hinweis: Mit UMU-Proton stürzte ein Fork beim Start im Treiber ab (vkCreateComputePipelines); GE-Proton 11-14 lief (docs/linux des Forks KLBF Lab).' ;;
+    en:proton_umu_proton) printf '%s' 'Note: with UMU-Proton one fork crashed in the driver at its start (vkCreateComputePipelines); GE-Proton 11-14 ran (docs/linux of the fork KLBF Lab).' ;;
+    de:vkd3d_ok) printf '%s' 'vkd3d-proton gehört zu diesem Proton: %s (Version %s)' ;;
+    en:vkd3d_ok) printf '%s' 'vkd3d-proton comes with this Proton: %s (version %s)' ;;
+    de:fork_vkd3d) printf '%s' 'Neben dem Programm liegen eine d3d12.dll und eine d3d12core.dll von vkd3d-proton %s: Mit der Einstellung d3d12=n, die Proton setzt, sucht Windows zuerst im Ordner des Programms, also werden diese statt derer des Protons benutzt.' ;;
+    en:fork_vkd3d) printf '%s' 'There is a d3d12.dll and a d3d12core.dll of vkd3d-proton %s beside the program: with the override d3d12=n that Proton sets, Windows looks in the program'"'"'s folder first, so these are used instead of the Proton'"'"'s.' ;;
+    de:fork_d3d12) printf '%s' 'Neben dem Programm liegen eine d3d12.dll und eine d3d12core.dll (keine Version von vkd3d-proton darin zu lesen): Sie werden statt derer des Protons benutzt.' ;;
+    en:fork_d3d12) printf '%s' 'There is a d3d12.dll and a d3d12core.dll beside the program (no vkd3d-proton version to be read in them): they are used instead of the Proton'"'"'s.' ;;
+    de:vkd3d_known) printf '%s' 'vkd3d-proton %s: Die Linux-Notizen eines anderen Forks (VIctory-NVIDIA, docs/linux-proton.md) berichten, dass mit dieser Version sieben Compute-Shader nie zu Pipelines wurden („has overflowed its stack“), mit Folgen wie Leuten ohne Kopf, Flächen ohne Textur und falschem Licht; ein neueres vkd3d-proton (dort: master, d3d12.dll und d3d12core.dll neben victory.exe) baute sie. Nicht sicher für jeden Rechner; ein Proton mit neuerem vkd3d-proton zeigt --list-protons. Dieses Programm holt nichts.' ;;
+    en:vkd3d_known) printf '%s' 'vkd3d-proton %s: another fork'"'"'s Linux notes (VIctory-NVIDIA, docs/linux-proton.md) report that with this version seven compute shaders never became pipelines ("has overflowed its stack"), with people without heads, surfaces without textures and wrong light; a newer vkd3d-proton (there: master, d3d12.dll and d3d12core.dll beside victory.exe) built them. Not certain for every PC; --list-protons shows a Proton with a newer vkd3d-proton. This program fetches nothing.' ;;
+    de:vkd3d_missing) printf '%s' 'In diesem Proton wurde kein vkd3d-proton gefunden (keine d3d12.dll unter %s). Ohne vkd3d-proton hat das Spiel kein Direct3D 12: einen anderen Proton wählen (Proton Experimental oder GE-Proton).' ;;
+    en:vkd3d_missing) printf '%s' 'No vkd3d-proton was found in this Proton (no d3d12.dll under %s). Without vkd3d-proton the game has no Direct3D 12: choose another Proton (Proton Experimental or GE-Proton).' ;;
+    de:vkd3d_wine) printf '%s' 'Mit wine allein: Die d3d12.dll im Präfix ist %s. Die Forks sind mit vkd3d-proton erprobt; das bringt sein eigenes Skript setup_vkd3d_proton.sh mit (https://github.com/HansKristian-Work/vkd3d-proton/releases), das du selbst für diesen Präfix ausführst.' ;;
+    en:vkd3d_wine) printf '%s' 'With wine alone: the d3d12.dll in the prefix is %s. The forks are tried with vkd3d-proton; it comes with a script of its own, setup_vkd3d_proton.sh (https://github.com/HansKristian-Work/vkd3d-proton/releases), which you run yourself for this prefix.' ;;
+    de:vkd3d_wine_kind_none) printf '%s' 'noch nicht da (der Präfix entsteht beim ersten Start)' ;;
+    en:vkd3d_wine_kind_none) printf '%s' 'not there yet (the prefix is made at the first start)' ;;
+    de:vkd3d_wine_kind_wine) printf '%s' 'Wines eigene' ;;
+    en:vkd3d_wine_kind_wine) printf '%s' 'Wine'"'"'s own' ;;
+    de:vkd3d_wine_kind_proton) printf '%s' 'die von vkd3d-proton' ;;
+    en:vkd3d_wine_kind_proton) printf '%s' 'vkd3d-proton'"'"'s' ;;
+    de:fork_dll) printf '%s' 'Neben dem Programm liegt eine eigene %s: Windows lädt sie vor der des Präfixes (der Fork bringt sie mit, oder sie wurde dort hingelegt).' ;;
+    en:fork_dll) printf '%s' 'There is a %s of its own beside the program: Windows loads it before the prefix'"'"'s (the fork brings it, or it was put there).' ;;
+    de:umu_no_runtime) printf '%s' 'umu-launcher hat seine Laufzeitumgebung (Steam Linux Runtime) noch nicht geholt; das tut er beim ersten Start selbst, einige hundert MB aus dem Netz. Ungefragt lässt dieses Programm das nicht zu: umu-run einmal selbst starten (etwa: umu-run wineboot -u), oder mit --let-umu-fetch erlauben.' ;;
+    en:umu_no_runtime) printf '%s' 'umu-launcher has not fetched its runtime (the Steam Linux Runtime) yet; it does so itself at its first start, a few hundred MB from the network. This program does not let that happen unasked: start umu-run once yourself (for instance: umu-run wineboot -u), or allow it with --let-umu-fetch.' ;;
+    de:umu_no_update) printf '%s' 'umu-launcher sieht beim Start nicht nach Aktualisierungen seiner Laufzeitumgebung (UMU_RUNTIME_UPDATE=0; --let-umu-fetch erlaubt es).' ;;
+    en:umu_no_update) printf '%s' 'umu-launcher does not look for updates of its runtime at the start (UMU_RUNTIME_UPDATE=0; --let-umu-fetch allows it).' ;;
+    de:no_python) printf '%s' 'Steams Proton ist ein Python-Skript, und python3 fehlt auf diesem Rechner. python3 über die Paketverwaltung installieren, oder umu-launcher.' ;;
+    en:no_python) printf '%s' 'Steam'"'"'s Proton is a Python script, and python3 is missing on this computer. Install python3 with the package manager, or umu-launcher.' ;;
+    de:prefix_new) printf '%s' 'Präfix des Forks: %s (entsteht beim ersten Start, 64 Bit)' ;;
+    en:prefix_new) printf '%s' 'The fork'"'"'s prefix: %s (made at the first start, 64-bit)' ;;
+    de:prefix_ok) printf '%s' 'Präfix des Forks: %s (64 Bit)' ;;
+    en:prefix_ok) printf '%s' 'The fork'"'"'s prefix: %s (64-bit)' ;;
+    de:prefix_32) printf '%s' 'Der Präfix %s ist ein 32-Bit-Präfix; darin läuft kein 64-Bit-Programm. Ihn umbenennen oder löschen (dieses Programm tut es nicht): Beim nächsten Start entsteht ein neuer mit 64 Bit.' ;;
+    en:prefix_32) printf '%s' 'The prefix %s is a 32-bit prefix; no 64-bit program runs in it. Rename or delete it (this program does not): the next start makes a new 64-bit one.' ;;
+    de:prefix_unknown) printf '%s' 'Präfix des Forks: %s (ob 32 oder 64 Bit, ließ sich nicht lesen)' ;;
+    en:prefix_unknown) printf '%s' 'The fork'"'"'s prefix: %s (whether 32 or 64-bit could not be read)' ;;
+    de:prefix_making) printf '%s' 'Der Präfix des Forks wird angelegt (erster Start mit diesem Läufer): %s' ;;
+    en:prefix_making) printf '%s' 'The fork'"'"'s prefix is being made (first start with this runner): %s' ;;
+    de:prefix_failed) printf '%s' 'Der Präfix ließ sich nicht anlegen (Proton endete mit %s). Siehe das Protokoll.' ;;
+    en:prefix_failed) printf '%s' 'The prefix could not be made (Proton ended with %s). See the log.' ;;
+    de:vulkan_card_ok) printf '%s' 'Grafikkarte: %s (Kernel-Treiber %s), Vulkan-Treiber: %s' ;;
+    en:vulkan_card_ok) printf '%s' 'Graphics card: %s (kernel driver %s), Vulkan driver: %s' ;;
+    de:vulkan_card_missing) printf '%s' 'Für die Grafikkarte %s (Kernel-Treiber %s) wurde kein Vulkan-Treiber gefunden (erwartet: %s). Bei NVIDIA gehört er zum Treiber von NVIDIA (bei manchen Distributionen ein eigenes Paket, etwa nvidia-utils oder libnvidia-gl), bei AMD und Intel zu Mesa (Paket mesa-vulkan-drivers oder vulkan-radeon, vulkan-intel). Dieses Programm installiert nichts.' ;;
+    en:vulkan_card_missing) printf '%s' 'For the graphics card %s (kernel driver %s) no Vulkan driver was found (expected: %s). For NVIDIA it is part of NVIDIA'"'"'s driver (on some distributions a package of its own, such as nvidia-utils or libnvidia-gl), for AMD and Intel part of Mesa (package mesa-vulkan-drivers, or vulkan-radeon, vulkan-intel). This program installs nothing.' ;;
+    de:vulkan_card_unknown) printf '%s' 'Grafikkarte: %s mit dem Kernel-Treiber %s: Welcher Vulkan-Treiber dazu gehört, weiß dieses Programm nicht.' ;;
+    en:vulkan_card_unknown) printf '%s' 'Graphics card: %s with the kernel driver %s: which Vulkan driver goes with it, this program does not know.' ;;
+    de:vulkan_no_card) printf '%s' 'Der Kernel nennt keine Grafikkarte (/sys/class/drm). In einer virtuellen Maschine oder unter WSL hat das Spiel keine.' ;;
+    en:vulkan_no_card) printf '%s' 'The kernel names no graphics card (/sys/class/drm). In a virtual machine or under WSL the game has none.' ;;
+    de:vulkan_soft) printf '%s' 'Gefunden wurde nur Vulkan ohne Grafikkarte (%s). Das Spiel braucht den Vulkan-Treiber der Karte: bei NVIDIA den Treiber von NVIDIA mit seinem Vulkan-Teil, bei AMD und Intel Mesa (RADV, ANV) über die Paketverwaltung.' ;;
+    en:vulkan_soft) printf '%s' 'Only Vulkan without a graphics card was found (%s). The game needs the card'"'"'s Vulkan driver: for NVIDIA, NVIDIA'"'"'s driver with its Vulkan part; for AMD and Intel, Mesa (RADV, ANV) from the package manager.' ;;
+    de:vulkan_none) printf '%s' 'Kein Vulkan-Treiber gefunden (keine Datei in den icd.d-Ordnern von Vulkan). Das Spiel braucht den Vulkan-Treiber der Karte: bei NVIDIA den Treiber von NVIDIA, bei AMD und Intel Mesa (RADV, ANV) über die Paketverwaltung.' ;;
+    en:vulkan_none) printf '%s' 'No Vulkan driver found (no file in Vulkan'"'"'s icd.d folders). The game needs the card'"'"'s Vulkan driver: for NVIDIA, NVIDIA'"'"'s driver; for AMD and Intel, Mesa (RADV, ANV) from the package manager.' ;;
+    de:vulkan_device) printf '%s' 'Vulkan-Gerät: %s' ;;
+    en:vulkan_device) printf '%s' 'Vulkan device: %s' ;;
+    de:nvidia_driver) printf '%s' 'NVIDIA-Treiber: %s' ;;
+    en:nvidia_driver) printf '%s' 'NVIDIA driver: %s' ;;
+    de:d3dc_ok) printf '%s' 'd3dcompiler_47.dll neben dem Programm: %s (64 Bit, Version %s)' ;;
+    en:d3dc_ok) printf '%s' 'd3dcompiler_47.dll beside the program: %s (64-bit, version %s)' ;;
+    de:d3dc_old) printf '%s' 'Die d3dcompiler_47.dll neben dem Programm hat die Version %s: Die von winetricks (6.3.9600) ist für die Shader der Laufzeit zu alt („unrecognized compiler target cs_5_1“). Eine 64-Bit-Version 10.0.x nehmen (siehe unten).' ;;
+    en:d3dc_old) printf '%s' 'The d3dcompiler_47.dll beside the program is version %s: winetricks'"'"' one (6.3.9600) is too old for the runtime'"'"'s shaders ("unrecognized compiler target cs_5_1"). Take a 64-bit version 10.0.x (see below).' ;;
+    de:d3dc_32) printf '%s' 'Die d3dcompiler_47.dll neben dem Programm ist keine 64-Bit-DLL: Sie wird nicht geladen.' ;;
+    en:d3dc_32) printf '%s' 'The d3dcompiler_47.dll beside the program is not a 64-bit DLL: it is not loaded.' ;;
+    de:d3dc_missing) printf '%s' 'Dieses Programm übersetzt Hilfs-Shader zur Laufzeit mit d3dcompiler_47.dll. Wines eigene lehnt mehrere davon ab (Licht, Kacheln, Hochladeprüfung bleiben dann aus), die von winetricks ist zu alt. Microsofts 64-Bit-Version 10.0.x neben victory.exe legen: aus einem Windows SDK (Redist\D3D\x64\d3dcompiler_47.dll) oder dem NuGet-Paket Microsoft.Windows.SDK.CPP (c/Redist/D3D/x64/). Dieses Programm holt sie nicht.' ;;
+    en:d3dc_missing) printf '%s' 'This program compiles helper shaders at run time with d3dcompiler_47.dll. Wine'"'"'s own refuses several of them (light, tiles and the upload check are then off), and winetricks'"'"' one is too old. Put Microsoft'"'"'s 64-bit version 10.0.x beside victory.exe: from a Windows SDK (Redist\D3D\x64\d3dcompiler_47.dll) or the NuGet package Microsoft.Windows.SDK.CPP (c/Redist/D3D/x64/). This program does not fetch it.' ;;
+    de:dxc_ok) printf '%s' 'DXC (dxcompiler.dll und dxil.dll): %s' ;;
+    en:dxc_ok) printf '%s' 'DXC (dxcompiler.dll and dxil.dll): %s' ;;
+    de:dxc_missing) printf '%s' 'Kein DXC gefunden. Der Fork übersetzt Hilfs-Shader, während er läuft; Wines Compiler lehnt viele davon ab, und dann fallen indirekte Zeichenbefehle weg, und die Tiefenebenen, die Prüfung beim Hochladen und das Aussehen der Kacheln bleiben aus (die Notizen anderer Forks). Die Forks nehmen dafür Microsofts DXC, wo sie es finden, oder Microsofts d3dcompiler_47.dll. DXC: dxcompiler.dll und dxil.dll (64 Bit) aus dem Release von DirectXShaderCompiler (https://github.com/microsoft/DirectXShaderCompiler/releases, im Zip unter bin/x64) neben victory.exe, oder ihr Ordner mit --set VICTORY_DXC=<Ordner>; dxcompiler.dll kann auch „Umgebung einrichten“ (--setup) in den Datenordner holen.' ;;
+    en:dxc_missing) printf '%s' 'No DXC found. The fork compiles helper shaders while it runs; Wine'"'"'s compiler refuses many of them, and then indirect draws are dropped, and the depth planes, the upload check and the tiles'"'"' look stay off (other forks'"'"' notes). The forks take Microsoft'"'"'s DXC for them where they find it, or Microsoft'"'"'s d3dcompiler_47.dll. DXC: dxcompiler.dll and dxil.dll (64-bit) from DirectXShaderCompiler'"'"'s release (https://github.com/microsoft/DirectXShaderCompiler/releases, in the zip under bin/x64) beside victory.exe, or their folder named with --set VICTORY_DXC=<folder>; "Set up the environment" (--setup) can also put dxcompiler.dll into the data folder.' ;;
+    de:dxc_data) printf '%s' 'DXC aus dem Datenordner (von der Einrichtung): VICTORY_DXC=%s' ;;
+    en:dxc_data) printf '%s' 'DXC from the data folder (put there by the setup): VICTORY_DXC=%s' ;;
+    de:dxc_data_unsigned) printf '%s' 'DXC aus dem Datenordner (von der Einrichtung), ohne dxil.dll: VICTORY_DXC=%s. DXC übersetzt dann ohne zu signieren; vkd3d-proton nimmt unsignierten Code, ob jeder Fork es tut, ist nicht bekannt. dxil.dll steht unter Microsofts Lizenzbedingungen, die ihre Nutzung auf Windows beschränken: Wer sie dennoch will, legt sie selbst dazu.' ;;
+    en:dxc_data_unsigned) printf '%s' 'DXC from the data folder (put there by the setup), without dxil.dll: VICTORY_DXC=%s. DXC then compiles without signing; vkd3d-proton takes unsigned code, whether every fork does is not known. dxil.dll comes under Microsoft'"'"'s licence terms, which limit its use to Windows: whoever wants it all the same puts it there themselves.' ;;
+    de:mem_small) printf '%s' 'Arbeitsspeicher %s GB: Ein Fork maß einen Lauf, der etwa 30 GB belegte. Auslagerung: %s. Mit --memory-cap <GB> läuft das Spiel in einem Bereich mit Grenze (systemd-run), damit es angehalten wird und nicht der Desktop.' ;;
+    en:mem_small) printf '%s' 'Memory %s GB: one fork measured a run committing about 30 GB. Swap: %s. With --memory-cap <GB> the game runs in a scope with a limit (systemd-run), so that it is stopped rather than the desktop.' ;;
+    de:mem_no_swap) printf '%s' 'keine' ;;
+    en:mem_no_swap) printf '%s' 'none' ;;
+    de:mem_cap) printf '%s' 'Speichergrenze: %s GB für das Spiel und was es startet (systemd-run --user --scope -p MemoryMax=%sG). Wird sie erreicht, beendet der Kernel das Spiel, nicht den Desktop.' ;;
+    en:mem_cap) printf '%s' 'Memory cap: %s GB for the game and what it starts (systemd-run --user --scope -p MemoryMax=%sG). When it is reached, the kernel ends the game, not the desktop.' ;;
+    de:mem_cap_none) printf '%s' 'Speichergrenze verlangt, aber hier gibt es kein systemd-run: Das Spiel startet ohne Grenze.' ;;
+    en:mem_cap_none) printf '%s' 'A memory cap was asked for, but there is no systemd-run here: the game starts without one.' ;;
+    de:game_proxy) printf '%s' 'Im Ordner des Spiels liegt %s: keine Datei des Titels, sondern eine, die sich zwischen Spiel und System hängt (von einem Mod oder einem anderen Werkzeug). Ein Tester eines Forks verlor durch eine winmm.dll so ein Drittel der Bildrate. Nachsehen, ob sie dort sein soll; dieses Programm entfernt nichts.' ;;
+    en:game_proxy) printf '%s' 'There is %s in the game'"'"'s folder: not a file of the title but one that hooks between game and system (from a mod or another tool). A fork'"'"'s tester lost a third of the frame rate to such a winmm.dll. Look whether it is meant to be there; this program removes nothing.' ;;
+    de:game_runtime) printf '%s' 'Im Ordner des Spiels liegt ein Laufzeit-Programm (%s), vielleicht ein altes. Gestartet wird das Programm des gewählten Forks; das im Ordner des Spiels bleibt unberührt.' ;;
+    en:game_runtime) printf '%s' 'There is a runtime program in the game'"'"'s folder (%s), perhaps an old one. The chosen fork'"'"'s program is what is started; the one in the game'"'"'s folder is left as it is.' ;;
+    de:default_on) printf '%s' 'Für diese Karte voreingestellt (%s, abwählbar mit --default %s=off): %s. %s.' ;;
+    en:default_on) printf '%s' 'Set by default for this card (%s, can be turned off with --default %s=off): %s. %s.' ;;
+    de:default_off) printf '%s' 'Für diese Karte angeboten, aus (%s, an mit --default %s=on): %s. %s.' ;;
+    en:default_off) printf '%s' 'Offered for this card, off (%s, turned on with --default %s=on): %s. %s.' ;;
+    de:default_given) printf '%s' 'Voreinstellung %s nicht gesetzt: %s ist schon %s.' ;;
+    en:default_given) printf '%s' 'Default %s not set: %s is %s already.' ;;
+    de:default_unknown) printf '%s' 'Keine Voreinstellung „%s“ für diese Karte (%s): übergangen.' ;;
+    en:default_unknown) printf '%s' 'No default "%s" for this card (%s): passed over.' ;;
+    de:dw_nodh_nvidia) printf '%s' 'Auf NVIDIA wurden ohne das bei jedem Start etwa 2.500 Pipelines neu gebaut, und ein Gerätefehler (Xid 31) blieb aus; ein Fork sah damit einmal ein Xid 109 (Linux-Notizen anderer Forks: LINUX-NVIDIA-VI, VIctory-NVIDIA)' ;;
+    en:dw_nodh_nvidia) printf '%s' 'On NVIDIA, without it some 2,500 pipelines were built again at every start, and with it a device fault (Xid 31) stopped; one fork saw an Xid 109 with it once (another fork'"'"'s Linux notes: LINUX-NVIDIA-VI, VIctory-NVIDIA)' ;;
+    de:dw_rac) printf '%s' 'Auf NVIDIA blieben Hänger der Karte (Xid 13, 109) ohne diese Erweiterung aus: ein 32-Bit-Pufferversatz läuft über (Linux-Notizen eines anderen Forks: VIctory-NVIDIA)' ;;
+    en:dw_rac) printf '%s' 'On NVIDIA, card hangs (Xid 13, 109) stopped without this extension: a 32-bit buffer offset wraps (another fork'"'"'s Linux notes: VIctory-NVIDIA)' ;;
+    de:dw_nvngx) printf '%s' 'Hält NVIDIAs DLSS-Updater vom Start ab; Streamline startet ihn, was man ihm auch sagt (Linux-Notizen eines anderen Forks: LINUX-NVIDIA-VI)' ;;
+    en:dw_nvngx) printf '%s' 'Keeps NVIDIA'"'"'s DLSS updater from starting; Streamline starts it whatever it is told (another fork'"'"'s Linux notes: LINUX-NVIDIA-VI)' ;;
+    de:dw_nodh_mesa) printf '%s' 'Einen Versuch wert, wenn Flächen falsch aussehen: Auf NVIDIA hielt es die Pipelines zwischen den Starts und beendete einen Gerätefehler; auf Mesa nicht erprobt (Linux-Notizen anderer Forks)' ;;
+    en:dw_nodh_mesa) printf '%s' 'Worth trying if surfaces look wrong: on NVIDIA it kept the pipelines between starts and ended a device fault; not tried on Mesa (other forks'"'"' Linux notes)' ;;
+    de:dw_force_nvapi) printf '%s' 'Proton verbirgt NVIDIAs NVAPI vor dem Spiel, wenn man es nicht anders sagt; DLSS und Reflex brauchen sie (larps Linux-Ausgabe 1.2.6 setzt das auf NVIDIA)' ;;
+    en:dw_force_nvapi) printf '%s' 'Proton hides NVIDIA'"'"'s NVAPI from the game unless told otherwise; DLSS and Reflex need it (larp'"'"'s Linux release 1.2.6 sets this on NVIDIA)' ;;
+    de:dw_filter_nvidia) printf '%s' 'Auf einem Rechner, der auch eine Grafik im Prozessor hat, nimmt vkd3d-proton (und DXVK für dxgi) sonst womöglich die falsche Karte; eine unter SPIELEN › Karte gewählte geht vor (larps Linux-Ausgabe 1.2.6 setzt das auf NVIDIA)' ;;
+    en:dw_filter_nvidia) printf '%s' 'On a PC that also has graphics in its processor, vkd3d-proton (and DXVK, for dxgi) might otherwise take the wrong card; one chosen under PLAY › Card goes first (larp'"'"'s Linux release 1.2.6 sets this on NVIDIA)' ;;
+    de:dw_radv) printf '%s' 'Mesas RADV ist der Vulkan-Treiber, mit dem das Spiel auf AMD unter Proton erprobt ist; sind AMDVLK oder AMDGPU-PRO daneben installiert, könnte der Vulkan-Lader sonst einen von ihnen nehmen (larps Linux-Ausgabe 1.2.6)' ;;
+    en:dw_radv) printf '%s' 'Mesa'"'"'s RADV is the Vulkan driver the game is tried with on AMD under Proton; where AMDVLK or AMDGPU-PRO is installed beside it, the Vulkan loader might otherwise take one of them (larp'"'"'s Linux release 1.2.6)' ;;
+    de:dw_fsr4) printf '%s' 'Dieses Proton macht das FSR 3.1 des Spiels zu FSR 4 und bringt dessen Frame Generation mit (sein amdxc64.dll); Proton Experimental kann nur FSR 3.1. Es ändert nichts, solange das Spiel FSR nicht benutzt (larps Linux-Ausgabe 1.2.6)' ;;
+    en:dw_fsr4) printf '%s' 'This Proton turns the game'"'"'s FSR 3.1 into FSR 4 and brings its frame generation (its amdxc64.dll); Proton Experimental runs FSR 3.1 only. It changes nothing while the game uses no FSR (larp'"'"'s Linux release 1.2.6)' ;;
+    de:dw_glass) printf '%s' 'Die Laufzeit lässt auf AMD den Shader für zerbrechendes Glas aus, weil AMDs Windows-Compiler (amdxc64) an ihm abstürzt; unter Proton übersetzt RADV ihn, also bleibt er drin (larps Linux-Ausgabe 1.2.6)' ;;
+    en:dw_glass) printf '%s' 'On AMD the runtime leaves out the breakable-glass shader, because AMD'"'"'s Windows compiler (amdxc64) crashes on it; under Proton RADV compiles it, so it is kept (larp'"'"'s Linux release 1.2.6)' ;;
+    de:dw_transfer_queue) printf '%s' 'Eine Kopier-Warteschlange von RADV, noch als experimentell markiert: angeboten, nicht eingeschaltet (wie in larps Linux-Ausgabe 1.2.6, dort LARP_RADV_TRANSFER_QUEUE=1, Meldung 498)' ;;
+    en:dw_transfer_queue) printf '%s' 'A copy queue of RADV'"'"'s, still marked experimental: offered, not turned on (as in larp'"'"'s Linux release 1.2.6, there LARP_RADV_TRANSFER_QUEUE=1, issue 498)' ;;
+    de:dw_app_cache) printf '%s' 'Gebaute Pipelines bleiben im eigenen Cache der Laufzeit, statt ein zweites Mal in dem von vkd3d-proton zu liegen; aus, wo PIPELINE_BLOBS=0 gegeben ist, denn dann hält die Laufzeit keine (larps Linux-Ausgabe 1.2.6)' ;;
+    en:dw_app_cache) printf '%s' 'Built pipelines stay in the runtime'"'"'s own cache instead of lying a second time in vkd3d-proton'"'"'s; off where PIPELINE_BLOBS=0 is given, since the runtime then keeps none (larp'"'"'s Linux release 1.2.6)' ;;
+    de:dw_dstorage_workers) printf '%s' 'Threads, die die Daten des Spiels entpacken: unter Proton zwei Drittel der Prozessoren, 4 bis 16 (larps Linux-Ausgabe 1.2.6); nicht mehr, als die Laufzeit selbst für den eingebauten Speicher nähme, denn eine gegebene Zahl begrenzt sie nicht' ;;
+    en:dw_dstorage_workers) printf '%s' 'Threads that unpack the game'"'"'s data: under Proton two thirds of the processors, 4 to 16 (larp'"'"'s Linux release 1.2.6); no more than the runtime itself would take for the memory installed, since a number given is not capped by it' ;;
+    de:dw_dstorage_staging) printf '%s' 'Ein Puffer von 128 MB für das Laden über DirectStorage statt der 32 MB, um die das Spiel bittet (larps Linux-Ausgabe 1.2.6)' ;;
+    en:dw_dstorage_staging) printf '%s' 'A 128 MB buffer for loading through DirectStorage instead of the 32 MB the game asks for (larp'"'"'s Linux release 1.2.6)' ;;
+    de:proton_fsr4_first) printf '%s' '%s ist gewählt, weil er auf AMD das FSR 3.1 des Spiels zu FSR 4 macht; Proton Experimental kann nur FSR 3.1 (wie larps Linux-Ausgabe 1.2.6 wählt).' ;;
+    en:proton_fsr4_first) printf '%s' '%s is chosen because on AMD it turns the game'"'"'s FSR 3.1 into FSR 4; Proton Experimental runs FSR 3.1 only (as larp'"'"'s Linux release 1.2.6 chooses).' ;;
+    de:proton_radv_skipped) printf '%s' 'Auf AMD mit RADV übergangen, weil sie dort abstürzen: %s. GE-Proton ab 11-16 oder Proton Experimental installieren, oder einen davon unter SPIELEN › Proton (oder mit --proton) ausdrücklich wählen.' ;;
+    en:proton_radv_skipped) printf '%s' 'Passed over on AMD with RADV, as they crash there: %s. Install GE-Proton from 11-16 on or Proton Experimental, or choose one of them under PLAY › Proton (or with --proton) in so many words.' ;;
+    de:proton_radv_chosen) printf '%s' '%s stürzt auf AMD mit RADV ab: GE-Proton 11 vor 11-16 im Treiber, sobald das Raytracing beginnt; proton-cachyos 11.0 vor 20261120 im ersten Bild. Er wird genommen, weil er gewählt ist; GE-Proton ab 11-16 oder Proton Experimental laufen.' ;;
+    en:proton_radv_chosen) printf '%s' '%s crashes on AMD with RADV: GE-Proton 11 before 11-16 in the driver once ray tracing starts; proton-cachyos 11.0 before 20261120 at its first frame. It is taken because it is chosen; GE-Proton from 11-16 on or Proton Experimental run.' ;;
+    de:pv_paths) printf '%s' 'Für den Container von umu freigegeben (PRESSURE_VESSEL_FILESYSTEMS_RW): %s. Sonst sieht das Spiel dort nur den Home-Ordner und einige des Systems, kein Spiel auf einem anderen Laufwerk.' ;;
+    en:pv_paths) printf '%s' 'Opened to umu'"'"'s container (PRESSURE_VESSEL_FILESYSTEMS_RW): %s. Otherwise the game sees only the home folder and a few of the system'"'"'s in there, no game on another drive.' ;;
+    de:awake_on) printf '%s' 'Der Bildschirm bleibt an, solange das Spiel läuft (%s; danach wie vorher). Eingaben am Controller zählen für den Desktop nicht als Aktivität. Aus mit --no-keep-awake.' ;;
+    en:awake_on) printf '%s' 'The screen stays on while the game runs (%s; as before afterwards). Pad input does not count as activity for the desktop. Off with --no-keep-awake.' ;;
+    de:awake_tool_failed) printf '%s' '%s endete sofort und hält den Bildschirm nicht an; der Desktop kann ihn mitten im Spiel abschalten.' ;;
+    en:awake_tool_failed) printf '%s' '%s ended at once, so it does not keep the screen on; the desktop may blank it in the middle of a game.' ;;
+    de:awake_tool_missing) printf '%s' '%s ist nicht installiert: Der Desktop kann den Bildschirm mitten im Spiel abschalten (Eingaben am Controller zählen für ihn nicht als Aktivität). Es kommt mit gnome-session bzw. kde-cli-tools.' ;;
+    en:awake_tool_missing) printf '%s' '%s is not installed: the desktop may blank the screen in the middle of a game (pad input does not count as activity for it). It comes with gnome-session or kde-cli-tools.' ;;
+    de:awake_xset_off) printf '%s' 'Der Bildschirm kann in Zwischensequenzen dunkel werden: Eingaben am Controller zählen nicht als Aktivität, und dieser Desktop hat keine Sperre, die der Start halten könnte. Einschalten: SPIELEN › Vorbereitung › Bildschirm › „Bildschirm unter X11 anlassen“ (oder --keep-awake-xset); dann sind Bildschirmschoner und Energiesparen des X-Servers für die Zeit des Spiels aus.' ;;
+    en:awake_xset_off) printf '%s' 'The screen may go dark during cutscenes: pad input does not count as activity, and this desktop has no inhibitor the start could hold. To turn it on: PLAY › Preparation › Screen › "Keep the screen on under X11" (or --keep-awake-xset); the X server'"'"'s screensaver and power saving are then off for the game'"'"'s time.' ;;
+    de:d3dc_prefix_old) printf '%s' 'Im Präfix liegt die d3dcompiler_47.dll von 2013, die winetricks bringt (%s): Sie kennt Shader-Modell 5.1 nicht („unrecognized compiler target cs_5_1“). Dieses Programm holt und ändert nichts; eine 64-Bit-Version 10.0.x aus Microsofts Windows SDK hilft.' ;;
+    en:d3dc_prefix_old) printf '%s' 'The prefix holds the d3dcompiler_47.dll of 2013 that winetricks brings (%s): it does not know shader model 5.1 ("unrecognized compiler target cs_5_1"). This program fetches and changes nothing; a 64-bit version 10.0.x from Microsoft'"'"'s Windows SDK helps.' ;;
+    de:dxc_half) printf '%s' 'Von DXC liegt nur %s neben dem Programm; es braucht beide, dxcompiler.dll und dxil.dll.' ;;
+    en:dxc_half) printf '%s' 'Of DXC only %s lies beside the program; it takes both, dxcompiler.dll and dxil.dll.' ;;
+    de:fd_ok) printf '%s' 'Grenze offener Dateien: %s (für das Spiel auf die obere Grenze %s gehoben)' ;;
+    en:fd_ok) printf '%s' 'Open-file limit: %s (raised to the upper limit %s for the game)' ;;
+    de:fd_low) printf '%s' 'Die obere Grenze offener Dateien ist %s. Wine und die Speicherpools des Spiels halten viele offen; ein Fork nennt 65536 als das Mindeste. Höher setzt sie, wer Administrator ist: DefaultLimitNOFILE=524288 in /etc/systemd/user.conf und /etc/systemd/system.conf, danach neu anmelden. Dieses Programm ändert daran nichts.' ;;
+    en:fd_low) printf '%s' 'The upper limit of open files is %s. Wine and the game'"'"'s memory pools keep many open; one fork names 65536 as the least. Whoever is administrator raises it: DefaultLimitNOFILE=524288 in /etc/systemd/user.conf and /etc/systemd/system.conf, then log in again. This program changes nothing there.' ;;
+    de:map_ok) printf '%s' 'vm.max_map_count: %s' ;;
+    en:map_ok) printf '%s' 'vm.max_map_count: %s' ;;
+    de:map_low) printf '%s' 'vm.max_map_count ist %s. Das Spiel legt Zehntausende Speicherbereiche an; ein Fork verlangt mindestens 262144 und rät zu 1048576. Bis zum Neustart: sudo sysctl -w vm.max_map_count=1048576; auf Dauer: eine Zeile vm.max_map_count = 1048576 in /etc/sysctl.d/80-victory.conf. Dieses Programm ändert daran nichts.' ;;
+    en:map_low) printf '%s' 'vm.max_map_count is %s. The game makes tens of thousands of memory areas; one fork asks for 262144 at least and advises 1048576. Until the next restart: sudo sysctl -w vm.max_map_count=1048576; for good: a line vm.max_map_count = 1048576 in /etc/sysctl.d/80-victory.conf. This program changes nothing there.' ;;
+    de:mem) printf '%s' 'Arbeitsspeicher: %s GB, frei %s GB' ;;
+    en:mem) printf '%s' 'Memory: %s GB, %s GB free' ;;
+    de:data_own) printf '%s' 'Spielstand: der eigene des Forks (es wird kein Ordner übergeben)' ;;
+    en:data_own) printf '%s' 'Save: the fork'"'"'s own (no folder is passed)' ;;
+    de:data_ok) printf '%s' 'Spielstand: %s' ;;
+    en:data_ok) printf '%s' 'Save: %s' ;;
+    de:data_empty) printf '%s' 'Spielstand: %s (leer: das Spiel beginnt von vorn)' ;;
+    en:data_empty) printf '%s' 'Save: %s (empty: the game begins anew)' ;;
+    de:data_deeper_pass) printf '%s' 'Übergeben wird deshalb: %s' ;;
+    en:data_deeper_pass) printf '%s' 'So what is passed is: %s' ;;
+    de:data_no_fix) printf '%s' 'Dieses Programm verschiebt nichts; das Fenster des Launchers bringt den Ordner in Ordnung (mit einer Kopie davor).' ;;
+    en:data_no_fix) printf '%s' 'This program moves nothing; the launcher'"'"'s window puts the folder right (with a copy first).' ;;
+    de:cache) printf '%s' 'Cache: %s' ;;
+    en:cache) printf '%s' 'Cache: %s' ;;
+    de:style_set) printf '%s' 'Das Programm hat „play“ mit --set NAME=WERT: Die Einstellungen gehen so hinein (als Variablen ließe es sie fallen).' ;;
+    en:style_set) printf '%s' 'The program has "play" with --set NAME=VALUE: the settings go in that way (as variables it would drop them).' ;;
+    de:style_env) printf '%s' 'Das Programm wird mit „%s“ gestartet, die Einstellungen als VICTORY_*-Variablen.' ;;
+    en:style_env) printf '%s' 'The program is started with "%s", the settings as VICTORY_* variables.' ;;
+    de:cleared) printf '%s' 'Geerbte VICTORY_*-Variablen dieses Prozesses werden nicht weitergegeben: %s' ;;
+    en:cleared) printf '%s' 'VICTORY_* variables inherited by this process are not passed on: %s' ;;
+    de:print_head) printf '%s' 'Was gestartet würde (nichts wird gestartet):' ;;
+    en:print_head) printf '%s' 'What would be started (nothing is started):' ;;
+    de:print_env) printf '%s' 'Variablen, die gesetzt werden:' ;;
+    en:print_env) printf '%s' 'Variables that are set:' ;;
+    de:print_unset) printf '%s' 'Variablen, die entfernt werden:' ;;
+    en:print_unset) printf '%s' 'Variables that are removed:' ;;
+    de:print_cmd) printf '%s' 'Befehl (im Ordner %s):' ;;
+    en:print_cmd) printf '%s' 'Command (in the folder %s):' ;;
+    de:cannot_start) printf '%s' 'Nicht gestartet: %s Punkt(e) oben fehlen (✗).' ;;
+    en:cannot_start) printf '%s' 'Not started: %s point(s) above are missing (✗).' ;;
+    de:checks_ok) printf '%s' 'Nichts fehlt für den Start.' ;;
+    en:checks_ok) printf '%s' 'Nothing is missing for a start.' ;;
+    de:starting) printf '%s' 'Start: %s' ;;
+    en:starting) printf '%s' 'Start: %s' ;;
+    de:log_at) printf '%s' 'Protokoll: %s' ;;
+    en:log_at) printf '%s' 'Log: %s' ;;
+    de:program_logs) printf '%s' 'Die eigenen Protokolle des Programms liegen im Präfix: %s' ;;
+    en:program_logs) printf '%s' 'The program'"'"'s own logs are in the prefix: %s' ;;
+    de:ended) printf '%s' 'Das Programm endete mit %s.' ;;
+    en:ended) printf '%s' 'The program ended with %s.' ;;
+    de:runner_back_early) printf '%s' 'Der Läufer kam zurück, während das Programm noch läuft (so tat es Protons steam.exe im Test): Es wird gewartet, bis es endet.' ;;
+    en:runner_back_early) printf '%s' 'The runner came back while the program still runs (as Proton'"'"'s steam.exe did in a test): waiting until it ends.' ;;
+    de:program_code) printf '%s' 'Der eigene Rückgabewert des Programms: %s (%s); der Läufer gab %s zurück.' ;;
+    en:program_code) printf '%s' 'The program'"'"'s own exit code: %s (%s); the runner returned %s.' ;;
+    de:ended_signal) printf '%s' 'Das Programm wurde durch das Signal %s beendet.' ;;
+    en:ended_signal) printf '%s' 'The program was ended by the signal %s.' ;;
+    de:stopping) printf '%s' 'Beenden verlangt: Das Programm wird gebeten, sich zu beenden; was nach %s s noch läuft, wird beendet.' ;;
+    en:stopping) printf '%s' 'Asked to end: the program is asked to end; what still runs after %s s is ended.' ;;
+    de:stopped_hard) printf '%s' 'Es lief noch und wurde beendet; die Programme in seinem Präfix ebenso (wineserver -k).' ;;
+    en:stopped_hard) printf '%s' 'It still ran and was ended; so were the programs in its prefix (wineserver -k).' ;;
+    de:plain|en:plain) printf '%s' '%s' ;;
+    de:palmline_found) printf '%s' 'Eine Laufzeit mit eigenem Namen (%s, etwa Palmline): Die Einstellungen gehen unter ihren eigenen Namen hinein, Konsole, Budgets und Sprache als Optionen von „run“.' ;;
+    en:palmline_found) printf '%s' 'A runtime of a name of its own (%s, such as Palmline): the settings go in by its own names, console, budgets and language as options of "run".' ;;
+    de:load_set) printf '%s' 'Last der Vorbereitung: %s, auf %s von %s Kernen, Vorrang nice %s. Die Last der Grafikkarte lässt sich von außen nicht begrenzen; weniger Kerne füttern sie langsamer.' ;;
+    en:load_set) printf '%s' 'Load of the preparation: %s, on %s of %s cores, priority nice %s. The card'"'"'s load cannot be capped from outside; fewer cores feed it more slowly.' ;;
+    de:shader_replace) printf '%s' 'Die Ersatz-Shader liegen nicht neben dem Programm; sie werden ihm genannt (%s): %s' ;;
+    en:shader_replace) printf '%s' 'The replacement shaders are not beside the program; it is told where they are (%s): %s' ;;
+    de:no_shader_replace) printf '%s' 'Keine Ersatz-Shader (shader-replace) neben dem Programm oder in seinem Quellordner gefunden: Es hält dann bei seinem Start an. Einen Ordner nennt %s=<Ordner> in den eigenen Schaltern des Forks.' ;;
+    en:no_shader_replace) printf '%s' 'No replacement shaders (shader-replace) found beside the program or in its source folder: it then stops at its start. %s=<folder> in the fork'"'"'s own switches names one.' ;;
+    de:windowed) printf '%s' 'Das Programm ist ein Windows-Programm ohne Konsole: Wo es keine Ausgabe übergeben bekommt, schreibt es seine Zeilen in ein eigenes Protokoll neben sich (logs/); das wird dann mitgelesen.' ;;
+    en:windowed) printf '%s' 'The program is a Windows program without a console: where it is handed no output, it writes its lines into a log of its own beside itself (logs/); that is then read as it grows.' ;;
+    de:own_log) printf '%s' 'Das Programm schreibt in sein eigenes Protokoll; es wird mitgelesen: %s' ;;
+    en:own_log) printf '%s' 'The program writes into its own log; it is read as it grows: %s' ;;
+    de:own_logs_at) printf '%s' 'Die eigenen Protokolle des Programms liegen neben ihm: %s' ;;
+    en:own_logs_at) printf '%s' 'The program'"'"'s own logs lie beside it: %s' ;;
+    de:asking_help) printf '%s' 'Das Programm wird nach seinen Befehlen gefragt (%s --help, über den Läufer).' ;;
+    en:asking_help) printf '%s' 'The program is asked for its commands (%s --help, through the runner).' ;;
+    de:asking_mods) printf '%s' 'Das Programm wird nach seinen Mods gefragt (%s mods …, über den Läufer).' ;;
+    en:asking_mods) printf '%s' 'The program is asked about its mods (%s mods …, through the runner).' ;;
+    de:asking_controls) printf '%s' 'Das Programm wird nach seiner Liste der Steuerung gefragt (%s controls --list, über den Läufer).' ;;
+    en:asking_controls) printf '%s' 'The program is asked for its list of controls (%s controls --list, through the runner).' ;;
+    # The setup's plan.
+    de:st_needs_root) printf '%s' 'braucht root' ;;
+    en:st_needs_root) printf '%s' 'needs root' ;;
+    de:st_runs) printf '%s' 'führt aus:' ;;
+    en:st_runs) printf '%s' 'runs:' ;;
+    de:st_fetches) printf '%s' 'holt:' ;;
+    en:st_fetches) printf '%s' 'fetches:' ;;
+    de:st_writes) printf '%s' 'schreibt:' ;;
+    en:st_writes) printf '%s' 'writes:' ;;
+    de:st_undo) printf '%s' 'rückgängig:' ;;
+    en:st_undo) printf '%s' 'undo:' ;;
+    de:st_sum_github) printf '%s' 'die Prüfsumme, die GitHub für diese Datei des Releases nennt' ;;
+    en:st_sum_github) printf '%s' 'the checksum GitHub names for this file of the release' ;;
+    de:st_fetching) printf '%s' 'Wird geholt: %s' ;;
+    en:st_fetching) printf '%s' 'Fetching: %s' ;;
+    de:st_no_fetcher) printf '%s' 'Weder curl noch wget ist installiert: Es lässt sich nichts holen.' ;;
+    en:st_no_fetcher) printf '%s' 'Neither curl nor wget is installed: nothing can be fetched.' ;;
+    de:st_bad_sum) printf '%s' 'Die geholte Datei hat nicht die SHA-256, die hier steht: %s. Sie wird nicht genommen und ist gelöscht.' ;;
+    en:st_bad_sum) printf '%s' 'The file fetched does not have the SHA-256 written here: %s. It is not taken and is deleted.' ;;
+    de:st_root_sudo) printf '%s' 'Mit root (sudo fragt nach dem Passwort): %s' ;;
+    en:st_root_sudo) printf '%s' 'As root (sudo asks for the password): %s' ;;
+    de:st_root_pkexec) printf '%s' 'Mit root (pkexec fragt): %s' ;;
+    en:st_root_pkexec) printf '%s' 'As root (pkexec asks): %s' ;;
+    de:st_root_none) printf '%s' 'Weder pkexec noch ein Terminal für sudo: Diesen Befehl selbst mit root ausführen: %s' ;;
+    en:st_root_none) printf '%s' 'Neither pkexec nor a terminal for sudo: run this command yourself as root: %s' ;;
+    de:st_done) printf '%s' 'Schritt %s erledigt.' ;;
+    en:st_done) printf '%s' 'Step %s done.' ;;
+    de:st_failed) printf '%s' 'Schritt %s nicht erledigt (Ende %s); die übrigen Befehle dieses Schritts liefen nicht.' ;;
+    en:st_failed) printf '%s' 'Step %s not done (ended with %s); the rest of its commands did not run.' ;;
+    de:st_undo_files) printf '%s' 'Von der Einrichtung in den Datenordner gelegt und noch da: %s' ;;
+    en:st_undo_files) printf '%s' 'Put into the data folder by the setup and still there: %s' ;;
+    de:st_undo_system) printf '%s' 'Änderungen am System (rückgängig nur von dir, mit root):' ;;
+    en:st_undo_system) printf '%s' 'Changes to the system (to be undone by you, as root):' ;;
+    de:st_undo_ask) printf '%s' 'Das aus dem Datenordner entfernen?' ;;
+    en:st_undo_ask) printf '%s' 'Remove that from the data folder?' ;;
+    de:st_undo_done) printf '%s' 'Entfernt: %s.' ;;
+    en:st_undo_done) printf '%s' 'Removed: %s.' ;;
+    de:st_dry) printf '%s' 'Nur der Plan (--dry-run): nichts ausgeführt.' ;;
+    en:st_dry) printf '%s' 'The plan only (--dry-run): nothing run.' ;;
+    de:st_ask) printf '%s' 'Schritt ausführen:' ;;
+    en:st_ask) printf '%s' 'Run the step' ;;
+    de:st_not_confirmed) printf '%s' 'Schritt %s nicht bestätigt (kein Terminal und kein --yes-all): nicht ausgeführt.' ;;
+    en:st_not_confirmed) printf '%s' 'Step %s not confirmed (no terminal and no --yes-all): not run.' ;;
+    de:st_summary) printf '%s' 'Einrichtung: %s Schritt(e) erledigt, %s nicht. Protokoll: %s' ;;
+    en:st_summary) printf '%s' 'Setup: %s step(s) done, %s not. Log: %s' ;;
+    de:st_umu_title) printf '%s' 'umu-launcher, sein eigenes Release in den Datenordner (ohne root)' ;;
+    en:st_umu_title) printf '%s' 'umu-launcher, its own release into the data folder (no root)' ;;
+    de:st_umu_why_done) printf '%s' 'umu-run ist da: %s' ;;
+    en:st_umu_why_done) printf '%s' 'umu-run is there: %s' ;;
+    de:st_umu_why_todo) printf '%s' 'umu-run fehlt. Mit ihm läuft Proton in Steams Laufzeitumgebung, wie die Forks es erproben; GE-Proton außerhalb von Steam geht laut seiner Beschreibung nur mit umu. Das Zipapp des Projekts (Python 3.10 oder neuer) kommt nach tools/umu; dieses Programm findet es dort. Beim ersten Start holt umu-run seine Laufzeitumgebung selbst (einige hundert MB): Das lässt dieses Programm nur mit --let-umu-fetch zu.' ;;
+    en:st_umu_why_todo) printf '%s' 'umu-run is missing. With it Proton runs in Steam'"'"'s runtime, as the forks try it; GE-Proton outside Steam works only with umu, by its own description. The project'"'"'s zipapp (Python 3.10 or newer) goes into tools/umu; this program finds it there. At its first start umu-run fetches its runtime itself (a few hundred MB): this program lets it only with --let-umu-fetch.' ;;
+    de:st_umu_why_advice) printf '%s' 'umu-run fehlt, und sein Zipapp braucht python3 in Version 3.10 oder neuer, das hier fehlt: python3 über die Paketverwaltung installieren, oder den Schritt darunter.' ;;
+    en:st_umu_why_advice) printf '%s' 'umu-run is missing, and its zipapp needs python3 3.10 or newer, which is missing here: install python3 with the package manager, or take the step below.' ;;
+    de:st_umu_system_title) printf '%s' 'umu-launcher als Paket des Systems (root)' ;;
+    en:st_umu_system_title) printf '%s' 'umu-launcher as a package of the system (root)' ;;
+    de:st_umu_system_why_done) printf '%s' 'umu-run ist im System: %s' ;;
+    en:st_umu_system_why_done) printf '%s' 'umu-run is in the system: %s' ;;
+    de:st_umu_system_why_todo) printf '%s' 'Statt des Schritts darüber, für das ganze System (%s): bei Arch das Paket umu-launcher aus multilib (multilib muss eingeschaltet sein); bei Debian, Ubuntu und Fedora gibt es keines in den Paketquellen der Distribution, deshalb die Pakete des Projekts aus seinem Release.' ;;
+    en:st_umu_system_why_todo) printf '%s' 'Instead of the step above, for the whole system (%s): on Arch the package umu-launcher from multilib (multilib has to be on); on Debian, Ubuntu and Fedora there is none in the distribution'"'"'s repositories, so the project'"'"'s packages from its release.' ;;
+    de:st_umu_system_why_advice) printf '%s' 'Für dieses System (%s) gibt es kein Paket in den Paketquellen und keines des Projekts: der Schritt ohne root darüber.' ;;
+    en:st_umu_system_why_advice) printf '%s' 'For this system (%s) there is no package in its repositories and none of the project'"'"'s: the step without root above.' ;;
+    de:st_ge_proton_title) printf '%s' 'GE-Proton11-16 in den Datenordner (ohne root, etwa 600 MB)' ;;
+    en:st_ge_proton_title) printf '%s' 'GE-Proton11-16 into the data folder (no root, about 600 MB)' ;;
+    de:st_ge_proton_why_done) printf '%s' 'Ein GE-Proton ab 11-16 ist da: %s' ;;
+    en:st_ge_proton_why_done) printf '%s' 'A GE-Proton from 11-16 on is there: %s' ;;
+    de:st_ge_proton_why_todo) printf '%s' 'Der Titel hält Zehntausende Speicherbereiche; Wines Server suchte sie in einer Liste (Wine-Fehler 60868, in Wine 11.23 behoben, in Valves Proton noch nicht). GE-Proton bringt ab 11-15 eine eigene Fassung dieser Korrektur mit; ein Fork maß mit so einem Server 19 statt 14 Bildern pro Sekunde (VIctory-NVIDIA, docs/linux-proton.md). Ab 11-16 übersetzt sein vkd3d-proton auch die Shader des Titels, an denen ältere GE-Protons und das stabile Proton 11.0 SPIR-V machen, über das ein Treiber abstürzen kann; auf AMD macht er FSR 3.1 zu FSR 4 (larps Linux-Ausgabe 1.2.6). Ein GE-Proton ab 11-16 nimmt dieser Launcher von selbst nach Proton Experimental, auf AMD vor ihm.' ;;
+    en:st_ge_proton_why_todo) printf '%s' 'The title keeps tens of thousands of memory areas; Wine'"'"'s server looked them up in a list (Wine bug 60868, fixed in Wine 11.23, not yet in Valve'"'"'s Proton). GE-Proton carries a fix of its own for it from 11-15 on; one fork measured 19 frames a second against 14 with such a server (VIctory-NVIDIA, docs/linux-proton.md). From 11-16 on its vkd3d-proton also translates the title'"'"'s shaders that older GE-Protons and stable Proton 11.0 turn into SPIR-V a driver can crash on; on AMD it turns FSR 3.1 into FSR 4 (larp'"'"'s Linux release 1.2.6). This launcher takes a GE-Proton from 11-16 on by itself after Proton Experimental, and on AMD before it.' ;;
+    de:st_vkd3d_title) printf '%s' 'Ein neueres vkd3d-proton (nur ein Hinweis)' ;;
+    en:st_vkd3d_title) printf '%s' 'A newer vkd3d-proton (advice only)' ;;
+    de:st_vkd3d_why) printf '%s' 'Benutzt wird vkd3d-proton %s. Die Linux-Notizen eines anderen Forks berichten mit dieser Version von sieben Compute-Shadern, die nie zu Pipelines wurden (Leute ohne Kopf, Flächen ohne Textur); ein Build von vkd3d-protons master (aus seinem CI) baute sie, als d3d12.dll und d3d12core.dll neben victory.exe. Ein Release neuer als 3.2.0 gibt es nicht (das neueste ist v3.1), und für Builds aus dem CI keine veröffentlichte Prüfsumme: deshalb kein Schritt, der etwas holt.' ;;
+    en:st_vkd3d_why) printf '%s' 'vkd3d-proton %s is used. Another fork'"'"'s Linux notes report seven compute shaders with this version that never became pipelines (people without heads, surfaces without textures); a build of vkd3d-proton'"'"'s master (from its CI) built them, as d3d12.dll and d3d12core.dll beside victory.exe. No release newer than 3.2.0 is published (the newest is v3.1), and CI builds have no published checksum: so no step that fetches anything.' ;;
+    de:st_dxc_title) printf '%s' 'DXC (dxcompiler.dll) in den Datenordner (ohne root, etwa 31 MB Download)' ;;
+    en:st_dxc_title) printf '%s' 'DXC (dxcompiler.dll) into the data folder (no root, about 31 MB download)' ;;
+    de:st_dxc_why) printf '%s' 'Der Fork übersetzt Hilfs-Shader, während er läuft; Wines Compiler lehnt viele ab (dann fallen indirekte Zeichenbefehle weg, und die Tiefenebenen, die Prüfung beim Hochladen und das Aussehen der Kacheln bleiben aus), und die Forks nehmen dafür DXC, wo sie es finden. Aus Microsofts Release DirectXShaderCompiler v1.9.2609: dxcompiler.dll steht unter der LLVM-/NCSA-Lizenz (sie wird mit abgelegt); dieses Programm nennt den Ordner bei jedem Start mit VICTORY_DXC. dxil.dll, die signiert, bleibt weg: Microsofts Lizenzbedingungen beschränken ihre Nutzung auf Windows; wer sie annimmt, legt sie selbst nach tools/dxc. Ohne sie signiert DXC nicht; ob jeder Fork das nimmt, ist nicht bekannt.' ;;
+    en:st_dxc_why) printf '%s' 'The fork compiles helper shaders while it runs; Wine'"'"'s compiler refuses many of them (then indirect draws are dropped, and the depth planes, the upload check and the tiles'"'"' look stay off), and the forks take DXC for them where they find it. From Microsoft'"'"'s DirectXShaderCompiler release v1.9.2609: dxcompiler.dll comes under the LLVM/NCSA licence (kept beside it); this program names the folder with VICTORY_DXC at every start. dxil.dll, which signs, is left out: Microsoft'"'"'s licence terms limit its use to Windows; whoever accepts them puts it into tools/dxc themselves. Without it DXC does not sign; whether every fork takes that is not known.' ;;
+    de:st_dxc_why_done) printf '%s' 'DXC ist da: %s.' ;;
+    en:st_dxc_why_done) printf '%s' 'DXC is there: %s.' ;;
+    de:st_dxc_why_advice) printf '%s' 'Hier gibt es kein python3, um das Zip zu entpacken: dxcompiler.dll (und, wer Microsofts Bedingungen annimmt, dxil.dll) aus bin/x64 des Releases von DirectXShaderCompiler selbst nach tools/dxc im Datenordner legen.' ;;
+    en:st_dxc_why_advice) printf '%s' 'There is no python3 here to unpack the zip with: put dxcompiler.dll (and, whoever accepts Microsoft'"'"'s terms, dxil.dll) from bin/x64 of DirectXShaderCompiler'"'"'s release into tools/dxc in the data folder yourself.' ;;
+    de:st_d3dcompiler_title) printf '%s' 'Microsofts d3dcompiler_47.dll (nur ein Hinweis)' ;;
+    en:st_d3dcompiler_title) printf '%s' 'Microsoft'"'"'s d3dcompiler_47.dll (advice only)' ;;
+    de:st_d3dcompiler_why_done) printf '%s' 'Sie liegt neben victory.exe.' ;;
+    en:st_d3dcompiler_why_done) printf '%s' 'It lies beside victory.exe.' ;;
+    de:st_d3dcompiler_why_advice) printf '%s' 'Das Programm übersetzt Hilfs-Shader damit; Wines eigene lehnt mehrere ab. Sie steht im NuGet-Paket Microsoft.Windows.SDK.CPP (10.0.28000.3231, etwa 161 MB) als c/Redist/D3D/x64/d3dcompiler_47.dll (4.753.864 Bytes). Dessen Lizenz bindet Nutzung und Weitergabe an ein Betriebssystem von Microsoft und erlaubt die Nutzung unter Wine nicht ausdrücklich: deshalb holt der Launcher sie nicht. Wer sie hat, legt sie neben victory.exe.' ;;
+    en:st_d3dcompiler_why_advice) printf '%s' 'The program compiles helper shaders with it; Wine'"'"'s own refuses several. It is in the NuGet package Microsoft.Windows.SDK.CPP (10.0.28000.3231, about 161 MB) as c/Redist/D3D/x64/d3dcompiler_47.dll (4,753,864 bytes). That package'"'"'s licence ties use and distribution to a Microsoft operating system and does not plainly allow its use under Wine: so the launcher does not fetch it. Whoever has it puts it beside victory.exe.' ;;
+    de:st_caches_title) printf '%s' 'Shader-Caches je Fork' ;;
+    en:st_caches_title) printf '%s' 'Shader caches per fork' ;;
+    de:st_caches_why) printf '%s' 'Gibt dieses Programm bei jedem Start: vkd3d-proton und der Treiber von NVIDIA bekommen einen Ordner in %s. Mesa (AMD, Intel) legt seinen Cache von sich aus in ~/.cache/mesa_shader_cache, und Steams Laufzeitumgebung teilt den Benutzerordner: dafür braucht es nichts.' ;;
+    en:st_caches_why) printf '%s' 'Given by this program at every start: vkd3d-proton and NVIDIA'"'"'s driver get a folder in %s. Mesa (AMD, Intel) keeps its cache in ~/.cache/mesa_shader_cache by itself, and Steam'"'"'s runtime shares the home folder: nothing is needed for it.' ;;
+    de:st_max_map_title) printf '%s' 'vm.max_map_count auf 1048576 (root)' ;;
+    en:st_max_map_title) printf '%s' 'vm.max_map_count to 1048576 (root)' ;;
+    de:st_max_map_why_done) printf '%s' 'Ist %s (mindestens 262144).' ;;
+    en:st_max_map_why_done) printf '%s' 'It is %s (262144 at least).' ;;
+    de:st_max_map_why_todo) printf '%s' 'Ist %s. Das Spiel legt Zehntausende Speicherbereiche an; ein Fork verlangt mindestens 262144 und rät zu 1048576 (Fedora, Ubuntu 24.04 und Arch setzen 1048576 schon selbst). Gilt sofort und, mit der Datei, nach jedem Neustart.' ;;
+    en:st_max_map_why_todo) printf '%s' 'It is %s. The game makes tens of thousands of memory areas; one fork asks for 262144 at least and advises 1048576 (Fedora, Ubuntu 24.04 and Arch set 1048576 already). It holds at once and, with the file, after every restart.' ;;
+    de:st_nofile_title) printf '%s' 'Obere Grenze offener Dateien auf 524288 (root)' ;;
+    en:st_nofile_title) printf '%s' 'Upper limit of open files to 524288 (root)' ;;
+    de:st_nofile_why_done) printf '%s' 'Ist %s.' ;;
+    en:st_nofile_why_done) printf '%s' 'It is %s.' ;;
+    de:st_nofile_why_todo) printf '%s' 'Ist %s. Wine und die Speicherpools des Spiels halten viele Dateien offen; GE-Proton nennt 524288 für ntsync ohne systemd. Gilt nach dem nächsten Anmelden.' ;;
+    en:st_nofile_why_todo) printf '%s' 'It is %s. Wine and the game'"'"'s memory pools keep many files open; GE-Proton names 524288 for ntsync without systemd. It holds from the next login.' ;;
+    de:st_ntsync_title) printf '%s' 'ntsync laden (root)' ;;
+    en:st_ntsync_title) printf '%s' 'Load ntsync (root)' ;;
+    de:st_ntsync_why_done) printf '%s' '/dev/ntsync ist da: Proton 11 nimmt es (PROTON_NO_NTSYNC=1 schaltet es ab).' ;;
+    en:st_ntsync_why_done) printf '%s' '/dev/ntsync is there: Proton 11 takes it (PROTON_NO_NTSYNC=1 turns it off).' ;;
+    de:st_ntsync_why_todo) printf '%s' 'Der Kernel %s hat das Modul ntsync, es ist aber nicht geladen. Proton 11 nimmt /dev/ntsync, wo es da ist, sonst fsync.' ;;
+    en:st_ntsync_why_todo) printf '%s' 'The kernel %s has the module ntsync, but it is not loaded. Proton 11 takes /dev/ntsync where it is there, else fsync.' ;;
+    de:st_ntsync_why_advice) printf '%s' 'Kein ntsync im Kernel %s (es kam mit 6.14 und muss eingebaut sein): Proton nimmt dann fsync (ab Kernel 5.16). Nichts zu tun.' ;;
+    en:st_ntsync_why_advice) printf '%s' 'No ntsync in the kernel %s (it came with 6.14 and has to be built in): Proton then takes fsync (from kernel 5.16). Nothing to do.' ;;
+    de:st_prepare_title) printf '%s' 'Die Vorbereitung des Forks („%s“)' ;;
+    en:st_prepare_title) printf '%s' 'The fork'"'"'s preparation ("%s")' ;;
+    de:st_prepare_why_done) printf '%s' 'Für diese Fassung und diesen Cache-Ordner schon gemacht („%s“).' ;;
+    en:st_prepare_why_done) printf '%s' 'Done for this build and this cache folder already ("%s").' ;;
+    de:st_prepare_why_todo) printf '%s' 'Der Fork übersetzt die Shader vorab („%s“), über denselben Läufer, Präfix und Cache-Ordner wie beim Start; sonst stockt die erste 3D-Szene. Einige Minuten, einmal je Fassung.' ;;
+    en:st_prepare_why_todo) printf '%s' 'The fork translates the shaders ahead ("%s"), through the same runner, prefix and cache folder as the start; otherwise the first 3D scene crawls. Some minutes, once per build.' ;;
+    de:st_card_title) printf '%s' 'Die Karte für das Spiel (nur Variablen)' ;;
+    en:st_card_title) printf '%s' 'The card for the game (variables only)' ;;
+    de:st_card_why) printf '%s' 'Der Kernel nennt %s Grafikkarten. Welche das Spiel nimmt, wählt das Fenster unter SPIELEN › Karte, oder --card <PCI-Adresse> hier: übergeben wird MESA_VK_DEVICE_SELECT=<Hersteller:Gerät>! und, wo vulkaninfo sie nennt, VKD3D_FILTER_DEVICE_NAME und DXVK_FILTER_DEVICE_NAME. Am System ändert das nichts.' ;;
+    en:st_card_why) printf '%s' 'The kernel names %s graphics cards. Which one the game takes is chosen in the window under PLAY › Card, or with --card <PCI address> here: MESA_VK_DEVICE_SELECT=<vendor:device>! is passed and, where vulkaninfo names it, VKD3D_FILTER_DEVICE_NAME and DXVK_FILTER_DEVICE_NAME. It changes nothing in the system.' ;;
+    de:st_wineserver_title) printf '%s' 'Wines Server und die Speicherbereiche des Titels' ;;
+    en:st_wineserver_title) printf '%s' 'Wine'"'"'s server and the title'"'"'s memory areas' ;;
+    de:st_wineserver_why_done) printf '%s' 'Ein GE-Proton mit der Korrektur ist da (%s): Unter SPIELEN › Proton wählen.' ;;
+    en:st_wineserver_why_done) printf '%s' 'A GE-Proton with the fix is there (%s): choose it under PLAY › Proton.' ;;
+    de:st_wineserver_why_advice) printf '%s' 'Wine-Fehler 60868 („map/unmap view requests are linear in the number of mapped views“), behoben in Wine 11.23, noch nicht in Valves Proton; GE-Proton ab 11-15 bringt eine eigene Fassung der Korrektur mit (Schritt ge-proton). Ein Fork baute sich dafür einen eigenen Server aus einem Patch (VIctory-NVIDIA, docs/linux-proton.md: 19 statt 14 Bilder pro Sekunde); das bleibt Sache von Hand.' ;;
+    en:st_wineserver_why_advice) printf '%s' 'Wine bug 60868 ("map/unmap view requests are linear in the number of mapped views"), fixed in Wine 11.23, not yet in Valve'"'"'s Proton; GE-Proton from 11-15 on carries its own version of the fix (step ge-proton). One fork built a server of its own from a patch for it (VIctory-NVIDIA, docs/linux-proton.md: 19 frames a second against 14); that stays a thing done by hand.' ;;
+    de:shader_cache) printf '%s' 'Gebaute Shader bleiben zwischen den Starts: vkd3d-proton und der Treiber von NVIDIA bekommen einen Ordner in %s (ohne ihn baut unter umu-run jeder Start jede Pipeline neu, laut den Notizen des Forks VIctory-NVIDIA).' ;;
+    en:shader_cache) printf '%s' 'Compiled shaders are kept between starts: vkd3d-proton and NVIDIA'"'"'s driver get a folder in %s (without one every start under umu-run compiles every pipeline again, by the notes of the fork VIctory-NVIDIA).' ;;
+    de:preparing_with) printf '%s' 'Vorbereitung: „%s“, einmal je Fassung und Cache-Ordner (Marke: %s).' ;;
+    en:preparing_with) printf '%s' 'Preparation: "%s", once per build and cache folder (mark: %s).' ;;
+    de:prepared_already) printf '%s' 'Diese Fassung ist mit diesem Cache-Ordner schon vorbereitet (am %s). --again macht es trotzdem.' ;;
+    en:prepared_already) printf '%s' 'This build is prepared with this cache folder already (on %s). --again does it anyway.' ;;
+    de:prepared_now) printf '%s' 'Vorbereitet; vermerkt in %s' ;;
+    en:prepared_now) printf '%s' 'Prepared; marked in %s' ;;
+    de:capture_on) printf '%s' 'Die Zeilen des Programms (stdout und stderr) kommen über eine Datei: Es wird über cmd gestartet, seine Ausgabe nach %s.' ;;
+    en:capture_on) printf '%s' 'The program'"'"'s lines (stdout and stderr) come through a file: it is started through cmd, its output to %s.' ;;
+    de:capture_off) printf '%s' 'Dieses Argument lässt sich cmd nicht übergeben (ein Anführungszeichen oder ein Zeilenende darin): %s. Das Programm wird deshalb direkt gestartet; seine Zeilen kommen dann nur, wenn der Läufer sie durchlässt.' ;;
+    en:capture_off) printf '%s' 'This argument cannot be given to cmd (a double quote or a line end in it): %s. So the program is started directly; its lines then come only if the runner lets them through.' ;;
+    de:print_program) printf '%s' 'Darin, über %s (Zeilen des Programms nach %s):' ;;
+    en:print_program) printf '%s' 'In it, through %s (the program'"'"'s lines to %s):' ;;
+    de:scripts_from) printf '%s' 'Aus den Startskripten des Forks (%s): %s Einstellungen.' ;;
+    en:scripts_from) printf '%s' 'From the fork'"'"'s start scripts (%s): %s settings.' ;;
+    de:script_nottaken) printf '%s' 'Aus den Skripten nicht übernommen (Bedingung oder Wert lässt sich hier nicht bestimmen; bei Bedarf mit --set angeben): %s' ;;
+    en:script_nottaken) printf '%s' 'Not taken from the scripts (its condition or value cannot be worked out here; give it with --set if wanted): %s' ;;
+    de:scripts_unread) printf '%s' 'Dieser Fork wird unter Windows über seine Skripte gestartet (%s), und die setzen die meisten seiner Einstellungen. Gelesen werden sie vom Fenster des Launchers (victory-launcher neben diesem Programm), das hier nicht liegt: aus dem Fenster starten, oder sie mit --set angeben.' ;;
+    en:scripts_unread) printf '%s' 'On Windows this fork is started through its scripts (%s), and they set most of its settings. They are read by the launcher'"'"'s window (victory-launcher beside this program), which is not here: start it from the window, or give them with --set.' ;;
+    de:print_scripts) printf '%s' 'Aus den Startskripten des Forks (%s), %s:' ;;
+    en:print_scripts) printf '%s' 'From the fork'"'"'s start scripts (%s), %s:' ;;
+    de:proton_list_none) printf '%s' 'Kein Proton gefunden.' ;;
+    en:proton_list_none) printf '%s' 'No Proton found.' ;;
+    # The saves' folder: the same kinds and words as the Windows launcher's Saves tab.
+    de:sdDeeper) printf '%s' 'Die Speicherstände liegen hier im Unterordner „%s“: Bis das behoben ist, übergibt der Launcher dem Spiel diesen Ordner.' ;;
+    en:sdDeeper) printf '%s' 'The game'"'"'s saves lie in the subfolder "%s" here: until that is put right, the launcher passes that folder to the game.' ;;
+    de:sdAbove) printf '%s' 'Hier findet das Spiel keinen Speicherstand: Es erwartet „%s\<Titel-ID>\saves\%s\<Konfiguration>\<Container>“, und %s' ;;
+    en:sdAbove) printf '%s' 'The game will find no saved game here: it expects "%s\<title id>\saves\%s\<configuration>\<container>", and %s' ;;
+    de:sdAttitle) printf '%s' 'hier liegt „%s“ direkt im Ordner.' ;;
+    en:sdAttitle) printf '%s' 'here "%s" lies directly in the folder.' ;;
+    de:sdAtsaves) printf '%s' 'hier liegt der Ordner des Benutzers („%s“) direkt im Ordner.' ;;
+    en:sdAtsaves) printf '%s' 'here the user'"'"'s folder ("%s") lies directly in the folder.' ;;
+    de:sdAtuser) printf '%s' 'hier liegt der Ordner der Konfiguration („%s“) direkt im Ordner.' ;;
+    en:sdAtuser) printf '%s' 'here the configuration'"'"'s folder ("%s") lies directly in the folder.' ;;
+    de:sdAtconfig) printf '%s' 'hier liegen die Container („%s“ …) direkt im Ordner.' ;;
+    en:sdAtconfig) printf '%s' 'here the containers ("%s" …) lie directly in the folder.' ;;
+    de:sdNoSaves) printf '%s' 'In diesem Ordner wurde kein Speicherstand gefunden: Das Spiel beginnt darin von vorn.' ;;
+    en:sdNoSaves) printf '%s' 'No saved game was found in this folder: the game will begin a new one in it.' ;;
+    de:sdSeveral) printf '%s' 'In diesem Ordner liegen mehrere Ordner mit Speicherständen (%s): Welcher gemeint ist, kann der Launcher nicht wissen, und er übergibt den Ordner selbst. Darin findet das Spiel keinen Speicherstand und beginnt von vorn. Lass nur einen davon in diesem Spielstand.' ;;
+    en:sdSeveral) printf '%s' 'Several folders in here hold saved games (%s): the launcher cannot tell which one is meant, and passes the folder itself. The game finds no saved game in it and begins a new one. Leave only one of them in this save.' ;;
+    de:sdUser) printf '%s' 'Die Speicherstände liegen hier im Ordner eines anderen Benutzers (%s). Die Laufzeit liest nur den Ordner „%s“: Das Spiel findet also keinen und beginnt von vorn. Der Launcher benennt den Ordner nicht von selbst um.' ;;
+    en:sdUser) printf '%s' 'The saved games here lie in another user'"'"'s folder (%s). The runtime reads only the folder "%s": so the game finds none and begins a new one. The launcher does not rename the folder by itself.' ;;
+    de:sdStray) printf '%s' 'In diesem Ordner liegt noch ein Speicherstand (%s), den das Spiel nicht liest: Es liest den im Ordner „%s“. Der Launcher legt die beiden nicht zusammen; welcher gelten soll, entscheidest du.' ;;
+    en:sdStray) printf '%s' 'There is one more saved game in this folder (%s) that the game does not read: it reads the one in the folder "%s". The launcher does not put the two together; which one is to hold is yours to decide.' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# A line of this program's own: a mark (✓ fine, ⓘ said, ⚠ to look at, ✗ missing) and a text.
+missing=0
+LOG_LINES=()
+# A line as Palmline Launcher says it: it names no other fork (the notes of other forks a text
+# cites, in parentheses, are left out), and the program is Palmline's.
+palm_line() {
+  local line=$1
+  while [[ "$line" =~ \ \([^\(\)]*(VIctory|larp)[^\(\)]*\) ]]; do line=${line/"${BASH_REMATCH[0]}"/}; done
+  printf '%s' "${line//victory.exe/palmline.exe}"
+}
+say() {
+  local mark=$1 key=$2 form line
+  shift 2
+  form=$(text "$key")
+  # (A backslash in a text is a backslash: Windows paths are said.)
+  form=${form//\\/\\\\}
+  # shellcheck disable=SC2059 # the form is this file's own text
+  line=$(printf "$form" "$@")
+  # (Palmline Launcher names no other fork: the notes of other forks a text cites are left out,
+  # and the program is Palmline's.)
+  [ "${palm_edition:-0}" = 1 ] && line=$(palm_line "$line")
+  line="$mark $line"
+  [ "$mark" = "✗" ] && missing=$((missing + 1))
+  LOG_LINES+=("$line")
+  if [ "$quiet" = 0 ]; then printf '[victory-proton] %s\n' "$line"; fi
+}
+fail_usage() {
+  local form
+  form=$(text "$1"); shift
+  form=${form//\\/\\\\}
+  # shellcheck disable=SC2059
+  printf "victory-proton: $form\n" "$@" >&2
+  printf '%s\n' "$(text usage)" >&2
+  exit 64
+}
+
+show_help() {
+  cat <<'EOF'
+victory-proton: starts a VIctory fork's Windows program under Proton on Linux.
+
+  victory-proton --program <victory.exe or its folder> --game <game folder or its .exe>
+                 [options] [-- more arguments for the program]
+
+What is started
+  --program PATH     the fork's program (victory.exe), or the folder it lies in; a Palmline folder
+                     works too (palmline.exe in it, or target/release/palmline.exe). Palmline is
+                     given its settings as PALMLINE_* (the window names them so), its folders as
+                     PALMLINE_DATA_DIR and PALMLINE_CACHE_DIR, and `--console series-x|series-s`
+  --game PATH        the game's folder (with game_scarlett_master.exe), or that file itself
+  --title-exe NAME   the title's executable in that folder (default game_scarlett_master.exe)
+  --profile x|s      Series X (default) or Series S
+  --set NAME=VALUE   a setting (VICTORY_OUTPUT=2560x1440, ...); as often as needed
+  --verb auto|play|run   how the program runs a title. auto: `play` with --set NAME=VALUE
+                     where the program has that, else `run <exe> --execute`
+  --data PATH        the saves' folder (VICTORY_DATA_DIR); without it the fork keeps its own
+  --cache PATH       the cache folder (VICTORY_CACHE_DIR); default: cache/<fork> in the data folder
+  --names A,B        names of a renamed project besides VICTORY: A_DATA_DIR, A_CACHE_DIR, ...
+  --controls FILE    key bindings, handed over as VICTORY_CONTROLS_FILE (and A_CONTROLS_FILE)
+  --fork KEY         the fork's key, which names its prefix and cache (default: from its folder)
+
+A fork with start scripts (scripts/play.ps1, play-nvidia.ps1 ...)
+  On Windows such a fork is started through its scripts, which set most of its settings. Their
+  settings are read out of the scripts by the launcher's window; started alone, this program
+  asks it (victory-launcher beside it) with what is given here:
+  --ray-tracing      the scripts' -RayTracing
+  --safe             the scripts' -Safe
+  --card SLOT        the card the scripts are to go by (its PCI address; default: the one with
+                     the most memory of its own)
+  --no-scripts       do not read them
+  --script-set NAME=VALUE, --scripts LABEL   what the window read (it passes them so); --set
+                     has the last word over them
+  --env NAME=VALUE   a variable for the runner, not for the program (the card to take, for
+                     instance MESA_VK_DEVICE_SELECT=8086:e20b!)
+
+Defaults for the card's maker and the runtime (from other forks' Linux notes and larp's Linux
+release 1.2.6; each is said with its reason)
+  NVIDIA: VKD3D_CONFIG=no_descriptor_heap (id no-descriptor-heap),
+          VKD3D_DISABLE_EXTENSIONS=VK_NV_raw_access_chains (no-raw-access-chains),
+          WINEDLLOVERRIDES nvngx_update.exe=d (no-nvngx-update), PROTON_FORCE_NVAPI=1
+          (force-nvapi), VKD3D_FILTER_DEVICE_NAME=NVIDIA (vkd3d-nvidia),
+          DXVK_FILTER_DEVICE_NAME=NVIDIA (dxvk-nvidia): on
+  Mesa (AMD, Intel): VKD3D_CONFIG=no_descriptor_heap: offered, off
+  AMD: AMD_VULKAN_ICD=RADV (radv), PROTON_FSR4_UPGRADE=1 with a Proton that has it (fsr4),
+       <NAME>_AMD_GLASS_PREPASS=1 on RADV (glass-prepass): on;
+       RADV_EXPERIMENTAL=transfer_queue (radv-transfer-queue): offered, off
+  A runtime of larp's line (Palmline, larp: its program names them):
+       VKD3D_CONFIG=pipeline_library_app_cache unless <NAME>_PIPELINE_BLOBS=0 (app-cache),
+       <NAME>_DSTORAGE_WORKERS (dstorage-workers), <NAME>_DSTORAGE_STAGING_MB=128
+       (dstorage-staging): on
+  --default ID=on|off   turn one on or off; a variable set already is left as it is
+  --card-kind nvidia|amd|arc   the card's maker (default: the card chosen with --card, else
+                     NVIDIA's where there is one, else Mesa's)
+  --defaults         list them for this card (id, variable, value, on/off, reason) and end
+  --memory-cap GB    run the game in a scope of the user's systemd with MemoryMax (where
+                     systemd-run is there), so that the game is stopped rather than the desktop
+  --no-keep-awake    do not keep the screen awake while the game runs (also
+                     VICTORY_PROTON_KEEP_AWAKE=0, or larp's LARP_LINUX_INHIBIT_IDLE=0,
+                     PALMLINE_LINUX_INHIBIT_IDLE=0). By default, as larp's Linux release does it,
+                     on GNOME and KDE a session inhibitor (gnome-session-inhibit, kde-inhibit)
+                     while the game runs: it changes no setting. Gamepad input reaches the game
+                     through Wine, which the desktop does not count as activity
+  --keep-awake-xset  on X11 without such an inhibitor, also switch the X server's screensaver
+                     and DPMS off with xset while the game runs, and put them back as they were
+                     when it ends (also after a kill, at the next start on that display). A
+                     change of the system's settings, so off unless asked (also
+                     VICTORY_PROTON_KEEP_AWAKE_XSET=1; the window: PLAY › Preparation › Screen)
+
+The runner
+  --runner auto|umu|proton|wine   auto: umu-run, else Steam's Proton, else wine (last resort)
+  --proton PATH      a Proton folder (else PROTONPATH, else one is looked for in Steam's folders,
+                     in the order larp's Linux release takes them: on AMD a Proton with FSR 4,
+                     then Proton Experimental, a GE-Proton from 11-16 on, Steam's stable Protons
+                     by version, older GE-Protons and proton-cachyos; on AMD with RADV never one
+                     known to crash there)
+  --let-umu-fetch    let umu-run fetch its runtime and updates from the network
+  --list-protons     list the Protons found, best first, and end (version, folder, vkd3d-proton's
+                     version, fsr4 or radv-bad)
+
+What it does
+  --print            show the whole command and every variable it sets; start nothing
+  --prepare VERB     the fork's preparation before a first start, through the same runner, prefix,
+                     cache folder and variables: `victory.exe VERB <game folder>` (the forks with
+                     start scripts: shaders), once per build and cache folder (a mark file
+                     shaders-prepared-<size>-<time>.txt in the cache folder, as the fork's own
+                     scripts write it); --again does it anyway. `--prepare warm` (pipelines) gets
+                     no game folder and no mark (the window keeps that one)
+  --prepare-arg A    one more argument of the preparation's command (as often as needed), such
+                     as --used and --again of `warm`
+  --load L           how much of the PC a preparation may take: full (default), gentle (nice 10,
+                     three quarters of the cores) or background (nice 19, a quarter of the cores,
+                     idle disk priority)
+  --ask-help        ask the program for its commands (`<program> --help` through the same
+                     runner and prefix) and print its answer; no game needed
+  --ask-controls    the same for its list of controls (`<program> controls --list`)
+  --ask-mods        the same for its mods: `<program> mods ARGS`, ARGS being the words after
+                     `--` (`list --json --dir DIR`, `check DIR --json`); a path is passed as Z:\...
+  --direct-stdio    start the program as it is and leave its lines to the runner. By default it
+                     is started through Windows' cmd with its stdout and stderr in
+                     logs/program-<time>.log, which is followed here: under umu-run its lines
+                     did not come back otherwise (they went to a console window of Wine's)
+  --check            only check and say what is missing; start nothing
+  --log FILE         the log (default: logs/session-<date>-<time>.log in the data folder)
+  --lang de|en       the language of what it says (default: from LANG)
+  --quiet            say only the program's own lines (the log has everything)
+  --windows-path P   print the path P as the Windows program is given it (Z:\...), and end
+  --save-shape DIR   print how a saves' folder is laid out (kind|passed|level|found|strays)
+  --version, --help
+
+Setting up the environment (only when asked, and only what is confirmed)
+  --setup            the plan of steps: what this PC and the fork need for the best result, each
+                     with why, the exact commands, what it downloads (URL, size, SHA-256 and where
+                     that comes from), where it writes, whether it needs root and how to undo it.
+                     In a terminal each step to do is asked: [y/N/a/q] (a: all from here on,
+                     q: stop). Downloads come only from the projects' release pages, at the
+                     versions written in this file, checked against their SHA-256
+  --dry-run          the plan only; nothing runs
+  --only ID,ID       only these steps
+  --yes-all          run the steps (those of --only) without asking (the window does this after
+                     its own confirmation)
+  --script-prepare VERB   the fork's preparation as a step (the window passes it)
+  --plan-lines       the plan as lines for the window (step/why/cmd/get/writes/undo, tabs)
+  --setup-undo       what the setup put into the data folder: listed, and removed when confirmed
+                     (or with --yes-all); the commands that revert the system are said, not run
+  A step that needs root runs one command at a time through sudo (in a terminal) or pkexec;
+  this program itself never runs as root. What ran is in setup/setup.log in the data folder.
+
+Exit code: the program's own; 64 for a wrong call; 65 when something the start needs is
+missing (said with ✗); 66 when the prefix could not be made.
+Data folder: $XDG_DATA_HOME/victory-launcher (~/.local/share/victory-launcher).
+Without --setup nothing is installed, fetched or changed in the system; this program never
+writes under the game's folder or the fork's.
+EOF
+}
+
+# ---- What is given ----
+program=''; game=''; title_exe=''; profile=x; verb=auto; data=''; cache=''; names=''; controls=''
+fork_key=''; runner_asked=auto; proton_asked=''; let_umu_fetch=0; mode=start; log_file=''; quiet=0
+sets=(); more=(); script_sets=(); scripts_label=''; extra_env=(); read_scripts=1; rt=0; safe=0; card=''; capture=1
+prepare_verb=''; prepare_force=0; preparing=0; prepare_args=(); load=full
+setup=''; yes_all=0; dry_run=0; plan_lines=0; only=''; script_prepare=''
+defaults_set=(); card_kind_asked=''; mem_cap=''
+keep_awake=1
+# (larp's own switch for it is heard too, under larp's name and Palmline's.)
+awake_asked=${VICTORY_PROTON_KEEP_AWAKE:-${PALMLINE_LINUX_INHIBIT_IDLE:-${LARP_LINUX_INHIBIT_IDLE:-1}}}
+case "${awake_asked,,}" in 0 | off | false | no) keep_awake=0 ;; esac
+# (The X server's settings are changed only where asked: --keep-awake-xset.)
+awake_xset=0
+case "${VICTORY_PROTON_KEEP_AWAKE_XSET:-0}" in 1 | on | true | yes) awake_xset=1 ;; esac
+orig_args=("$@")
+# (This program never runs as root: what needs root is one command at a time, through pkexec or
+# sudo, in a step of the setup that was ticked.)
+if [ "$(id -u)" = 0 ]; then
+  echo "victory-proton: not as root. (What needs root is asked for one command at a time.)" >&2
+  exit 64
+fi
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --program|--game|--title-exe|--profile|--set|--verb|--data|--cache|--names|--controls|--fork|--runner|--proton|--log|--lang|--script-set|--scripts|--env|--card)
+      [ $# -ge 2 ] || fail_usage needs_value "$1"
+      case "$1" in
+        --program) program=$2 ;; --game) game=$2 ;; --title-exe) title_exe=$2 ;; --profile) profile=$2 ;;
+        --set) sets+=("$2") ;; --verb) verb=$2 ;; --data) data=$2 ;; --cache) cache=$2 ;; --names) names=$2 ;;
+        --controls) controls=$2 ;; --fork) fork_key=$2 ;; --runner) runner_asked=$2 ;; --proton) proton_asked=$2 ;;
+        --log) log_file=$2 ;; --lang) ui_lang=$2 ;;
+        --script-set) script_sets+=("$2") ;; --scripts) scripts_label=$2 ;; --env) extra_env+=("$2") ;; --card) card=$2 ;;
+      esac
+      shift 2 ;;
+    --no-scripts) read_scripts=0; shift ;;
+    --via-cmd) capture=1; shift ;;
+    --direct-stdio) capture=0; shift ;;
+    --setup) setup=plan; shift ;;
+    --setup-undo) setup=undo; shift ;;
+    --yes-all) yes_all=1; shift ;;
+    --dry-run) dry_run=1; shift ;;
+    --plan-lines) plan_lines=1; shift ;;
+    --only) [ $# -ge 2 ] || fail_usage needs_value "$1"; only=",$2,"; shift 2 ;;
+    --script-prepare) [ $# -ge 2 ] || fail_usage needs_value "$1"; script_prepare=$2; shift 2 ;;
+    --default) [ $# -ge 2 ] || fail_usage needs_value "$1"; [[ "$2" =~ ^[a-z][a-z0-9-]*=(on|off)$ ]] || fail_usage bad_option "--default $2"; defaults_set+=("$2"); shift 2 ;;
+    --card-kind) [ $# -ge 2 ] || fail_usage needs_value "$1"; card_kind_asked=$2; shift 2 ;;
+    --memory-cap) [ $# -ge 2 ] || fail_usage needs_value "$1"; [[ "$2" =~ ^[1-9][0-9]{0,3}$ ]] || fail_usage bad_option "--memory-cap $2"; mem_cap=$2; shift 2 ;;
+    --defaults) mode=defaults; quiet=1; shift ;;
+    --prepare) [ $# -ge 2 ] || fail_usage needs_value "$1"; prepare_verb=$2; preparing=1; shift 2 ;;
+    --prepare-arg) [ $# -ge 2 ] || fail_usage needs_value "$1"; [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_.=-]*$|^--?[a-z][a-z0-9-]*$ ]] || fail_usage bad_option "--prepare-arg $2"; prepare_args+=("$2"); shift 2 ;;
+    --ask-help) mode=ask; ask_what=help; shift ;;
+    --ask-controls) mode=ask; ask_what=controls; shift ;;
+    --ask-mods) mode=ask; ask_what=mods; shift ;;
+    --load) [ $# -ge 2 ] || fail_usage needs_value "$1"; [[ "$2" =~ ^(full|gentle|background)$ ]] || fail_usage bad_option "--load $2"; load=$2; shift 2 ;;
+    --again) prepare_force=1; shift ;;
+    --ray-tracing) rt=1; shift ;;
+    --safe) safe=1; shift ;;
+    --print) mode=print; shift ;;
+    --check) mode=check; shift ;;
+    --list-protons) mode=list; shift ;;
+    --windows-path) [ $# -ge 2 ] || fail_usage needs_value "$1"; mode=winpath; winpath_of=$2; shift 2 ;;
+    --save-shape) [ $# -ge 2 ] || fail_usage needs_value "$1"; mode=shape; quiet=1; shape_of=$2; shift 2 ;;
+    --let-umu-fetch) let_umu_fetch=1; shift ;;
+    --no-keep-awake) keep_awake=0; shift ;;
+    --keep-awake-xset) awake_xset=1; shift ;;
+    --quiet) quiet=1; shift ;;
+    --version) printf 'victory-proton %s\n' "$VERSION"; exit 0 ;;
+    -h|--help) show_help; exit 0 ;;
+    --) shift; more=("$@"); break ;;
+    *) fail_usage bad_option "$1" ;;
+  esac
+done
+case "$ui_lang" in de|en) ;; *) ui_lang=en ;; esac
+case "$profile" in x|s) ;; *) fail_usage bad_option "--profile $profile" ;; esac
+case "$verb" in auto|play|run) ;; *) fail_usage bad_option "--verb $verb" ;; esac
+case "$runner_asked" in auto|umu|proton|wine) ;; *) fail_usage bad_option "--runner $runner_asked" ;; esac
+for s in ${sets[@]+"${sets[@]}"} ${script_sets[@]+"${script_sets[@]}"} ${extra_env[@]+"${extra_env[@]}"}; do
+  [[ "$s" =~ ^[A-Z_][A-Z0-9_]*= ]] || fail_usage bad_set "$s"
+done
+if [ -n "$names" ]; then
+  IFS=',' read -r -a name_list <<<"$names"
+  for n in "${name_list[@]}"; do [[ "$n" =~ ^[A-Z][A-Z0-9_]{1,23}$ ]] || fail_usage bad_option "--names $names"; done
+else
+  name_list=()
+fi
+
+home_data="${XDG_DATA_HOME:-${HOME:-}/.local/share}"
+# (Palmline Launcher, the edition that knows only Palmline, keeps its data in a folder of its
+# own; its window and its AppImage say so with LAUNCHER_EDITION=palmline.)
+palm_edition=0
+case "${LAUNCHER_EDITION:-}" in [Pp]almline) palm_edition=1 ;; esac
+if [ "$palm_edition" = 1 ]; then state="$home_data/palmline-launcher"; else state="$home_data/victory-launcher"; fi
+
+# ---- Paths as a Windows program sees them ----
+# Wine shows the whole Linux file system as drive Z:, so /srv/a/b is Z:\srv\a\b. A name with
+# one of the signs Windows does not allow in a name cannot be handed over that way.
+to_windows() {
+  local p
+  p=$(realpath -m -- "$1" 2>/dev/null) || return 1
+  case "$p" in *\\* | *:* | *\** | *\?* | *\"* | *\<* | *\>* | *\|*) return 1 ;; esac
+  printf 'Z:%s' "${p//\//\\}"
+}
+# Whether the folder $1 is $2 or lies in it.
+within() {
+  local a b
+  a=$(realpath -m -- "$1" 2>/dev/null) || return 1
+  b=$(realpath -m -- "$2" 2>/dev/null) || return 1
+  [ -n "$b" ] || return 1
+  [ "$a" = "$b" ] || [ "${a#"$b"/}" != "$a" ]
+}
+
+# ---- Protons on this computer ----
+# Steam's own (in each of its libraries), those in compatibilitytools.d (GE-Proton,
+# proton-cachyos, what umu-run fetched), the system's, and the one the setup put into the data
+# folder. Best first, in the order larp's Linux release (1.2.6, its linux/common.sh) takes them,
+# so that the launcher starts a runtime of larp's line on the Proton larp itself would take:
+#   0, 1. on AMD, a Proton that turns the title's FSR 3.1 into FSR 4 and has FSR's frame
+#      generation (its proton script reads PROTON_FSR4_UPGRADE, its amdxc64.dll exports
+#      UpdateFfxApiProviderEx: GE-Proton 11, proton-cachyos); Proton Experimental runs FSR 3.1
+#      only. A GE-Proton with the shader fix first, then the others by version; never a GE-Proton
+#      11 before 11-16 (its shaders, below; and it crashed RADV).
+#   2. Proton Experimental.
+#   3. a GE-Proton with the shader fix, newest first: from 11-16 on (and 12 and later). Older
+#      ones, and Steam's stable Proton 11.0, have a vkd3d-proton whose dxil-spirv cannot
+#      structure some of the title's shaders and makes SPIR-V a driver can crash on.
+#   4. Steam's stable Protons, by version (11.0 before 9.0).
+#   5. older GE-Protons and proton-cachyos, newest first; 6. any other.
+#   9. on AMD with Mesa's RADV, the Protons known to crash there: never taken by themselves, only
+#      where chosen. GE-Proton 11 before 11-16 crashed RADV in vkCreateComputePipelines once host
+#      ray tracing started; proton-cachyos 11.0 builds before 20261120 bring an older
+#      vkd3d-proton that aborted on RADV's first frame.
+steam_roots() {
+  local r
+  for r in "$HOME/.local/share/Steam" "$HOME/.steam/steam" "$HOME/.steam/root" \
+           "$HOME/.var/app/com.valvesoftware.Steam/.local/share/Steam" \
+           "$HOME/.var/app/com.valvesoftware.Steam/data/Steam" "$HOME/snap/steam/common/.local/share/Steam"; do
+    [ -d "$r" ] && realpath -- "$r"
+  done | awk '!seen[$0]++'
+}
+steam_libraries() {
+  local r line vdf
+  while IFS= read -r r; do
+    printf '%s\n' "$r"
+    # (Steam keeps the list of its libraries in either place, by its version.)
+    for vdf in "$r/steamapps/libraryfolders.vdf" "$r/config/libraryfolders.vdf"; do
+      [ -f "$vdf" ] || continue
+      while IFS= read -r line; do
+        if [[ "$line" =~ ^[[:space:]]*\"path\"[[:space:]]+\"(.*)\"[[:space:]]*$ ]]; then printf '%s\n' "${BASH_REMATCH[1]//\\\\/\\}"; fi
+      done <"$vdf"
+    done
+  done < <(steam_roots) | awk '!seen[$0]++'
+}
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+# A variable as the runner gets it: given with --env, else as in this environment.
+runner_var() {
+  local e v=${!1:-}
+  for e in ${extra_env[@]+"${extra_env[@]}"}; do case "$e" in "$1="*) v=${e#*=} ;; esac; done
+  printf '%s' "$v"
+}
+# The card's maker, for the choice of a Proton and the defaults: the one asked (--card-kind),
+# else that of the card chosen (--card), else NVIDIA where there is an NVIDIA card, else AMD,
+# else Intel (as larp's Linux release decides it, by the cards' PCI vendors).
+proton_maker() {
+  case "$card_kind_asked" in nvidia) echo nvidia; return ;; amd) echo amd; return ;; arc | intel) echo intel; return ;; esac
+  local dev v nv=0 amd=0 intel=0
+  for dev in "${VICTORY_PROTON_SYS:-/sys}"/class/drm/card[0-9]*/device; do
+    [ -r "$dev/vendor" ] || continue
+    v=$(lower "$(cat -- "$dev/vendor" 2>/dev/null)")
+    if [ -n "$card" ] && [ "$(basename -- "$(readlink -f -- "$dev")")" = "$card" ]; then
+      case "$v" in 0x10de) echo nvidia; return ;; 0x1002) echo amd; return ;; 0x8086) echo intel; return ;; esac
+    fi
+    case "$v" in 0x10de) nv=1 ;; 0x1002) amd=1 ;; 0x8086) intel=1 ;; esac
+  done
+  if [ "$nv" = 1 ]; then echo nvidia; elif [ "$amd" = 1 ]; then echo amd; elif [ "$intel" = 1 ]; then echo intel; fi
+}
+# Whether a Vulkan driver file (or a folder of them) is Mesa's RADV; whether one is AMD's own
+# (AMDVLK, AMDGPU-PRO).
+icd_is_radv() {
+  local f b
+  if [ -d "$1" ]; then
+    for f in "$1"/*.json; do icd_is_radv "$f" && return 0; done
+    return 1
+  fi
+  b=$(lower "$(basename -- "$1")")
+  case "$b" in *radeon_icd* | *radv*) return 0 ;; esac
+  [ -f "$1" ] && [ -r "$1" ] && grep -qi libvulkan_radeon "$1" 2>/dev/null
+}
+icd_is_amd_own() {
+  icd_is_radv "$1" && return 1
+  case "$(lower "$(basename -- "$1")")" in amd_icd*.json | amd_pro_icd*.json | amdvlk*.json) return 0 ;; esac
+  [ -f "$1" ] && [ -r "$1" ] && grep -Eqi 'amdvlk|amdgpu-pro' "$1" 2>/dev/null
+}
+# Whether the game will run on RADV: an AMD card, and the Vulkan driver the loader will take is
+# Mesa's (AMD_VULKAN_ICD, VK_DRIVER_FILES / VK_ICD_FILENAMES, else the driver files installed:
+# RADV wherever its file is there, since the start passes AMD_VULKAN_ICD=RADV on AMD).
+proton_radv() {
+  [ "$1" = amd ] || return 1
+  local choice files d f radv=0 own=0
+  local -a list=() dirs=()
+  choice=$(runner_var AMD_VULKAN_ICD)
+  if [ -n "$choice" ] && [ "$(lower "$choice")" != radv ]; then return 1; fi
+  files=$(runner_var VK_DRIVER_FILES); [ -n "$files" ] || files=$(runner_var VK_ICD_FILENAMES)
+  if [ -n "$files" ]; then
+    IFS=':' read -r -a list <<<"$files"
+    for f in ${list[@]+"${list[@]}"}; do [ -n "$f" ] && icd_is_radv "$f" && return 0; done
+    return 1
+  fi
+  if [ -n "${VICTORY_PROTON_ICD_DIRS+x}" ]; then
+    IFS=':' read -r -a dirs <<<"$VICTORY_PROTON_ICD_DIRS"
+  else
+    dirs=("${XDG_CONFIG_HOME:-$HOME/.config}/vulkan/icd.d" /etc/vulkan/icd.d "$home_data/vulkan/icd.d"
+          /usr/local/share/vulkan/icd.d /usr/share/vulkan/icd.d /run/opengl-driver/share/vulkan/icd.d
+          /opt/amdgpu-pro/etc/vulkan/icd.d)
+    IFS=':' read -r -a list <<<"${XDG_DATA_DIRS:-}"
+    for d in ${list[@]+"${list[@]}"}; do [ -n "$d" ] && dirs+=("$d/vulkan/icd.d"); done
+  fi
+  for d in ${dirs[@]+"${dirs[@]}"}; do
+    [ -d "$d" ] || continue
+    for f in "$d"/*.json; do
+      if icd_is_radv "$f"; then radv=1; elif icd_is_amd_own "$f"; then own=1; fi
+    done
+  done
+  [ "$radv" = 1 ] && return 0
+  [ "$own" = 1 ] && return 1
+  return 0
+}
+# A GE-Proton with the shader fix (from 11-16 on, 12 and later; a folder of the release's file,
+# GE-Proton11-16-x86_64, counts as well), and a GE-Proton 11 before 11-16.
+ge_fixed() {
+  [[ "$1" =~ ^GE-Proton([0-9]+)-([0-9]+)(-|$) ]] || return 1
+  local a=$((10#${BASH_REMATCH[1]})) b=$((10#${BASH_REMATCH[2]}))
+  [ "$a" -gt 11 ] || { [ "$a" = 11 ] && [ "$b" -ge 16 ]; }
+}
+ge_11_early() { [[ "$1" =~ ^GE-Proton11-([0-9]+)(-|$) ]] && [ $((10#${BASH_REMATCH[1]})) -lt 16 ]; }
+# A Proton known to crash on AMD's RADV (folder).
+radv_bad() {
+  local n v
+  n=$(basename -- "$1")
+  ge_11_early "$n" && return 0
+  if [[ "$n" == proton-cachyos* ]] && [ -f "$1/version" ]; then
+    v=$(head -n 1 -- "$1/version" 2>/dev/null)
+    [[ "$v" =~ cachyos-11\.0-([0-9]{8})(-|$) ]] && [ $((10#${BASH_REMATCH[1]})) -lt 20261120 ] && return 0
+  fi
+  return 1
+}
+# A Proton that can turn FSR 3.1 into FSR 4 (folder).
+proton_fsr4() {
+  [ -f "$1/proton" ] && grep -q PROTON_FSR4_UPGRADE "$1/proton" 2>/dev/null \
+    && grep -aq UpdateFfxApiProviderEx "$1/files/lib/wine/x86_64-windows/amdxc64.dll" 2>/dev/null
+}
+# Its place in the order above: folder, name, maker, RADV (1 or 0).
+proton_rank() {
+  local valve=0
+  case "$2" in "Proton - Experimental" | "Proton "[0-9]*) valve=1 ;; esac
+  if [ "$4" = 1 ] && radv_bad "$1"; then echo 9; return; fi
+  if [ "$3" = amd ] && [ "$valve" = 0 ] && ! ge_11_early "$2" && proton_fsr4 "$1"; then
+    if ge_fixed "$2"; then echo 0; else echo 1; fi
+    return
+  fi
+  case "$2" in
+    "Proton - Experimental") echo 2 ;;
+    GE-Proton*) if ge_fixed "$2"; then echo 3; else echo 5; fi ;;
+    "Proton "[0-9]*) echo 4 ;;
+    proton-cachyos*) echo 5 ;;
+    *) echo 6 ;;
+  esac
+}
+proton_version() {
+  local v=''
+  [ -f "$1/version" ] && v=$(awk 'NR==1{print ($2 != "" ? $2 : $1)}' "$1/version" 2>/dev/null)
+  printf '%s' "${v:-$(basename -- "$1")}"
+}
+# vkd3d-proton's version as its d3d12core.dll names it: the text it says when a device is made
+# ("vkd3d-proton - build: … (3.2.0)") lies just before that line's text in the file. (Its
+# version resource is Windows' own number, 10.0.19041.1.) Read with tr and grep alone.
+vkd3d_version() {
+  [ -f "$1" ] || return 1
+  LC_ALL=C tr -c '[:print:]' '\n' <"$1" | grep -E '.{3,}' | grep -B3 -F 'vkd3d-proton - build: ' \
+    | grep -m1 -E '^v?[0-9]+\.[0-9]+(\.[0-9]+)?([-+][0-9A-Za-z.+-]*)?$'
+}
+proton_vkd3d() {
+  local f
+  f=$(find "$1/files" "$1/dist" -maxdepth 6 -ipath '*vkd3d*x86_64*' -iname d3d12core.dll -print -quit 2>/dev/null)
+  [ -n "$f" ] && vkd3d_version "$f"
+}
+# Every Proton found as "rank<TAB>name<TAB>folder", best first.
+ranked_protons() {
+  local lib d r maker radv=0 sys
+  local -a system_dirs=()
+  maker=$(proton_maker)
+  proton_radv "$maker" && radv=1
+  # (VICTORY_PROTON_SYSTEM_TOOLS: other folders of the system's, for the tests.)
+  IFS=':' read -r -a system_dirs <<<"${VICTORY_PROTON_SYSTEM_TOOLS-/usr/share/steam/compatibilitytools.d:/usr/local/share/steam/compatibilitytools.d}"
+  {
+    while IFS= read -r lib; do
+      for d in "$lib"/steamapps/common/Proton*; do printf '%s\n' "$d"; done
+      for d in "$lib"/compatibilitytools.d/*; do printf '%s\n' "$d"; done
+    done < <(steam_libraries)
+    for sys in ${system_dirs[@]+"${system_dirs[@]}"}; do [ -n "$sys" ] && for d in "$sys"/*; do printf '%s\n' "$d"; done; done
+    # (A Proton the setup put into the data folder.)
+    for d in "$state"/tools/protons/*; do printf '%s\n' "$d"; done
+  } | while IFS= read -r d; do
+    [ -f "$d/proton" ] || continue
+    r=$(realpath -- "$d") || continue
+    local name
+    name=$(basename -- "$d")
+    printf '%s\t%s\t%s\n' "$(proton_rank "$d" "$name" "$maker" "$radv")" "$name" "$r"
+  done | sort -t "$(printf '\t')" -k3,3 -u | sort -t "$(printf '\t')" -k1,1n -k2,2Vr
+}
+list_protons() { ranked_protons | cut -f3; }
+
+if [ "$mode" = list ]; then
+  found=0
+  # (Each: its version, its folder, its vkd3d-proton's version, and fsr4 for one chosen on AMD
+  # for FSR 4, radv-bad for one known to crash on RADV.)
+  while IFS="$(printf '\t')" read -r rk _ p; do
+    found=1
+    case "$rk" in 0 | 1) note='fsr4' ;; 9) note='radv-bad' ;; *) note='' ;; esac
+    printf '%s\t%s\t%s\t%s\n' "$(proton_version "$p")" "$p" "$(proton_vkd3d "$p")" "$note"
+  done < <(ranked_protons)
+  if [ "$found" = 0 ]; then text proton_list_none; printf '\n'; fi
+  exit 0
+fi
+if [ "$mode" = winpath ]; then
+  to_windows "$winpath_of" || exit 1
+  printf '\n'; exit 0
+fi
+
+# ---- The fork's program ----
+find_program() {
+  local f=$1 p n d
+  if [ -d "$f" ] && [ "$palm_edition" = 1 ]; then
+    # (Palmline Launcher knows only Palmline.)
+    for d in . target/x86_64-pc-windows-msvc/release target/release; do
+      if [ -f "$f/$d/palmline.exe" ]; then printf '%s' "$f/$d/palmline.exe"; return 0; fi
+    done
+    return 1
+  fi
+  if [ -d "$f" ]; then
+    # (Then Palmline's and larp's by their names: a checkout's release build first, as their
+    # READMEs build it, a package's program beside D3D12/ and shader-replace/, or in bin/ as
+    # larp's packages hold it.)
+    for p in victory.exe target/x86_64-pc-windows-msvc/release/victory.exe target/x86_64-pc-windows-msvc/diag/victory.exe \
+             target/release/victory.exe target/diag/victory.exe; do
+      if [ -f "$f/$p" ]; then printf '%s' "$f/$p"; return 0; fi
+    done
+    for n in palmline.exe larp.exe; do
+      for d in target/x86_64-pc-windows-msvc/release target/release target/diag . bin; do
+        if [ -f "$f/$d/$n" ]; then printf '%s' "$f/$d/$n"; return 0; fi
+      done
+    done
+    # (A runtime of another name: a Windows program in the folder, its bin/ or its build's folders
+    # that says what it is for, as clap writes it.)
+    for d in . bin target/release target/diag target/x86_64-pc-windows-msvc/release; do
+      for p in "$f/$d"/*.exe "$f/$d"/*.EXE; do
+        [ -f "$p" ] || continue
+        if has_text "$p" "Run an Xbox Series title"; then printf '%s' "$p"; return 0; fi
+      done
+    done
+    return 1
+  fi
+  [ -f "$f" ] && printf '%s' "$f"
+}
+# The bytes at an offset of a file, as a little-endian number.
+read_le() { od -An -t "u$3" -j "$2" -N "$3" -- "$1" 2>/dev/null | tr -d ' \n'; }
+# Whether a file is a Windows program or DLL for x86-64 (1), for another machine (2), or none (0).
+pe_kind() {
+  local f=$1 off machine
+  [ "$(head -c 2 -- "$f" 2>/dev/null)" = MZ ] || { printf 0; return; }
+  off=$(read_le "$f" 60 4)
+  [ -n "$off" ] || { printf 0; return; }
+  [ "$(od -An -c -j "$off" -N 2 -- "$f" 2>/dev/null | tr -d ' \n')" = PE ] || { printf 0; return; }
+  machine=$(read_le "$f" $((off + 4)) 2)
+  if [ "$machine" = 34404 ]; then printf 1; else printf 2; fi
+}
+# Whether the file $1 has the text $2 in it (a program names its switches as they are written).
+has_text() { LC_ALL=C grep -a -q -F -- "$2" "$1" 2>/dev/null; }
+# The case-insensitive name of a file in a folder ('' where there is none).
+find_in() {
+  local dir=$1 want=$2 f
+  for f in "$dir"/* "$dir"/.[!.]*; do
+    if [ "${f##*/}" = "$want" ] || [ "$(printf '%s' "${f##*/}" | tr '[:upper:]' '[:lower:]')" = "$(printf '%s' "$want" | tr '[:upper:]' '[:lower:]')" ]; then
+      printf '%s' "$f"; return 0
+    fi
+  done
+  return 1
+}
+
+prog_file=''
+if [ -z "$program" ]; then
+  say "✗" no_program
+elif ! prog_file=$(find_program "$program"); then
+  say "✗" program_gone "$program"; prog_file=''
+else
+  prog_file=$(realpath -- "$prog_file")
+  case "$(pe_kind "$prog_file")" in
+    1) say "✓" program_found "$prog_file" ;;
+    2) say "✗" program_not_64 "$prog_file" ;;
+    *) say "✗" program_not_pe "$prog_file" ;;
+  esac
+fi
+prog_dir=''
+[ -n "$prog_file" ] && prog_dir=$(dirname -- "$prog_file")
+# A runtime of a name of its own (Palmline, larp, …): a program that reads its folders from
+# <NAME>_DATA_DIR for a name other than VICTORY (given with --names, as the window does; used
+# alone, Palmline's and larp's are known). Its settings come by its own names (the window
+# converts them), and it is told the console it runs as. And whether the program has no console
+# (subsystem 2 in its header, Palmline's): such a program writes its lines into a log of its own
+# beside itself (logs/<name>-<date>-<time>.log) where it is handed no output.
+renamed=0; windowed=0
+if [ -n "$prog_file" ]; then
+  for n in PALMLINE LARP; do
+    if has_text "$prog_file" "${n}_DATA_DIR" && [[ ",${names}," != *",$n,"* ]]; then name_list+=("$n"); names="${names:+$names,}$n"; fi
+  done
+  [ ${#name_list[@]} -gt 0 ] && renamed=1
+  pe_off=$(read_le "$prog_file" 60 4)
+  [ -n "$pe_off" ] && [ "$(read_le "$prog_file" $((pe_off + 92)) 2)" = 2 ] && windowed=1
+  [ "$renamed" = 1 ] && say "ⓘ" palmline_found "${name_list[0]}"
+  [ "$windowed" = 1 ] && say "ⓘ" windowed
+fi
+
+# The fork's key: given, or its folder's name with a few signs of its whole path's checksum
+# (two forks of the same name in other places are two forks).
+root=$prog_dir
+if [[ "$root" =~ ^(.+)/target/([^/]+/)?[^/]+$ ]]; then root=${BASH_REMATCH[1]}
+elif [[ "$root" =~ ^(.+)/[Bb][Ii][Nn]$ ]]; then root=${BASH_REMATCH[1]}; fi
+if [ -z "$fork_key" ] && [ -n "$prog_dir" ]; then
+  mark=$(printf '%s' "$root" | sha256sum | cut -c1-8)
+  fork_key="$(basename -- "$root")-$mark"
+fi
+fork_key=$(printf '%s' "${fork_key:-fork}" | tr -c 'A-Za-z0-9_.-' '-' | sed 's/^-*//; s/-*$//')
+[ -n "$fork_key" ] || fork_key=fork
+
+# ---- The game ----
+game_dir=''; game_exe=''
+if [ -z "$game" ]; then
+  # (Asking the program for its commands needs no game.)
+  [ "$mode" = ask ] || say "✗" no_game "${title_exe:-$TITLE_EXE_DEFAULT}"
+elif [ -f "$game" ]; then
+  game_dir=$(realpath -- "$(dirname -- "$game")"); game_exe=$(realpath -- "$game")
+elif [ -d "$game" ]; then
+  game_dir=$(realpath -- "$game")
+  game_exe=$(find_in "$game_dir" "${title_exe:-$TITLE_EXE_DEFAULT}") || game_exe=''
+  [ -n "$game_exe" ] || say "✗" game_no_exe "${title_exe:-$TITLE_EXE_DEFAULT}" "$game_dir"
+else
+  say "✗" game_gone "$game"
+fi
+if [ -n "$game_exe" ]; then
+  say "✓" game_ok "$game_exe"
+  find_in "$game_dir" MicrosoftGame.config >/dev/null || say "⚠" game_no_config
+fi
+# (What does not belong in the game's folder, looked at only: a DLL that hooks between game and
+# system, left by a mod or another tool, and a runtime's program.)
+if [ -n "$game_dir" ]; then
+  while IFS= read -r f; do
+    case "$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')" in
+      winmm.dll | dxgi.dll | version.dll | dinput8.dll | d3d12.dll | d3d11.dll) say "⚠" game_proxy "$f" ;;
+      victory.exe | palmline.exe) say "⚠" game_runtime "$f" ;;
+    esac
+  done < <(find "$game_dir" -maxdepth 1 -type f -iregex '.*/\(winmm\|dxgi\|version\|dinput8\|d3d12\|d3d11\)\.dll\|.*/\(victory\|palmline\)\.exe' -printf '%f\n' 2>/dev/null)
+fi
+# Nothing is ever written under the game's folder: none of the folders given may lie in it.
+guard_folder() {
+  if [ -n "$1" ] && [ -n "$game_dir" ] && within "$1" "$game_dir"; then say "✗" in_game "$1"; return 1; fi
+  return 0
+}
+
+# ---- The saves' folder: how it is laid out (as the Windows launcher's Saves tab sees it) ----
+# A runtime keeps a title's saves in <data>/<title id>/saves/<user>/<configuration>/<container>~<hash>/v<N>.
+sub_names() { local d; for d in "$1"/*/; do d=${d%/}; printf '%s\n' "${d##*/}"; done; }
+save_titles() {
+  local n
+  while IFS= read -r n; do
+    [[ "$n" =~ ^[0-9A-Fa-f]{8}$ ]] && [ -d "$1/$n/saves" ] && printf '%s\n' "$n"
+  done < <(sub_names "$1") | LC_ALL=C sort -f
+}
+save_containers() {
+  local n v
+  while IFS= read -r n; do
+    [[ "$n" =~ ~[0-9A-Fa-f]{16}$ ]] || continue
+    while IFS= read -r v; do [[ "$v" =~ ^v[1-9][0-9]*$ ]] && { printf '%s\n' "$n"; break; }; done < <(sub_names "$1/$n")
+  done < <(sub_names "$1") | LC_ALL=C sort -f
+}
+save_users() {
+  local u c e
+  while IFS= read -r u; do
+    [[ "$u" =~ ^[0-9A-Fa-f]{16}$ ]] || continue
+    while IFS= read -r c; do
+      e=0
+      while IFS= read -r x; do [[ "$x" == *.gone ]] || e=1; done < <(sub_names "$1/$u/$c")
+      if [ "$e" = 1 ]; then printf '%s\n' "$u"; break; fi
+    done < <(sub_names "$1/$u")
+  done < <(sub_names "$1") | LC_ALL=C sort -f
+}
+# Sets shape_kind (ok, user, empty, deeper, above, several, none), shape_data (the folder to
+# pass), shape_inner, shape_level, shape_sign, shape_found, shape_users, shape_strays, shape_titles.
+save_shape() {
+  local root=${1%/} t u n depth left one folder held i
+  shape_kind=none; shape_data=$root; shape_inner=''; shape_level=''; shape_sign=''; shape_found=''
+  shape_users=''; shape_strays=''; shape_titles=''
+  if [ ! -d "$root" ]; then shape_kind=empty; return; fi
+  local titles=() users=() places=()
+  while IFS= read -r t; do titles+=("$t"); done < <(save_titles "$root")
+  for t in ${titles[@]+"${titles[@]}"}; do while IFS= read -r u; do users+=("$u"); done < <(save_users "$root/$t/saves"); done
+  if [ ${#users[@]} -gt 0 ]; then mapfile -t users < <(printf '%s\n' "${users[@]}" | LC_ALL=C sort -fu); fi
+  if [ ${#titles[@]} -eq 0 ] && [ -z "$(find "$root" -type f -print -quit 2>/dev/null)" ]; then shape_kind=empty; return; fi
+  # Further down: one to three levels, at most 400 folders looked at. A place is
+  # kind|way|holds|titles|users (titles and users joined by commas).
+  local level=("$root") next=()
+  left=400
+  for depth in 1 2 3; do
+    if [ ${#level[@]} -eq 0 ] || [ "$left" -le 0 ]; then break; fi
+    next=()
+    for folder in "${level[@]}"; do
+      while IFS= read -r n; do
+        if [ "$depth" = 1 ]; then
+          local skip=0; for t in ${titles[@]+"${titles[@]}"}; do [ "$t" = "$n" ] && skip=1; done
+          [ "$skip" = 1 ] && continue
+        fi
+        [ "$left" -le 0 ] && break
+        left=$((left - 1))
+        one="$folder/$n"
+        local in=()
+        while IFS= read -r t; do in+=("$t"); done < <(save_titles "$one")
+        if [ ${#in[@]} -eq 0 ]; then next+=("$one"); continue; fi
+        held=$(for t in "${in[@]}"; do save_users "$one/$t/saves"; done | LC_ALL=C sort -fu | paste -sd, -)
+        places+=("deeper|${one#"$root"/}|$([ -n "$held" ] && echo 1 || echo 0)|$(IFS=,; echo "${in[*]}")|$held")
+      done < <(sub_names "$folder")
+    done
+    level=(${next[@]+"${next[@]}"})
+  done
+  # And the folder itself, where it is what lies one or more levels further down in a save.
+  local in16
+  in16=$(sub_names "$root/saves" 2>/dev/null | grep -E '^[0-9A-Fa-f]{16}$' | head -n 1)
+  if [ -d "$root/saves" ] && [ -n "$in16" ]; then
+    held=$(save_users "$root/saves" | head -n 1)
+    places+=("above:title|saves|$([ -n "$held" ] && echo 1 || echo 0)||")
+  else
+    held=$(save_users "$root" | head -n 1)
+    if [ -n "$held" ]; then places+=("above:saves|$held|1||")
+    else
+      local configs
+      configs=$(sub_names "$root" | while IFS= read -r n; do
+        if [[ "$n" =~ ^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$ ]] || [ "$n" = default ]; then
+          [ -n "$(save_containers "$root/$n")" ] && printf '%s\n' "$n"
+        fi
+      done | LC_ALL=C sort -f | head -n 1)
+      if [ -n "$configs" ]; then places+=("above:user|$configs|1||")
+      else
+        local cont
+        cont=$(save_containers "$root" | head -n 1)
+        [ -n "$cont" ] && places+=("above:config|$cont|1||")
+      fi
+    fi
+  fi
+  local holders=() p
+  for p in ${places[@]+"${places[@]}"}; do IFS='|' read -r _ _ i _ _ <<<"$p"; [ "$i" = 1 ] && holders+=("$p"); done
+  shape_titles=$(IFS=,; echo "${titles[*]}")
+  if [ ${#titles[@]} -gt 0 ] && [ ${#users[@]} -gt 0 ]; then
+    shape_kind=user
+    for u in "${users[@]}"; do [ "$u" = "$SAVE_USER" ] && shape_kind=ok; done
+    shape_users=$(IFS=,; echo "${users[*]}")
+    shape_strays=$(for p in ${holders[@]+"${holders[@]}"}; do IFS='|' read -r _ i _ _ _ <<<"$p"; printf '%s\n' "$i"; done | LC_ALL=C sort -f | paste -sd, - | sed 's/,/, /g')
+    return
+  fi
+  local pick=()
+  if [ ${#holders[@]} -gt 0 ]; then pick=("${holders[@]}"); elif [ ${#titles[@]} -eq 0 ]; then pick=(${places[@]+"${places[@]}"}); fi
+  if [ ${#pick[@]} -gt 1 ]; then
+    shape_kind=several
+    shape_found=$(for p in "${pick[@]}"; do IFS='|' read -r _ i _ _ _ <<<"$p"; printf '%s\n' "$i"; done | LC_ALL=C sort -f | paste -sd, - | sed 's/,/, /g')
+    return
+  fi
+  if [ ${#pick[@]} -eq 1 ]; then
+    local kind way ts us
+    IFS='|' read -r kind way _ ts us <<<"${pick[0]}"
+    shape_found=$way
+    if [ "$kind" = deeper ]; then
+      shape_kind=deeper; shape_data="$root/$way"; shape_inner=$way; shape_titles=$ts; shape_users=$us
+    else
+      shape_kind=above; shape_level=${kind#above:}; shape_sign=$way
+    fi
+    return
+  fi
+  [ ${#titles[@]} -gt 0 ] && shape_kind=ok
+}
+# What is said of it: the same words as on the Windows launcher's Saves tab.
+say_shape() {
+  local name=$1
+  case "$shape_kind" in
+    empty) say "ⓘ" data_empty "$data_given" ;;
+    ok)
+      say "✓" data_ok "$data_given"
+      [ -n "$shape_strays" ] && say "⚠" sdStray "$shape_strays" "${shape_titles//,/, }" ;;
+    user)
+      say "⚠" sdUser "${shape_users//,/, }" "$SAVE_USER"
+      [ -n "$shape_strays" ] && say "⚠" sdStray "$shape_strays" "${shape_titles//,/, }" ;;
+    deeper)
+      say "⚠" sdDeeper "$shape_inner"
+      say "ⓘ" data_deeper_pass "$shape_data"
+      say "ⓘ" data_no_fix ;;
+    above)
+      local at
+      at=$(text "sdAt$shape_level")
+      at=${at//\\/\\\\}
+      # shellcheck disable=SC2059
+      at=$(printf "$at" "$shape_sign")
+      say "⚠" sdAbove "$name" "$SAVE_USER" "$at"
+      say "ⓘ" data_no_fix ;;
+    none) say "⚠" sdNoSaves ;;
+    several) say "⚠" sdSeveral "$shape_found" ;;
+  esac
+}
+
+if [ "$mode" = shape ]; then
+  save_shape "$(realpath -m -- "$shape_of")"
+  printf '%s|%s|%s|%s|%s\n' "$shape_kind" "${shape_data#"$(realpath -m -- "$shape_of")"}" "$shape_level" "${shape_found}" "${shape_strays}"
+  exit 0
+fi
+
+data_given=''; data_pass=''
+if [ -n "$data" ]; then
+  data_given=$(realpath -m -- "$data")
+  if guard_folder "$data_given"; then
+    save_shape "$data_given"
+    say_shape "$(basename -- "$data_given")"
+    data_pass=$shape_data
+  fi
+else
+  say "ⓘ" data_own
+fi
+cache_dir=${cache:-$state/cache/$fork_key}
+cache_dir=$(realpath -m -- "$cache_dir")
+guard_folder "$cache_dir" && say "ⓘ" cache "$cache_dir"
+guard_folder "$state" || true
+
+# ---- The runner ----
+runner=''; runner_bin=''; proton_dir=''; proton_named=''
+umu_bin=$(command -v umu-run 2>/dev/null || true)
+# (umu-launcher's own release, put into the data folder by the setup.)
+if [ -z "$umu_bin" ] && [ -x "$state/tools/umu/umu-run" ]; then umu_bin="$state/tools/umu/umu-run"; fi
+wine_bin=$(command -v wine 2>/dev/null || command -v wine64 2>/dev/null || true)
+pick_proton() {
+  local p=${proton_asked:-${PROTONPATH:-}} maker radv=0 rk n d picked='' skipped=''
+  maker=$(proton_maker)
+  proton_radv "$maker" && radv=1
+  if [ -n "$p" ]; then
+    if [ -d "$p" ]; then
+      if [ -f "$p/proton" ]; then
+        proton_dir=$(realpath -- "$p")
+        # (Chosen: taken as chosen, as larp takes a PROTONPATH; a known crash on RADV is said.)
+        if [ "$radv" = 1 ] && radv_bad "$proton_dir"; then say "⚠" proton_radv_chosen "$(basename -- "$proton_dir")"; fi
+      else say "✗" proton_bad "$p"
+      fi
+    else
+      proton_named=$p
+    fi
+    return
+  fi
+  while IFS="$(printf '\t')" read -r rk n d; do
+    if [ "$rk" = 9 ]; then skipped+="${skipped:+, }$n"; continue; fi
+    if [ -z "$picked" ]; then picked=$d; proton_dir=$d; [ "$rk" -le 1 ] && say "ⓘ" proton_fsr4_first "$n"; fi
+  done < <(ranked_protons)
+  [ -n "$skipped" ] && say "ⓘ" proton_radv_skipped "$skipped"
+}
+pick_proton
+case "$runner_asked" in
+  umu) if [ -n "$umu_bin" ]; then runner=umu; else say "✗" runner_asked_missing umu-run; fi ;;
+  proton) if [ -n "$proton_dir" ]; then runner=proton; else say "✗" runner_asked_missing Proton; fi ;;
+  wine) if [ -n "$wine_bin" ]; then runner=wine; else say "✗" runner_asked_missing wine; fi ;;
+  auto)
+    # (umu-run without a Proton found or named would fetch one: then the next runner, and
+    # that is said.)
+    if [ -n "$umu_bin" ] && { [ -n "$proton_dir" ] || [ -n "$proton_named" ]; }; then runner=umu
+    elif [ -n "$proton_dir" ]; then runner=proton
+    elif [ -n "$wine_bin" ]; then runner=wine
+    else say "✗" runner_none
+    fi
+    if [ -n "$umu_bin" ] && [ "$runner" != umu ]; then say "ⓘ" runner_umu_no_proton; fi ;;
+esac
+case "$runner" in
+  umu)
+    runner_bin=$umu_bin
+    if [ -n "$proton_dir" ]; then say "✓" runner_umu "$umu_bin" "$(proton_version "$proton_dir") ($proton_dir)"
+    elif [ -n "$proton_named" ]; then say "✓" runner_umu_named "$umu_bin" "$proton_named"
+    else say "✗" runner_umu_no_proton
+    fi
+    if [ "$let_umu_fetch" = 0 ]; then
+      if [ ! -d "$home_data/umu" ] || [ -z "$(ls -A -- "$home_data/umu" 2>/dev/null)" ]; then say "✗" umu_no_runtime
+      else say "ⓘ" umu_no_update
+      fi
+    fi ;;
+  proton)
+    runner_bin="$proton_dir/proton"
+    say "✓" runner_proton "$(proton_version "$proton_dir") ($proton_dir)"
+    command -v python3 >/dev/null 2>&1 || say "✗" no_python ;;
+  wine)
+    runner_bin=$wine_bin
+    say "⚠" runner_wine "$("$wine_bin" --version 2>/dev/null || echo "$wine_bin")" ;;
+esac
+if [ -n "$proton_dir" ] && [ "$runner" != wine ] && [ -n "$runner" ]; then
+  case "$(basename -- "$proton_dir")" in *[Cc]achy*) say "ⓘ" proton_cachyos ;; UMU-Proton*) say "ⓘ" proton_umu_proton ;; esac
+  vk=$(find "$proton_dir/files" "$proton_dir/dist" -maxdepth 6 -ipath '*vkd3d*' -iname d3d12.dll -print -quit 2>/dev/null)
+  vkv=''
+  if [ -n "$vk" ]; then
+    vkv=$(proton_vkd3d "$proton_dir")
+    say "✓" vkd3d_ok "${vk#"$proton_dir"/}" "${vkv:-?}"
+  else
+    say "✗" vkd3d_missing "$proton_dir"
+  fi
+fi
+# (A d3d12.dll and d3d12core.dll beside the program: with the override d3d12=n that Proton
+# sets, Windows takes the program's own folder first, so these are used instead of Proton's.)
+used_vkv=${vkv:-}
+if [ -n "$prog_dir" ]; then
+  own12=$(find_in "$prog_dir" d3d12.dll) || own12=''
+  own12c=$(find_in "$prog_dir" d3d12core.dll) || own12c=''
+  if [ -n "$own12" ] && [ -n "$own12c" ]; then
+    ownv=$(vkd3d_version "$own12c") || ownv=''
+    if [ -n "$ownv" ]; then say "ⓘ" fork_vkd3d "$ownv"; used_vkv=$ownv; else say "ⓘ" fork_d3d12; used_vkv=''; fi
+  else
+    for f in "$own12" "$own12c"; do [ -n "$f" ] && say "ⓘ" fork_dll "$(basename -- "$f")"; done
+  fi
+  f=$(find_in "$prog_dir" dxgi.dll) && say "ⓘ" fork_dll "$(basename -- "$f")"
+fi
+# (A known point of one version, as another fork's Linux notes report it.)
+case "${used_vkv:-}" in
+  3.2.0 | v3.2.0) say "⚠" vkd3d_known "$used_vkv" ;;
+esac
+
+# ---- The prefix: one for each fork and runner ----
+prefix_root="$state/prefixes/$fork_key/${runner:-none}"
+case "$runner" in
+  proton) wine_prefix="$prefix_root/pfx" ;;
+  *) wine_prefix=$prefix_root ;;
+esac
+if [ -n "$runner" ]; then
+  if [ ! -f "$wine_prefix/system.reg" ]; then say "ⓘ" prefix_new "$prefix_root"
+  elif grep -q '^#arch=win64' "$wine_prefix/system.reg" 2>/dev/null; then say "✓" prefix_ok "$prefix_root"
+  elif grep -q '^#arch=win32' "$wine_prefix/system.reg" 2>/dev/null; then say "✗" prefix_32 "$prefix_root"
+  else say "ⓘ" prefix_unknown "$prefix_root"
+  fi
+fi
+if [ "$runner" = wine ]; then
+  d12="$wine_prefix/drive_c/windows/system32/d3d12.dll"
+  if [ ! -f "$d12" ]; then kind=$(text vkd3d_wine_kind_none)
+  elif has_text "$d12" vkd3d-proton; then kind=$(text vkd3d_wine_kind_proton)
+  else kind=$(text vkd3d_wine_kind_wine)
+  fi
+  if [ ! -f "$d12" ] || ! has_text "$d12" vkd3d-proton; then say "⚠" vkd3d_wine "$kind"; fi
+fi
+
+# ---- The computer ----
+icd_dirs=(/usr/share/vulkan/icd.d /usr/local/share/vulkan/icd.d /etc/vulkan/icd.d "$home_data/vulkan/icd.d")
+IFS=':' read -r -a xdg_dirs <<<"${XDG_DATA_DIRS:-}"
+for d in ${xdg_dirs[@]+"${xdg_dirs[@]}"}; do [ -n "$d" ] && icd_dirs+=("$d/vulkan/icd.d"); done
+icds=()
+if [ -n "${VK_DRIVER_FILES:-${VK_ICD_FILENAMES:-}}" ]; then
+  IFS=':' read -r -a icds <<<"${VK_DRIVER_FILES:-${VK_ICD_FILENAMES:-}}"
+else
+  for d in "${icd_dirs[@]}"; do for f in "$d"/*.json; do icds+=("$f"); done; done
+fi
+icd_names=$(for f in ${icds[@]+"${icds[@]}"}; do basename -- "$f" .json; done | sort -u)
+# The graphics cards the kernel has, with their kernel driver; for each, the Vulkan driver file
+# it takes (Mesa puts the files of all its drivers in place, whatever card there is: so a file
+# alone says nothing of the card).
+cards=0; card_slots=(); card_drvs=()
+# (VICTORY_PROTON_SYS: another /sys, for the tests.)
+for dev in "${VICTORY_PROTON_SYS:-/sys}"/class/drm/card[0-9]*/device; do
+  [ -e "$dev/driver" ] || continue
+  drv=$(basename -- "$(readlink -f -- "$dev/driver")")
+  case "$(cat "$dev/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
+  cards=$((cards + 1))
+  card_slots+=("$(basename -- "$(readlink -f -- "$dev")")"); card_drvs+=("$drv")
+  case "$drv" in
+    nvidia) want='nvidia_icd' ;;
+    amdgpu) want='radeon_icd|amd_icd|amd_pro_icd' ;;
+    i915|xe) want='intel_icd' ;;
+    nouveau) want='nouveau_icd' ;;
+    *) want='' ;;
+  esac
+  name=$(lspci -s "$(basename -- "$(readlink -f -- "$dev")")" 2>/dev/null | cut -d' ' -f2- | sed 's/^[^:]*: //')
+  name=${name:-$(cat "$dev/vendor" 2>/dev/null):$(cat "$dev/device" 2>/dev/null)}
+  if [ -z "$want" ]; then say "⚠" vulkan_card_unknown "$name" "$drv"
+  elif have=$(grep -E -m1 "^(${want})" <<<"$icd_names"); then say "✓" vulkan_card_ok "$name" "$drv" "$have"
+  else say "⚠" vulkan_card_missing "$name" "$drv" "${want//|/, }"
+  fi
+done
+[ "$cards" = 0 ] && say "⚠" vulkan_no_card
+[ -z "$icd_names" ] && say "⚠" vulkan_none
+if [ "$mode" != print ] && [ "$mode" != defaults ] && [ "$mode" != ask ] && command -v vulkaninfo >/dev/null 2>&1; then
+  devices=$(timeout 15 vulkaninfo --summary 2>/dev/null | awk -F'= ' '/deviceType/{t=$2} /deviceName/{n=$2} /driverInfo/{print t "\t" n " · " $2}' | sed 's/^[[:space:]]*//' | sort -u)
+  while IFS="$(printf '\t')" read -r _ line; do
+    [ -n "$line" ] && say "ⓘ" vulkan_device "$line"
+  done <<<"$devices"
+  if [ -n "$devices" ] && ! grep -q -E '^PHYSICAL_DEVICE_TYPE_(DISCRETE|INTEGRATED)_GPU' <<<"$devices"; then
+    say "⚠" vulkan_soft "$(cut -f2 <<<"$devices" | cut -d' ' -f1 | sort -u | paste -sd, -)"
+  fi
+fi
+if [ -r /proc/driver/nvidia/version ]; then
+  v=$(grep -o -m1 'Kernel Module[^0-9]*[0-9][0-9.]*' /proc/driver/nvidia/version | grep -o '[0-9][0-9.]*$')
+  [ -n "$v" ] && say "ⓘ" nvidia_driver "$v"
+fi
+fd_soft=$(ulimit -Sn); fd_hard=$(ulimit -Hn)
+if [ "$fd_hard" = unlimited ] || [ "$fd_hard" -ge 65536 ] 2>/dev/null; then say "✓" fd_ok "$fd_soft" "$fd_hard"
+else say "⚠" fd_low "$fd_hard"
+fi
+map=$(cat "${VICTORY_PROTON_PROC:-/proc}/sys/vm/max_map_count" 2>/dev/null || echo '')
+if [ -n "$map" ]; then
+  if [ "$map" -ge 262144 ]; then say "✓" map_ok "$map"; else say "⚠" map_low "$map"; fi
+fi
+meminfo="${VICTORY_PROTON_PROC:-/proc}/meminfo"
+if [ -r "$meminfo" ]; then
+  read -r mt ma < <(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} END{printf "%.1f %.1f\n", t/1048576, a/1048576}' "$meminfo")
+  say "ⓘ" mem "$mt" "$ma"
+  # (One fork measured a run committing about 30 GB: on 32 GB or less it is said before the
+  # start, with what swap there is, zram among it.)
+  if awk -v t="$mt" 'BEGIN { exit !(t <= 33) }'; then
+    swap=$(awk 'NR > 1 { s += $3; if ($1 ~ /zram/) z += $3 } END { if (s == 0) print "-"; else if (z > 0) printf "%.1f GB (zram %.1f GB)\n", s/1048576, z/1048576; else printf "%.1f GB\n", s/1048576 }' "${VICTORY_PROTON_PROC:-/proc}/swaps" 2>/dev/null)
+    [ "${swap:--}" = - ] && swap=$(text mem_no_swap)
+    say "⚠" mem_small "$mt" "$swap"
+  fi
+fi
+
+# ---- Defaults for the card's maker ----
+# Variables another fork's Linux notes found to help on a card maker's driver: set by default
+# where they helped, offered (off) where they may; each can be turned on or off with
+# --default ID=on|off, and each is said with its reason. The card: --card-kind, else the one
+# chosen with --card, else NVIDIA's where there is one, else Mesa's (AMD, Intel).
+gpu_kind=''
+case "$card_kind_asked" in
+  nvidia) gpu_kind=nvidia ;;
+  amd|arc|intel|mesa) gpu_kind=mesa ;;
+esac
+drv_kind() { case "$1" in nvidia) echo nvidia ;; amdgpu|i915|xe) echo mesa ;; esac; }
+if [ -z "$gpu_kind" ] && [ -n "$card" ]; then
+  for i in "${!card_slots[@]}"; do [ "${card_slots[i]}" = "$card" ] && gpu_kind=$(drv_kind "${card_drvs[i]}"); done
+fi
+if [ -z "$gpu_kind" ]; then
+  for d in ${card_drvs[@]+"${card_drvs[@]}"}; do [ "$(drv_kind "$d")" = nvidia ] && gpu_kind=nvidia; done
+  if [ -z "$gpu_kind" ]; then for d in ${card_drvs[@]+"${card_drvs[@]}"}; do [ "$(drv_kind "$d")" = mesa ] && gpu_kind=mesa; done; fi
+fi
+D_ID=(); D_VAR=(); D_VAL=(); D_ON=(); D_WHY=()
+def_add() { D_ID+=("$1"); D_VAR+=("$2"); D_VAL+=("$3"); D_ON+=("$4"); D_WHY+=("$5"); }
+# (The maker as larp's Linux release tells it: AMD apart from Intel, and whether RADV runs it.)
+maker=$(proton_maker); on_radv=0
+proton_radv "$maker" && on_radv=1
+case "$gpu_kind" in
+  nvidia)
+    def_add no-descriptor-heap VKD3D_CONFIG no_descriptor_heap 1 dw_nodh_nvidia
+    def_add no-raw-access-chains VKD3D_DISABLE_EXTENSIONS VK_NV_raw_access_chains 1 dw_rac
+    def_add no-nvngx-update WINEDLLOVERRIDES nvngx_update.exe=d 1 dw_nvngx
+    def_add force-nvapi PROTON_FORCE_NVAPI 1 1 dw_force_nvapi
+    def_add vkd3d-nvidia VKD3D_FILTER_DEVICE_NAME NVIDIA 1 dw_filter_nvidia
+    def_add dxvk-nvidia DXVK_FILTER_DEVICE_NAME NVIDIA 1 dw_filter_nvidia ;;
+  mesa)
+    def_add no-descriptor-heap VKD3D_CONFIG no_descriptor_heap 0 dw_nodh_mesa ;;
+esac
+# The runtime's own name (PALMLINE, LARP, …) for a setting its program names.
+kin_name=''
+[ "$renamed" = 1 ] && kin_name=${name_list[0]}
+kin_has() { [ -n "$kin_name" ] && [ -n "$prog_file" ] && has_text "$prog_file" "${kin_name}_$1"; }
+# A setting as given: with --set, by the window's reading of the scripts, with --env, or in this
+# environment.
+given_setting() {
+  local s v=${!1:-}
+  for s in ${extra_env[@]+"${extra_env[@]}"} ${script_sets[@]+"${script_sets[@]}"} ${sets[@]+"${sets[@]}"}; do
+    case "$s" in "$1="*) v=${s#*=} ;; esac
+  done
+  printf '%s' "$v"
+}
+if [ "$maker" = amd ]; then
+  def_add radv AMD_VULKAN_ICD RADV 1 dw_radv
+  if [ -n "$proton_dir" ] && proton_fsr4 "$proton_dir"; then def_add fsr4 PROTON_FSR4_UPGRADE 1 1 dw_fsr4; fi
+  if [ "$on_radv" = 1 ] && kin_has AMD_GLASS_PREPASS; then def_add glass-prepass "${kin_name}_AMD_GLASS_PREPASS" 1 1 dw_glass; fi
+  def_add radv-transfer-queue RADV_EXPERIMENTAL transfer_queue 0 dw_transfer_queue
+fi
+# A runtime of larp's line: its pipelines are kept in its own cache, and DirectStorage gets the
+# workers and the staging buffer larp's Linux release gives it under Proton.
+if kin_has PIPELINE_BLOBS; then
+  case "$(lower "$(given_setting "${kin_name}_PIPELINE_BLOBS")")" in
+    0 | off) ;;
+    *) def_add app-cache VKD3D_CONFIG pipeline_library_app_cache 1 dw_app_cache ;;
+  esac
+fi
+if kin_has DSTORAGE_WORKERS; then
+  # (Two thirds of the processors, 4 to 16, as larp's Linux release; and no more than the
+  # runtime's own default allows for the memory installed, since a number given is not capped by
+  # it: 4 up to 16 GB, 6 up to 24, 12 up to 32, 16 up to 64, else 24.)
+  cpus=$(nproc 2>/dev/null || echo 8)
+  dsw=$((cpus * 2 / 3)); [ "$dsw" -lt 4 ] && dsw=4; [ "$dsw" -gt 16 ] && dsw=16
+  memk=$(awk '/^MemTotal/{print $2}' "${VICTORY_PROTON_PROC:-/proc}/meminfo" 2>/dev/null)
+  if [ -n "$memk" ]; then
+    if [ "$memk" -le $((16 * 1048576)) ]; then cap=4; elif [ "$memk" -le $((24 * 1048576)) ]; then cap=6
+    elif [ "$memk" -le $((32 * 1048576)) ]; then cap=12; elif [ "$memk" -le $((64 * 1048576)) ]; then cap=16; else cap=24; fi
+    [ "$dsw" -gt "$cap" ] && dsw=$cap
+  fi
+  def_add dstorage-workers "${kin_name}_DSTORAGE_WORKERS" "$dsw" 1 dw_dstorage_workers
+fi
+if kin_has DSTORAGE_STAGING_MB; then def_add dstorage-staging "${kin_name}_DSTORAGE_STAGING_MB" 128 1 dw_dstorage_staging; fi
+for s in ${defaults_set[@]+"${defaults_set[@]}"}; do
+  known=0
+  for i in "${!D_ID[@]}"; do
+    if [ "${D_ID[i]}" = "${s%%=*}" ]; then known=1; if [ "${s#*=}" = on ]; then D_ON[i]=1; else D_ON[i]=0; fi; fi
+  done
+  [ "$known" = 1 ] || say "ⓘ" default_unknown "${s%%=*}" "${gpu_kind:--}"
+done
+if [ "$mode" = defaults ]; then
+  # (For the window: id, variable, value, on or off, the reason.)
+  for i in "${!D_ID[@]}"; do
+    why=$(text "${D_WHY[i]}")
+    [ "$palm_edition" = 1 ] && why=$(palm_line "$why")
+    printf 'default\t%s\t%s\t%s\t%s\t%s\n' "${D_ID[i]}" "${D_VAR[i]}" "${D_VAL[i]}" "$([ "${D_ON[i]}" = 1 ] && echo on || echo off)" "$why"
+  done
+  exit 0
+fi
+default_envs=(); default_overrides=()
+for i in "${!D_ID[@]}"; do
+  [ "${D_ON[i]}" = 1 ] || { say "ⓘ" default_off "${D_ID[i]}" "${D_ID[i]}" "${D_VAR[i]}=${D_VAL[i]}" "$(text "${D_WHY[i]}")"; continue; }
+  v=${D_VAR[i]}
+  if [ "$v" = WINEDLLOVERRIDES ]; then default_overrides+=("${D_VAL[i]}")
+  else
+    given=$(given_setting "$v")
+    if [ -n "$given" ]; then say "ⓘ" default_given "${D_ID[i]}" "$v" "$given"; continue; fi
+    # (VKD3D_CONFIG and RADV_EXPERIMENTAL are lists: two defaults of one go in together.)
+    merged=0
+    for j in "${!default_envs[@]}"; do
+      if [ "${default_envs[j]%%=*}" = "$v" ]; then default_envs[j]+=",${D_VAL[i]}"; merged=1; fi
+    done
+    [ "$merged" = 1 ] || default_envs+=("$v=${D_VAL[i]}")
+  fi
+  say "ⓘ" default_on "${D_ID[i]}" "${D_ID[i]}" "${D_VAR[i]}=${D_VAL[i]}" "$(text "${D_WHY[i]}")"
+done
+
+# ---- What the program uses ----
+overrides=(${default_overrides[@]+"${default_overrides[@]}"})
+if [ -n "$prog_file" ] && has_text "$prog_file" d3dcompiler_47; then
+  f=$(find_in "$prog_dir" d3dcompiler_47.dll) || f=''
+  if [ -n "$f" ]; then
+    if [ "$(pe_kind "$f")" != 1 ]; then say "⚠" d3dc_32
+    else
+      ver=$(tr -d '\000' <"$f" | grep -a -o -m1 'FileVersion[0-9][0-9.]*' | head -n 1 | sed 's/^FileVersion//')
+      case "$ver" in
+        6.*) say "⚠" d3dc_old "$ver" ;;
+        *) say "✓" d3dc_ok "$f" "${ver:-?}" ;;
+      esac
+      overrides+=("d3dcompiler_47=n,b")
+    fi
+  else
+    say "⚠" d3dc_missing
+  fi
+fi
+# (The d3dcompiler_47.dll of 2013 that winetricks puts into a prefix cannot compile shader model
+# 5.1, "unrecognized compiler target cs_5_1"; larp's Linux setup replaces it there. It is said
+# where it lies in this fork's prefix, known by its checksum; nothing is fetched or changed.)
+if [ -n "$runner" ]; then
+  for f in "$prefix_root/pfx/drive_c/windows/system32/d3dcompiler_47.dll" "$prefix_root/drive_c/windows/system32/d3dcompiler_47.dll"; do
+    if [ -f "$f" ] && [ "$(sha256sum -- "$f" 2>/dev/null | cut -d' ' -f1)" = e994847e01a6f1e4cbdc5a864616ac262f67ee4f14db194984661a8d927ab7f4 ]; then
+      say "⚠" d3dc_prefix_old "$f"
+    fi
+  done
+fi
+# DXC (Microsoft's open-source shader compiler, dxcompiler.dll; dxil.dll signs what it makes):
+# the forks compile helper shaders at run time, Wine's compiler refuses many of them, and the
+# forks fall back to DXC where it is found (named by VICTORY_DXC, or beside the program; a
+# fork's next build does so by itself). Looked for with every fork: given, beside the program,
+# or put into the data folder by the setup (tools/dxc), which is then named by VICTORY_DXC.
+dxc_found=''; dxc_need=0
+if [ -n "$prog_file" ]; then
+  if has_text "$prog_file" VICTORY_DXC || [ -f "$root/scripts/play.ps1" ] || [ -f "$prog_dir/scripts/play.ps1" ]; then dxc_need=1; fi
+  given=''
+  for s in ${sets[@]+"${sets[@]}"} ${script_sets[@]+"${script_sets[@]}"}; do case "$s" in VICTORY_DXC=*) given=${s#VICTORY_DXC=} ;; esac; done
+  a=$(find_in "$prog_dir" dxcompiler.dll) || a=''
+  b=$(find_in "$prog_dir" dxil.dll) || b=''
+  if [ -n "$given" ]; then say "✓" dxc_ok "$given"; dxc_found=$given
+  elif [ -n "$a" ] && [ -n "$b" ]; then say "✓" dxc_ok "$prog_dir"; dxc_found=$prog_dir
+  elif [ -f "$state/tools/dxc/dxcompiler.dll" ]; then
+    dxc_found="$state/tools/dxc"
+    if dw=$(to_windows "$dxc_found" 2>/dev/null) && [ -n "$dw" ]; then
+      sets+=("VICTORY_DXC=$dw")
+      if [ -f "$dxc_found/dxil.dll" ]; then say "✓" dxc_data "$dw"; else say "ⓘ" dxc_data_unsigned "$dw"; fi
+    fi
+  elif [ -n "$a" ] || [ -n "$b" ]; then say "⚠" dxc_half "$(basename -- "${a:-$b}")"
+  elif [ "$dxc_need" = 1 ]; then say "⚠" dxc_missing
+  fi
+fi
+
+# ---- The fork's start scripts ----
+# On Windows a fork with scripts\play.ps1 (and a wrapper such as play-nvidia.ps1) is started
+# through them, and they set most of its settings. The launcher's window reads those settings
+# out of the scripts' text and passes them with --script-set; used alone, this program asks the
+# window's reader beside it (victory-launcher --script-settings) the same.
+scripts_dir=''
+if [ -n "$prog_dir" ]; then
+  for d in "$root/scripts" "$prog_dir/scripts"; do
+    if [ -f "$d/play.ps1" ] || [ -f "$d/play-nvidia.ps1" ]; then scripts_dir=$d; break; fi
+  done
+fi
+reader="$(dirname -- "$(readlink -f -- "$0")")/victory-launcher"
+if [ -z "$scripts_label" ] && [ "$read_scripts" = 1 ] && [ -n "$scripts_dir" ]; then
+  if [ -x "$reader" ]; then
+    rargs=(--script-settings "$prog_file" --profile "$profile" --lang "$ui_lang")
+    [ "$rt" = 1 ] && rargs+=(--ray-tracing)
+    [ "$safe" = 1 ] && rargs+=(--safe)
+    [ -n "$card" ] && rargs+=(--card "$card")
+    while IFS= read -r line; do
+      case "$line" in
+        "scripts "*) scripts_label=${line#scripts } ;;
+        "set "*) script_sets+=("${line#set }") ;;
+        "profile s") profile=s ;;
+        "said "*) say "ⓘ" plain "${line#said }" ;;
+        "prepare "*) [ -z "$script_prepare" ] && script_prepare=${line#prepare } ;;
+        "nottaken "*) say "⚠" script_nottaken "${line#nottaken }" ;;
+      esac
+    done < <("$reader" "${rargs[@]}" 2>/dev/null)
+  else
+    say "⚠" scripts_unread "${scripts_dir#"$root"/}"
+  fi
+fi
+# (What is given with --set has the last word over what the scripts set.)
+taken_sets=()
+for s in ${script_sets[@]+"${script_sets[@]}"}; do
+  over=0
+  for t in ${sets[@]+"${sets[@]}"}; do [ "${t%%=*}" = "${s%%=*}" ] && over=1; done
+  [ "$over" = 0 ] && taken_sets+=("$s")
+done
+[ -n "$scripts_label" ] && say "ⓘ" scripts_from "$scripts_label" "${#taken_sets[@]}"
+sets=(${taken_sets[@]+"${taken_sets[@]}"} ${sets[@]+"${sets[@]}"})
+
+# ---- How it is started ----
+style='env'
+if [ "$verb" = auto ]; then
+  if [ -n "$prog_file" ] && has_text "$prog_file" "NAME=VALUE"; then verb=play; style='set'; else verb=run; fi
+elif [ "$verb" = play ] && [ -n "$prog_file" ] && has_text "$prog_file" "NAME=VALUE"; then
+  style='set'
+fi
+if [ "$style" = set ]; then say "ⓘ" style_set; else say "ⓘ" style_env "$verb"; fi
+
+win_path() {
+  local w
+  if w=$(to_windows "$1"); then printf '%s' "$w"; else say "✗" no_windows_path "$1"; printf '%s' "$1"; fi
+}
+pv_more=()   # folders the program is to reach besides the usual ones (for umu's container)
+envs=()      # NAME=VALUE the program is given
+args=()      # its arguments
+if [ -n "$game_exe" ]; then title_win=$(win_path "$game_exe"); else title_win=''; fi
+args+=("$verb")
+[ -n "$title_win" ] && args+=("$title_win")
+if [ "$verb" = run ]; then
+  args+=(--execute)
+  # (Palmline's --console has no default: it would take its settings menu's. Series X is said
+  # too, so that what runs is what was chosen.)
+  if [ "$profile" = s ]; then args+=(--console series-s); elif [ "$renamed" = 1 ]; then args+=(--console series-x); fi
+elif [ "$profile" = s ]; then
+  args+=(--series-s)
+fi
+folder_names=(VICTORY ${name_list[@]+"${name_list[@]}"})
+cache_win=$(win_path "$cache_dir")
+data_win=''
+[ -n "$data_pass" ] && data_win=$(win_path "$data_pass")
+for n in "${folder_names[@]}"; do
+  envs+=("${n}_CACHE_DIR=$cache_win")
+  [ -n "$data_win" ] && envs+=("${n}_DATA_DIR=$data_win")
+done
+if [ -n "$controls" ]; then
+  controls_win=$(win_path "$controls")
+  for n in "${folder_names[@]}"; do envs+=("${n}_CONTROLS_FILE=$controls_win"); done
+fi
+for s in ${sets[@]+"${sets[@]}"}; do
+  # (A switch that names a file or folder (the replacement shaders, the controls file, the start
+  # settings shared with the in-game menu, NVIDIA's DLSS files, Intel's XeSS file) and is given a Linux path is
+  # handed over as Windows sees it. For the DLSS folder, where its files are links (to the
+  # driver's Wine folder, to a game's copy), where they point is opened to umu's container too.)
+  case "${s%%=*}=${s#*=}" in
+    *_DLSS_PATH=/*)
+      pv_more+=("${s#*=}")
+      for l in "${s#*=}"/nvngx_*.dll; do [ -L "$l" ] && pv_more+=("$l"); done
+      s="${s%%=*}=$(win_path "${s#*=}")" ;;
+    *_SHADER_REPLACE=/*|*_CONTROLS=/*|*_CONTROLS_FILE=/*|*_CONTROLS_INI=/*|*_START_SETTINGS=/*|*_XESS_PATH=/*) pv_more+=("${s#*=}"); s="${s%%=*}=$(win_path "${s#*=}")" ;;
+  esac
+  if [ "$style" = set ]; then args+=(--set "$s"); else envs+=("$s"); fi
+done
+args+=(${more[@]+"${more[@]}"})
+# (Palmline's replacement shaders: it looks for shader-replace beside itself and two folders up,
+# and stops at its start without them. A build elsewhere than its source (a target folder of its
+# own) is told the source's, as <NAME>_SHADER_REPLACE; a Linux path typed for it is handed over
+# as Windows sees it. Start and preparation get the same, or the cache's keys would differ.)
+if [ "$renamed" = 1 ] && [ -n "$prog_file" ]; then
+  for n in "${name_list[@]}"; do
+    has_text "$prog_file" "${n}_SHADER_REPLACE" || continue
+    given=''
+    for s in ${sets[@]+"${sets[@]}"}; do
+      [ "${s%%=*}" = "${n}_SHADER_REPLACE" ] && given=${s#*=}
+    done
+    # (Given already: converted above where it is a Linux path.)
+    [ -n "$given" ] && continue
+    if [ -d "$prog_dir/shader-replace" ] || [ -d "$(dirname -- "$(dirname -- "$prog_dir")")/shader-replace" ]; then continue; fi
+    found=''
+    for d in "$root/target/shader-replace" "$root/shader-replace"; do
+      if [ -d "$d" ]; then found=$d; break; fi
+    done
+    if [ -n "$found" ]; then
+      pv_more+=("$found")
+      envs+=("${n}_SHADER_REPLACE=$(win_path "$found")")
+      say "ⓘ" shader_replace "${n}_SHADER_REPLACE" "$found"
+    else
+      say "⚠" no_shader_replace "${n}_SHADER_REPLACE"
+    fi
+  done
+fi
+
+# What this process inherited of VICTORY_* is not the title's: only what is said here.
+# (This program's own, VICTORY_PROTON_*, are its settings: kept, and not said.)
+unsets=()
+while IFS='=' read -r n _; do
+  case "$n" in
+    VICTORY_CONFIG|VICTORY_GAME_DIR|VICTORY_CACHE_DIR|VICTORY_DATA_DIR) ;;
+    VICTORY_PROTON_*) ;;
+    VICTORY_*) unsets+=("$n") ;;
+  esac
+done < <(env)
+[ ${#unsets[@]} -gt 0 ] && say "ⓘ" cleared "${unsets[*]}"
+
+# The runner's own variables.
+wine_dbg=${WINEDEBUG:--all}
+case "$runner" in
+  umu)
+    envs+=("WINEPREFIX=$prefix_root" "GAMEID=${GAMEID:-umu-default}")
+    if [ -n "$proton_dir" ]; then envs+=("PROTONPATH=$proton_dir"); elif [ -n "$proton_named" ]; then envs+=("PROTONPATH=$proton_named"); fi
+    [ "$let_umu_fetch" = 0 ] && envs+=("UMU_RUNTIME_UPDATE=0")
+    [ ${#overrides[@]} -gt 0 ] && envs+=("WINEDLLOVERRIDES=$(IFS=';'; echo "${overrides[*]}")${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}")
+    runner_cmd=("$runner_bin") ;;
+  proton)
+    # Steam's Proton makes the prefix (`proton run`); the title then runs on that Proton's own
+    # wine, with vkd3d-proton and DXVK's dxgi from the prefix (a fork notes that `proton run`
+    # itself ended at once for victory.exe).
+    wine_files="$proton_dir/files"; [ -d "$wine_files" ] || wine_files="$proton_dir/dist"
+    steam_root=$(steam_roots | head -n 1)
+    envs+=("WINEPREFIX=$wine_prefix" "WINEDEBUG=$wine_dbg" "WINEFSYNC=${WINEFSYNC:-1}"
+           "WINEDLLOVERRIDES=d3d12,d3d12core,dxgi=n$( [ ${#overrides[@]} -gt 0 ] && printf ';%s' "${overrides[@]}");winemenubuilder.exe=d${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}")
+    # (A game id for GE-Proton's fixes: without one they take the last number in the prefix's
+    # path, and a path without a number stops them, as a test showed.)
+    prefix_env=("STEAM_COMPAT_DATA_PATH=$prefix_root" "STEAM_COMPAT_CLIENT_INSTALL_PATH=${steam_root:-$prefix_root}" "SteamAppId=${SteamAppId:-0}")
+    runner_cmd=("$wine_files/bin/wine") ;;
+  wine)
+    envs+=("WINEPREFIX=$wine_prefix" "WINEARCH=win64" "WINEDEBUG=$wine_dbg"
+           "WINEDLLOVERRIDES=winemenubuilder.exe=d$( [ ${#overrides[@]} -gt 0 ] && printf ';%s' "${overrides[@]}")${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}")
+    runner_cmd=("$runner_bin") ;;
+  *) runner_cmd=() ;;
+esac
+# (Variables for the runner given with --env: which card the game is to take, for instance; and
+# the card maker's defaults.)
+envs+=(${extra_env[@]+"${extra_env[@]}"} ${default_envs[@]+"${default_envs[@]}"})
+# (The fork's folder, as its scripts go to it: victory.toml is looked for there.)
+work_dir=${root:-${prog_dir:-$PWD}}
+
+# ---- Compiled shaders between runs ----
+# Under umu-run nothing gives the driver's shader cache a folder of its own (Steam does that for
+# its own games), and every run compiles every pipeline again (VIctory-NVIDIA's
+# docs/linux-proton.md, "Compiled pipelines between runs"): vkd3d-proton's cache and NVIDIA's
+# get a folder per fork in the data folder, unless they are set already.
+shader_dir="$state/shadercache/$fork_key"
+cache_vars=()
+[ -n "${VKD3D_SHADER_CACHE_PATH:-}" ] || cache_vars+=("VKD3D_SHADER_CACHE_PATH=$shader_dir/vkd3d")
+if [ -z "${__GL_SHADER_DISK_CACHE_PATH:-}" ]; then
+  cache_vars+=("__GL_SHADER_DISK_CACHE=1" "__GL_SHADER_DISK_CACHE_PATH=$shader_dir/nvidia"
+               "__GL_SHADER_DISK_CACHE_SIZE=4294967295" "__GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1")
+fi
+if [ ${#cache_vars[@]} -gt 0 ] && [ -n "$runner" ]; then
+  envs+=("${cache_vars[@]}")
+  say "ⓘ" shader_cache "$shader_dir"
+fi
+
+# ---- Folders umu's container is to reach ----
+# umu-run starts Proton in Steam's runtime container (pressure-vessel), which shows the program
+# the home folder and a few of the system's, not a game on another drive (/mnt, /media, /srv,
+# /opt, …). Those folders are named to it in PRESSURE_VESSEL_FILESYSTEMS_RW, as larp's Linux
+# release does it (the folders of the fork, the game, the saves, the cache, the prefix, and where a
+# link among them points); one named there already stays.
+if [ "$runner" = umu ]; then
+  pv_raw=(); pv_list=()
+  if [ -n "${PRESSURE_VESSEL_FILESYSTEMS_RW:-}" ]; then IFS=':' read -r -a pv_raw <<<"$PRESSURE_VESSEL_FILESYSTEMS_RW"; fi
+  for p in "$root" "$prog_dir" "$game_dir" "$state" "$cache_dir" "${data_pass:-}" "$prefix_root" "$shader_dir" \
+           "${controls:+$(dirname -- "$controls")}" "${dxc_found:-}" ${pv_more[@]+"${pv_more[@]}"}; do
+    [ -n "$p" ] || continue
+    if [ -L "$p" ] && t=$(realpath -e -- "$p" 2>/dev/null); then [ -f "$t" ] && t=$(dirname -- "$t"); pv_raw+=("$t"); fi
+    q=$(realpath -m -- "$p" 2>/dev/null) || continue
+    [ -f "$q" ] && q=$(dirname -- "$q")
+    pv_raw+=("$q")
+  done
+  for p in ${pv_raw[@]+"${pv_raw[@]}"}; do
+    if [ -z "$p" ] || [[ "$p" == *:* ]]; then continue; fi
+    case "$p" in
+      / | /home | /home/* | /tmp | /tmp/* | /usr | /usr/* | /var | /var/* | /etc | /etc/* | /run | /run/* | /dev | /dev/* | /proc | /proc/* | /sys | /sys/* | /nix | /nix/*) continue ;;
+    esac
+    dup=0
+    for q in ${pv_list[@]+"${pv_list[@]}"}; do [ "$q" = "$p" ] && dup=1; done
+    [ "$dup" = 0 ] && pv_list+=("$p")
+  done
+  if [ ${#pv_list[@]} -gt 0 ]; then
+    envs+=("PRESSURE_VESSEL_FILESYSTEMS_RW=$(IFS=':'; echo "${pv_list[*]}")")
+    say "ⓘ" pv_paths "$(IFS=':'; echo "${pv_list[*]}")"
+  fi
+fi
+
+# ---- The fork's preparation ----
+# Its own command before a first start (for the forks with start scripts: `victory shaders
+# <game folder>`, as their play.ps1 -Prepare runs it), once per build and cache folder: the mark
+# file is the scripts' own (shaders-prepared-<size hex>-<time hex>.txt, the time in Windows'
+# ticks), so both launchers agree.
+mark=''
+if [ -n "$prog_file" ]; then
+  size=$(stat -c %s -- "$prog_file" 2>/dev/null || echo 0)
+  ns=$(date -r "$prog_file" +%s%N 2>/dev/null || echo 0)
+  mark="$cache_dir/$(printf 'shaders-prepared-%x-%x.txt' "$size" $((ns / 100 + 621355968000000000)))"
+fi
+if [ "$preparing" = 1 ]; then
+  [[ "$prepare_verb" =~ ^[a-z][a-z0-9-]*$ ]] || fail_usage bad_option "--prepare $prepare_verb"
+  game_dir_win=''
+  # (`warm` builds the pipelines the runtime knows of: it takes no game folder, and its mark is
+  # the window's, not a file.)
+  [ -n "$game_dir" ] && [ "$prepare_verb" != warm ] && game_dir_win=$(win_path "$game_dir")
+  [ "$prepare_verb" = warm ] && mark=''
+  args=("$prepare_verb" ${game_dir_win:+"$game_dir_win"} ${prepare_args[@]+"${prepare_args[@]}"})
+  # (The step gets the start's settings: given with --set to a start, they go into its
+  # environment, so that it makes what the start then looks for.)
+  if [ "$style" = set ]; then envs+=(${sets[@]+"${sets[@]}"}); fi
+  say "ⓘ" preparing_with "$prepare_verb" "${mark:--}"
+  if [ -n "$mark" ] && [ -f "$mark" ] && [ "$prepare_force" = 0 ] && [ "$mode" = start ]; then
+    say "✓" prepared_already "$(head -n 1 -- "$mark" 2>/dev/null)"
+    exit 0
+  fi
+fi
+# ---- Asking the program for its commands (--ask-help) ----
+# A program's own commands are not in its text as words (clap keeps their names run together),
+# so it is asked, as the Windows launcher asks it: `<program> --help`, started as a start is,
+# with its answer through the file the batch file names. The window keeps the answer by the
+# program's size and time.
+if [ "$mode" = ask ]; then
+  capture=1; preparing=0; mark=''
+  # (Or its list of controls, `<program> controls --list`, for the window's bindings.)
+  if [ "${ask_what:-help}" = mods ]; then
+    # (`<program> mods list|check ...`: the words after `--` are its arguments, a Linux path
+    # among them is handed over as Z:\... ; the program only reads.)
+    args=(mods)
+    for a in ${more[@]+"${more[@]}"}; do
+      case "$a" in
+        /*) w=$(to_windows "$a") || w=$a; args+=("$w") ;;
+        *) args+=("$a") ;;
+      esac
+    done
+    more=()
+    say "ⓘ" asking_mods "$(basename -- "${prog_file:-palmline.exe}")"
+  elif [ "${ask_what:-help}" = controls ]; then
+    args=(controls --list)
+    say "ⓘ" asking_controls "$(basename -- "${prog_file:-palmline.exe}")"
+  else
+    args=(--help)
+    say "ⓘ" asking_help "$(basename -- "${prog_file:-victory.exe}")"
+  fi
+  [ -n "$log_file" ] || log_file="$state/logs/ask-${ask_what:-help}.log"
+  rm -f -- "$log_file"
+  mode=start
+fi
+
+# ---- Setting up the environment (--setup) ----
+# What the PC and the fork need for the best result, as a plan of steps: each with why it helps
+# here, the exact commands, what it downloads (with the checksum and where that comes from),
+# where it writes, whether it needs root and how to undo it. Nothing runs without being
+# confirmed: step by step in a terminal ([y/N/a/q]), or the ticked ones with --only and
+# --yes-all (as the window does it). Downloads only from the projects' own release pages, at
+# the versions written here and checked against the SHA-256 they publish; what can live in the
+# data folder goes there (tools/), never into the system, the fork's folder or the game's.
+# What needs root is one command at a time, through pkexec (or sudo in a terminal). What ran is
+# written to setup/setup.log; --setup-undo removes what was put into the data folder and says
+# the commands that revert changes to the system.
+if [ -n "$setup" ]; then
+  setup_dir="$state/setup"; setup_log="$setup_dir/setup.log"
+  tools="$state/tools"; downloads="$tools/downloads"
+  slog() { mkdir -p -- "$setup_dir" && printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$setup_log"; }
+  # The pinned releases (version, file, size, SHA-256 as GitHub publishes it for the file).
+  UMU_V=1.4.4; UMU_BASE="https://github.com/Open-Wine-Components/umu-launcher/releases/download/$UMU_V"
+  GE_V=GE-Proton11-16; GE_FILE=GE-Proton11-16-x86_64.tar.gz; GE_SIZE=598727793
+  GE_SHA=dc417e33fe61216e69bae03bea13cc0dba6296909c4ebfd8b165ce62f01cdf6d
+  GE_URL="https://github.com/GloriousEggroll/proton-ge-custom/releases/download/$GE_V/$GE_FILE"
+  DXC_FILE=dxc_2026_09_29.zip; DXC_SIZE=32287592
+  DXC_SHA=ad31b1fc8443175d204f77a611fdb3ef2ec42759bdc2f1167368de24a4a7e7f1
+  DXC_URL="https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2609/$DXC_FILE"
+  # (Only dxcompiler.dll and its licence are taken out of the zip, whose names use backslashes.)
+  DXC_PY='import sys,zipfile,os; z=zipfile.ZipFile(sys.argv[1]); d=sys.argv[2]; os.makedirs(d,exist_ok=True); [open(os.path.join(d,b),"wb").write(z.read(a)) for a,b in (("bin\\x64\\dxcompiler.dll","dxcompiler.dll"),("LICENSE-LLVM.txt","LICENSE-LLVM.txt"))]'
+  umu_pin() { # file -> size sha
+    case "$1" in
+      umu-launcher-1.4.4-zipapp.tar) echo "430080 eb590691841f7fad3fc3ad8fd5db4ccb87849fe7948e62b28ece7a4ee48cc851" ;;
+      python3-umu-launcher_1.4.4-1_amd64_debian-12.deb) echo "627728 4197f59434deba9beeec97c16e2ef481e80d77390da178a99b10c8ea086cfd38" ;;
+      umu-launcher_1.4.4-1_all_debian-12.deb) echo "12804 ec8afc349a843b59662a9ceaec5b36064b4651e59ed9b2ad15e0ffbdcf127a69" ;;
+      python3-umu-launcher_1.4.4-1_amd64_debian-13.deb) echo "360664 602c4ac7210a54b835530f927b10c2781e51e294b1cf46448006e48fae66f232" ;;
+      umu-launcher_1.4.4-1_all_debian-13.deb) echo "12788 11a22c8125787e861355bf93953783f61420840fae6e9c0fd43c28dc01e0a947" ;;
+      python3-umu-launcher_1.4.4-1_amd64_ubuntu-noble.deb) echo "661336 86b7a234f77fbcd13699654656192a12ed3852ec2bcc721506ae4f91436b3793" ;;
+      umu-launcher_1.4.4-1_all_ubuntu-noble.deb) echo "12954 8d11aa5bf0edaa988a4cbb04a1414a3d2249128913e6130e6a2a8528c9ef31b1" ;;
+      python3-umu-launcher_1.4.4-1_amd64_ubuntu-resolute.deb) echo "689942 5ec92ee8b2f3066d927d573cb485759dd96c3bdf73d25b0a39ec110fb974b502" ;;
+      umu-launcher_1.4.4-1_all_ubuntu-resolute.deb) echo "12954 8d11aa5bf0edaa988a4cbb04a1414a3d2249128913e6130e6a2a8528c9ef31b1" ;;
+      umu-launcher-1.4.4.fc43.x86_64.rpm) echo "415333 d023fca16dba1b810d574ae7c1c82d0fbd89ae74b93d57c09bcffe41408374bb" ;;
+      umu-launcher-1.4.4.fc44.x86_64.rpm) echo "415430 f38dfe05c109a0ebeaecacad2ebe2e60fddc1fb2e50f7755023553ad256f8b32" ;;
+      *) return 1 ;;
+    esac
+  }
+
+  # -- What this PC has --
+  osr="${VICTORY_PROTON_OS_RELEASE:-/etc/os-release}"
+  os_val() { sed -n "s/^$1=//p" "$osr" 2>/dev/null | head -n 1 | tr -d '"'; }
+  os_id=$(os_val ID); os_like=$(os_val ID_LIKE); os_ver=$(os_val VERSION_ID); os_code=$(os_val UBUNTU_CODENAME); [ -n "$os_code" ] || os_code=$(os_val VERSION_CODENAME)
+  family=''
+  case " $os_id $os_like " in
+    *" arch "*) family=arch ;;
+    *" fedora "*) case "$os_id:$os_ver" in fedora:43 | fedora:44) family="fedora-$os_ver" ;; *) family=fedora-other ;; esac ;;
+    *" ubuntu "*) case "$os_code" in noble | resolute) family="ubuntu-$os_code" ;; *) family=ubuntu-other ;; esac ;;
+    *" debian "*) case "$os_id:$os_ver" in debian:12 | debian:13) family="debian-$os_ver" ;; *) family=debian-other ;; esac ;;
+    *" suse "* | *" opensuse "*) family=suse ;;
+  esac
+  kernel=${VICTORY_PROTON_KERNEL:-$(uname -r)}
+  kver() { local a b; IFS=. read -r a b _ <<<"${1%%-*}"; a=${a%%[!0-9]*}; b=${b%%[!0-9]*}; echo $(( ${a:-0} * 1000 + ${b:-0} )); }
+  kv=$(kver "$kernel")
+  devdir=${VICTORY_PROTON_DEV:-/dev}
+  moddir=${VICTORY_PROTON_MODULES:-/lib/modules/$kernel}
+  py_ok=0
+  if command -v python3 >/dev/null 2>&1 && python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then py_ok=1; fi
+  ge_ok=''
+  while IFS= read -r p; do
+    n=$(basename -- "$p")
+    # (From 11-16 on: 11-15 has the Wine server's fix, but not yet the shader fix of its
+    # vkd3d-proton that larp's Linux release asks for.)
+    if ge_fixed "$n"; then ge_ok=$p; fi
+  done < <(list_protons)
+  sys_umu=$(command -v umu-run 2>/dev/null || true)
+  d3dc_need=0; d3dc_have=0
+  if [ -n "$prog_file" ] && has_text "$prog_file" d3dcompiler_47; then d3dc_need=1; find_in "$prog_dir" d3dcompiler_47.dll >/dev/null && d3dc_have=1; fi
+  prep_verb=${prepare_verb:-$script_prepare}
+
+  # -- The plan --
+  S_ID=(); S_STATE=(); S_ROOT=(); S_CMDS=(); S_RUN=(); S_GETS=(); S_WRITES=(); S_UNDO=(); S_ARGS=()
+  step() { S_ID+=("$1"); S_STATE+=("$2"); S_ROOT+=("$3"); S_CMDS+=(""); S_RUN+=(""); S_GETS+=(""); S_WRITES+=(""); S_UNDO+=(""); S_ARGS+=("${4:-}"); }
+  last() { echo $(( ${#S_ID[@]} - 1 )); }
+  # A command as words: shown as a line (a word with blanks or quotes in single quotes), run
+  # word for word (a path with blanks stays one). "root:" runs it as root, "self:" is this
+  # program again, and "<<<" TEXT gives the command TEXT as its input (printf %b).
+  cmd() {
+    local i w shown='' run=''
+    i=$(last)
+    for w in "$@"; do
+      case "$w" in *[[:space:]\'\"\\\$\;\&\|]* | '') shown+=" '${w//\'/\'\\\'\'}'" ;; *) shown+=" $w" ;; esac
+      run+="$w"$'\x1f'
+    done
+    S_CMDS[i]+="${shown# }"$'\n'; S_RUN[i]+="${run%$'\x1f'}"$'\n'
+  }
+  get() { local i; i=$(last); S_GETS[i]+="$1"$'\t'"$2"$'\t'"$3"$'\t'"$4"$'\n'; }
+  writes() { local i; i=$(last); S_WRITES[i]+="$1"$'\n'; }
+  undo() { local i; i=$(last); S_UNDO[i]+="$1"$'\n'; }
+
+  # 1. umu-launcher, its own release into the data folder (no root).
+  if [ -n "$umu_bin" ]; then step umu 'done' 0 "$umu_bin"
+  elif [ "$py_ok" = 1 ]; then
+    step umu todo 0
+    read -r sz sha < <(umu_pin umu-launcher-1.4.4-zipapp.tar)
+    get "$UMU_BASE/umu-launcher-1.4.4-zipapp.tar" "$sz" "$sha" github
+    cmd tar -xf "$downloads/umu-launcher-1.4.4-zipapp.tar" -C "$tools"
+    writes "$tools/umu/umu-run"
+    undo "rm -r $tools/umu"
+  else step umu advice 0
+  fi
+  # 2. umu-launcher as the distribution's package, or the project's own package (root).
+  if [ -n "$sys_umu" ]; then step umu-system 'done' 1 "$sys_umu"
+  else
+    case "$family" in
+      arch) step umu-system todo 1 arch; cmd root: pacman -S --needed --noconfirm umu-launcher; undo "pacman -R umu-launcher" ;;
+      debian-12 | debian-13 | ubuntu-noble | ubuntu-resolute)
+        tag=${family}; step umu-system todo 1 deb
+        for f in "python3-umu-launcher_1.4.4-1_amd64_$tag.deb" "umu-launcher_1.4.4-1_all_$tag.deb"; do
+          read -r sz sha < <(umu_pin "$f"); get "$UMU_BASE/$f" "$sz" "$sha" github
+        done
+        cmd root: apt-get install -y "$downloads/python3-umu-launcher_1.4.4-1_amd64_$tag.deb" "$downloads/umu-launcher_1.4.4-1_all_$tag.deb"
+        undo "apt-get remove umu-launcher python3-umu-launcher" ;;
+      fedora-43 | fedora-44)
+        f="umu-launcher-1.4.4.fc${family#fedora-}.x86_64.rpm"; step umu-system todo 1 rpm
+        read -r sz sha < <(umu_pin "$f"); get "$UMU_BASE/$f" "$sz" "$sha" github
+        cmd root: dnf install -y "$downloads/$f"; undo "dnf remove umu-launcher" ;;
+      *) step umu-system advice 1 "${family:-unknown}" ;;
+    esac
+  fi
+  # 3. GE-Proton: the patch for the title's tens of thousands of memory views.
+  if [ -n "$ge_ok" ]; then step ge-proton 'done' 0 "$ge_ok"
+  else
+    step ge-proton todo 0
+    get "$GE_URL" "$GE_SIZE" "$GE_SHA" github
+    cmd tar -xzf "$downloads/$GE_FILE" -C "$tools/protons"
+    cmd rm -- "$downloads/$GE_FILE"
+    writes "$tools/protons/GE-Proton11-16-x86_64"
+    undo "rm -r $tools/protons/GE-Proton11-16-x86_64"
+  fi
+  # 4. A newer vkd3d-proton (advice: no release newer than 3.2.0 is published).
+  case "${used_vkv:-}" in 3.2.0 | v3.2.0) step vkd3d advice 0 "$used_vkv" ;; esac
+  # 5. Microsoft's d3dcompiler_47.dll (advice: its licence).
+  if [ "$d3dc_need" = 1 ]; then
+    if [ "$d3dc_have" = 1 ]; then step d3dcompiler 'done' 0; else step d3dcompiler advice 0; fi
+  fi
+  # 5b. DXC's dxcompiler.dll into the data folder (dxil.dll is left to the player: its terms).
+  if [ "$dxc_need" = 1 ] || [ -n "$dxc_found" ]; then
+    if [ -n "$dxc_found" ]; then step dxc 'done' 0 "$dxc_found"
+    elif command -v python3 >/dev/null 2>&1; then
+      step dxc todo 0
+      get "$DXC_URL" "$DXC_SIZE" "$DXC_SHA" github
+      cmd python3 -I -c "$DXC_PY" "$downloads/$DXC_FILE" "$tools/dxc"
+      cmd rm -- "$downloads/$DXC_FILE"
+      writes "$tools/dxc"
+      undo "rm -r $tools/dxc"
+    else step dxc advice 0
+    fi
+  fi
+  # 6. Shader caches: given by this program at every start.
+  step caches 'done' 0 "$shader_dir"
+  # 7. vm.max_map_count (root).
+  if [ -n "$map" ] && [ "$map" -lt 262144 ] 2>/dev/null; then
+    step max-map todo 1 "$map"
+    cmd root: sysctl -w vm.max_map_count=1048576
+    cmd root: tee /etc/sysctl.d/80-victory-launcher.conf '<<<' 'vm.max_map_count = 1048576'
+    writes "/etc/sysctl.d/80-victory-launcher.conf"
+    undo "rm /etc/sysctl.d/80-victory-launcher.conf"; undo "sysctl -w vm.max_map_count=$map"
+  elif [ -n "$map" ]; then step max-map 'done' 1 "$map"
+  fi
+  # 8. Open files (root).
+  if [ "$fd_hard" != unlimited ] && [ "$fd_hard" -lt 524288 ] 2>/dev/null; then
+    step nofile todo 1 "$fd_hard"
+    cmd root: mkdir -p /etc/systemd/system.conf.d /etc/systemd/user.conf.d
+    cmd root: tee /etc/systemd/system.conf.d/80-victory-launcher.conf '<<<' '[Manager]\nDefaultLimitNOFILE=1024:524288'
+    cmd root: tee /etc/systemd/user.conf.d/80-victory-launcher.conf '<<<' '[Manager]\nDefaultLimitNOFILE=1024:524288'
+    writes "/etc/systemd/system.conf.d/80-victory-launcher.conf"; writes "/etc/systemd/user.conf.d/80-victory-launcher.conf"
+    undo "rm /etc/systemd/system.conf.d/80-victory-launcher.conf /etc/systemd/user.conf.d/80-victory-launcher.conf"
+  else step nofile 'done' 1 "$fd_hard"
+  fi
+  # 9. ntsync (root): Proton 11 takes it where /dev/ntsync is there.
+  if [ -e "$devdir/ntsync" ]; then step ntsync 'done' 1
+  elif [ "$kv" -ge 6014 ] && { [ -n "$(find "$moddir" -name 'ntsync.ko*' -print -quit 2>/dev/null)" ] || grep -q 'ntsync' "$moddir/modules.builtin" 2>/dev/null; }; then
+    step ntsync todo 1 "$kernel"
+    cmd root: modprobe ntsync
+    cmd root: tee /etc/modules-load.d/ntsync.conf '<<<' ntsync
+    writes "/etc/modules-load.d/ntsync.conf"
+    undo "rm /etc/modules-load.d/ntsync.conf"; undo "modprobe -r ntsync"
+  else step ntsync advice 1 "$kernel"
+  fi
+  # 10. The fork's preparation (through the same runner and prefix).
+  if [ -n "$prep_verb" ] && [ -n "$prog_file" ] && [ -n "$game_exe" ]; then
+    if [ -f "$mark" ]; then step prepare 'done' 0 "$prep_verb"
+    else step prepare todo 0 "$prep_verb"; cmd self: --prepare "$prep_verb"; writes "$mark"; undo "rm $mark"
+    fi
+  fi
+  # 11. The card, where there are two (variables only; advice here).
+  [ "${cards:-0}" -ge 2 ] && step card advice 0 "$cards"
+  # 12. The Wine server's memory views (advice; GE-Proton from 11-15 carries the fix).
+  if [ -n "$ge_ok" ]; then step wineserver 'done' 0 "$ge_ok"; else step wineserver advice 0; fi
+
+  # -- Saying it --
+  plan_text() { # id field -> the text of that step in the language chosen
+    local k="st_${1//-/_}_$2"
+    text "$k"
+  }
+  show_step() {
+    local i=$1 id=${S_ID[$1]} st=${S_STATE[$1]} root=${S_ROOT[$1]} a=${S_ARGS[$1]} t w mark_
+    t=$(plan_text "$id" title); w=$(plan_text "$id" "why_$st"); [ "$w" = "st_${id//-/_}_why_$st" ] && w=$(plan_text "$id" why)
+    # shellcheck disable=SC2059 # the forms are this file's own texts
+    w=$(printf "${w//\\/\\\\}" "$a")
+    # shellcheck disable=SC2059
+    t=$(printf "${t//\\/\\\\}" "$a")
+    if [ "$plan_lines" = 1 ]; then
+      printf 'step\t%s\t%s\t%s\t%s\n' "$id" "$st" "$root" "$t"
+      printf 'why\t%s\t%s\n' "$id" "$w"
+      while IFS= read -r l; do [ -n "$l" ] && printf 'cmd\t%s\t%s\n' "$id" "$l"; done <<<"${S_CMDS[$i]}"
+      while IFS= read -r l; do [ -n "$l" ] && printf 'get\t%s\t%s\n' "$id" "$l"; done <<<"${S_GETS[$i]}"
+      while IFS= read -r l; do [ -n "$l" ] && printf 'writes\t%s\t%s\n' "$id" "$l"; done <<<"${S_WRITES[$i]}"
+      while IFS= read -r l; do [ -n "$l" ] && printf 'undo\t%s\t%s\n' "$id" "$l"; done <<<"${S_UNDO[$i]}"
+      return
+    fi
+    case "$st" in done) mark_='[✓]' ;; advice) mark_='[ⓘ]' ;; *) mark_='[ ]' ;; esac
+    printf '\n%s %s: %s%s\n' "$mark_" "$id" "$t" "$( [ "$root" = 1 ] && [ "$st" = todo ] && printf ' (%s)' "$(text st_needs_root)")"
+    printf '%s\n' "$w" | fold -s -w 100 | sed 's/^/    /'
+    while IFS= read -r l; do [ -n "$l" ] && printf '    %s %s\n' "$(text st_runs)" "$l"; done <<<"${S_CMDS[$i]}"
+    while IFS=$'\t' read -r u sz sh src; do
+      [ -n "$u" ] && printf '    %s %s\n      %s bytes, SHA-256 %s (%s)\n' "$(text st_fetches)" "$u" "$sz" "$sh" "$(text "st_sum_$src")"
+    done <<<"${S_GETS[$i]}"
+    while IFS= read -r l; do [ -n "$l" ] && printf '    %s %s\n' "$(text st_writes)" "$l"; done <<<"${S_WRITES[$i]}"
+    while IFS= read -r l; do [ -n "$l" ] && printf '    %s %s\n' "$(text st_undo)" "$l"; done <<<"${S_UNDO[$i]}"
+  }
+
+  # -- Running a step --
+  fetch_pinned() { # url size sha -> the file in downloads, checked; 1 where it is not the file
+    local url=$1 sha=$3 f
+    f="$downloads/$(basename -- "$url")"
+    mkdir -p -- "$downloads" || return 1
+    if [ -f "$f" ] && echo "$sha  $f" | sha256sum -c --status 2>/dev/null; then return 0; fi
+    say "ⓘ" st_fetching "$url"
+    if command -v curl >/dev/null 2>&1; then curl -fL --retry 3 -sS -o "$f.part" "$url" || { rm -f "$f.part"; return 1; }
+    elif command -v wget >/dev/null 2>&1; then wget -q -O "$f.part" "$url" || { rm -f "$f.part"; return 1; }
+    else say "✗" st_no_fetcher; return 1
+    fi
+    if ! echo "$sha  $f.part" | sha256sum -c --status; then say "✗" st_bad_sum "$url"; rm -f "$f.part"; return 1; fi
+    mv -f "$f.part" "$f" && slog "file $f sha256 $sha"
+  }
+  run_root() { # input command...
+    local input=$1 rc; shift
+    if [ -t 0 ] && command -v sudo >/dev/null 2>&1; then
+      say "ⓘ" st_root_sudo "$*"
+      if [ -n "$input" ]; then printf '%b\n' "$input" | sudo -- "$@" >/dev/null; else sudo -- "$@"; fi; rc=$?
+    elif command -v pkexec >/dev/null 2>&1; then
+      say "ⓘ" st_root_pkexec "$*"
+      if [ -n "$input" ]; then printf '%b\n' "$input" | pkexec "$@" >/dev/null; else pkexec "$@"; fi; rc=$?
+    else
+      say "✗" st_root_none "$*"; return 1
+    fi
+    slog "root: $* -> $rc"
+    return "$rc"
+  }
+  run_step() {
+    local i=$1 id=${S_ID[$1]} l u sz sh src rc=0 input c
+    slog "step $id begins"
+    # (The lists are read from fd 3: what a step runs keeps this program's own input, a terminal
+    # where there is one, and cannot eat the lines that follow.)
+    while IFS=$'\t' read -r -u 3 u sz sh src; do
+      [ -n "$u" ] || continue
+      fetch_pinned "$u" "$sz" "$sh" || { slog "step $id: download failed"; return 1; }
+    done 3<<<"${S_GETS[$i]}"
+    while IFS=$'\x1f' read -r -u 3 -a words; do
+      [ ${#words[@]} -gt 0 ] || continue
+      case "${words[0]}" in
+        root:)
+          words=("${words[@]:1}"); input=''
+          c=${#words[@]}
+          if [ "$c" -ge 3 ] && [ "${words[c-2]}" = '<<<' ]; then input=${words[c-1]}; words=("${words[@]:0:c-2}"); fi
+          run_root "$input" "${words[@]}" || { rc=1; break; } ;;
+        self:)
+          "$0" ${self_args[@]+"${self_args[@]}"} "${words[@]:1}" --again; rc=$?
+          slog "run: victory-proton ${words[*]:1} -> $rc"; [ "$rc" = 0 ] || break ;;
+        *)
+          if [ "${words[0]}" = tar ]; then mkdir -p -- "${words[-1]}"; fi
+          "${words[@]}"; rc=$?
+          slog "run: ${words[*]} -> $rc"; [ "$rc" = 0 ] || break ;;
+      esac
+    done 3<<<"${S_RUN[$i]}"
+    if [ "$rc" = 0 ]; then
+      while IFS= read -r l; do [ -n "$l" ] && slog "added $l"; done <<<"${S_WRITES[$i]}"
+      while IFS= read -r l; do [ -n "$l" ] && [ "${S_ROOT[$i]}" = 1 ] && slog "system $id revert: $l"; done <<<"${S_UNDO[$i]}"
+      say "✓" st_done "$id"
+    else
+      say "✗" st_failed "$id" "$rc"
+    fi
+    slog "step $id ends with $rc"
+    return "$rc"
+  }
+  # (The arguments a step that runs this program again is given: those it was given, without
+  # the setup's own.)
+  self_args=(); skip=0
+  for a in ${orig_args[@]+"${orig_args[@]}"}; do
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
+    case "$a" in
+      --setup | --setup-undo | --yes-all | --dry-run | --plan-lines | --print | --check) ;;
+      --only) skip=1 ;;
+      *) self_args+=("$a") ;;
+    esac
+  done
+
+  if [ "$setup" = undo ]; then
+    added=(); reverts=()
+    while IFS= read -r l; do
+      case "$l" in
+        *" added "*) p=${l#* added }; case "$p" in "$state"/*) [ -e "$p" ] && added+=("$p") ;; esac ;;
+        *" system "*" revert: "*) reverts+=("${l#* revert: }") ;;
+      esac
+    done < <(cat -- "$setup_log" 2>/dev/null)
+    mapfile -t added < <(printf '%s\n' ${added[@]+"${added[@]}"} | awk 'NF && !seen[$0]++')
+    mapfile -t reverts < <(printf '%s\n' ${reverts[@]+"${reverts[@]}"} | awk 'NF && !seen[$0]++')
+    if [ "$plan_lines" = 1 ]; then
+      # (For the window: what lies in the data folder, and what reverts the system.)
+      for p in ${added[@]+"${added[@]}"}; do printf 'file\t%s\n' "$p"; done
+      for r in ${reverts[@]+"${reverts[@]}"}; do printf 'revert\t%s\n' "$r"; done
+    else
+      say "ⓘ" st_undo_files "${#added[@]}"
+      for p in ${added[@]+"${added[@]}"}; do printf '    %s\n' "$p"; done
+      if [ ${#reverts[@]} -gt 0 ]; then
+        say "ⓘ" st_undo_system
+        for r in "${reverts[@]}"; do printf '    sudo %s\n' "$r"; done
+      fi
+    fi
+    [ "$dry_run" = 1 ] && exit 0
+    [ ${#added[@]} -gt 0 ] || exit 0
+    if [ "$yes_all" != 1 ]; then
+      [ -t 0 ] || exit 0
+      printf '%s [y/N] ' "$(text st_undo_ask)"; read -r ans || ans=n
+      case "$ans" in y | Y | j | J) ;; *) exit 0 ;; esac
+    fi
+    n=0
+    for p in "${added[@]}"; do rm -rf -- "$p" && slog "removed $p" && n=$((n + 1)); done
+    if [ "$plan_lines" = 1 ]; then printf 'removed\t%s\n' "$n"; else say "✓" st_undo_done "$n"; fi
+    exit 0
+  fi
+
+  for i in "${!S_ID[@]}"; do show_step "$i"; done
+  [ "$plan_lines" = 1 ] && exit 0
+  if [ "$dry_run" = 1 ]; then printf '\n%s\n' "$(text st_dry)"; exit 0; fi
+  ran=0; failed=0; all=$yes_all
+  for i in "${!S_ID[@]}"; do
+    [ "${S_STATE[$i]}" = todo ] || continue
+    if [ -n "$only" ] && [ "${only#*,"${S_ID[$i]}",}" = "$only" ]; then continue; fi
+    if [ "$all" != 1 ]; then
+      if [ ! -t 0 ]; then say "ⓘ" st_not_confirmed "${S_ID[$i]}"; continue; fi
+      printf '\n%s %s? [y/N/a/q] ' "$(text st_ask)" "${S_ID[$i]}"; read -r ans || ans=q
+      case "$ans" in
+        y | Y | j | J) ;;
+        a | A) all=1 ;;
+        q | Q) break ;;
+        *) continue ;;
+      esac
+    fi
+    if run_step "$i"; then ran=$((ran + 1)); else failed=$((failed + 1)); fi
+  done
+  say "ⓘ" st_summary "$ran" "$failed" "$setup_log"
+  [ "$failed" = 0 ]; exit $?
+fi
+
+# ---- The program's own lines ----
+# The runtimes write their lines (the frame rates among them) to stderr. Under umu-run with
+# Proton they did not come back, neither to the terminal nor into a pipe (a tester's logs; what
+# he saw beside the game was a console window of Wine's), and a fork's own notes say the same of
+# one command. So the program is started through Windows' own cmd with both its streams in a
+# file of the log folder, as the fork's notes do it for one command (`umu-run cmd /c "… > file
+# 2>&1"`), and this program follows that file. The command is written into a small batch file
+# (logs/start-<fork>.cmd), so no quotes have to come through the runner's own arguments; the
+# batch file goes to the program's folder, starts it, and ends with its exit code.
+# --direct-stdio starts the program as it is, its lines left to the runner.
+prog_cmd=("$prog_file" "${args[@]}")
+stamp=$(date +%Y%m%d-%H%M%S)
+prog_log="$state/logs/program-$stamp.log"
+# (The program's exit code, as the batch file writes it: Proton's steam.exe came back before
+# the program had ended, with 0, in a test with GE-Proton11-16.)
+code_file="$state/logs/code-$stamp.txt"
+bat="$state/logs/start-$fork_key.cmd"
+# A word as cmd takes it in a batch file: in double quotes, % doubled. One with a double
+# quote or a line end in it cannot be given so.
+cmd_word() {
+  case "$1" in *'"'* | *$'\n'* | *$'\r'*) return 1 ;; esac
+  printf '"%s"' "${1//%/%%}"
+}
+bat_text=''
+if [ "$capture" = 1 ] && [ -n "$prog_file" ]; then
+  if pw=$(to_windows "$prog_file") && lw=$(to_windows "$prog_log") && ww=$(to_windows "$work_dir") && bw=$(to_windows "$bat") \
+     && cw=$(to_windows "$code_file") && line=$(cmd_word "$pw") && ld=$(cmd_word "$lw") && wd=$(cmd_word "$ww") && cd_=$(cmd_word "$cw"); then
+    for a in "${args[@]}"; do
+      if w=$(cmd_word "$a"); then line+=" $w"; else capture=0; say "⚠" capture_off "$a"; break; fi
+    done
+    line+=" 1>$ld 2>&1"
+    # (The code is kept in a variable first: `echo 3>file` would be a redirection of handle 3.)
+    bat_text=$'@echo off\r\n'"cd /d $wd"$'\r\n'"$line"$'\r\nset VICTORY_PROTON_RC=%ERRORLEVEL%\r\n'">$cd_ echo %VICTORY_PROTON_RC%"$'\r\nexit /b %VICTORY_PROTON_RC%\r\n'
+  else
+    capture=0
+  fi
+fi
+if [ "$capture" = 1 ] && [ -n "$bat_text" ]; then
+  launch=(${runner_cmd[@]+"${runner_cmd[@]}"} cmd /c "$bw")
+  say "ⓘ" capture_on "$prog_log"
+else
+  capture=0
+  launch=(${runner_cmd[@]+"${runner_cmd[@]}"} "${prog_cmd[@]}")
+fi
+# (A memory cap, when asked for: the game and what it starts in a scope of the user's systemd
+# with a limit, so that the kernel ends the game rather than the desktop. Off by default.)
+if [ -n "$mem_cap" ] && [ -n "$runner" ]; then
+  if command -v systemd-run >/dev/null 2>&1; then
+    launch=(systemd-run --user --scope --quiet -p "MemoryMax=${mem_cap}G" -- "${launch[@]}")
+    say "ⓘ" mem_cap "$mem_cap" "$mem_cap"
+  else
+    say "⚠" mem_cap_none
+  fi
+fi
+# (How much of the PC a preparation may take: gentle leaves a quarter of the cores free and runs
+# behind the desktop; background takes a quarter of them, last in line for processor and disk.
+# The card's share cannot be capped from outside; fewer cores feed it more slowly.)
+if [ "$preparing" = 1 ] && [ "$load" != full ] && [ -n "$runner" ]; then
+  cores=$(nproc 2>/dev/null || echo 1)
+  if [ "$load" = gentle ]; then use=$((cores * 3 / 4)); nice_n=10; else use=$((cores / 4)); nice_n=19; fi
+  [ "$use" -ge 1 ] || use=1
+  wrap=(nice -n "$nice_n")
+  command -v taskset >/dev/null 2>&1 && [ "$use" -lt "$cores" ] && wrap+=(taskset -c "0-$((use - 1))")
+  [ "$load" = background ] && command -v ionice >/dev/null 2>&1 && wrap+=(ionice -c 3)
+  launch=("${wrap[@]}" "${launch[@]}")
+  say "ⓘ" load_set "$load" "$use" "$cores" "$nice_n"
+fi
+if [ "$windowed" = 1 ] || [ "$renamed" = 1 ]; then say "ⓘ" own_logs_at "$prog_dir/logs"
+elif [ -n "$runner" ]; then say "ⓘ" program_logs "$wine_prefix/drive_c/users/steamuser/AppData/Local/victory/logs"
+fi
+
+# A command as it can be typed into a shell: a word of plain signs as it is, any other in single
+# quotes (so a Windows path keeps its backslashes as they are).
+quote_line() {
+  local out='' a q="'"
+  for a in "$@"; do
+    if [[ "$a" =~ ^[A-Za-z0-9_./:=,+@%-]+$ ]]; then out+="$a "; else out+="'${a//$q/$q\\$q$q}' "; fi
+  done
+  printf '%s' "${out% }"
+}
+
+if [ "$mode" = print ]; then
+  printf '\n%s\n' "$(text print_head)"
+  if [ ${#unsets[@]} -gt 0 ]; then printf '%s\n' "$(text print_unset)"; printf '  %s\n' "${unsets[@]}"; fi
+  if [ ${#taken_sets[@]} -gt 0 ]; then
+    # shellcheck disable=SC2059
+    printf "$(text print_scripts)\n" "$scripts_label" "${#taken_sets[@]}"
+    printf '  %s\n' "${taken_sets[@]}"
+  fi
+  printf '%s\n' "$(text print_env)"
+  for e in ${envs[@]+"${envs[@]}"}; do printf '  %s\n' "$(quote_line "$e")"; done
+  # shellcheck disable=SC2059
+  printf "$(text print_cmd)\n" "$work_dir"
+  if [ "$runner" = proton ] && [ ! -f "$wine_prefix/system.reg" ]; then
+    printf '  %s\n' "$(quote_line env "${prefix_env[@]}" "$proton_dir/proton" run cmd /c exit)"
+  fi
+  printf '  %s\n' "$(quote_line env ${unsets[@]+"${unsets[@]/#/-u}"} ${envs[@]+"${envs[@]}"} ${launch[@]+"${launch[@]}"})"
+  if [ "$capture" = 1 ]; then
+    # shellcheck disable=SC2059
+    printf "$(text print_program)\n" "$bat" "$prog_log"
+    printf '  %s\n' "$(quote_line "${prog_cmd[@]}")"
+  fi
+  if [ "$missing" -gt 0 ]; then
+    # shellcheck disable=SC2059
+    printf "\n$(text cannot_start)\n" "$missing"
+  fi
+  exit 0
+fi
+if [ "$mode" = check ]; then
+  if [ "$missing" -gt 0 ]; then
+    # shellcheck disable=SC2059
+    printf "$(text cannot_start)\n" "$missing"; exit 65
+  fi
+  text checks_ok; printf '\n'; exit 0
+fi
+if [ "$missing" -gt 0 ]; then
+  # shellcheck disable=SC2059
+  printf "[victory-proton] $(text cannot_start)\n" "$missing"
+  exit 65
+fi
+
+# ---- Keeping the screen awake while the game runs ----
+# As larp's Linux release does it (its linux/common.sh): the game reads gamepads through Wine,
+# which the display server does not count as activity, and Wine's power requests
+# (SetThreadExecutionState, PowerSetRequest) do nothing; so the screensaver or DPMS could blank
+# the screen in the middle of a game played with a pad.
+#   * GNOME and KDE (Wayland or X11): a session inhibitor, held by gnome-session-inhibit or
+#     kde-inhibit around a watch that ends when this program does (an inhibitor lasts only as
+#     long as the D-Bus link that asked for it).
+#   * X11 without one (window managers without a desktop), only where asked (--keep-awake-xset,
+#     the window's PLAY › Preparation › Screen), since it changes the system's settings for the
+#     game's time: the X server's screensaver and DPMS are switched off with xset and put back to what `xset q` said when the game ends. The old
+#     values are kept in $XDG_RUNTIME_DIR, one file per display, so the next start on that
+#     display puts them back after a kill. Not under gamescope, where xset reaches only its own
+#     Xwayland.
+# Off with --no-keep-awake or VICTORY_PROTON_KEEP_AWAKE=0. Nothing of it outlasts the game.
+awake_pid=''; awake_timeout=''; awake_cycle=''; awake_dpms=0; awake_saved=''
+xset_state() { # "<timeout> <cycle> <on|off|none>" from `xset q`
+  local line timeout='' cycle='' dpms=none
+  while IFS= read -r line; do
+    if [[ "$line" =~ timeout:[[:space:]]*([0-9]+)[[:space:]]+cycle:[[:space:]]*([0-9]+) ]]; then
+      timeout=${BASH_REMATCH[1]}; cycle=${BASH_REMATCH[2]}
+    elif [[ "$line" == *"DPMS is Enabled"* ]]; then dpms=on
+    elif [[ "$line" == *"DPMS is Disabled"* ]]; then dpms=off
+    fi
+  done < <(xset q 2>/dev/null)
+  [ -n "$timeout" ] || return 1
+  printf '%s %s %s\n' "$timeout" "$cycle" "$dpms"
+}
+xset_applies() {
+  local desktop=":${XDG_CURRENT_DESKTOP:-}:"
+  desktop=${desktop^^}
+  [ -n "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ "${XDG_SESSION_TYPE:-x11}" != wayland ] \
+    && [ -z "${GAMESCOPE_WAYLAND_DISPLAY:-}" ] && [[ "$desktop" != *:GAMESCOPE:* ]] && command -v xset >/dev/null 2>&1
+}
+xset_saved_file() {
+  [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -n "${DISPLAY:-}" ] || return 1
+  printf '%s/victory-proton-xset-%s\n' "$XDG_RUNTIME_DIR" "${DISPLAY//[^A-Za-z0-9._-]/_}"
+}
+proc_start() { # a process' start time (field 22 of /proc/<pid>/stat)
+  local stat; local -a f
+  { read -r stat <"/proc/$1/stat"; } 2>/dev/null || return 1
+  read -r -a f <<<"${stat##*) }"
+  [[ "${f[19]:-}" =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "${f[19]}"
+}
+# The values a start that was killed left in <file> ("<pid> <start> <display> <timeout|-> <cycle|->
+# <dpms 1|0>"), put back; not while that start still runs (they are its own to put back).
+xset_restore_saved() {
+  local pid='' start='' display='' timeout='' cycle='' dpms='' now
+  [ -f "$1" ] || return 0
+  read -r pid start display timeout cycle dpms <"$1" || true
+  if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
+    now=$(proc_start "$pid") || now=-
+    [ "$start" != - ] && [ "$now" != - ] && [ "$start" != "$now" ] || return 1
+  fi
+  if [ "$display" = "$DISPLAY" ]; then
+    [ "$timeout" = - ] || xset s "$timeout" "$cycle" 2>/dev/null || true
+    [ "$dpms" != 1 ] || xset +dpms 2>/dev/null || true
+  fi
+  rm -f -- "$1"
+  return 0
+}
+xset_awake() { # saved-file
+  local state timeout cycle dpms start
+  state=$(xset_state) || return 0
+  read -r timeout cycle dpms <<<"$state"
+  # (What is changed is written down first, so that a signal during xset still finds it.)
+  [ "$timeout" -eq 0 ] || { awake_timeout=$timeout; awake_cycle=$cycle; }
+  [ "$dpms" != on ] || awake_dpms=1
+  [ -n "$awake_timeout" ] || [ "$awake_dpms" = 1 ] || return 0
+  start=$(proc_start "$$") || start=-
+  if [ -n "$1" ] && printf '%s %s %s %s %s %s\n' "$$" "$start" "$DISPLAY" "${awake_timeout:--}" "${awake_cycle:--}" "$awake_dpms" >"$1" 2>/dev/null; then
+    awake_saved=$1
+  fi
+  if [ -n "$awake_timeout" ] && ! xset s off 2>/dev/null; then awake_timeout=''; fi
+  if [ "$awake_dpms" = 1 ] && ! xset -dpms 2>/dev/null; then awake_dpms=0; fi
+  if [ -n "$awake_timeout" ] || [ "$awake_dpms" = 1 ]; then say "ⓘ" awake_on xset; fi
+}
+awake_start() {
+  local saved='' owned=0 desktop tool=''
+  local -a inhibitor=()
+  # (Values a killed start left changed are put back first, also when this one changes none.)
+  if saved=$(xset_saved_file); then xset_restore_saved "$saved" || owned=1; fi
+  [ "$keep_awake" = 1 ] || return 0
+  desktop=":${XDG_CURRENT_DESKTOP:-}:"; desktop=${desktop^^}
+  case "$desktop" in
+    *:GNOME:*) tool=gnome-session-inhibit; inhibitor=(gnome-session-inhibit --inhibit idle --reason "the game is running") ;;
+    *:KDE:*) tool=kde-inhibit; inhibitor=(kde-inhibit --power --screenSaver) ;;
+  esac
+  if [ -n "$tool" ] && command -v "$tool" >/dev/null 2>&1; then
+    # shellcheck disable=SC2016 # expanded by the inner bash
+    "${inhibitor[@]}" bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 1; done' _ "$$" >/dev/null 2>&1 </dev/null &
+    awake_pid=$!
+    # (Without a session bus the tool ends at once.)
+    sleep 0.5
+    if kill -0 "$awake_pid" 2>/dev/null; then say "ⓘ" awake_on "$tool"
+    else awake_pid=''; say "ⓘ" awake_tool_failed "$tool"
+    fi
+  elif [ -n "$tool" ]; then
+    say "ⓘ" awake_tool_missing "$tool"
+  fi
+  # (A desktop that holds an inhibitor keeps the X server's values itself; a start still running
+  # on this display has changed them already.)
+  # (They are changed only where asked; otherwise it is said what may happen, and how to ask.)
+  if [ -z "$awake_pid" ] && [ "$owned" = 0 ] && xset_applies; then
+    if [ "$awake_xset" = 1 ]; then xset_awake "$saved"; else say "ⓘ" awake_xset_off; fi
+  fi
+  return 0
+}
+# shellcheck disable=SC2317 # called by the trap
+awake_stop() {
+  if [ -n "$awake_pid" ]; then kill "$awake_pid" 2>/dev/null; awake_pid=''; fi
+  if [ -n "$awake_timeout" ]; then xset s "$awake_timeout" "$awake_cycle" 2>/dev/null; awake_timeout=''; fi
+  if [ "$awake_dpms" = 1 ]; then xset +dpms 2>/dev/null; awake_dpms=0; fi
+  if [ -n "$awake_saved" ]; then rm -f -- "$awake_saved"; awake_saved=''; fi
+  return 0
+}
+
+# ---- The start ----
+mkdir -p -- "$state/logs" "$cache_dir" "$prefix_root" "$shader_dir/vkd3d" "$shader_dir/nvidia" || exit 66
+[ -n "$data_pass" ] && { mkdir -p -- "$data_pass" || exit 66; }
+if [ -z "$log_file" ]; then
+  log_file="$state/logs/session-$(date +%Y%m%d-%H%M%S).log"
+  ln -sfn -- "$(basename -- "$log_file")" "$state/logs/last.log"
+  # (The newest 20 are kept.)
+  mapfile -t old < <(find "$state/logs" -maxdepth 1 -name 'session-*.log' -printf '%T@ %p\n' | sort -rn | tail -n +21 | cut -d' ' -f2-)
+  [ ${#old[@]} -gt 0 ] && rm -f -- "${old[@]}"
+fi
+{
+  printf 'victory-proton %s  %s\n' "$VERSION" "$(date '+%Y-%m-%d %H:%M:%S')"
+  printf '%s\n' "${LOG_LINES[@]}"
+  printf 'unset: %s\n' "${unsets[*]:-}"
+  for e in ${envs[@]+"${envs[@]}"}; do printf 'env: %s\n' "$e"; done
+  printf 'cwd: %s\n' "$work_dir"
+  printf 'command: %s\n' "$(quote_line "${launch[@]}")"
+  printf 'program: %s\n' "$(quote_line "${prog_cmd[@]}")"
+  [ "$capture" = 1 ] && printf "program's lines: %s\n" "$prog_log"
+  printf -- '---\n'
+} >>"$log_file" || exit 66
+say "ⓘ" log_at "$log_file"
+if [ "$capture" = 1 ]; then
+  if ! printf '%s' "$bat_text" >"$bat" || ! : >"$prog_log"; then exit 66; fi
+  rm -f -- "$code_file"
+  mapfile -t old < <(find "$state/logs" -maxdepth 1 -name 'program-*.log' -printf '%T@ %p\n' | sort -rn | tail -n +21 | cut -d' ' -f2-)
+  [ ${#old[@]} -gt 0 ] && rm -f -- "${old[@]}"
+fi
+# (The processes of this start carry a mark of their own in their environment: a runner that
+# comes back before the program has ended is waited past, until the program and its batch
+# file are gone, and an end that is asked for reaches them.)
+session_mark="VICTORY_PROTON_SESSION=$$-$RANDOM$RANDOM"
+prog_base=$(basename -- "${prog_file:-victory.exe}")
+session_pids() { # the program or its batch file, started by this start and still running
+  local f p
+  while IFS= read -r f; do
+    p=${f%/environ}; p=${p#/proc/}
+    [ "$p" = "$$" ] && continue
+    if tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null | grep -q -i -F -e "$prog_base" -e "start-$fork_key.cmd"; then printf '%s\n' "$p"; fi
+  done < <(grep -l -s -z -x -F -- "$session_mark" /proc/[0-9]*/environ 2>/dev/null)
+}
+
+for n in ${unsets[@]+"${unsets[@]}"}; do unset "$n"; done
+# (The soft limit of open files up to the upper one: for this process and what it starts.)
+ulimit -Sn "$fd_hard" 2>/dev/null || true
+for e in ${envs[@]+"${envs[@]}"}; do export "${e?}"; done
+cd -- "$work_dir" || exit 66
+
+if [ "$runner" = proton ] && [ ! -f "$wine_prefix/system.reg" ]; then
+  say "ⓘ" prefix_making "$prefix_root"
+  env "${prefix_env[@]}" "$proton_dir/proton" run cmd /c exit >>"$log_file" 2>&1
+  rc=$?
+  if [ ! -f "$wine_prefix/system.reg" ]; then say "✗" prefix_failed "$rc"; exit 66; fi
+fi
+
+say "ⓘ" starting "$(quote_line "${launch[@]}")"
+child=''; stopping=0
+grace=${VICTORY_PROTON_GRACE:-5}
+# shellcheck disable=SC2317 # called by the trap
+stop_child() {
+  [ -n "$child" ] || exit 143
+  [ "$stopping" = 1 ] && return
+  stopping=1
+  say "ⓘ" stopping "$grace"
+  # (The runner and what it started: its process group, which is its own where setsid made one.)
+  kill -TERM -- "-$child" 2>/dev/null
+  kill -TERM "$child" 2>/dev/null
+  local i=0 p
+  for p in $(session_pids); do kill -TERM "$p" 2>/dev/null; done
+  while { kill -0 "$child" 2>/dev/null || [ -n "$(session_pids)" ]; } && [ "$i" -lt $((grace * 5)) ]; do sleep 0.2; i=$((i + 1)); done
+  if kill -0 "$child" 2>/dev/null || kill -0 -- "-$child" 2>/dev/null || [ -n "$(session_pids)" ]; then
+    kill -KILL -- "-$child" 2>/dev/null
+    kill -KILL "$child" 2>/dev/null
+    for p in $(session_pids); do kill -KILL "$p" 2>/dev/null; done
+    case "$runner" in
+      proton) "$wine_files/bin/wineserver" -k 2>/dev/null ;;
+      wine) wineserver -k 2>/dev/null || true ;;
+    esac
+    say "ⓘ" stopped_hard
+  fi
+}
+trap stop_child TERM INT HUP
+# The program's lines go to the screen and to the log, as they come.
+exec 3>&1
+exec 4> >(tee -a -- "$log_file" >&3)
+tee_pid=$!
+# (Started with no terminal: stdin from /dev/null, and where setsid can wait, in a session of
+# its own. Wine's console writes to the terminal it finds, past this pipe: a tester's log stayed
+# empty while the lines showed in his terminal.)
+detach=()
+if setsid --help 2>/dev/null | grep -q -- '--wait'; then detach=(setsid -w); fi
+own_since="$state/logs/since-$stamp.mark"
+: >"$own_since"
+# (The screen kept awake for a game, not for a preparation or a question to the program.)
+if [ "$preparing" = 0 ] && [ -z "${ask_what:-}" ]; then
+  trap awake_stop EXIT
+  awake_start
+fi
+${detach[@]+"${detach[@]}"} env "$session_mark" "${launch[@]}" >&4 2>&1 </dev/null &
+child=$!
+# (The program's own lines, from its file, as they come, read by their size: what is new is
+# passed on, a file written anew is read from its beginning. It ends with a last read once the
+# end mark is there.)
+follow_file() { # file end-mark
+  local off=0 size
+  while :; do
+    size=$(stat -c %s -- "$1" 2>/dev/null || echo 0)
+    [ "$size" -lt "$off" ] && off=0
+    if [ "$size" -gt "$off" ]; then
+      tail -c "+$((off + 1))" -- "$1" 2>/dev/null | head -c "$((size - off))"; off=$size
+    elif [ -e "$2" ]; then
+      break
+    fi
+    sleep 0.2
+  done
+}
+follow_pid=''; follow_end="$prog_log.end"
+rm -f -- "$follow_end"
+if [ "$capture" = 1 ]; then
+  follow_file "$prog_log" "$follow_end" >&4 2>/dev/null &
+  follow_pid=$!
+fi
+# (A program without a console that is handed no output writes into a log of its own beside
+# itself: the newest one begun since this start is followed, once its lines do not come through
+# the batch file's. Only read: nothing is written beside the program.)
+# shellcheck disable=SC2317 # run in the background below
+follow_own() { # since-mark
+  local f='' name=${prog_base%.*} form
+  while :; do
+    [ -e "$follow_end" ] && return
+    if [ "$capture" = 1 ] && [ -s "$prog_log" ]; then return; fi
+    f=$(find "$prog_dir/logs" -maxdepth 1 -type f -iname "$name-*.log" -newer "$1" -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -n 1 | cut -d' ' -f2-)
+    if [ -n "$f" ]; then
+      # (A moment more for the batch file's: a program that writes to both is read there.)
+      sleep 2
+      if [ "$capture" = 1 ] && [ -s "$prog_log" ]; then return; fi
+      break
+    fi
+    sleep 0.5
+  done
+  form=$(text own_log)
+  # shellcheck disable=SC2059 # the form is this file's own text
+  printf "[victory-proton] ⓘ $form\n" "$f"
+  follow_file "$f" "$follow_end"
+}
+own_pid=''
+if { [ "$windowed" = 1 ] || [ "$renamed" = 1 ]; } && [ -n "$prog_dir" ]; then
+  follow_own "$own_since" >&4 2>/dev/null &
+  own_pid=$!
+fi
+rc=0
+wait "$child"; rc=$?
+# (A wait cut short by a signal is waited again: the code is the program's.)
+while kill -0 "$child" 2>/dev/null; do wait "$child"; rc=$?; done
+# (A runner that came back while the program still runs: waited past, as long as it runs.)
+if [ "$stopping" = 0 ] && [ ! -s "$code_file" ] && [ -n "$(session_pids)" ]; then
+  say "ⓘ" runner_back_early
+  while [ "$stopping" = 0 ] && [ ! -s "$code_file" ] && [ -n "$(session_pids)" ]; do sleep 1; done
+fi
+# (The program's own code, where the batch file wrote it: the runner's may be another.)
+if [ "$capture" = 1 ] && [ -s "$code_file" ]; then
+  own=$(tr -dc '0-9-' <"$code_file")
+  if [[ "$own" =~ ^-?[0-9]+$ ]]; then
+    [ "$own" != "$rc" ] && [ "$stopping" = 0 ] && say "ⓘ" program_code "$own" "$(printf '0x%X' $((own & 0xFFFFFFFF)))" "$rc"
+    [ "$stopping" = 0 ] && rc=$((own & 255))
+  fi
+  rm -f -- "$code_file"
+fi
+if [ -n "$follow_pid" ] || [ -n "$own_pid" ]; then
+  : >"$follow_end"
+  for p in $follow_pid $own_pid; do
+    i=0
+    while kill -0 "$p" 2>/dev/null && [ "$i" -lt 25 ]; do sleep 0.2; i=$((i + 1)); done
+    kill "$p" 2>/dev/null
+    wait "$p" 2>/dev/null
+  done
+  rm -f -- "$follow_end"
+fi
+rm -f -- "$own_since"
+# (Its last lines are written before this ends; at most 3 s, as a wineserver that lingers may
+# hold the pipe open.)
+exec 4>&-
+i=0
+while kill -0 "$tee_pid" 2>/dev/null && [ "$i" -lt 15 ]; do sleep 0.2; i=$((i + 1)); done
+if [ "$rc" -gt 128 ] && [ "$rc" -lt 160 ]; then say "ⓘ" ended_signal "$(kill -l $((rc - 128)) 2>/dev/null || echo $((rc - 128)))"
+else say "ⓘ" ended "$rc"
+fi
+# (A preparation that ended well is marked as done for this build and cache folder.)
+if [ "$preparing" = 1 ] && [ "$rc" = 0 ] && [ "$stopping" = 0 ] && [ -n "$mark" ]; then
+  date +%Y-%m-%dT%H:%M:%S >"$mark" && say "✓" prepared_now "$mark"
+fi
+printf '%s\n' "${LOG_LINES[-1]}" >>"$log_file"
+exit "$rc"
+}
+
+main "$@"

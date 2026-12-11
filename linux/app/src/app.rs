@@ -1,0 +1,2711 @@
+// The window: its state, what its buttons do, and its frame (the backdrop, the title, the tabs,
+// the two buttons of its own at the top right, the summary and the start line at the bottom).
+// The tabs themselves are drawn in tabs.rs.
+
+use crate::look::{self, c, fade, Look, H, W};
+use crate::net;
+use crate::pc;
+use crate::plan::{self, Program};
+use crate::saves;
+use crate::scripts;
+use crate::session::{self, Session};
+use crate::store::{self, Config, Entry, Fork, Store};
+use crate::texts;
+use eframe::egui::{self, pos2, vec2, Align2, Color32, Rect, Ui, ViewportCommand};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, Receiver};
+use std::time::{Duration, Instant};
+
+pub const LAUNCHER_VERSION: &str = "1.7.0";
+pub const SELF_REPO: &str = "DismalWraps/VIctory-Launcher";
+
+/// The parts of PLAY, each a tab of its own: playing itself first, then the settings by kind.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Sub {
+    Play,
+    Picture,
+    /// (Performance, ray tracing and light, session and display: one part.)
+    Performance,
+    Controls,
+    Preparation,
+    Advanced,
+}
+pub const SUBS: &[(Sub, &str, &str)] = &[
+    (Sub::Play, "subPlay", "play"),
+    (Sub::Picture, "subPicture", "picture"),
+    (Sub::Performance, "subPerformance", "settings"),
+    (Sub::Controls, "subControls", "controls"),
+    (Sub::Preparation, "subPreparation", "preparation"),
+    (Sub::Advanced, "subAdvanced", "advanced"),
+];
+
+/// A step of the preparation: the program's command (shaders, warm) and its own arguments, and
+/// whether it is done again where its mark says it was done.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PrepStep {
+    pub verb: String,
+    pub args: Vec<String>,
+    pub again: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tab {
+    Guide,
+    Play,
+    Forks,
+    Saves,
+    Mods,
+    Pc,
+    History,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pick {
+    Game,
+    Fork,
+    InstallDir,
+    ImportZip,
+    ExportZip,
+    /// A folder with the player's own nvngx_dlss.dll.
+    DlssDir,
+    /// A mod's zip (or a single .dll/.asi) to install, and a mod's folder.
+    ModZip,
+    ModDir,
+}
+
+/// The window's own folder browser (no dialog of the desktop's is needed).
+pub struct Browser {
+    pub purpose: Pick,
+    pub dir: PathBuf,
+    pub typed: String,
+    pub entries: Vec<(String, bool)>,
+    pub files: bool,
+}
+
+pub enum Ask {
+    DeleteSave(String),
+    Restore(usize),
+    EndOwn,
+    Install(String),
+    RemoveFork(String),
+    /// Before a start without Microsoft's d3dcompiler_47.dll beside a program that uses it.
+    D3dc,
+    /// Before the fork's preparation (`then_start`: the start follows it).
+    Prepare(bool),
+    /// Before a first start of a build that is not prepared.
+    PrepareFirst,
+}
+
+pub enum Msg {
+    Scanned(Program),
+    Checked(Vec<String>),
+    Protons(Vec<(String, String)>),
+    Facts(pc::Facts),
+    Release(String, Result<Option<net::Release>, String>),
+    Progress(u64, u64),
+    Installed(String, Result<(String, net::Release, String, String), String>),
+    SelfTag(Result<String, String>),
+    /// The plan of "Set up the environment", or why there is none.
+    SetupPlan(Result<Vec<crate::setup::Step>, String>),
+    /// What the setup did: files in the data folder, reverts of the system, how many were removed.
+    SetupUndo(Vec<String>, Vec<String>, Option<usize>),
+    /// The card maker's defaults, as victory-proton offers them for that maker.
+    Defaults(String, Vec<CardDefault>),
+    /// What a program said of its commands (its file, its answer; None where it gave none).
+    Help(String, Option<plan::Help>),
+    /// The Palmline package's manifest, as read from its update address.
+    UpdateSeen(Result<crate::update::Manifest, String>),
+    /// The update put in place (the folder of the version before), or why not.
+    Updated(Result<PathBuf, String>),
+    /// The program's list of controls (its file; None where it gave none).
+    Controls(String, Option<crate::controls::List>),
+    /// nvngx_dlss.dll as found in the Steam libraries.
+    /// The copies of nvngx_dlss.dll and of libxess.dll found in the Steam libraries.
+    DlssFound(Vec<PathBuf>, Vec<PathBuf>),
+    /// The mods of the package (its program's file; what was read).
+    ModsList(String, crate::mods::Listing),
+    /// The plan of an install, or why there is none (and whether the check was the launcher's own).
+    ModsPlan(Result<crate::mods::Plan, crate::mods::Why>, bool),
+    /// PortWatch's two lists (Lab builds, tracker) as fetched.
+    Lab(Result<String, String>, Result<String, String>),
+}
+
+/// Two actions (or two of the game's pad buttons) want the same binding: which, its side and
+/// slot, the binding, and where it is already (with the slot there).
+pub struct Clash {
+    pub id: String,
+    pub side: crate::controls::Side,
+    pub slot: usize,
+    pub value: String,
+    pub others: Vec<(String, usize)>,
+}
+
+/// A variable victory-proton sets (or offers) for a card maker's driver, with its reason.
+#[derive(Clone, Debug, Default)]
+pub struct CardDefault {
+    pub id: String,
+    pub var: String,
+    pub value: String,
+    pub on: bool,
+    /// (Shown under the chips; the check says it with every start too.)
+    pub why: String,
+}
+
+pub struct App {
+    /// The Mods tab, and PortWatch's lists on the Forks tab.
+    pub mods: crate::mods_ui::ModsView,
+    pub lab: crate::lab::Lab,
+    /// The Palmline package's update: the manifest seen (or why none), and whether one runs.
+    pub upd_seen: Option<Result<crate::update::Manifest, String>>,
+    pub upd_busy: bool,
+    /// CONTROLS: the actions (the program's list, else the stand-in until it gives one), the
+    /// program it came from, the bindings, the view (0 keyboard and mouse, 1 PlayStation, 2
+    /// Xbox), a capture under way and a clash to settle.
+    pub ctl_list: crate::controls::List,
+    pub ctl_from: String,
+    pub ctl_asked: Vec<String>,
+    pub ctl_busy: bool,
+    pub ctl_bind: crate::controls::Bindings,
+    pub ctl_view: u8,
+    pub ctl_capture: Option<crate::controls::Capture>,
+    pub ctl_clash: Option<Clash>,
+    /// The file of the bindings as last written or read (size, time).
+    pub ctl_seen: Option<(u64, Option<std::time::SystemTime>)>,
+    /// nvngx_dlss.dll as found in the Steam libraries (None: not looked yet), and a search under way.
+    pub dlss_found: Option<Vec<PathBuf>>,
+    pub xess_found: Option<Vec<PathBuf>>,
+    pub dlss_busy: bool,
+    /// What the game changed was looked at once the window had its cards.
+    taken_at_open: bool,
+    /// The package's save after the prologue, as looked for for the program in use (its file).
+    pub prologue_tpl: Option<(String, Option<saves::Template>)>,
+    pub lang: String,
+    pub store: Store,
+    pub cfg: Config,
+    pub history: Vec<Entry>,
+    pub tab: Tab,
+    pub look: Look,
+    _glow: egui::TextureHandle,
+    backdrop: Option<egui::TextureHandle>,
+    pub prog: Option<Program>,
+    pub fork_key: String,
+    pub lines: Vec<String>,
+    pub session: Option<Session>,
+    pub checks: Vec<String>,
+    pub checking: bool,
+    pub ready_open: bool,
+    pub protons: Vec<(String, String)>,
+    pub facts: Option<pc::Facts>,
+    pub facts_busy: bool,
+    pub add_text: String,
+    pub fork_pick: String,
+    pub releases: std::collections::BTreeMap<String, Option<net::Release>>,
+    pub net_busy: String,
+    pub progress: Option<(u64, u64)>,
+    pub save_pick: Option<String>,
+    pub rename_text: String,
+    pub renaming: bool,
+    pub backup_pick: Option<usize>,
+    pub ask: Option<Ask>,
+    pub browser: Option<Browser>,
+    pub screen: String,
+    pub self_tag: String,
+    pub(crate) tx: std::sync::mpsc::Sender<Msg>,
+    rx: Receiver<Msg>,
+    /// "Set up the environment", while it is open.
+    pub setup: Option<crate::setup::View>,
+    /// The card maker's defaults (for the maker named first).
+    pub card_defaults: (String, Vec<CardDefault>),
+    shot: Option<(PathBuf, u32)>,
+    pokes: Vec<(String, String)>,
+    sized: bool,
+    last_fps: f64,
+    /// The list of what the fork's start scripts set is open.
+    pub scripts_open: bool,
+    /// The decisions of the scripts for a card that were said already (fork, card, switch).
+    decided: Vec<String>,
+    sample_cards: bool,
+    /// The part of PLAY shown.
+    pub sub: Sub,
+    /// The steps of the preparation still to come after the one that runs, and whether the
+    /// title starts once they are done.
+    pub prep_queue: Vec<PrepStep>,
+    pub prep_then_start: bool,
+    /// The program is being asked for its commands; programs that gave no answer (not asked
+    /// again until the window is opened anew).
+    pub help_busy: bool,
+    pub help_failed: Vec<String>,
+    /// The newest save slot of each save profile, as last read (by fork and profile).
+    pub slots: std::cell::RefCell<std::collections::BTreeMap<String, (Instant, Option<saves::Slot>)>>,
+}
+
+pub struct Options {
+    pub shot: Option<PathBuf>,
+    pub poke: String,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext, opts: Options) -> App {
+        look::fonts(&cc.egui_ctx);
+        let mut style = (*cc.egui_ctx.style()).clone();
+        style.visuals = egui::Visuals::dark();
+        style.visuals.selection.bg_fill = c("#ff3d9a").gamma_multiply(0.6);
+        style.visuals.extreme_bg_color = c("#1a1030");
+        style.visuals.widgets.noninteractive.fg_stroke.color = c(look::FG);
+        style.visuals.text_cursor.stroke.color = c("#ff8ac0");
+        style.spacing.scroll.bar_width = 8.0;
+        cc.egui_ctx.set_style(style);
+        let (look, glow) = Look::new(&cc.egui_ctx);
+        let backdrop = image::load_from_memory(include_bytes!("../../assets/backdrop.png")).ok().map(|img| {
+            let rgba = img.to_rgba8();
+            let size = [rgba.width() as usize, rgba.height() as usize];
+            cc.egui_ctx.load_texture("backdrop", egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()), egui::TextureOptions::LINEAR)
+        });
+        let mut st = Store::new();
+        let cfg = st.load_config();
+        let history = st.load_history();
+        let lang = if cfg.language == "de" || cfg.language == "en" {
+            cfg.language.clone()
+        } else if std::env::var("LC_ALL").or_else(|_| std::env::var("LC_MESSAGES")).or_else(|_| std::env::var("LANG")).unwrap_or_default().starts_with("de") {
+            "de".into()
+        } else {
+            "en".into()
+        };
+        let (tx, rx) = channel();
+        let mut app = App {
+            mods: Default::default(),
+            lab: Default::default(),
+            lang,
+            store: st,
+            cfg,
+            history,
+            tab: Tab::Play,
+            look,
+            _glow: glow,
+            backdrop,
+            prog: None,
+            fork_key: String::new(),
+            lines: Vec::new(),
+            session: None,
+            checks: Vec::new(),
+            checking: false,
+            ready_open: false,
+            protons: Vec::new(),
+            facts: None,
+            facts_busy: false,
+            add_text: String::new(),
+            fork_pick: String::new(),
+            releases: Default::default(),
+            net_busy: String::new(),
+            progress: None,
+            save_pick: None,
+            rename_text: String::new(),
+            renaming: false,
+            backup_pick: None,
+            ask: None,
+            browser: None,
+            screen: "2560x1440".into(),
+            self_tag: String::new(),
+            tx,
+            rx,
+            setup: None,
+            card_defaults: (String::new(), Vec::new()),
+            shot: opts.shot.map(|p| (p, 0)),
+            pokes: Vec::new(),
+            sized: false,
+            last_fps: 0.0,
+            scripts_open: false,
+            decided: Vec::new(),
+            sample_cards: false,
+            sub: Sub::Play,
+            prep_queue: Vec::new(),
+            prep_then_start: false,
+            help_busy: false,
+            help_failed: Vec::new(),
+            slots: Default::default(),
+            upd_seen: None,
+            upd_busy: false,
+            ctl_list: crate::controls::stand_in(),
+            ctl_from: String::new(),
+            ctl_asked: Vec::new(),
+            ctl_busy: false,
+            ctl_bind: Default::default(),
+            ctl_view: 0,
+            ctl_capture: None,
+            ctl_clash: None,
+            ctl_seen: None,
+            dlss_found: None,
+            xess_found: None,
+            dlss_busy: false,
+            taken_at_open: false,
+            prologue_tpl: None,
+        };
+        app.ctl_bind = crate::controls::load(&app.controls_dir().join("bindings.json"));
+        for b in app.store.broken.clone() {
+            app.say(&app.tf("savedBroken", &[&b.display().to_string()]));
+        }
+        app.pokes = opts.poke.split(',').filter_map(|p| p.split_once('=').map(|(a, b)| (a.trim().to_string(), b.trim().to_string()))).collect();
+        // (Palmline Launcher takes the Palmline it came with: palmline.exe beside the AppImage,
+        // unless another folder with Palmline is chosen.)
+        if store::palmline_edition() {
+            let chosen = plan::find_program(Path::new(app.cfg.runtime.trim()));
+            if chosen.is_none() {
+                if let Some(dir) = package_dir().filter(|d| plan::find_program(d).is_some()) {
+                    app.cfg.runtime = dir.display().to_string();
+                }
+            }
+        }
+        if app.cfg.exe.is_empty() || app.cfg.runtime.is_empty() {
+            app.tab = Tab::Guide;
+        }
+        app.set_runtime(&app.cfg.runtime.clone());
+        app.list_protons();
+        // (The cards: which one the scripts go by and which the game can be given.)
+        app.gather_facts();
+        if app.cfg.update_check && app.shot.is_none() && !store::palmline_edition() {
+            app.check_self();
+        }
+        app
+    }
+
+    // ---- Texts ----
+    pub fn t(&self, key: &str) -> String {
+        texts::t(&self.lang, key).to_string()
+    }
+    pub fn tf(&self, key: &str, values: &[&str]) -> String {
+        let mut s = self.t(key);
+        for (i, v) in values.iter().enumerate() {
+            s = s.replace(&format!("{{{}}}", i), v);
+        }
+        s
+    }
+    pub fn say(&mut self, line: &str) {
+        for l in line.lines() {
+            self.lines.push(l.to_string());
+        }
+        let n = self.lines.len();
+        if n > 600 {
+            self.lines.drain(..n - 600);
+        }
+    }
+
+    // ---- What is kept ----
+    pub fn save_cfg(&mut self) {
+        if self.shot.is_some() {
+            return;
+        }
+        self.cfg.language = self.lang.clone();
+        if let Err(e) = self.store.save_config(&self.cfg) {
+            let line = self.tf("saveFailed", &[&self.store.file("launcher.json").display().to_string(), &e]);
+            self.say(&line);
+        }
+    }
+    pub fn add_history(&mut self, kind: &str, key: &str, values: Vec<String>) {
+        self.history.push(Entry { at: store::now_text(), kind: kind.into(), key: key.into(), values });
+        if self.history.len() > 400 {
+            let n = self.history.len() - 400;
+            self.history.drain(..n);
+        }
+        if self.shot.is_none() {
+            if let Err(e) = self.store.save_history(&self.history) {
+                let line = self.tf("historyFailed", &[&self.store.file("history.json").display().to_string(), &e]);
+                self.say(&line);
+            }
+        }
+    }
+    pub fn saves_dir(&self) -> PathBuf {
+        self.store.dir.join("saves")
+    }
+    pub fn backups_dir(&self) -> PathBuf {
+        self.store.dir.join("save-backups")
+    }
+    pub fn install_dir(&self) -> PathBuf {
+        if self.cfg.install_dir.trim().is_empty() {
+            self.store.dir.join("forks")
+        } else {
+            PathBuf::from(self.cfg.install_dir.trim())
+        }
+    }
+
+    // ---- The fork in use ----
+    /// The key of the fork whose folder `root` is: a fork on the list, else one of the owner's own.
+    pub fn fork_of(&mut self, root: &Path) -> String {
+        let r = root.to_string_lossy().to_string();
+        for (k, f) in &self.cfg.forks {
+            let d = f.dir.trim_end_matches('/');
+            if !d.is_empty() && (r == d || r.starts_with(&format!("{}/", d))) {
+                return k.clone();
+            }
+        }
+        let key = format!("local:{}", r);
+        self.cfg.forks.insert(key.clone(), Fork { name: root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(), dir: r, local: true, ..Default::default() });
+        key
+    }
+    /// The fork's key as a folder's name: owner-name for one of GitHub, name-<mark> for a folder
+    /// of one's own (as the Windows launcher names its controls file and backups).
+    pub fn key_name(&self, key: &str) -> String {
+        let f = self.cfg.forks.get(key);
+        if key.starts_with("local:") || f.map(|f| f.local).unwrap_or(false) {
+            let name = f.map(|f| f.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| "fork".into());
+            format!("{}-{}", store::safe_name(&name), store::mark(key))
+        } else {
+            store::safe_name(key)
+        }
+    }
+    pub fn fork(&self) -> Option<&Fork> {
+        self.cfg.forks.get(&self.fork_key)
+    }
+    pub fn set_runtime(&mut self, folder: &str) {
+        self.prog = None;
+        self.fork_key.clear();
+        let f = folder.trim();
+        if f.is_empty() {
+            return;
+        }
+        let Some(file) = plan::find_program(Path::new(f)) else {
+            // (Source or a tool without a program: said once, as the Windows launcher does.)
+            if let Some(kind) = crate::lab::research_kind(Path::new(f)) {
+                let l = self.tf("startResearch", &[f, kind]);
+                self.say(&l);
+            }
+            return;
+        };
+        let root = plan::root_of(&file);
+        self.fork_key = self.fork_of(&root);
+        // (What the program has is read beside the window: it can be large.)
+        let tx = self.tx.clone();
+        let scan = file.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Scanned(plan::scan(&scan)));
+        });
+        self.prog = Some(Program { file: file.clone(), root, ..Default::default() });
+    }
+    pub fn use_fork(&mut self, key: &str) {
+        if let Some(f) = self.cfg.forks.get(key) {
+            self.cfg.runtime = f.dir.clone();
+            let d = f.dir.clone();
+            self.set_runtime(&d);
+            self.save_cfg();
+            let name = self.fork().map(|f| f.name.clone()).unwrap_or_default();
+            self.add_history("fork", "hForkUse", vec![name]);
+        }
+    }
+
+    // ---- The game ----
+    pub fn game_dir(&self) -> Option<PathBuf> {
+        let p = PathBuf::from(self.cfg.exe.trim());
+        if p.is_file() {
+            p.parent().map(|x| x.to_path_buf())
+        } else if p.is_dir() {
+            Some(p)
+        } else {
+            None
+        }
+    }
+    /// What MicrosoftGame.config beside the game says: id, name, version.
+    pub fn game_title(&self) -> (String, String, String) {
+        let Some(d) = self.game_dir() else { return Default::default() };
+        let Ok(bytes) = std::fs::read(d.join("MicrosoftGame.config")) else { return Default::default() };
+        if bytes.len() > 4 << 20 {
+            return Default::default();
+        }
+        let text = if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE {
+            String::from_utf16_lossy(&bytes[2..].chunks(2).map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect::<Vec<_>>())
+        } else {
+            String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_string()
+        };
+        let attr = |tag: &str, name: &str| -> String {
+            let mut at = 0;
+            while let Some(i) = text[at..].find(&format!("<{}", tag)) {
+                let s = at + i + tag.len() + 1;
+                let next = text[s..].chars().next().unwrap_or('>');
+                let end = text[s..].find('>').map(|e| s + e).unwrap_or(text.len());
+                if next.is_whitespace() || next == '/' || next == '>' {
+                    let body = &text[s..end];
+                    let key = format!(" {}=\"", name);
+                    if let Some(k) = format!(" {}", body).find(&key) {
+                        let v = &format!(" {}", body)[k + key.len()..];
+                        return v.split('"').next().unwrap_or("").replace("&amp;", "&").trim().to_string();
+                    }
+                }
+                at = end;
+            }
+            String::new()
+        };
+        let id = text.find("<TitleId>").and_then(|i| text[i + 9..].split('<').next()).map(|s| s.trim().to_string()).unwrap_or_else(|| attr("Identity", "Name"));
+        let mut name = attr("ShellVisuals", "DefaultDisplayName");
+        if name.is_empty() || name.starts_with("ms-resource:") {
+            name = attr("Identity", "Name");
+        }
+        (id, name, attr("Identity", "Version"))
+    }
+
+    // ---- The save in use ----
+    pub fn save_data(&self, name: &str) -> PathBuf {
+        saves::shape(&self.saves_dir().join(name)).data
+    }
+
+    // ---- The start ----
+    pub fn start_args(&self) -> Vec<String> {
+        let mut a: Vec<String> = Vec::new();
+        let Some(p) = &self.prog else { return a };
+        a.push("--program".into());
+        a.push(p.file.display().to_string());
+        a.push("--game".into());
+        a.push(self.cfg.exe.trim().to_string());
+        a.push("--fork".into());
+        a.push(self.key_name(&self.fork_key));
+        a.push("--profile".into());
+        a.push(if self.cfg.profile == "s" { "s" } else { "x" }.into());
+        a.push("--lang".into());
+        a.push(self.lang.clone());
+        if !self.cfg.save.is_empty() {
+            a.push("--data".into());
+            a.push(self.save_data(&self.cfg.save).display().to_string());
+        }
+        let others: Vec<String> = p.folder_names.iter().filter(|n| *n != "VICTORY").cloned().collect();
+        if !others.is_empty() {
+            a.push("--names".into());
+            a.push(others.join(","));
+        }
+        let controls = self.store.dir.join("controls").join(format!("{}.txt", self.key_name(&self.fork_key)));
+        if controls.is_file() && !p.controls_names.is_empty() {
+            a.push("--controls".into());
+            a.push(controls.display().to_string());
+        }
+        if !self.cfg.proton.is_empty() {
+            a.push("--proton".into());
+            a.push(self.cfg.proton.clone());
+        }
+        let f = self.fork().cloned().unwrap_or_default();
+        if f.verb == "play" || f.verb == "run" {
+            a.push("--verb".into());
+            a.push(f.verb.clone());
+        }
+        let own = self.own_settings(p, &f);
+        // (What the fork's start scripts set, read out of them; the launcher's own settings
+        // have the last word.)
+        if let Some(r) = self.script_read() {
+            a.push("--scripts".into());
+            a.push(r.scripts.join(", "));
+            for (k, v) in r.settings() {
+                if !own.iter().any(|(o, _)| o == &k) {
+                    a.push("--script-set".into());
+                    a.push(format!("{}={}", k, v));
+                }
+            }
+        }
+        // (The card maker's defaults: the maker, and what the player turned on or off.)
+        let kind = self.card_in_use().map(|c| c.kind().to_string()).unwrap_or_default();
+        if !kind.is_empty() {
+            a.push("--card-kind".into());
+            a.push(kind.clone());
+        }
+        let loaded = self.card_defaults.0 == kind;
+        for (id, on) in &self.cfg.card_defaults {
+            let same = loaded && self.card_defaults.1.iter().any(|d| &d.id == id && d.on == *on);
+            if !same && (!loaded || self.card_defaults.1.iter().any(|d| &d.id == id)) {
+                a.push("--default".into());
+                a.push(format!("{}={}", id, if *on { "on" } else { "off" }));
+            }
+        }
+        // (The X server's screensaver and DPMS off while the game runs: only where ticked.)
+        if self.cfg.screen_awake_xset {
+            a.push("--keep-awake-xset".into());
+        }
+        // (The card the game is to take, where one is chosen.)
+        if !self.cfg.card.is_empty() {
+            if let Some(c) = self.facts.as_ref().and_then(|x| x.cards.iter().find(|c| c.slot == self.cfg.card)) {
+                for (k, v) in pc::card_env(c) {
+                    a.push("--env".into());
+                    a.push(format!("{}={}", k, v));
+                }
+            }
+        }
+        for (k, v) in own {
+            a.push("--set".into());
+            a.push(format!("{}={}", k, v));
+        }
+        // (The options of the program's own command: Palmline's budgets and language; then what
+        // is typed for the fork.)
+        let mut after = plan::program_options(&self.cfg, Some(p));
+        after.extend(plan::split_args(&f.args));
+        if !after.is_empty() {
+            a.push("--".into());
+            a.extend(after);
+        }
+        a
+    }
+    pub fn start_line(&self) -> String {
+        let args = self.start_args();
+        if args.is_empty() {
+            return self.t("noBuildFound");
+        }
+        let home = store::home().display().to_string();
+        let mut s = String::from("victory-proton");
+        for x in args {
+            let q = plan::quote(&x);
+            s.push(' ');
+            s.push_str(&if home.len() > 1 { q.replace(&home, "~") } else { q });
+        }
+        s
+    }
+
+    /// The settings a start passes as NAME=VALUE (the plan's, Palmline's upscalers, the card by
+    /// its name, the files of the bindings and of the start settings), the fork's own switches
+    /// having the last word.
+    pub fn own_settings(&self, p: &Program, f: &Fork) -> Vec<(String, String)> {
+        let host = self.host();
+        let mut own = plan::start_settings_with(&self.cfg, Some(p), &f.switches, &self.screen, &host);
+        // (A runtime of a name of its own is told the card by its name, where there are two or
+        // more: <NAME>_D3D12_ADAPTER, unless the fork's own switches say it.)
+        if !p.kin.is_empty() && self.facts.as_ref().map(|x| x.cards.len() >= 2).unwrap_or(false) {
+            let n = p.switch_name("VICTORY_D3D12_ADAPTER");
+            let name = self.card_in_use().map(|c| c.label()).unwrap_or_default();
+            if !name.is_empty() && (p.palmline || p.kin_names.contains(&n)) && !own.iter().any(|(k, _)| k == &n) {
+                own.push((n, name));
+            }
+        }
+        // (The bindings of CONTROLS, for Palmline: PALMLINE_CONTROLS_INI=<file>, unless its own
+        // switches name a file already; so that its F1 menu writes the launcher's file.)
+        if let Some(file) = self.controls_file() {
+            if !own.iter().any(|(k, _)| k == "PALMLINE_CONTROLS_INI") {
+                own.push(("PALMLINE_CONTROLS_INI".into(), file.display().to_string()));
+            }
+        }
+        // (The start settings shared with Palmline's F1 menu: PALMLINE_START_SETTINGS=<file>.)
+        if p.palmline && !own.iter().any(|(k, _)| k == crate::startfile::VAR) {
+            own.push((crate::startfile::VAR.into(), self.start_file().display().to_string()));
+        }
+        own
+    }
+
+    // ---- The start settings shared with Palmline's F1 menu ----
+    pub fn start_file(&self) -> PathBuf {
+        crate::startfile::path_in(&self.store.dir)
+    }
+    /// What this PC has for Palmline's upscalers: the card in use, NVIDIA's DLLs (the player's
+    /// copy, beside Palmline, the launcher's dlss folder, a Linux setup's), FSR's beside Palmline.
+    pub fn host(&self) -> plan::Host {
+        // (An Intel card by its maker 0x8086, or by "Intel"/"Arc" in its name.)
+        let kind = self
+            .card_in_use()
+            .map(|c| {
+                let l = c.label();
+                if c.kind().is_empty() && (l.contains("Intel") || l.split(|ch: char| !ch.is_alphanumeric()).any(|w| w == "Arc")) {
+                    "arc".to_string()
+                } else {
+                    c.kind().to_string()
+                }
+            })
+            .unwrap_or_default();
+        let xdg = match std::env::var("XDG_DATA_HOME") {
+            Ok(d) if d.starts_with('/') => PathBuf::from(d),
+            _ => store::home().join(".local/share"),
+        };
+        let places = [self.store.dir.join("dlss"), xdg.join("palmline").join("dlss")];
+        let driver: Vec<PathBuf> = plan::NVIDIA_WINE_DIRS.iter().map(PathBuf::from).collect();
+        let own = self.fork().map(|f| f.switches.clone()).unwrap_or_default();
+        let xess_places = [self.store.dir.join("xess"), xdg.join("palmline").join("xess")];
+        plan::Host::find(&kind, self.prog.as_ref().map(|p| p.file.as_path()), &self.cfg.dlss_dll, &places, &driver, &self.store.dir.join("dlss-links"), &own, &self.cfg.xess_dll, &xess_places)
+    }
+    /// nvngx_dlss.dll and libxess.dll looked for in the Steam libraries, beside the window (only
+    /// read).
+    pub fn search_dlss(&mut self) {
+        if self.dlss_busy {
+            return;
+        }
+        self.dlss_busy = true;
+        let h = store::home();
+        let steams = vec![h.join(".steam/steam"), h.join(".steam/root"), h.join(".local/share/Steam"), h.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"), h.join("snap/steam/common/.local/share/Steam")];
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let mut found = plan::find_in_steam(&steams, &[plan::DLSS_DLL, plan::XESS_DLL], 40);
+            let xess = found.pop().unwrap_or_default();
+            let dlss = found.pop().unwrap_or_default();
+            let _ = tx.send(Msg::DlssFound(dlss, xess));
+        });
+    }
+    /// The start settings as the file has them: the PALMLINE_ switches passed (no folders or
+    /// files but the DLSS folder, as Windows sees it), and the launcher's own two.
+    pub fn start_file_switches(&self, own: &[(String, String)]) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = Vec::new();
+        for (k, v) in own {
+            if !k.starts_with("PALMLINE_") || plan::NOT_IN_START_FILE.contains(&k.as_str()) || plan::LAUNCHER_ONLY.contains(&k.as_str()) {
+                continue;
+            }
+            let v = if (k == "PALMLINE_DLSS_PATH" || k == "PALMLINE_XESS_PATH") && v.starts_with('/') { crate::startfile::wine_path(Path::new(v)).unwrap_or_else(|| v.clone()) } else { v.clone() };
+            out.retain(|(a, _)| a != k);
+            out.push((k.clone(), v));
+        }
+        out.push(("PALMLINE_CONSOLE".into(), if self.cfg.profile == "s" { "series-s" } else { "series-x" }.into()));
+        // (Only where the package has the save after the prologue.)
+        let tpl = self.prologue_tpl.as_ref().map(|(_, t)| t.is_some()).unwrap_or(false);
+        if tpl {
+            out.push(("PALMLINE_SKIP_PROLOGUE".into(), if self.cfg.skip_prologue { "1" } else { "0" }.into()));
+        }
+        out
+    }
+    /// palmline-start.ini written before a start (or a preparation), with the values it starts
+    /// with; what the game changed is taken first, so that nothing of it is lost.
+    pub fn write_start_file(&mut self) {
+        let Some(p) = self.prog.clone() else { return };
+        if !p.palmline || self.shot.is_some() {
+            return;
+        }
+        self.take_from_game();
+        let f = self.fork().cloned().unwrap_or_default();
+        let own = self.own_settings(&p, &f);
+        let switches = self.start_file_switches(&own);
+        let mut known: Vec<String> = plan::START_SWITCHES.iter().map(|(k, _, _)| k.to_string()).collect();
+        known.extend(self.cfg.start_keys.iter().cloned());
+        let cards: Vec<String> = self.facts.as_ref().map(|x| x.cards.iter().map(|c| c.label()).filter(|l| !l.is_empty()).collect()).unwrap_or_default();
+        let choices = if cards.len() >= 2 { vec![("PALMLINE_D3D12_ADAPTER".to_string(), cards.join(" | "))] } else { Vec::new() };
+        let at = crate::startfile::utc_now();
+        let file = self.start_file();
+        match crate::startfile::write(&file, &crate::startfile::Write { switches: &switches, known: &known, choices: &choices, at: &at }) {
+            Ok(()) => {
+                self.cfg.start_keys = switches.iter().map(|(k, _)| k.clone()).collect();
+                self.save_cfg();
+            }
+            Err(e) => {
+                let l = self.tf("saveFailed", &[&file.display().to_string(), &e.to_string()]);
+                self.say(&l);
+            }
+        }
+        // (The folder of the bindings, for the F1 menu to write its file into.)
+        let _ = std::fs::create_dir_all(self.controls_dir());
+        // (What keeps a choice of the upscalers from being passed, said; the DLSS links made.)
+        let host = self.host();
+        for (key, v) in plan::host_switches(&self.cfg, &host).1 {
+            let l = self.tf(key, &[&v]);
+            self.say(&format!("⚠ {}", l));
+        }
+        // (The folder passed as PALMLINE_DLSS_PATH must be there when it is one of links.)
+        if let Err(e) = host.make_links() {
+            let l = self.tf("dlssLinksFailed", &[&host.dlss_dir.as_ref().map(|d| d.display().to_string()).unwrap_or_default(), &e.to_string()]);
+            self.say(&l);
+        }
+        let dlss_used = plan::host_switches(&self.cfg, &host).0.iter().any(|(k, v)| (k == "PALMLINE_UPSCALER" || k == "PALMLINE_FRAME_GENERATOR") && v == "dlss");
+        if dlss_used && self.cfg.card_defaults.get("force-nvapi") == Some(&false) {
+            self.say(&format!("⚠ {}", self.t("dlssNoNvapi")));
+        }
+    }
+    /// What Palmline's F1 menu changed (the file says written_by = palmline), taken into the
+    /// launcher's settings once, with one line naming it; a value the launcher does not know is
+    /// left and said.
+    pub fn take_from_game(&mut self) {
+        if self.shot.is_some() {
+            return;
+        }
+        let file = self.start_file();
+        let Some(g) = crate::startfile::read_from_game(&file) else { return };
+        // A file taken once is known by its SHA-256 (as the Windows launcher keeps it), so its
+        // changes are not taken twice.
+        let Ok(mark) = store::sha256_file(&file) else { return };
+        if mark == self.cfg.start_taken {
+            return;
+        }
+        if !g.known_version() {
+            self.cfg.start_taken = mark;
+            self.save_cfg();
+            self.say(&format!("⚠ {}", self.tf("inGameVersion", &[&g.version])));
+            return;
+        }
+        let cards: Vec<(String, String)> = self.facts.as_ref().map(|x| x.cards.iter().map(|c| (c.slot.clone(), c.label())).collect()).unwrap_or_default();
+        let (mut done, mut bad) = (Vec::new(), Vec::new());
+        for (k, v) in &g.changed {
+            let lang = self.lang.clone();
+            let screen = self.screen.clone();
+            match plan::take_switch(&mut self.cfg, k, v.as_deref(), &lang, &screen, &cards) {
+                Ok(Some(what)) => done.push(what),
+                Ok(None) => {}
+                Err(()) => bad.push(format!("{} = {}", k, v.as_deref().unwrap_or("-"))),
+            }
+        }
+        self.cfg.fix_light();
+        self.cfg.start_taken = mark;
+        self.save_cfg();
+        if !done.is_empty() {
+            let what = done.join(", ");
+            self.say(&self.tf("inGameChanged", &[&what]));
+            self.add_history("ingame", "inGameChanged", vec![what]);
+        }
+        for b in bad {
+            self.say(&format!("⚠ {}", self.tf("inGameNotTaken", &[&b])));
+            self.add_history("ingame", "inGameNotTaken", vec![b]);
+        }
+    }
+
+    // ---- The fork's start scripts and the card ----
+    /// The card the scripts go by and the game is given: the one chosen, else the one with the
+    /// most memory of its own.
+    pub fn card_in_use(&self) -> Option<pc::Card> {
+        self.facts.as_ref().and_then(|f| f.card_for(&self.cfg.card).cloned())
+    }
+    pub fn script_state(&self) -> scripts::State {
+        let card = self.card_in_use().unwrap_or_default();
+        scripts::State {
+            safe: self.cfg.safe,
+            ray_tracing: self.cfg.ray_tracing,
+            series_s: self.cfg.profile == "s",
+            smaller: self.cfg.profile == "small",
+            kind: card.kind().to_string(),
+            gb: card.vram_mb as f64 / 1024.0,
+            cores: self.facts.as_ref().map(|f| f.cores).unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)),
+        }
+    }
+    /// What the fork's start scripts set here ('None' for a fork without them).
+    pub fn script_read(&self) -> Option<scripts::Read> {
+        let p = self.prog.as_ref()?;
+        scripts::read_fork(&p.file, &self.script_state())
+    }
+    /// What the scripts decide for the card (Series S, no ray tracing) is set here as well, as the
+    /// script does it on Windows, and said once with the script's own sentence.
+    /// What the scripts force for the card in use, whatever is chosen here (read as if Series X
+    /// with ray tracing were asked for, as a script sees it before it decides).
+    pub fn script_forced(&self) -> Vec<scripts::Decision> {
+        let Some(p) = self.prog.as_ref() else { return Vec::new() };
+        let mut st = self.script_state();
+        st.series_s = false;
+        st.ray_tracing = true;
+        scripts::read_fork(&p.file, &st).map(|r| r.decisions).unwrap_or_default()
+    }
+    pub fn apply_decisions(&mut self) {
+        let decisions = self.script_forced();
+        if decisions.is_empty() {
+            return;
+        }
+        let r = scripts::Read { decisions, ..Default::default() };
+        let card = self.card_in_use().map(|c| c.slot).unwrap_or_default();
+        let mut changed = false;
+        for d in &r.decisions {
+            let key = format!("{}|{}|{}", self.fork_key, card, d.switch.to_lowercase());
+            match (d.switch.to_lowercase().as_str(), d.value) {
+                ("seriess", true) if self.cfg.profile != "s" => {
+                    self.cfg.profile = "s".into();
+                    changed = true;
+                }
+                ("raytracing", false) if self.cfg.ray_tracing => {
+                    self.cfg.ray_tracing = false;
+                    changed = true;
+                }
+                _ => {}
+            }
+            if !self.decided.contains(&key) {
+                self.decided.push(key);
+                if !d.said.is_empty() {
+                    let line = self.tf("scriptSays", &[&d.script, &d.said]);
+                    self.say(&line);
+                }
+            }
+        }
+        if changed {
+            self.save_cfg();
+        }
+    }
+    /// Whether the program compiles helper shaders with d3dcompiler_47.dll and there is none
+    /// beside it.
+    pub fn d3dc_missing(&self) -> bool {
+        let Some(p) = &self.prog else { return false };
+        if !p.d3dc {
+            return false;
+        }
+        let dir = p.file.parent().map(|d| d.to_path_buf()).unwrap_or_default();
+        !std::fs::read_dir(&dir).map(|rd| rd.flatten().any(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case("d3dcompiler_47.dll"))).unwrap_or(false)
+    }
+
+    // ---- The fork's preparation ----
+    /// The command the fork builds its shaders with: its scripts', else `shaders` where the
+    /// program's answer to --help names it.
+    pub fn prepare_verb(&self) -> Option<String> {
+        self.script_read().and_then(|r| r.prepare).or_else(|| self.help().filter(|h| h.shaders).map(|_| "shaders".to_string()))
+    }
+    /// Whether the program builds its pipelines before a start (`warm`, by its answer to --help).
+    pub fn can_warm(&self) -> bool {
+        self.help().map(|h| h.warm).unwrap_or(false)
+    }
+    /// What the program said of its commands, where that is known for this build of it.
+    pub fn help(&self) -> Option<&plan::Help> {
+        let p = self.prog.as_ref()?;
+        let h = self.cfg.help_seen.get(&p.file.display().to_string())?;
+        (h.at == plan::program_at(&p.file)).then_some(h)
+    }
+    /// The program is asked for its commands once per build (a runtime of a name of its own, or
+    /// one whose text speaks of pipelines or a shader cache), beside the window.
+    pub fn ask_help(&mut self) {
+        let Some(p) = self.prog.clone() else { return };
+        let file = p.file.display().to_string();
+        if self.shot.is_some() || self.help_busy || self.session.is_some() || (p.kin.is_empty() && !p.prep_text) || self.help().is_some() || self.help_failed.contains(&file) {
+            return;
+        }
+        self.help_busy = true;
+        let mut args = self.start_args();
+        if let Some(i) = args.iter().position(|a| a == "--") {
+            args.truncate(i);
+        }
+        args.push("--ask-help".into());
+        self.say(&self.tf("helpAsking", &[&p.file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()]));
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let lines = session::run_for(&args, Duration::from_secs(120));
+            let said: Vec<String> = lines.iter().filter(|l| !l.starts_with("[victory-proton]")).cloned().collect();
+            let mut h = plan::read_help(&said.join("\n"));
+            let answer = (!said.is_empty() && (h.shaders || h.warm || h.controls || said.iter().any(|l| l.to_lowercase().contains("usage")))).then(|| {
+                h.at = plan::program_at(Path::new(&file));
+                h
+            });
+            let _ = tx.send(Msg::Help(file, answer));
+        });
+    }
+
+    // ---- CONTROLS ----
+    /// The window is only rendered to a picture (--shot): nothing is kept, nothing waits.
+    pub fn shot_mode(&self) -> bool {
+        self.shot.is_some()
+    }
+    pub fn controls_dir(&self) -> PathBuf {
+        self.store.dir.join("controls")
+    }
+    /// Whether the program in use reads the bindings: a Palmline whose answer names `controls`.
+    pub fn controls_read(&self) -> bool {
+        self.prog.as_ref().map(|p| p.palmline).unwrap_or(false) && self.help().map(|h| h.controls).unwrap_or(false)
+    }
+    /// Whether the list in use is the program's own (`controls --list` answered).
+    pub fn controls_listed(&self) -> bool {
+        !self.ctl_from.is_empty() && self.prog.as_ref().map(|p| p.file.display().to_string() == self.ctl_from).unwrap_or(false)
+    }
+    /// The file of the bindings Palmline is given: where the file is there, only to a build that
+    /// listed them (an older one would take a [pad] it does not know); where it is not there yet,
+    /// to every Palmline, so that its F1 menu saves the bindings into the launcher's file.
+    pub fn controls_file(&self) -> Option<PathBuf> {
+        let f = self.controls_dir().join("palmline-controls.ini");
+        let palm = self.prog.as_ref().map(|p| p.palmline).unwrap_or(false);
+        (palm && (!f.exists() || self.controls_read() && self.controls_listed())).then_some(f)
+    }
+    /// The file of the bindings read again where it changed since the launcher wrote or read it
+    /// (Palmline's F1 menu writes it): what differs from the defaults is kept, the file itself is
+    /// left as it is.
+    pub fn reread_controls(&mut self) {
+        if self.shot.is_some() {
+            return;
+        }
+        let f = self.controls_dir().join("palmline-controls.ini");
+        let Ok(m) = std::fs::metadata(&f) else { return };
+        let stamp = (m.len(), m.modified().ok());
+        if self.ctl_seen == Some(stamp) {
+            return;
+        }
+        self.ctl_seen = Some(stamp);
+        let Ok(b) = std::fs::read(&f) else { return };
+        let read = crate::controls::read_file(&self.ctl_list, &String::from_utf8_lossy(&b));
+        if read != self.ctl_bind {
+            self.ctl_bind = read;
+            let json = serde_json::to_string_pretty(&self.ctl_bind).unwrap_or_default();
+            if let Err(e) = store::write_whole(&self.controls_dir().join("bindings.json"), &json) {
+                let line = self.tf("saveFailed", &[&self.controls_dir().display().to_string(), &e.to_string()]);
+                self.say(&line);
+            }
+            self.say(&self.t("ctlFromGame"));
+        }
+    }
+    /// The bindings kept, and the file for Palmline written anew from them.
+    pub fn save_controls(&mut self) {
+        if self.shot.is_some() {
+            return;
+        }
+        let dir = self.controls_dir();
+        let json = serde_json::to_string_pretty(&self.ctl_bind).unwrap_or_default();
+        // (The file for Palmline only from its own list: the stand-in's names are not its.)
+        let r = store::write_whole(&dir.join("bindings.json"), &json)
+            .and_then(|_| if self.ctl_from.is_empty() { Ok(()) } else { store::write_whole(&dir.join("palmline-controls.ini"), &crate::controls::transport(&self.ctl_list, &self.ctl_bind)) });
+        if let Err(e) = r {
+            let line = self.tf("saveFailed", &[&dir.display().to_string(), &e.to_string()]);
+            self.say(&line);
+        }
+        // (What the launcher wrote itself is not read back as a change of the game's.)
+        if let Ok(m) = std::fs::metadata(dir.join("palmline-controls.ini")) {
+            self.ctl_seen = Some((m.len(), m.modified().ok()));
+        }
+    }
+    /// Palmline is asked for its list of controls (`controls --list`) once per build, where its
+    /// answer to --help names the command.
+    pub fn ask_controls(&mut self) {
+        let Some(p) = self.prog.clone() else { return };
+        let file = p.file.display().to_string();
+        if self.shot.is_some() || self.ctl_busy || self.session.is_some() || !self.controls_read() || self.ctl_from == file || self.ctl_asked.contains(&file) {
+            return;
+        }
+        self.ctl_busy = true;
+        self.ctl_asked.push(file.clone());
+        let mut args = self.start_args();
+        if let Some(i) = args.iter().position(|a| a == "--") {
+            args.truncate(i);
+        }
+        args.push("--ask-controls".into());
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let lines = session::run_for(&args, Duration::from_secs(60));
+            let said: Vec<String> = lines.iter().filter(|l| !l.starts_with("[victory-proton]")).cloned().collect();
+            let _ = tx.send(Msg::Controls(file, crate::controls::read_list(&said.join("\n"))));
+        });
+    }
+    /// A capture begins: the next key, mouse button or controller button is the action's.
+    pub fn begin_capture(&mut self, id: &str, slot: usize) {
+        use crate::controls::{Capture, Side};
+        let side = if self.ctl_view == 0 { Side::Keys } else { Side::Pad };
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let pad = if side == Side::Pad && self.shot.is_none() {
+            let (tx, rx) = channel();
+            crate::controls::watch_pads(tx, stop.clone());
+            Some(rx)
+        } else {
+            None
+        };
+        self.ctl_capture = Some(Capture { id: id.to_string(), side, slot: slot.min(1), began: Instant::now(), armed: false, mods: (false, false, false), pad, stop, no_pad: false });
+    }
+    /// What was pressed for the capture: bound, or asked about where it is already.
+    pub fn captured(&mut self, value: String) {
+        use crate::controls::Side;
+        let Some(cap) = self.ctl_capture.take() else { return };
+        let now = if cap.side == Side::Keys { self.ctl_bind.keys_of(&self.ctl_list, &cap.id)[cap.slot].clone() } else { self.ctl_bind.pad_of(&cap.id) };
+        if now.eq_ignore_ascii_case(&value) {
+            return;
+        }
+        let others: Vec<(String, usize)> = if cap.side == Side::Keys {
+            self.ctl_bind.key_clashes(&self.ctl_list, &cap.id, cap.slot, &value)
+        } else {
+            self.ctl_bind.pad_clashes(&self.ctl_list, &cap.id, &value).into_iter().map(|g| (g, 0)).collect()
+        };
+        if others.is_empty() {
+            self.bind_now(cap.side, &cap.id, cap.slot, &value, false);
+        } else {
+            self.ctl_clash = Some(Clash { id: cap.id.clone(), side: cap.side, slot: cap.slot, value, others });
+        }
+    }
+    pub fn bind_now(&mut self, side: crate::controls::Side, id: &str, slot: usize, value: &str, swap: bool) {
+        if side == crate::controls::Side::Keys {
+            self.ctl_bind.bind_key(&self.ctl_list, id, slot, value, swap);
+        } else {
+            self.ctl_bind.bind_pad(&self.ctl_list, id, value, swap);
+        }
+        self.save_controls();
+    }
+    /// What a row of CONTROLS is called: an action's name; for one of the game's pad buttons the
+    /// actions it does (else its own name).
+    pub fn action_name(&self, side: crate::controls::Side, id: &str) -> String {
+        use crate::controls::pick;
+        if side == crate::controls::Side::Keys {
+            return self.ctl_list.action(id).map(|a| pick(&self.lang, &a.de, &a.en).to_string()).unwrap_or_default();
+        }
+        let mut names: Vec<String> = Vec::new();
+        for a in self.ctl_list.actions.iter().filter(|a| a.pad.iter().any(|p| p == id)) {
+            let n = pick(&self.lang, &a.de, &a.en).to_string();
+            // (One pressed together with another: said with it.)
+            let n = if a.pad.len() > 1 {
+                let with: Vec<String> = a.pad.iter().filter(|p| *p != id).map(|p| self.pad_name(p)).collect();
+                format!("{} (+ {})", n, with.join(" + "))
+            } else {
+                n
+            };
+            if !names.contains(&n) {
+                names.push(n);
+            }
+        }
+        if names.is_empty() {
+            self.ctl_list.pad(id).map(|p| pick(&self.lang, &p.de, &p.en).to_string()).unwrap_or_default()
+        } else {
+            names.join(" · ")
+        }
+    }
+    /// A pad button's name in the view's signs (PlayStation's or Xbox's).
+    pub fn pad_name(&self, id: &str) -> String {
+        let Some(p) = self.ctl_list.pad(id) else { return id.to_string() };
+        if self.ctl_view == 1 { p.ps.clone() } else { p.xbox.clone() }
+    }
+    /// The steps of the preparation: the shaders (where the program or its scripts have that
+    /// command) and the pipelines (where it has `warm`). On "Play" only what is missing: the
+    /// shaders where this build has no mark yet, and `warm --used`, which makes only what is not
+    /// made (it always runs, as the Windows launcher runs it).
+    pub fn prep_steps(&self, on_play: bool) -> Vec<PrepStep> {
+        let mut v = Vec::new();
+        if let Some(verb) = self.prepare_verb() {
+            if !on_play || self.prepared().1.is_none() {
+                v.push(PrepStep { verb, args: vec![], again: !on_play });
+            }
+        }
+        if self.can_warm() {
+            v.push(PrepStep { verb: "warm".into(), args: if on_play { vec!["--used".into()] } else { vec![] }, again: false });
+        }
+        v
+    }
+    /// The steps one after the other, each through victory-proton as a start is (its runner,
+    /// prefix, cache folder and card), with the load chosen; the title after them, where asked.
+    pub fn run_steps(&mut self, mut steps: Vec<PrepStep>, then_start: bool) {
+        if self.session.is_some() {
+            return self.say(&self.t("running"));
+        }
+        if steps.is_empty() {
+            if then_start {
+                self.start_checked();
+            }
+            return;
+        }
+        let first = steps.remove(0);
+        self.prep_queue = steps;
+        self.prep_then_start = then_start;
+        self.run_step(first);
+    }
+    fn run_step(&mut self, st: PrepStep) {
+        self.write_start_file();
+        let mut args = self.start_args();
+        if let Some(i) = args.iter().position(|a| a == "--") {
+            args.truncate(i);
+        }
+        // (A step keeps no list of pipelines of the start's: it makes them.)
+        let mut i = 0;
+        while i + 1 < args.len() {
+            if args[i] == "--set" && args[i + 1].ends_with("PIPELINE_BOOK=1") {
+                args.drain(i..i + 2);
+            } else {
+                i += 1;
+            }
+        }
+        args.push("--prepare".into());
+        args.push(st.verb.clone());
+        for x in &st.args {
+            args.push("--prepare-arg".into());
+            args.push(x.clone());
+        }
+        if st.again {
+            args.push("--again".into());
+        }
+        if self.cfg.warm_load == "gentle" || self.cfg.warm_load == "background" {
+            args.push("--load".into());
+            args.push(self.cfg.warm_load.clone());
+        }
+        let line = args.iter().map(|a| plan::quote(a)).collect::<Vec<_>>().join(" ");
+        self.say(&format!("— {}: victory-proton {} —", self.t("prepareRuns"), line.replace(&store::home().display().to_string(), "~")));
+        match session::start(&args, &self.fork_key, "") {
+            Ok(mut s) => {
+                s.preparing = true;
+                s.step = st.verb.clone();
+                s.then_start = self.prep_then_start;
+                self.session = Some(s);
+            }
+            Err(e) => {
+                self.prep_queue.clear();
+                let l = self.tf("startFailed", &[&session::layer_path(), &e]);
+                self.say(&l);
+            }
+        }
+    }
+    /// The mark the fork's scripts write when this build is prepared with this cache folder
+    /// (shaders-prepared-<size hex>-<time hex>.txt, the time in Windows' ticks), and when it was.
+    pub fn prepared(&self) -> (PathBuf, Option<String>) {
+        let Some(p) = &self.prog else { return (PathBuf::new(), None) };
+        let Ok(m) = std::fs::metadata(&p.file) else { return (PathBuf::new(), None) };
+        let ns = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
+        let ticks = (ns / 100) as u64 + 621_355_968_000_000_000;
+        let mark = self.store.dir.join("cache").join(self.key_name(&self.fork_key)).join(format!("shaders-prepared-{:x}-{:x}.txt", m.len(), ticks));
+        let when = std::fs::read_to_string(&mark).ok().map(|t| t.lines().next().unwrap_or("").replace('T', " "));
+        (mark, when)
+    }
+    /// The shaders built (again), and the title after them where asked.
+    pub fn run_prepare(&mut self, then_start: bool) {
+        let Some(verb) = self.prepare_verb() else { return };
+        let mut steps = vec![PrepStep { verb, args: vec![], again: !then_start }];
+        if then_start && self.can_warm() {
+            steps.push(PrepStep { verb: "warm".into(), args: vec!["--used".into()], again: false });
+        }
+        self.run_steps(steps, then_start);
+    }
+
+    pub fn start_title(&mut self) {
+        let ready = self.prog.is_some() && self.game_dir().is_some() && self.session.is_none();
+        // (What is missing is built first, and the title starts once all is ready: the
+        // launcher's work, never the game window's.)
+        if ready && self.cfg.prepare_on_play {
+            let steps = self.prep_steps(true);
+            if !steps.is_empty() {
+                let names: Vec<String> = steps.iter().map(|s| s.verb.clone()).collect();
+                self.say(&self.tf("prepareOnPlayRuns", &[&names.join(", ")]));
+                return self.run_steps(steps, true);
+            }
+        }
+        // (Otherwise a build that is not prepared yet: the preparation is offered first, as the
+        // fork's scripts do it with -Prepare.)
+        if ready && !self.cfg.prepare_on_play && self.prepare_verb().is_some() && self.prepared().1.is_none() {
+            self.ask = Some(Ask::PrepareFirst);
+            return;
+        }
+        self.start_checked();
+    }
+    pub fn start_checked(&mut self) {
+        if self.prog.is_some() && self.game_dir().is_some() && self.session.is_none() && self.d3dc_missing() {
+            self.ask = Some(Ask::D3dc);
+            return;
+        }
+        self.start_now();
+    }
+    pub fn start_now(&mut self) {
+        if self.session.is_some() {
+            return self.say(&self.t("running"));
+        }
+        if self.game_dir().is_none() {
+            return self.say(&self.tf("notFound", &[self.cfg.exe.trim()]));
+        }
+        if self.prog.is_none() {
+            return self.say(&self.t("noBuildFound"));
+        }
+        self.apply_decisions();
+        self.save_cfg();
+        // (The save in use: put right where it is laid out with a level too many or too few,
+        // with a copy first; what cannot be is said.)
+        if !self.cfg.save.is_empty() {
+            let name = self.cfg.save.clone();
+            self.repair_save(&name, true);
+        }
+        if self.cfg.backup {
+            self.backup_before_start();
+        }
+        // (Past the prologue: the package's save after it in as a new slot where needed; what
+        // could not be is said, and the title starts all the same.)
+        if self.cfg.skip_prologue {
+            self.skip_prologue_now();
+        }
+        // (The start settings shared with Palmline's F1 menu, as this start passes them.)
+        let _ = self.prologue_template();
+        self.write_start_file();
+        let args = self.start_args();
+        let line = self.start_line();
+        self.say(&format!("— Start: {} —", line));
+        let (id, _, _) = self.game_title();
+        match session::start(&args, &self.fork_key, &id) {
+            Ok(mut s) => {
+                s.save = self.cfg.save.clone();
+                self.session = Some(s);
+            }
+            Err(e) => {
+                let l = self.tf("startFailed", &[&session::layer_path(), &e]);
+                self.say(&l);
+            }
+        }
+    }
+
+    /// The package's save after the prologue (saves-template/after-prologue): beside the launcher
+    /// (the AppImage's folder, or the program's), in the AppImage, or beside the fork's program
+    /// (its folder and the one above). Looked for once per program.
+    pub fn prologue_template(&mut self) -> Option<saves::Template> {
+        let key = self.prog.as_ref().map(|p| p.file.display().to_string()).unwrap_or_default();
+        if let Some((k, t)) = &self.prologue_tpl {
+            if *k == key {
+                return t.clone();
+            }
+        }
+        let mut places: Vec<PathBuf> = Vec::new();
+        places.extend(package_dir());
+        if let Some(bin) = std::env::current_exe().ok().and_then(|me| me.parent().map(|d| d.to_path_buf())) {
+            for id in ["palmline-launcher", "victory-launcher"] {
+                places.push(bin.join("../share").join(id));
+            }
+        }
+        if let Some(p) = &self.prog {
+            places.push(p.root.clone());
+            places.extend(p.root.parent().map(|d| d.to_path_buf()));
+        }
+        let found = places.iter().map(|d| d.join("saves-template").join("after-prologue")).filter(|d| d.is_dir()).find_map(|d| saves::find_template(&d));
+        self.prologue_tpl = Some((key, found.clone()));
+        found
+    }
+
+    /// Before a start: the save after the prologue put in as a new slot of the save profile in
+    /// use, where it has no save or its newest is still in the prologue. Never over a save.
+    pub fn skip_prologue_now(&mut self) {
+        let Some(t) = self.prologue_template() else { return self.say(&self.t("noPrologueSave")) };
+        // (The launcher's own save folder may be made; a fork's own in its prefix is the game's to make.)
+        if !self.cfg.save.is_empty() {
+            let _ = std::fs::create_dir_all(self.saves_dir().join(&self.cfg.save));
+        }
+        let Some(data) = self.fork_data().into_iter().next() else { return self.say(&self.t("prologueNoPlace")) };
+        let de = self.lang == "de";
+        let num = |v: f32| if de { format!("{:.1}", v).replace('.', ",") } else { format!("{:.1}", v) };
+        let pct = num(t.slot.percent);
+        let line = match saves::skip_prologue(&data, &t) {
+            saves::Prologue::Past(p) => self.tf("prologuePast", &[&num(p), &pct]),
+            saves::Prologue::Copied(p) => {
+                let slot = p.file_name().map(|n| n.to_string_lossy().split('~').next().unwrap_or_default().to_string()).unwrap_or_default();
+                self.slots.borrow_mut().clear();
+                self.tf("prologueCopied", &[&slot, &t.slot.title, &pct])
+            }
+            saves::Prologue::There(c) => self.tf("prologueThere", &[c.split('~').next().unwrap_or_default()]),
+            saves::Prologue::NoFreeSlot => self.t("prologueNoSlot"),
+            saves::Prologue::NoPlace => self.t("prologueNoPlace"),
+            saves::Prologue::Failed(e) => self.tf("prologueFailed", &[&e]),
+        };
+        self.say(&line);
+    }
+
+    /// The saves of the fork chosen, kept before each start (Invoke-Backup).
+    pub fn backup_before_start(&mut self) {
+        let place = self.backups_dir().join(self.key_name(&self.fork_key));
+        for data in self.fork_data() {
+            let r = saves::backup(&data, &place, self.cfg.backup_keep.clamp(1, 50) as usize, false);
+            match r.state.as_str() {
+                "made" => self.say(&self.tf("backupMade", &[&r.files.to_string(), &r.dir.display().to_string()])),
+                "same" => self.say(&self.tf("backupSame", &[&r.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()])),
+                "failed" => self.say(&self.tf("backupFailed", &[&r.why])),
+                _ => {}
+            }
+        }
+    }
+    /// The data folders the fork keeps its saves in: the launcher's save in use, else the fork's
+    /// own in its prefixes.
+    pub fn fork_data(&self) -> Vec<PathBuf> {
+        if !self.cfg.save.is_empty() {
+            return vec![self.save_data(&self.cfg.save)];
+        }
+        self.own_data()
+    }
+    /// The data folders of the fork's own saves, in its prefixes.
+    pub fn own_data(&self) -> Vec<PathBuf> {
+        let mut v = Vec::new();
+        let base = self.store.dir.join("prefixes").join(self.key_name(&self.fork_key));
+        // (VIctory's data folder first; then a runtime of another name's own: palmline, larp, …)
+        let mut apps = vec!["victory".to_string()];
+        if let Some(k) = self.prog.as_ref().map(|p| p.kin.to_lowercase()).filter(|k| !k.is_empty()) {
+            apps.push(k);
+        }
+        for runner in ["umu", "proton", "wine"] {
+            let mut p = base.join(runner);
+            if p.join("pfx").is_dir() {
+                p = p.join("pfx");
+            }
+            for app in &apps {
+                let d = p.join("drive_c/users/steamuser/AppData/Local").join(app).join("data");
+                if d.is_dir() {
+                    v.push(d);
+                }
+            }
+        }
+        v
+    }
+
+    /// The folder of the save `name` put right where that can be done (with a copy first).
+    pub fn repair_save(&mut self, name: &str, before_start: bool) {
+        let dir = self.saves_dir().join(name);
+        let s = saves::shape(&dir);
+        if s.kind != "deeper" && s.kind != "above" {
+            let note = self.save_note(name, &s, None);
+            if !note.is_empty() && before_start {
+                self.say(&self.tf("saveWrong", &[name, &note]));
+            }
+            return;
+        }
+        if self.session.is_some() {
+            return self.say(&self.tf("fixRuns", &[name]));
+        }
+        let (id, _, _) = self.game_title();
+        let game = self.game_dir();
+        let fix = saves::get_fix(&dir, &s, &id, game.as_deref());
+        if !fix.can {
+            let note = self.save_note(name, &s, Some(&fix));
+            return self.say(&self.tf("saveWrong", &[name, &note]));
+        }
+        let place = self.backups_dir().join(format!("save-{}-{}", store::safe_name(name), store::mark(&name.to_lowercase())));
+        match saves::repair(&dir, &fix, &place, self.cfg.backup_keep.max(1) as usize) {
+            Ok(copy) => {
+                self.say(&self.tf("fixDone", &[name, &fix.text(), &copy.display().to_string()]));
+                self.add_history("save", "hSaveFix", vec![name.into(), fix.text()]);
+            }
+            Err(why) => self.say(&self.tf("fixFailed", &[name, &why])),
+        }
+    }
+
+    /// What is said of how a save's folder is laid out ('' where it is as a runtime looks).
+    pub fn save_note(&self, name: &str, s: &saves::Shape, fix: Option<&saves::Fix>) -> String {
+        let said = match s.kind.as_str() {
+            "deeper" => self.tf("sdDeeper", &[&s.inner]),
+            "above" => {
+                let at = self.tf(&format!("sdAt{}", s.level), &[&s.sign]);
+                self.tf("sdAbove", &[name, &at, saves::SAVE_USER])
+            }
+            "none" => return self.t("sdNoSaves"),
+            "several" => return self.tf("sdSeveral", &[&s.found.join(", ")]),
+            "user" => self.tf("sdUser", &[&s.users.join(", "), saves::SAVE_USER]),
+            _ => String::new(),
+        };
+        if s.kind == "ok" || s.kind == "user" {
+            let stray = if s.strays.is_empty() { String::new() } else { self.tf("sdStray", &[&s.strays.join(", "), &s.titles.join(", ")]) };
+            return format!("{} {}", said, stray).trim().to_string();
+        }
+        if said.is_empty() {
+            return said;
+        }
+        let (id, _, _) = self.game_title();
+        let dir = self.saves_dir().join(name);
+        let game = self.game_dir();
+        let own;
+        let fix = match fix {
+            Some(f) => f,
+            None => {
+                own = saves::get_fix(&dir, s, &id, game.as_deref());
+                &own
+            }
+        };
+        if fix.can {
+            format!("{} {}", said, self.tf("sdFixCan", &[&fix.text()]))
+        } else {
+            let vals: Vec<&str> = fix.why_values.iter().map(|s| s.as_str()).collect();
+            format!("{} {}", said, self.tf("sdFixCannot", &[&self.tf(&fix.why, &vals)]))
+        }
+    }
+
+    // ---- Beside the window ----
+    pub fn run_check(&mut self) {
+        if self.checking || self.prog.is_none() {
+            return;
+        }
+        self.checking = true;
+        let mut args = self.start_args();
+        if let Some(i) = args.iter().position(|a| a == "--") {
+            args.truncate(i);
+        }
+        args.push("--check".into());
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let mut cmd = std::process::Command::new(session::layer_path());
+            cmd.args(&args);
+            session::clean_env(&mut cmd);
+            let out = cmd.output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr)).unwrap_or_else(|e| e.to_string());
+            let lines = out.lines().map(|l| l.trim_start_matches("[victory-proton] ").to_string()).filter(|l| !l.trim().is_empty()).collect();
+            let _ = tx.send(Msg::Checked(lines));
+        });
+    }
+    pub fn list_protons(&mut self) {
+        let tx = self.tx.clone();
+        // (The order depends on the card's maker: on AMD a Proton with FSR 4 comes first.)
+        let kind = self.card_in_use().map(|c| c.kind().to_string()).unwrap_or_default();
+        let (fsr4, radv_bad) = (self.t("protonFsr4"), self.t("protonRadvBad"));
+        std::thread::spawn(move || {
+            let mut cmd = std::process::Command::new(session::layer_path());
+            cmd.arg("--list-protons");
+            if !kind.is_empty() {
+                cmd.args(["--card-kind", &kind]);
+            }
+            session::clean_env(&mut cmd);
+            let out = cmd.output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+            // (Each line: the Proton's version, its folder, the version of its vkd3d-proton, and a
+            // note: fsr4 where it turns FSR 3.1 into FSR 4 on AMD, radv-bad where it crashes on RADV.)
+            let list = out
+                .lines()
+                .filter_map(|l| {
+                    let f: Vec<&str> = l.split('\t').collect();
+                    (f.len() >= 2).then(|| {
+                        let mut label = match f.get(2).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+                            Some(vk) => format!("{} · vkd3d-proton {}", f[0], vk),
+                            None => f[0].to_string(),
+                        };
+                        match f.get(3).map(|s| s.trim()) {
+                            Some("fsr4") => label = format!("{label} · {fsr4}"),
+                            Some("radv-bad") => label = format!("{label} · {radv_bad}"),
+                            _ => {}
+                        }
+                        (label, f[1].to_string())
+                    })
+                })
+                .collect();
+            let _ = tx.send(Msg::Protons(list));
+        });
+    }
+    fn add_sample_cards(&mut self) {
+        let Some(f) = self.facts.as_mut() else { return };
+        if f.cards.iter().any(|c| c.slot == "0000:03:00.0") {
+            return;
+        }
+        f.cards.push(pc::Card { name: "Example Arc B000 (sample)".into(), driver: "xe".into(), driver_version: "Mesa 26.x".into(), vram_mb: 12288, bar_mb: 16384, slot: "0000:03:00.0".into(), vendor: "8086".into(), device: "e20b".into(), integrated: false, vk_name: "Example Arc B000 Graphics".into() });
+        f.cards.push(pc::Card { name: "Example Radeon Graphics (sample)".into(), driver: "amdgpu".into(), driver_version: "Mesa 26.x".into(), vram_mb: 512, bar_mb: 256, slot: "0000:0e:00.0".into(), vendor: "1002".into(), device: "164e".into(), integrated: true, vk_name: "Example Radeon Graphics".into() });
+        self.apply_decisions();
+        self.load_card_defaults();
+    }
+    /// The card maker's defaults as victory-proton offers them, for the card in use.
+    pub fn load_card_defaults(&mut self) {
+        let kind = self.card_in_use().map(|c| c.kind().to_string()).unwrap_or_default();
+        if kind.is_empty() || self.card_defaults.0 == kind {
+            if kind.is_empty() {
+                self.card_defaults = (String::new(), Vec::new());
+            }
+            return;
+        }
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let mut cmd = std::process::Command::new(session::layer_path());
+            cmd.args(["--defaults", "--card-kind", &kind]).stdin(std::process::Stdio::null());
+            session::clean_env(&mut cmd);
+            let out = cmd.output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+            let list = out
+                .lines()
+                .filter_map(|l| {
+                    let f: Vec<&str> = l.split('\t').collect();
+                    (f.len() >= 6 && f[0] == "default").then(|| CardDefault { id: f[1].into(), var: f[2].into(), value: f[3].into(), on: f[4] == "on", why: f[5].into() })
+                })
+                .collect();
+            let _ = tx.send(Msg::Defaults(kind, list));
+        });
+    }
+    pub fn gather_facts(&mut self) {
+        if self.facts_busy {
+            return;
+        }
+        self.facts_busy = true;
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Facts(pc::gather()));
+        });
+    }
+    pub fn check_pc(&mut self) {
+        self.gather_facts();
+        self.run_check();
+        if !self.cfg.pc_seen {
+            self.cfg.pc_seen = true;
+            self.save_cfg();
+        }
+    }
+    pub fn look_release(&mut self, key: &str) {
+        if !self.net_busy.is_empty() {
+            return;
+        }
+        let repo = self.cfg.forks.get(key).map(|f| f.repo.clone()).unwrap_or_default();
+        if repo.is_empty() {
+            return;
+        }
+        self.net_busy = self.tf("netAsking", &[&repo]);
+        let (tx, key) = (self.tx.clone(), key.to_string());
+        std::thread::spawn(move || {
+            let r = net::latest_release(&repo);
+            let _ = tx.send(Msg::Release(key, r));
+        });
+    }
+    pub fn install(&mut self, key: &str) {
+        let Some(Some(rel)) = self.releases.get(key).cloned() else { return };
+        let f = self.cfg.forks.get(key).cloned().unwrap_or_default();
+        let folder = self.install_dir().join(format!("{}-release", store::safe_name(&f.repo)));
+        self.net_busy = self.tf("netFetching", &[&rel.name]);
+        self.progress = Some((0, rel.size));
+        let (tx, key) = (self.tx.clone(), key.to_string());
+        std::thread::spawn(move || {
+            let t2 = tx.clone();
+            let r = net::install_release(&rel, &folder, &move |a, b| {
+                let _ = t2.send(Msg::Progress(a, b));
+            });
+            let _ = tx.send(Msg::Installed(key, r.map(|(sha, note)| (folder.display().to_string(), rel, sha, note))));
+        });
+    }
+    // ---- The Palmline package's updates (only when a button asks) ----
+    /// The package Palmline is in, where it is one (palmline.exe with a VERSION beside it).
+    pub fn package(&self) -> Option<PathBuf> {
+        let p = self.prog.as_ref().filter(|p| p.palmline)?;
+        let dir = p.file.parent()?.to_path_buf();
+        crate::update::package_version(&dir).map(|_| dir)
+    }
+    pub fn update_look(&mut self) {
+        let Some(url) = self.package().and_then(|p| crate::update::update_source(&p)) else { return };
+        self.upd_busy = true;
+        self.upd_seen = None;
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::UpdateSeen(crate::update::fetch_manifest(&url)));
+        });
+    }
+    pub fn update_install(&mut self) {
+        if self.session.is_some() {
+            return self.say(&self.t("running"));
+        }
+        let (Some(pkg), Some(Ok(m))) = (self.package(), self.upd_seen.clone()) else { return };
+        self.upd_busy = true;
+        self.progress = Some((0, m.size));
+        self.say(&self.tf("updFetching", &[&m.version, &m.url]));
+        let (tx, cache, game) = (self.tx.clone(), self.store.dir.join("update"), self.game_dir());
+        std::thread::spawn(move || {
+            let t2 = tx.clone();
+            let r = crate::update::install(&pkg, &m, &cache, game.as_deref(), &move |a, b| {
+                let _ = t2.send(Msg::Progress(a, b));
+            });
+            let _ = tx.send(Msg::Updated(r));
+        });
+    }
+    pub fn update_rollback(&mut self) {
+        if self.session.is_some() {
+            return self.say(&self.t("running"));
+        }
+        let Some(pkg) = self.package() else { return };
+        match crate::update::rollback(&pkg) {
+            Ok(v) => {
+                self.say(&self.tf("updRolledBack", &[&v]));
+                self.add_history("update", "updRolledBack", vec![v]);
+                let rt = self.cfg.runtime.clone();
+                self.set_runtime(&rt);
+            }
+            Err(e) => self.say(&self.tf("updFailed", &[&e])),
+        }
+    }
+
+    pub fn check_self(&mut self) {
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::SelfTag(net::latest_launcher_tag(SELF_REPO)));
+        });
+    }
+
+    fn take_messages(&mut self) {
+        while let Ok(m) = self.rx.try_recv() {
+            match m {
+                Msg::UpdateSeen(r) => {
+                    self.upd_busy = false;
+                    if let Err(e) = &r {
+                        self.say(&self.tf("updFailed", &[e]));
+                    }
+                    self.upd_seen = Some(r);
+                }
+                Msg::Updated(r) => {
+                    self.upd_busy = false;
+                    self.progress = None;
+                    match r {
+                        Ok(old) => {
+                            let v = self.package().and_then(|p| crate::update::package_version(&p)).unwrap_or_default();
+                            self.say(&self.tf("updDone", &[&v, &old.display().to_string()]));
+                            self.add_history("update", "updDone", vec![v, old.display().to_string()]);
+                            self.upd_seen = None;
+                            let rt = self.cfg.runtime.clone();
+                            self.set_runtime(&rt);
+                        }
+                        Err(e) => self.say(&self.tf("updFailed", &[&e])),
+                    }
+                }
+                Msg::Scanned(p) => {
+                    if self.prog.as_ref().map(|x| x.file == p.file).unwrap_or(false) {
+                        self.prog = Some(p);
+                        if self.facts.is_some() {
+                            self.apply_decisions();
+                        }
+                        self.ask_help();
+                        self.ask_controls();
+                    }
+                }
+                Msg::Controls(file, list) => {
+                    self.ctl_busy = false;
+                    match list {
+                        Some(l) if self.prog.as_ref().map(|p| p.file.display().to_string() == file).unwrap_or(false) => {
+                            self.say(&self.tf("ctlListed", &[&l.actions.len().to_string()]));
+                            self.ctl_list = l;
+                            self.ctl_from = file;
+                            self.save_controls();
+                        }
+                        Some(_) => {}
+                        None => self.say(&self.t("ctlNoList")),
+                    }
+                }
+                Msg::Help(file, h) => {
+                    self.help_busy = false;
+                    match h {
+                        Some(h) => {
+                            let mut cmds = Vec::new();
+                            if h.shaders {
+                                cmds.push("shaders");
+                            }
+                            if h.warm {
+                                cmds.push("warm");
+                            }
+                            if h.controls {
+                                cmds.push("controls");
+                            }
+                            let line = if cmds.is_empty() { self.t("helpNone") } else { self.tf("helpHas", &[&cmds.join(", ")]) };
+                            self.say(&line);
+                            self.cfg.help_seen.insert(file, h);
+                            self.save_cfg();
+                            self.ask_controls();
+                        }
+                        None => {
+                            self.say(&self.t("helpNoAnswer"));
+                            self.help_failed.push(file);
+                        }
+                    }
+                }
+                Msg::Checked(l) => {
+                    self.checks = l;
+                    self.checking = false;
+                }
+                Msg::Protons(l) => self.protons = l,
+                Msg::Facts(f) => {
+                    self.facts = Some(f);
+                    self.facts_busy = false;
+                    if self.sample_cards {
+                        self.add_sample_cards();
+                    }
+                    // (A card chosen that is not there any more: as the system orders them.)
+                    if !self.cfg.card.is_empty() && !self.facts.as_ref().map(|x| x.cards.iter().any(|c| c.slot == self.cfg.card)).unwrap_or(false) {
+                        self.cfg.card.clear();
+                    }
+                    self.apply_decisions();
+                    self.load_card_defaults();
+                    // (When the window opens: what Palmline's F1 menu changed since the last
+                    // start, now that the cards are known by their names; the bindings too.)
+                    if !self.taken_at_open {
+                        self.taken_at_open = true;
+                        self.take_from_game();
+                        self.reread_controls();
+                    }
+                }
+                Msg::DlssFound(list, xess) => {
+                    self.dlss_busy = false;
+                    let line = if list.is_empty() { self.t("dlssSearchNone") } else { self.tf("dlssSearchFound", &[&list.len().to_string()]) };
+                    self.say(&line);
+                    let line = if xess.is_empty() { self.t("xessSearchNone") } else { self.tf("xessSearchFound", &[&xess.len().to_string()]) };
+                    self.say(&line);
+                    if self.cfg.xess_dll.is_empty() {
+                        if let Some(f) = xess.first() {
+                            self.cfg.xess_dll = f.display().to_string();
+                            self.save_cfg();
+                            self.say(&self.tf("xessChosen", &[&f.display().to_string()]));
+                        }
+                    }
+                    self.xess_found = Some(xess);
+                    // (None chosen yet: the newest copy found.)
+                    if self.cfg.dlss_dll.is_empty() {
+                        if let Some(f) = list.first() {
+                            self.cfg.dlss_dll = f.display().to_string();
+                            self.save_cfg();
+                            self.say(&self.tf("dlssChosen", &[&f.display().to_string()]));
+                        }
+                    }
+                    self.dlss_found = Some(list);
+                }
+                Msg::ModsList(exe, l) => self.mods_loaded(exe, l),
+                Msg::ModsPlan(r, direct) => self.mods_planned(r, direct),
+                Msg::Lab(b, t) => self.lab_loaded(b, t),
+                Msg::Release(k, r) => {
+                    self.net_busy.clear();
+                    match r {
+                        Ok(rel) => {
+                            if rel.is_none() {
+                                self.say(&self.t("releaseNone"));
+                            }
+                            self.releases.insert(k, rel);
+                        }
+                        Err(e) => self.say(&self.tf("netFailed", &[&e])),
+                    }
+                }
+                Msg::Progress(a, b) => self.progress = Some((a, b)),
+                Msg::Installed(k, r) => {
+                    self.net_busy.clear();
+                    self.progress = None;
+                    match r {
+                        Ok((dir, rel, sha, note)) => {
+                            let line = self.tf("installed", &[&rel.tag, &rel.name, &sha, &dir]);
+                            self.say(&line);
+                            // (What the release's own list of checksums said, SHA256SUMS or <file>.sha256.)
+                            let parts: Vec<&str> = note.splitn(3, '|').collect();
+                            if parts.len() >= 2 {
+                                let l = self.tf(parts[0], &[parts[1], parts.get(2).copied().unwrap_or("")]);
+                                self.say(&l);
+                            }
+                            if rel.sha256.is_empty() && !note.starts_with("sumsChecked") {
+                                self.say(&self.tf("installedUnchecked", &[&sha]));
+                            }
+                            if let Some(f) = self.cfg.forks.get_mut(&k) {
+                                f.release_old = std::mem::take(&mut f.release);
+                                f.release = rel.tag.clone();
+                                f.dir = dir.clone();
+                                f.local = false;
+                                if let Some(p) = plan::find_program(Path::new(&dir)) {
+                                    f.program_file = p.display().to_string();
+                                    f.program_sha256 = store::sha256_file(&p).unwrap_or_default();
+                                }
+                            }
+                            let name = self.cfg.forks.get(&k).map(|f| f.name.clone()).unwrap_or_default();
+                            self.add_history("fork", "hInstalled", vec![name, rel.tag.clone(), sha.clone()]);
+                            self.save_cfg();
+                            if self.fork_key == k || self.cfg.runtime.is_empty() {
+                                self.cfg.runtime = dir.clone();
+                                self.set_runtime(&dir);
+                                self.save_cfg();
+                            }
+                        }
+                        Err(e) => self.say(&self.tf("installFailed", &[&e])),
+                    }
+                }
+                Msg::SelfTag(r) => match r {
+                    Ok(tag) => {
+                        self.self_tag = tag.clone();
+                        let line = if net::newer(&tag, LAUNCHER_VERSION) {
+                            self.tf("selfNewer", &[&tag, &format!("https://github.com/{}/releases/latest", SELF_REPO)])
+                        } else {
+                            self.tf("selfSame", &[&tag])
+                        };
+                        self.say(&line);
+                    }
+                    Err(e) => self.say(&self.tf("netFailed", &[&e])),
+                },
+                Msg::SetupPlan(r) => self.setup_planned(r),
+                Msg::SetupUndo(files, reverts, removed) => self.setup_undone(files, reverts, removed),
+                Msg::Defaults(kind, list) => self.card_defaults = (kind, list),
+            }
+        }
+    }
+
+    fn step_session(&mut self) {
+        let Some(mut s) = self.session.take() else { return };
+        let mut said = Vec::new();
+        while let Ok(session::Line::Out(l)) = s.lines.try_recv() {
+            match s.take(&l) {
+                session::Taken::Fps(fps) => self.last_fps = fps,
+                session::Taken::Say => said.push(session::strip_colours(&l)),
+                session::Taken::Quiet => {}
+            }
+        }
+        for l in said {
+            self.say(&l.chars().take(400).collect::<String>());
+        }
+        if let Some(at) = s.stopping {
+            if at.elapsed() > Duration::from_secs(self.cfg.stop_grace.clamp(1, 30) as u64 + 3) {
+                s.stop_now();
+            }
+        }
+        if s.poll() {
+            // (Its last lines.)
+            std::thread::sleep(Duration::from_millis(50));
+            while let Ok(session::Line::Out(l)) = s.lines.try_recv() {
+                if s.take(&l) == session::Taken::Say {
+                    self.say(&session::strip_colours(&l));
+                }
+            }
+            self.complete(s);
+        } else {
+            self.session = Some(s);
+        }
+    }
+
+    fn complete(&mut self, s: Session) {
+        // (Steps of "Set up the environment".)
+        if !s.setting_up.is_empty() {
+            let ids = s.setting_up.clone();
+            return self.setup_ended(&ids, s.ended, s.stopping.is_some());
+        }
+        // (A preparation: said, kept in the history, and the start offered where it ended well.)
+        if s.preparing {
+            let took = fmt_time(s.began.elapsed().as_secs_f64());
+            let ok = s.ended == Some(0) && s.stopping.is_none();
+            let name = self.cfg.forks.get(&s.fork_key).map(|f| f.name.clone()).unwrap_or_default();
+            if ok {
+                self.say(&self.tf("prepareDone", &[&took]));
+                self.add_history("prepare", "hPrepared", vec![name, took, s.step.clone()]);
+                if s.step == "warm" {
+                    let at = self.prog.as_ref().map(|p| plan::program_at(&p.file)).unwrap_or_default();
+                    if let Some(f) = self.cfg.forks.get_mut(&s.fork_key) {
+                        f.warmed = format!("{}|{}", at, store::now_text());
+                    }
+                    self.save_cfg();
+                }
+                // (The next step; the title once all are done, where that was asked.)
+                if !self.prep_queue.is_empty() {
+                    let next = self.prep_queue.remove(0);
+                    return self.run_step(next);
+                }
+                if s.then_start {
+                    self.say(&self.t("prepareAllReady"));
+                    self.start_checked();
+                }
+            } else {
+                self.prep_queue.clear();
+                if s.stopping.is_some() {
+                    self.say(&self.t("prepareStopped"));
+                } else {
+                    let code = s.ended.map(|c| c.to_string()).unwrap_or_default();
+                    self.say(&self.tf("prepareFailed", &[&code]));
+                    if let Some(c) = session::cause(&s.tail) {
+                        self.say(&self.t(c));
+                    }
+                    self.add_history("prepare", "hPrepareFailed", vec![name, code, s.step.clone()]);
+                    if s.then_start {
+                        self.say(&self.t("prepareNotStarted"));
+                    }
+                }
+            }
+            return;
+        }
+        let secs = s.first.map(|f| (s.began.elapsed().as_secs_f64() - f).max(0.0)).unwrap_or(0.0);
+        let code = s.ended.map(|c| c.to_string()).unwrap_or_else(|| s.signal.map(|x| format!("signal {}", x)).unwrap_or_default());
+        let cause = if s.ended.unwrap_or(0) != 0 && s.stopping.is_none() { session::cause(&s.tail).unwrap_or("") } else { "" };
+        let name = self.cfg.forks.get(&s.fork_key).map(|f| f.name.clone()).unwrap_or_default();
+        let fig = session::figures(&s.readings);
+        match fig {
+            Some((mean, median, low, worst)) => {
+                self.say(&self.tf("sessionEnd", &[&fmt_time(secs), &format!("{:.1}", mean), &s.readings.len().to_string()]));
+                self.say(&self.tf("figures", &[&format!("{:.1}", median), &format!("{:.1}", low), &format!("{:.1}", worst), &fmt_time(s.first.unwrap_or(0.0))]));
+                if let Some(f) = self.cfg.forks.get_mut(&s.fork_key) {
+                    let n = f.samples + s.readings.len() as u64;
+                    f.mean = (f.mean * f.samples as f64 + mean * s.readings.len() as f64) / n.max(1) as f64;
+                    f.samples = n;
+                    if secs < 86400.0 {
+                        f.seconds += secs as u64;
+                    }
+                    f.played = store::now_text();
+                }
+            }
+            None => self.say(&self.tf("sessionEndNone", &[&fmt_time(s.began.elapsed().as_secs_f64())])),
+        }
+        if s.stopping.is_none() && s.ended.unwrap_or(0) != 0 {
+            self.say(&self.tf("sessionFailed", &[&code]));
+            if !cause.is_empty() {
+                self.say(&self.t(cause));
+            }
+        }
+        if !s.spoke {
+            self.say(&self.t("noLinesSaid"));
+        }
+        if !s.log.is_empty() {
+            self.say(&self.tf("sessionLog", &[&s.log]));
+        }
+        let (mean, median, low, worst) = fig.unwrap_or((0.0, 0.0, 0.0, 0.0));
+        let values = vec![
+            name,
+            format!("{:.0}", secs),
+            format!("{:.1}", mean),
+            s.readings.len().to_string(),
+            if s.stopping.is_some() { "ended".into() } else { code },
+            cause.to_string(),
+            format!("{:.1}", median),
+            format!("{:.1}", low),
+            format!("{:.1}", worst),
+            s.title.clone(),
+            // (The save profile it was played with, the mean without the warm-up, the fork.)
+            s.save.clone(),
+            session::steady_mean(&s.readings, &s.times).map(|m| format!("{:.1}", m)).unwrap_or_default(),
+            s.fork_key.clone(),
+        ];
+        self.add_history("session", "histSession", values);
+        self.save_cfg();
+        // (What the player changed in Palmline's F1 menu: its start settings and its bindings.)
+        self.take_from_game();
+        self.reread_controls();
+    }
+
+    /// The pokes of a picture: tab=saves, language=en, and so on.
+    fn poke(&mut self) {
+        for (k, v) in std::mem::take(&mut self.pokes) {
+            match k.as_str() {
+                "tab" => {
+                    self.tab = match v.as_str() {
+                        "guide" => Tab::Guide,
+                        "forks" => Tab::Forks,
+                        "saves" => Tab::Saves,
+                        "mods" => Tab::Mods,
+                        "pc" => Tab::Pc,
+                        "history" => Tab::History,
+                        _ => Tab::Play,
+                    };
+                    if self.tab == Tab::Pc {
+                        self.check_pc();
+                    }
+                }
+                "sub" => {
+                    // (Performance and ray tracing and light are sections of the settings part now.)
+                    let v = if v == "light" || v == "performance" { "settings".to_string() } else { v };
+                    if let Some((s, _, _)) = SUBS.iter().find(|(_, _, n)| *n == v) {
+                        self.sub = *s;
+                    }
+                }
+                // (CONTROLS for pictures: ctlview=keys|ps|xbox; capture=<action>;
+                // clash=<action>:<binding>, as if that was pressed for it.)
+                "ctlview" => self.ctl_view = if v == "ps" { 1 } else if v == "xbox" { 2 } else { 0 },
+                "capture" => self.begin_capture(&v, 0),
+                "clash" => {
+                    if let Some((id, value)) = v.split_once(':') {
+                        self.begin_capture(id, 0);
+                        self.captured(value.to_string());
+                    }
+                }
+                "bind" => {
+                    // (bind=<action>:<binding>: a changed binding, for pictures; nothing is kept.)
+                    if let Some((id, value)) = v.split_once(':') {
+                        let side = if self.ctl_view == 0 { crate::controls::Side::Keys } else { crate::controls::Side::Pad };
+                        self.bind_now(side, id, 0, value, true);
+                    }
+                }
+                // (MODS for pictures: mods=list|keys, the part shown.)
+                "mods" => self.mods.sub = if v == "keys" { 1 } else { 0 },
+                "lab" => {
+                    self.lab.view = true;
+                    self.tab = Tab::Forks;
+                    if v == "sample" {
+                        self.lab_sample();
+                    }
+                }
+                "language" => self.lang = v,
+                "pick" => self.fork_pick = v,
+                "save" => self.save_pick = Some(v),
+                "line" => self.say(&v),
+                "check" => self.run_check(),
+                "ready" => self.ready_open = v == "open",
+                "ask" if v == "d3dc" => self.ask = Some(Ask::D3dc),
+                "scripts" => self.scripts_open = v == "open",
+                // (setup=open: the plan; setup=ticked: with every step to do ticked and
+                // confirmed, as before "Run"; setup=undo: what the setup did.)
+                "setup" => {
+                    self.open_setup();
+                    match v.as_str() {
+                        "ticked" => {
+                            if let Some(s) = self.setup.as_mut() {
+                                s.tick_all = true;
+                            }
+                        }
+                        "undo" => self.setup_undo(false),
+                        _ => {}
+                    }
+                }
+                // (Two example cards beside what the PC has, for pictures of the card choice:
+                // an Intel Arc of its own and a Radeon built into the processor.)
+                "cards" if v == "sample" => {
+                    self.sample_cards = true;
+                    self.add_sample_cards();
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The folder the launcher came in: the AppImage's (APPIMAGE), else the program's. Palmline
+/// Launcher looks for palmline.exe there.
+pub fn package_dir() -> Option<PathBuf> {
+    if let Ok(a) = std::env::var("APPIMAGE") {
+        if let Some(d) = Path::new(&a).parent() {
+            return Some(d.to_path_buf());
+        }
+    }
+    std::env::current_exe().ok().and_then(|me| me.parent().map(|d| d.to_path_buf()))
+}
+
+pub fn fmt_time(secs: f64) -> String {
+    let s = secs.max(0.0) as u64;
+    if s >= 3600 {
+        format!("{} h {} min", s / 3600, (s % 3600) / 60)
+    } else if s >= 60 {
+        format!("{} min {} s", s / 60, s % 60)
+    } else {
+        format!("{} s", s)
+    }
+}
+
+impl eframe::App for App {
+    fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
+        [0.047, 0.027, 0.098, 1.0]
+    }
+
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.take_messages();
+        self.step_session();
+        // (The window fits the desktop: on a smaller one all of it is drawn smaller.)
+        if !self.sized {
+            if let Some(m) = ctx.input(|i| i.viewport().monitor_size) {
+                self.sized = true;
+                self.screen = format!("{}x{}", (m.x * ctx.native_pixels_per_point().unwrap_or(1.0)).round(), (m.y * ctx.native_pixels_per_point().unwrap_or(1.0)).round());
+                let k = (m.x * 0.94 / W).min(m.y * 0.92 / H).min(1.0);
+                if k < 1.0 && self.shot.is_none() {
+                    ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(W * k, H * k)));
+                }
+            }
+        }
+        let full = ctx.screen_rect();
+        let z = ctx.zoom_factor();
+        let want = (full.width() * z / W).min(full.height() * z / H).clamp(0.3, 4.0);
+        if (want - z).abs() > 0.002 {
+            ctx.set_zoom_factor(want);
+        }
+        if !self.pokes.is_empty() {
+            self.poke();
+        }
+        egui::CentralPanel::default().frame(egui::Frame::default().fill(c("#0c0719"))).show(ctx, |ui| {
+            let full = ui.max_rect();
+            let at = pos2(full.left() + ((full.width() - W) / 2.0).max(0.0), full.top() + ((full.height() - H) / 2.0).max(0.0));
+            let r = Rect::from_min_size(at, vec2(W, H));
+            self.frame(ui, r);
+            match self.tab {
+                Tab::Guide => self.guide_tab(ui, r),
+                Tab::Play => self.play_tab(ui, r),
+                Tab::Forks if store::palmline_edition() => self.play_tab(ui, r),
+                Tab::Forks => self.forks_tab(ui, r),
+                Tab::Saves => self.saves_tab(ui, r),
+                Tab::Mods => self.mods_tab(ui, r),
+                Tab::Pc => self.pc_tab(ui, r),
+                Tab::History => self.history_tab(ui, r),
+            }
+            self.bottom(ui, r);
+            if self.ctl_clash.is_some() {
+                self.clash_card(ui, r);
+            } else if self.ctl_capture.is_some() {
+                self.capture_card(ui, r);
+            } else if self.browser.is_some() {
+                self.browser_card(ui, r);
+            } else if self.ask.is_some() {
+                self.ask_card(ui, r);
+            } else if self.mods.ask.is_some() {
+                self.mods_ask_card(ui, r);
+            } else if self.setup.is_some() {
+                self.setup_card(ui, r);
+            } else if self.scripts_open {
+                self.scripts_card(ui, r);
+            }
+        });
+        // A picture of the window, for whoever changes it (--shot): taken after a few frames.
+        if let Some((file, n)) = self.shot.clone() {
+            // (Taken once what is asked beside the window has answered: the PC check, the check.)
+            let setup_busy = self.setup.as_ref().map(|v| v.loading || v.undo_busy).unwrap_or(false);
+            let ready = n >= 30 && !self.checking && !self.facts_busy && !setup_busy;
+            if n < 100_000 && (ready || n > 900) {
+                ctx.send_viewport_cmd(ViewportCommand::Screenshot(egui::UserData::default()));
+                self.shot = Some((file.clone(), 100_000));
+            } else {
+                self.shot = Some((file.clone(), n + 1));
+            }
+            let got = ctx.input(|i| i.events.iter().find_map(|e| if let egui::Event::Screenshot { image, .. } = e { Some(image.clone()) } else { None }));
+            if let Some(img) = got {
+                let buf: Vec<u8> = img.pixels.iter().flat_map(|p| [p.r(), p.g(), p.b(), p.a()]).collect();
+                match image::save_buffer(&file, &buf, img.size[0] as u32, img.size[1] as u32, image::ExtendedColorType::Rgba8) {
+                    Ok(()) => println!("{}", file.display()),
+                    Err(e) => eprintln!("{}: {}", file.display(), e),
+                }
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+            if n > 100_300 {
+                eprintln!("no picture came");
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            }
+            ctx.request_repaint();
+        }
+        if self.session.is_some() || self.checking || self.facts_busy || self.help_busy || self.ctl_busy || self.mods.busy || self.mods.planning || self.lab.busy || !self.net_busy.is_empty() || self.setup.as_ref().map(|v| v.loading || v.undo_busy).unwrap_or(false) {
+            ctx.request_repaint_after(Duration::from_millis(250));
+        } else {
+            ctx.request_repaint_after(Duration::from_secs(2));
+        }
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // (A session the window closes on is asked to end, as the Windows launcher does: its
+        // time is what was seen of it.)
+        if let Some(mut s) = self.session.take() {
+            s.ask_stop();
+            let until = Instant::now() + Duration::from_secs(self.cfg.stop_grace.clamp(1, 30) as u64 + 2);
+            while Instant::now() < until && !s.poll() {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            if !s.poll() {
+                s.stop_now();
+            }
+            self.complete(s);
+        }
+        self.save_cfg();
+    }
+}
+
+impl App {
+    /// The frame: backdrop, dimming, title, tabs, top-right buttons.
+    fn frame(&mut self, ui: &mut Ui, r: Rect) {
+        let p = ui.painter().clone();
+        if let Some(t) = &self.backdrop {
+            // (As the Windows launcher's Viewbox: the scene of 1440 x 920 fills the window's height.)
+            let k = r.height() / 920.0;
+            let w = 1440.0 * k;
+            let img = Rect::from_min_size(pos2(r.center().x - w / 2.0, r.top()), vec2(w, r.height()));
+            p.image(t.id(), img, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        // What is under the controls is dimmed, so that they read.
+        let dim = Rect::from_min_max(pos2(r.left(), r.top() + 222.0), r.max);
+        let stops = [(0.0, 0x00u8), (0.1, 0x99), (0.5, 0xd0), (1.0, 0xf0)];
+        let mut mesh = egui::Mesh::default();
+        for (i, (t, a)) in stops.iter().enumerate() {
+            let y = dim.top() + dim.height() * t;
+            let col = Color32::from_rgba_unmultiplied(0x0c, 0x07, 0x19, *a);
+            mesh.colored_vertex(pos2(dim.left(), y), col);
+            mesh.colored_vertex(pos2(dim.right(), y), col);
+            if i > 0 {
+                let b = (i * 2) as u32;
+                mesh.add_triangle(b - 2, b - 1, b);
+                mesh.add_triangle(b - 1, b, b + 1);
+            }
+        }
+        p.add(egui::Shape::mesh(mesh));
+        // The title with its pink glow, and the line under it.
+        let title_at = pos2(r.left() + 40.0, r.top() + 34.0);
+        let title = if store::palmline_edition() { "Palmline" } else { "VIctory" };
+        for i in 0..12 {
+            let a = i as f32 / 12.0 * std::f32::consts::TAU;
+            for (d, alpha) in [(2.5f32, 10u8), (6.0, 5), (10.0, 3)] {
+                p.text(title_at + vec2(a.cos() * d, a.sin() * d), Align2::LEFT_TOP, title, look::black(58.0), Color32::from_rgba_unmultiplied(0xff, 0x3d, 0x9a, alpha));
+            }
+        }
+        p.text(title_at, Align2::LEFT_TOP, title, look::black(58.0), Color32::WHITE);
+        let card = self.facts.as_ref().and_then(|f| f.cards.first().map(|c| c.name.clone())).unwrap_or_default();
+        let sub = if card.is_empty() { self.t("subLinux") } else { format!("{}  ·  {}", self.t("subLinux"), card) };
+        p.text(pos2(r.left() + 44.0, r.top() + 110.0), Align2::LEFT_TOP, sub, look::regular(14.0), c("#f6d7ff"));
+        // The window is moved by its upper part.
+        let drag = ui.interact(Rect::from_min_max(r.min, pos2(r.right(), r.top() + 160.0)), ui.id().with("drag"), egui::Sense::click_and_drag());
+        if drag.drag_started() {
+            ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
+        }
+        if drag.double_clicked() {
+            let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
+            ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(!max));
+        }
+        // The tabs.
+        let mut x = r.left() + 42.0;
+        let bottom = r.top() + 210.0;
+        // (Palmline Launcher has no list of forks: it knows only the Palmline beside it.)
+        let tabs: Vec<(Tab, &str)> = [(Tab::Guide, "tabGuide"), (Tab::Play, "tabPlay"), (Tab::Forks, "tabForks"), (Tab::Saves, "tabSaves"), (Tab::Mods, "tabMods"), (Tab::Pc, "tabPc"), (Tab::History, "tabHistory")]
+            .into_iter()
+            .filter(|(t, _)| !(store::palmline_edition() && *t == Tab::Forks))
+            .collect();
+        for (tab, key) in tabs {
+            let (resp, w) = self.look.tab(ui, x, bottom, key, &self.t(key), self.tab == tab);
+            if resp.clicked() {
+                self.tab = tab;
+                if tab == Tab::Pc && self.facts.is_none() {
+                    self.check_pc();
+                }
+            }
+            x += w + 8.0;
+        }
+        // The top right: languages, and the window's own two buttons.
+        let y = r.top() + 12.0;
+        let mut right = r.right() - 14.0;
+        let close = Rect::from_min_size(pos2(right - 38.0, y), vec2(38.0, 28.0));
+        if self.look.frame_button(ui, close, "close", true).on_hover_text(self.t("winClose")).clicked() {
+            ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+        }
+        right -= 42.0;
+        let min = Rect::from_min_size(pos2(right - 38.0, y), vec2(38.0, 28.0));
+        if self.look.frame_button(ui, min, "min", false).on_hover_text(self.t("winMin")).clicked() {
+            ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true));
+        }
+        right -= 56.0;
+        let (en, w) = self.look.ghost(ui, right, y + 1.0, "en", "English", if self.lang == "en" { 1.0 } else { 0.55 });
+        if en.clicked() {
+            self.lang = "en".into();
+            self.save_cfg();
+        }
+        right -= w + 6.0;
+        let (de, _) = self.look.ghost(ui, right, y + 1.0, "de", "Deutsch", if self.lang == "de" { 1.0 } else { 0.55 });
+        if de.clicked() {
+            self.lang = "de".into();
+            self.save_cfg();
+        }
+    }
+
+    /// The bottom: what is chosen in a line, the start line, the foot, and the start button.
+    fn bottom(&mut self, ui: &mut Ui, r: Rect) {
+        let y = r.bottom() - 96.0 + 20.0;
+        let x = r.left() + 28.0;
+        let p = ui.painter().clone();
+        p.text(pos2(x, y), Align2::LEFT_TOP, self.summary(), look::semibold(14.0), c(look::FG));
+        let line = self.start_line();
+        let shown: String = if line.chars().count() > 172 { line.chars().take(171).collect::<String>() + "…" } else { line.clone() };
+        let resp = ui.interact(Rect::from_min_size(pos2(x, y + 22.0), vec2(1140.0, 16.0)), ui.id().with("startline"), egui::Sense::hover());
+        p.text(pos2(x, y + 23.0), Align2::LEFT_TOP, shown, look::mono(11.0), c("#d8caf5"));
+        resp.on_hover_text(line);
+        let mut fork = self.fork().map(|f| if f.release.is_empty() { f.name.clone() } else { format!("{} {}", f.name, f.release) }).unwrap_or_else(|| self.t("missing"));
+        // (A Palmline package says its version: VERSION.)
+        if let Some(v) = self.package().and_then(|p| crate::update::package_version(&p)) {
+            fork = if store::palmline_edition() { v } else { format!("Palmline {}", v) };
+        }
+        let foot = self.tf("footLinux", &[&fork, LAUNCHER_VERSION, env!("CARGO_PKG_VERSION")]);
+        p.text(pos2(x, y + 44.0), Align2::LEFT_TOP, foot, look::regular(11.0), fade(c(look::FG), 0.6));
+        let go = Rect::from_min_size(pos2(r.right() - 28.0 - 193.0, r.bottom() - 78.0), vec2(193.0, 49.0));
+        if let Some(s) = &self.session {
+            let state = if s.stopping.is_some() {
+                self.t("runningStops")
+            } else if !s.setting_up.is_empty() {
+                self.tf("setupRunningNow", &[&fmt_time(s.began.elapsed().as_secs_f64()), &s.setting_up])
+            } else if s.preparing && s.total > 0 {
+            {
+                let t = self.tf("preparingOf", &[&s.step, &s.done.to_string(), &s.total.to_string(), &format!("{:.0}", s.done as f64 * 100.0 / s.total as f64), &fmt_time(s.began.elapsed().as_secs_f64())]);
+                match s.left_secs() {
+                    Some(left) => format!("{}  ·  {}", t, self.tf("stepLeft", &[&fmt_time(left as f64)])),
+                    None => t,
+                }
+            }
+            } else if s.preparing {
+                self.tf("preparingNow", &[&fmt_time(s.began.elapsed().as_secs_f64()), &crate::tabs::ellipsis(&s.last_line, 60)])
+            } else if !s.spoke {
+                self.tf("runningNoLines", &[&fmt_time(s.began.elapsed().as_secs_f64())])
+            } else if s.readings.is_empty() {
+                self.t("runningWait")
+            } else {
+                let mean = s.readings.iter().sum::<f64>() / s.readings.len() as f64;
+                self.tf("runningNow", &[&format!("{:.1}", self.last_fps), &format!("{:.1}", mean), &fmt_time(s.began.elapsed().as_secs_f64())])
+            };
+            p.text(pos2(go.left() - 14.0, go.top() + 6.0), Align2::RIGHT_TOP, state, look::regular(12.0), c("#ffd166"));
+            let end = self.t("endRuntime");
+            let w = self.look.quiet_width(ui, &end);
+            if self.look.quiet(ui, Rect::from_min_size(pos2(go.left() - 14.0 - w, go.top() + 24.0), vec2(w, 28.0)), "end", &end, true).clicked() {
+                self.ask = Some(Ask::EndOwn);
+            }
+        }
+        let can = self.session.is_none() && self.prog.is_some() && self.game_dir().is_some();
+        if self.look.go(ui, go, "go", &self.t("start"), can).clicked() {
+            self.start_title();
+        }
+    }
+
+    pub fn summary(&self) -> String {
+        let pl = plan::plan(&self.cfg, self.prog.as_ref(), &self.screen);
+        let x = |s: &str| s.replace('x', "×");
+        let mut parts = vec![if pl.series_s { "Series S".to_string() } else { "Series X".to_string() }];
+        if plan::has_row(self.prog.as_ref(), "output") {
+            parts.push(x(&pl.output));
+            parts.push(self.tf("drawn", &[&x(&pl.drawn)]));
+            parts.push(if pl.upscaler == 7 { "FidelityFX".into() } else { self.t("sumUpscaler") });
+        }
+        if !self.cfg.dlss.is_empty() && plan::has_row(self.prog.as_ref(), "dlss") {
+            parts.push(format!("DLSS {}", self.t(&format!("dlss_{}", self.cfg.dlss))));
+        }
+        if !self.cfg.frame_gen.is_empty() && plan::has_row(self.prog.as_ref(), "frameGen") {
+            parts.push(self.tf("sumFg", &[&self.cfg.frame_gen]));
+        }
+        if !self.cfg.frame_interval.is_empty() {
+            parts.push(self.tf("sumUpTo", &[&format!("{:.0}", 1000.0 / self.cfg.frame_interval.parse::<f64>().unwrap_or(33.3).max(1.0))]));
+        } else {
+            parts.push(self.t("sum30"));
+        }
+        parts.push(self.tf("sumWindow", &[&x(&pl.window)]));
+        parts.push(if self.cfg.ray_tracing { self.t("sumRtOn") } else { self.tf("sumRtOff", &[&self.cfg.ambient]) });
+        if !self.cfg.panel {
+            parts.push(self.t("sumNoPanel"));
+        }
+        parts.join("  ·  ")
+    }
+
+    // ---- The question card ----
+    fn ask_card(&mut self, ui: &mut Ui, r: Rect) {
+        let Some(ask) = &self.ask else { return };
+        let (title, text, yes) = match ask {
+            Ask::DeleteSave(n) => (self.tf("askDeleteTitle", &[n]), self.tf("askDelete", &["\n", &self.store.dir.join("saves-deleted").display().to_string()]), self.t("askDeleteYes")),
+            Ask::Restore(i) => {
+                let b = saves::backups(&self.backups_dir().join(self.key_name(&self.fork_key)));
+                let (dir, m) = b.get(*i).cloned().unwrap_or_default();
+                let to = self.fork_data().first().map(|p| p.display().to_string()).unwrap_or_default();
+                (self.tf("askRestoreTitle", &[&m.made]), self.tf("askRestore", &[&m.files.len().to_string(), &dir.display().to_string(), &to, "\n"]), self.t("askRestoreYes"))
+            }
+            Ask::EndOwn => (self.t("askEndTitle"), self.tf("askEndOwn", &["", "\n", &self.cfg.stop_grace.to_string()]), self.t("askEndYes")),
+            Ask::Install(k) => {
+                let rel = self.releases.get(k).cloned().flatten().unwrap_or_default();
+                let extra = if rel.sha256.is_empty() { self.t("askInstallNoSum") } else { self.tf("askInstallSum", &[&rel.sha256]) };
+                (self.tf("askInstallTitle", &[&rel.name]), format!("{}\n\n{}", self.tf("askInstall", &[k, &rel.tag, &format!("{:.1}", rel.size as f64 / 1048576.0)]), extra), self.t("askInstallYes"))
+            }
+            Ask::RemoveFork(k) => (self.tf("askRemoveTitle", &[k]), self.t("askRemove"), self.t("askRemoveYes")),
+            Ask::D3dc => {
+                let dir = self.prog.as_ref().and_then(|p| p.file.parent().map(|d| d.display().to_string())).unwrap_or_default();
+                (self.t("askD3dcTitle"), self.tf("askD3dc", &[&dir, "\n"]), self.t("askD3dcYes"))
+            }
+            Ask::Prepare(_) | Ask::PrepareFirst => {
+                let verb = self.prepare_verb().unwrap_or_default();
+                let first = matches!(ask, Ask::PrepareFirst);
+                (self.t(if first { "askPrepareFirstTitle" } else { "askPrepareTitle" }), self.tf("askPrepare", &[&verb, "\n"]), self.t("askPrepareYes"))
+            }
+        };
+        let p = ui.painter().clone();
+        p.rect_filled(r, egui::CornerRadius::ZERO, Color32::from_black_alpha(150));
+        // (As high as its text needs.)
+        let text_h = p.layout(text.clone(), look::regular(12.5), Color32::WHITE, 572.0).size().y;
+        let card = Rect::from_center_size(r.center(), vec2(620.0, (text_h + 130.0).max(220.0)));
+        self.look.card(ui, card);
+        p.rect_filled(card, egui::CornerRadius::same(14), c("#120a26"));
+        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#ff5ea8")), egui::StrokeKind::Inside);
+        p.text(card.min + vec2(24.0, 20.0), Align2::LEFT_TOP, &title, look::semibold(17.0), c(look::FG));
+        self.look.para(ui, card.left() + 24.0, card.top() + 56.0, 572.0, &text, look::regular(12.5), fade(c(look::FG), 0.85));
+        let no = self.t(match self.ask {
+            Some(Ask::D3dc) => "askD3dcNo",
+            Some(Ask::PrepareFirst) => "askPrepareFirstNo",
+            _ => "askNo",
+        });
+        let wy = self.look.quiet_width(ui, &yes).max(90.0);
+        let wn = self.look.quiet_width(ui, &no).max(90.0);
+        let yr = Rect::from_min_size(pos2(card.right() - 24.0 - wy - wn - 8.0, card.bottom() - 52.0), vec2(wy, 32.0));
+        let nr = Rect::from_min_size(pos2(card.right() - 24.0 - wn, card.bottom() - 52.0), vec2(wn, 32.0));
+        let yes_click = {
+            let resp = ui.interact(yr, ui.id().with("ask-yes"), egui::Sense::click());
+            self.look.glow_rect(ui, yr, 9.0, if resp.hovered() { 0.88 } else { 1.0 });
+            p.text(yr.center(), Align2::CENTER_CENTER, &yes, look::semibold(12.5), Color32::WHITE);
+            resp.clicked()
+        };
+        let no_click = self.look.quiet(ui, nr, "ask-no", &no, true).clicked();
+        if yes_click {
+            let ask = self.ask.take();
+            match ask {
+                Some(Ask::DeleteSave(n)) => self.delete_save(&n),
+                Some(Ask::Restore(i)) => self.restore_backup(i),
+                Some(Ask::EndOwn) => {
+                    if let Some(s) = &mut self.session {
+                        s.ask_stop();
+                        let l = self.tf("stopAsked", &[&self.cfg.stop_grace.to_string()]);
+                        self.say(&l);
+                    }
+                }
+                Some(Ask::Install(k)) => self.install(&k),
+                Some(Ask::D3dc) => self.start_now(),
+                Some(Ask::Prepare(then)) => self.run_prepare(then),
+                Some(Ask::PrepareFirst) => self.run_prepare(true),
+                Some(Ask::RemoveFork(k)) => {
+                    self.cfg.forks.remove(&k);
+                    if self.fork_key == k {
+                        self.cfg.runtime.clear();
+                        self.set_runtime("");
+                    }
+                    self.fork_pick.clear();
+                    self.save_cfg();
+                }
+                None => {}
+            }
+        } else if no_click {
+            // (Not prepared first: started without, after the other question there may be.)
+            let was_first = matches!(self.ask, Some(Ask::PrepareFirst));
+            self.ask = None;
+            if was_first {
+                self.start_checked();
+            }
+        }
+    }
+
+    pub fn delete_save(&mut self, name: &str) {
+        if self.session.is_some() && self.cfg.save == name {
+            return self.say(&self.t("sdRuns"));
+        }
+        match saves::delete_save(&self.saves_dir(), &self.store.dir.join("saves-deleted"), name) {
+            Ok(to) => {
+                self.say(&self.tf("saveDeleted", &[&to.display().to_string()]));
+                if self.cfg.save == name {
+                    self.cfg.save.clear();
+                    self.save_cfg();
+                }
+                self.save_pick = None;
+                self.add_history("save", "hSaveDelete", vec![name.into()]);
+            }
+            Err(e) => self.say(&format!("! {}", e)),
+        }
+    }
+    pub fn restore_backup(&mut self, i: usize) {
+        if self.session.is_some() {
+            return self.say(&self.t("restoreRuns"));
+        }
+        let place = self.backups_dir().join(self.key_name(&self.fork_key));
+        let list = saves::backups(&place);
+        let Some((dir, m)) = list.get(i).cloned() else { return };
+        let Some(data) = self.fork_data().into_iter().next() else { return self.say(&self.t("restoreNoData")) };
+        if let Some(g) = self.game_dir() {
+            if store::within(&data, &g) {
+                return self.say(&self.tf("restoreInGame", &[&data.display().to_string()]));
+            }
+        }
+        match saves::restore(&dir, &m, &data, &place, self.cfg.backup_keep as usize) {
+            Ok(n) => {
+                self.say(&self.tf("restoreDone", &[&m.made, &n.to_string(), &data.display().to_string()]));
+                self.add_history("save", "histRestore", vec![m.made.clone()]);
+            }
+            Err(e) => self.say(&self.tf("restoreFailed", &[&e])),
+        }
+    }
+
+    // ---- The folder browser ----
+    pub fn open_browser(&mut self, purpose: Pick, from: &str) {
+        let files = matches!(purpose, Pick::Game | Pick::ImportZip | Pick::ModZip);
+        let mut dir = PathBuf::from(from.trim());
+        while !dir.as_os_str().is_empty() && !dir.is_dir() {
+            dir = dir.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+        }
+        if dir.as_os_str().is_empty() {
+            dir = store::home();
+        }
+        let mut b = Browser { purpose, typed: dir.display().to_string(), dir, entries: vec![], files };
+        read_dir_into(&mut b);
+        self.browser = Some(b);
+    }
+
+    fn browser_card(&mut self, ui: &mut Ui, r: Rect) {
+        let p = ui.painter().clone();
+        p.rect_filled(r, egui::CornerRadius::ZERO, Color32::from_black_alpha(150));
+        let card = Rect::from_center_size(r.center(), vec2(760.0, 560.0));
+        p.rect_filled(card, egui::CornerRadius::same(14), c("#120a26"));
+        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#ff5ea8")), egui::StrokeKind::Inside);
+        let Some(mut b) = self.browser.take() else { return };
+        let title = match b.purpose {
+            Pick::Game => self.t("pickGame"),
+            Pick::Fork => self.t("pickRuntime"),
+            Pick::InstallDir => self.t("pickInstall"),
+            Pick::ImportZip => self.t("importPick"),
+            Pick::ExportZip => self.t("exportPick"),
+            Pick::DlssDir => self.t("dlssPick"),
+            Pick::ModZip => self.t("modsInstallZipTitle"),
+            Pick::ModDir => self.t("modsInstallDirTitle"),
+        };
+        p.text(card.min + vec2(22.0, 18.0), Align2::LEFT_TOP, &title, look::semibold(15.0), c(look::FG));
+        let field = Rect::from_min_size(card.min + vec2(22.0, 50.0), vec2(card.width() - 44.0 - 60.0, 30.0));
+        let resp = self.look.field(ui, field, "browse-path", &mut b.typed, "");
+        let go_r = Rect::from_min_size(pos2(field.right() + 8.0, field.top()), vec2(52.0, 30.0));
+        if self.look.quiet(ui, go_r, "browse-go", "↵", true).clicked() || (resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
+            let t = PathBuf::from(b.typed.trim());
+            if t.is_dir() {
+                b.dir = t;
+                read_dir_into(&mut b);
+            }
+        }
+        let list = Rect::from_min_max(card.min + vec2(22.0, 90.0), pos2(card.right() - 22.0, card.bottom() - 64.0));
+        p.rect_filled(list, egui::CornerRadius::same(8), c("#1a1030"));
+        let mut go_to: Option<PathBuf> = None;
+        let mut chosen: Option<PathBuf> = None;
+        ui.scope_builder(egui::UiBuilder::new().max_rect(list.shrink(6.0)), |ui| {
+            egui::ScrollArea::vertical().id_salt("browse-list").auto_shrink([false, false]).show(ui, |ui| {
+                if let Some(up) = b.dir.parent() {
+                    let (rr, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
+                    if resp.hovered() {
+                        ui.painter().rect_filled(rr, egui::CornerRadius::same(4), c("#2a1b4d"));
+                    }
+                    ui.painter().text(rr.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, "⬑  ..", look::regular(12.5), c(look::FG));
+                    if resp.clicked() {
+                        go_to = Some(up.to_path_buf());
+                    }
+                }
+                for (name, is_dir) in &b.entries {
+                    let (rr, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
+                    if resp.hovered() {
+                        ui.painter().rect_filled(rr, egui::CornerRadius::same(4), c("#2a1b4d"));
+                    }
+                    let mark = if *is_dir { "▸  " } else { "    " };
+                    ui.painter().text(rr.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, format!("{}{}", mark, name), look::regular(12.5), if *is_dir { c(look::FG) } else { c("#ffd98a") });
+                    if resp.clicked() || resp.double_clicked() {
+                        if *is_dir {
+                            go_to = Some(b.dir.join(name));
+                        } else {
+                            chosen = Some(b.dir.join(name));
+                        }
+                    }
+                }
+            });
+        });
+        if let Some(d) = go_to {
+            b.dir = d;
+            b.typed = b.dir.display().to_string();
+            read_dir_into(&mut b);
+        }
+        let here = self.t("pickHere");
+        let cancel = self.t("stop");
+        let wh = self.look.quiet_width(ui, &here);
+        let wc = self.look.quiet_width(ui, &cancel);
+        let y = card.bottom() - 48.0;
+        let folder_ok = !b.files || b.purpose == Pick::Game;
+        if folder_ok && self.look.quiet(ui, Rect::from_min_size(pos2(card.right() - 22.0 - wc - 8.0 - wh, y), vec2(wh, 31.0)), "browse-here", &here, true).clicked() {
+            chosen = Some(b.dir.clone());
+        }
+        if self.look.quiet(ui, Rect::from_min_size(pos2(card.right() - 22.0 - wc, y), vec2(wc, 31.0)), "browse-cancel", &cancel, true).clicked() {
+            return;
+        }
+        p.text(pos2(card.left() + 22.0, y + 8.0), Align2::LEFT_TOP, self.t(if b.files { "pickHintFile" } else { "pickHintFolder" }), look::regular(11.0), fade(c(look::FG), 0.6));
+        if let Some(path) = chosen {
+            self.picked(b.purpose, path);
+        } else {
+            self.browser = Some(b);
+        }
+    }
+
+    fn picked(&mut self, purpose: Pick, path: PathBuf) {
+        let s = path.display().to_string();
+        match purpose {
+            Pick::Game => {
+                // (A folder chosen: the title's executable in it, where there is one.)
+                let exe = if path.is_dir() { path.join("game_scarlett_master.exe") } else { path.clone() };
+                self.cfg.exe = if exe.is_file() { exe.display().to_string() } else { s };
+                self.save_cfg();
+            }
+            Pick::Fork => {
+                self.cfg.runtime = s.clone();
+                self.set_runtime(&s);
+                if self.prog.is_none() {
+                    self.say(&self.t("noBuildFound"));
+                }
+                self.save_cfg();
+            }
+            Pick::InstallDir => {
+                self.cfg.install_dir = s;
+                self.save_cfg();
+            }
+            Pick::DlssDir => {
+                // (Only a folder with one of the DLLs is taken, nvngx_dlss.dll or libxess.dll;
+                // nothing is copied out of it.)
+                let find = |name: &str| std::fs::read_dir(&path).ok().and_then(|rd| rd.flatten().map(|e| e.path()).find(|f| f.is_file() && f.file_name().map(|n| n.to_string_lossy().eq_ignore_ascii_case(name)).unwrap_or(false)));
+                let (dlss, xess) = (find(plan::DLSS_DLL), find(plan::XESS_DLL));
+                if let Some(f) = &dlss {
+                    self.cfg.dlss_dll = f.display().to_string();
+                    self.say(&self.tf("dlssChosen", &[&f.display().to_string()]));
+                }
+                if let Some(f) = &xess {
+                    self.cfg.xess_dll = f.display().to_string();
+                    self.say(&self.tf("xessChosen", &[&f.display().to_string()]));
+                }
+                if dlss.is_none() && xess.is_none() {
+                    self.say(&self.tf("dlssNotInFolder", &[&s]));
+                } else {
+                    self.save_cfg();
+                }
+            }
+            Pick::ImportZip => {
+                let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "import".into());
+                let mut to = self.saves_dir().join(&name);
+                let mut n = 1;
+                while to.exists() {
+                    n += 1;
+                    to = self.saves_dir().join(format!("{} {}", name, n));
+                }
+                let _ = std::fs::create_dir_all(self.saves_dir());
+                match saves::import_zip(&path, &to) {
+                    Ok(k) => {
+                        let nm = to.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+                        self.say(&self.tf("importDone", &[&nm, &k.to_string()]));
+                        self.repair_save(&nm, false);
+                        self.save_pick = Some(nm);
+                    }
+                    Err(e) => self.say(&self.tf("importFailed", &[&s, &e])),
+                }
+            }
+            Pick::ModZip | Pick::ModDir => self.mods_install(path),
+            Pick::ExportZip => {
+                if let Some(name) = self.save_pick.clone().filter(|n| !n.is_empty()) {
+                    let zip = path.join(format!("{}.zip", store::safe_name(&name)));
+                    match saves::export_zip(&self.save_data(&name), &zip) {
+                        Ok(0) => self.say(&self.tf("exportNone", &[&name])),
+                        Ok(k) => self.say(&self.tf("exportDone", &[&name, &k.to_string(), &zip.display().to_string()])),
+                        Err(e) => self.say(&self.tf("exportFailed", &[&name, &e])),
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn read_dir_into(b: &mut Browser) {
+    let mut v: Vec<(String, bool)> = std::fs::read_dir(&b.dir)
+        .map(|rd| {
+            rd.flatten()
+                .filter_map(|e| {
+                    let n = e.file_name().to_string_lossy().into_owned();
+                    if n.starts_with('.') {
+                        return None;
+                    }
+                    let d = e.path().is_dir();
+                    let low = n.to_lowercase();
+                    let keep = d || (b.files && (if b.purpose == Pick::ModZip { low.ends_with(".zip") || low.ends_with(".dll") || low.ends_with(".asi") } else { low.ends_with(".exe") || low.ends_with(".zip") }));
+                    keep.then_some((n, d))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    v.sort_by(|a, b2| b2.1.cmp(&a.1).then(a.0.to_lowercase().cmp(&b2.0.to_lowercase())));
+    b.entries = v;
+}

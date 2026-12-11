@@ -1,0 +1,30 @@
+#!/bin/sh
+# The AppImage's entry: the window, or victory-proton itself when the AppImage is started as
+#   VIctory-Launcher-*.AppImage proton [its options]
+# (so the launch layer can be used from a terminal without unpacking anything).
+# For that, the layer and the reader of start scripts beside it are copied out of the AppImage's
+# mount into the data folder (when they differ from what is there) and started from there: a
+# layer run from inside the mount lost its own file once while the game ran.
+# The edition: launcher-edition.txt beside the program saying "palmline" makes it Palmline
+# Launcher (only Palmline, its own data folder), as on Windows.
+here=$(dirname "$(readlink -f "$0")")
+name=victory-launcher
+if [ -f "$here/usr/bin/launcher-edition.txt" ] && grep -qix 'palmline' "$here/usr/bin/launcher-edition.txt"; then
+  LAUNCHER_EDITION=palmline; export LAUNCHER_EDITION
+  name=palmline-launcher
+fi
+if [ "${1:-}" = proton ]; then
+  shift
+  data="${XDG_DATA_HOME:-$HOME/.local/share}/$name/bin"
+  if mkdir -p "$data" 2>/dev/null; then
+    for f in victory-proton victory-launcher launcher-edition.txt; do
+      [ -f "$here/usr/bin/$f" ] || continue
+      if ! cmp -s "$here/usr/bin/$f" "$data/$f" 2>/dev/null; then
+        cp "$here/usr/bin/$f" "$data/$f.new" && chmod 755 "$data/$f.new" && mv -f "$data/$f.new" "$data/$f"
+      fi
+    done
+    if [ -x "$data/victory-proton" ]; then exec "$data/victory-proton" "$@"; fi
+  fi
+  exec "$here/usr/bin/victory-proton" "$@"
+fi
+exec "$here/usr/bin/victory-launcher" "$@"

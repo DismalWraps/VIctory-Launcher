@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>victory-launcher</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>VIctory Launcher</name>
+  <summary>Prepares and starts a VIctory fork or Palmline under Proton</summary>
+  <description>
+    <p>A window to choose your own copy of the game, a fork of the VIctory runtime, its settings and a save, and to start the fork's Windows program under Proton. No game files are included or downloaded.</p>
+  </description>
+  <launchable type="desktop-id">victory-launcher.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+</component>

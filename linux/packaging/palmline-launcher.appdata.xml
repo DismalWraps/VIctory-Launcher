@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>palmline-launcher</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Palmline Launcher</name>
+  <summary>Prepares and starts Palmline under Proton</summary>
+  <description>
+    <p>The launcher that comes with Palmline: a window to choose your own copy of the game, Palmline's settings and a save, to build its shaders and pipelines ahead, and to start Palmline's Windows program under Proton. No game files are included or downloaded.</p>
+  </description>
+  <launchable type="desktop-id">palmline-launcher.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+</component>

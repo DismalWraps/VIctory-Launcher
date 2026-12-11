@@ -125,6 +125,7 @@ The launcher comes for **Linux** too: one file, an AppImage (`VIctory-Launcher-0
 - Before a start it checks what is missing (the Vulkan driver, vkd3d-proton, `d3dcompiler_47.dll`, the open-file limit, `vm.max_map_count`, the game folder, the saves' layout) and says what to do. For a start it installs nothing and changes no setting of the system.
 - **Set up the environment** lists what this PC and the fork need, as steps with their exact commands, downloads (with SHA-256), where they write, whether they need root, and how to undo them. Nothing runs without your tick and the confirmation under the list.
 - It has its own version number; it is still young, and the game has run under it on few PCs. Reports of how it runs on yours are welcome.
+- Its source is in the folder [`linux/`](linux/) of this repository (Rust, GPL-3.0-or-later like the launcher). `linux/build.sh` builds the AppImage on any x86-64 Linux or in WSL; `linux/build.sh --edition palmline` builds the Palmline Launcher for Linux from the same source. See [linux/README.md](linux/README.md).
 
 ## Get it and start it
 
