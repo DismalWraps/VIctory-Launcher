@@ -15,6 +15,10 @@
 # copied, nothing is written outside the launcher's own folder. The search runs beside the window
 # (a runspace of its own), looks at most ten folders deep and stops after two minutes. DLSS is said
 # only where the card is (or may be) NVIDIA's; XeSS runs on every card.
+#
+# Where none is found, "Download …" fetches them from their makers' own repositories on GitHub
+# (NVIDIA/DLSS and intel/xess), each at one fixed version, only after a question that names the
+# source, the licence, the size and the folder: see "Fetching the files from their makers" below.
 
 foreach ($language in 'de', 'en') {
     $more = @{
@@ -23,34 +27,60 @@ foreach ($language in 'de', 'en') {
             dlssFindTip = 'Sucht nvngx_dlss.dll und nvngx_dlssg.dll (DLSS) und libxess.dll und libxess_fg.dll (XeSS) in den hier installierten Spielen (Steam-Bibliotheken, Epic, GOG, XboxGames), nur lesend. Von jeder Art wird die neueste genommen; ihr Ordner wird der Laufzeit genannt ({0}, {1}). Nichts wird kopiert.'
             dlssPickTip = 'Einen Ordner wählen, in dem (oder darunter) eine nvngx_dlss.dll oder libxess.dll liegt, etwa den eines Spiels.'
             dlssForgetTip = 'Die gemerkten Ordner vergessen. Danach nimmt die Laufzeit nur, was neben ihr liegt.'
-            dlssNone = 'DLSS: keine nvngx_dlss.dll. NVIDIA erlaubt nicht, sie mit Palmline mitzuliefern; viele Spiele bringen sie mit. „DLSS-/XeSS-DLL suchen“ sucht sie dort (nur lesend), nichts wird kopiert.'
+            dlssNone = 'DLSS: keine nvngx_dlss.dll. NVIDIA erlaubt nicht, sie mit Palmline mitzuliefern; viele Spiele bringen sie mit. „DLSS-/XeSS-DLL suchen“ sucht sie dort (nur lesend), nichts wird kopiert; „Herunterladen …“ holt sie nach Rückfrage bei NVIDIA.'
             dlssHave = 'DLSS: nvngx_dlss.dll {0} aus {1}.'; dlssHaveG = ' Frame Generation: nvngx_dlssg.dll {0}.'; dlssNoG = ' Keine nvngx_dlssg.dll dort: keine DLSS Frame Generation.'
             dlssLooking = 'Suche nvngx_dlss.dll und libxess.dll … {0:n0} Ordner durchgesehen.'
             dlssFound = 'DLSS: genommen wird nvngx_dlss.dll {0} aus {1} ({2} gefunden).'; dlssNothing = 'Keine nvngx_dlss.dll und keine libxess.dll gefunden ({0:n0} Ordner durchgesehen).'
             dlssNoPlaces = 'Keine Spielebibliothek gefunden (Steam, Epic, GOG, XboxGames). Mit „Ordner wählen …“ geht es von Hand.'
             dlssTimeUp = 'Die Suche wurde nach zwei Minuten beendet; genommen wird das Beste bis dahin.'; dlssFailed = 'Die Suche ging nicht: {0}'
             dlssGone = 'DLSS: der gemerkte Ordner hat keine nvngx_dlss.dll mehr ({0}).'
-            xessNone = 'XeSS: keine libxess.dll. Palmline bringt sie nicht mit, viele Spiele schon; „DLSS-/XeSS-DLL suchen“ sucht sie dort (nur lesend).'
+            xessNone = 'XeSS: keine libxess.dll. Palmline bringt sie nicht mit, viele Spiele schon; „DLSS-/XeSS-DLL suchen“ sucht sie dort (nur lesend); „Herunterladen …“ holt sie nach Rückfrage bei Intel.'
             xessHave = 'XeSS: libxess.dll {0} aus {1}.'; xessHaveG = ' Frame Generation: libxess_fg.dll {0}, mit libxell.dll.'; xessNoG = ' Für XeSS Frame Generation fehlt dort libxess_fg.dll oder libxell.dll (Spiele mit XeSS 2 Frame Generation oder Intels XeSS SDK bringen alle drei).'
             xessFound = 'XeSS: genommen wird libxess.dll {0} aus {1} ({2} gefunden).'
             xessGone = 'XeSS: der gemerkte Ordner hat keine libxess.dll mehr ({0}).'
+            dllGet = 'Herunterladen …'
+            dllGetTip = 'Lädt, was fehlt, aus dem offiziellen GitHub-Repository des Herstellers (NVIDIA/DLSS, intel/xess), in einer festen Version. Vorher wird gefragt; jede Datei wird nur genommen, wenn Größe und SHA-256 stimmen.'
+            dllAskTitle = 'Dateien vom Hersteller laden?'
+            dllAsk = 'Weder in deinen Spielen noch in einem gewählten Ordner liegt alles, was gebraucht wird. Der Launcher kann es direkt beim Hersteller laden:{2}{2}{0}{2}{2}Ziel: {1}{2}Jede Datei wird erst genommen, wenn ihre Größe und ihr SHA-256 mit den im Launcher festgeschriebenen übereinstimmen; sonst bleibt nichts liegen. Die Dateien gehören ihrem Hersteller und stehen unter dessen Lizenz, nicht unter der des Launchers.'
+            dllAskKind = '{0} {1}: {2} ({3:n0} MB){6}Quelle: {4}{6}Lizenz: {5}'
+            dllAskYes = 'Laden'
+            dllFetching = 'Lade {0} von {1} … {2:n1} von {3:n1} MB'
+            dllFetchingBar = 'Lade {0}'
+            dllGot = '{0} {1}: geladen und geprüft, in {2}.'
+            dllHave = '{0} {1}: lag schon geladen und geprüft in {2}.'
+            dllBad = '{0} ist nicht die erwartete Datei (SHA-256 {1}, erwartet {2}); nichts davon wird genommen.'
+            dllBadSize = '{0} hat {1:n0} Bytes statt {2:n0}; nichts davon wird genommen.'
+            dllFailed = '{0} {1}: nicht geladen ({2}). Nichts davon wurde behalten.'
         }
         en = @{
             dlssFind = 'Find DLSS/XeSS DLL'; dlssPick = 'Choose folder …'; dlssForget = 'Forget'
             dlssFindTip = 'Looks for nvngx_dlss.dll and nvngx_dlssg.dll (DLSS) and libxess.dll and libxess_fg.dll (XeSS) in the games installed here (Steam libraries, Epic, GOG, XboxGames), only reading. Of each kind the newest is taken; its folder is named to the runtime ({0}, {1}). Nothing is copied.'
             dlssPickTip = 'Choose a folder with an nvngx_dlss.dll or libxess.dll in it (or below it), a game''s folder for instance.'
             dlssForgetTip = 'Forget the folders kept. Then the runtime only takes what lies beside it.'
-            dlssNone = 'DLSS: no nvngx_dlss.dll. NVIDIA does not allow it to be shipped with Palmline; many games bring it. "Find DLSS/XeSS DLL" looks for it there (only reading); nothing is copied.'
+            dlssNone = 'DLSS: no nvngx_dlss.dll. NVIDIA does not allow it to be shipped with Palmline; many games bring it. "Find DLSS/XeSS DLL" looks for it there (only reading); nothing is copied. "Download …" fetches it from NVIDIA after a question.'
             dlssHave = 'DLSS: nvngx_dlss.dll {0} from {1}.'; dlssHaveG = ' Frame generation: nvngx_dlssg.dll {0}.'; dlssNoG = ' No nvngx_dlssg.dll there: no DLSS frame generation.'
             dlssLooking = 'Looking for nvngx_dlss.dll and libxess.dll … {0:n0} folders looked at.'
             dlssFound = 'DLSS: nvngx_dlss.dll {0} from {1} is taken ({2} found).'; dlssNothing = 'No nvngx_dlss.dll and no libxess.dll found ({0:n0} folders looked at).'
             dlssNoPlaces = 'No game library found (Steam, Epic, GOG, XboxGames). "Choose folder …" does it by hand.'
             dlssTimeUp = 'The search was stopped after two minutes; the best found until then is taken.'; dlssFailed = 'The search did not work: {0}'
             dlssGone = 'DLSS: the folder kept has no nvngx_dlss.dll any more ({0}).'
-            xessNone = 'XeSS: no libxess.dll. Palmline does not bring it, many games do; "Find DLSS/XeSS DLL" looks for it there (only reading).'
+            xessNone = 'XeSS: no libxess.dll. Palmline does not bring it, many games do; "Find DLSS/XeSS DLL" looks for it there (only reading); "Download …" fetches it from Intel after a question.'
             xessHave = 'XeSS: libxess.dll {0} from {1}.'; xessHaveG = ' Frame generation: libxess_fg.dll {0}, with libxell.dll.'; xessNoG = ' For XeSS frame generation libxess_fg.dll or libxell.dll is missing there (games with XeSS 2 frame generation, or Intel''s XeSS SDK, bring all three).'
             xessFound = 'XeSS: libxess.dll {0} from {1} is taken ({2} found).'
             xessGone = 'XeSS: the folder kept has no libxess.dll any more ({0}).'
+            dllGet = 'Download …'
+            dllGetTip = 'Fetches what is missing from the maker''s official GitHub repository (NVIDIA/DLSS, intel/xess), at one fixed version. It asks first; each file is taken only if its size and SHA-256 are right.'
+            dllAskTitle = 'Fetch the files from their maker?'
+            dllAsk = 'Neither your games nor a folder chosen have all that is needed. The launcher can fetch it straight from its maker:{2}{2}{0}{2}{2}To: {1}{2}Each file is taken only once its size and SHA-256 match the ones written into the launcher; otherwise nothing is kept. The files belong to their maker and are under its licence, not the launcher''s.'
+            dllAskKind = '{0} {1}: {2} ({3:n0} MB){6}Source: {4}{6}Licence: {5}'
+            dllAskYes = 'Fetch'
+            dllFetching = 'Fetching {0} from {1} … {2:n1} of {3:n1} MB'
+            dllFetchingBar = 'Fetching {0}'
+            dllGot = '{0} {1}: fetched and checked, in {2}.'
+            dllHave = '{0} {1}: was already fetched and checked, in {2}.'
+            dllBad = '{0} is not the file expected (SHA-256 {1}, expected {2}); nothing of it is taken.'
+            dllBadSize = '{0} has {1:n0} bytes instead of {2:n0}; nothing of it is taken.'
+            dllFailed = '{0} {1}: not fetched ({2}). Nothing of it was kept.'
         }
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
@@ -205,7 +235,12 @@ function Show-Dlss {
     $ui.DlssFind.Content = T 'dlssFind'; $ui.DlssFind.ToolTip = T 'dlssFindTip' @("$($script:kin)_DLSS_PATH", "$($script:kin)_XESS_PATH"); $ui.DlssFind.IsEnabled = -not $script:dlssWork
     $ui.DlssPick.Content = T 'dlssPick'; $ui.DlssPick.ToolTip = T 'dlssPickTip'; $ui.DlssPick.IsEnabled = -not $script:dlssWork
     $ui.DlssForget.Content = T 'dlssForget'; $ui.DlssForget.ToolTip = T 'dlssForgetTip'; $ui.DlssForget.Visibility = $(if ("$($config.dlssDir)$($config.xessDir)") { 'Visible' } else { 'Collapsed' })
+    $ui.DlssGet.Content = T 'dllGet'; $ui.DlssGet.ToolTip = T 'dllGetTip'
+    $ui.DlssGet.Visibility = $(if ($script:dllFetch -or @(Get-DllWanted).Count) { 'Visible' } else { 'Collapsed' })
+    $ui.DlssGet.IsEnabled = -not ($script:dlssWork -or $script:dllFetch)
+    foreach ($n in 'DlssFind', 'DlssPick', 'DlssForget') { $ui[$n].IsEnabled = -not ($script:dlssWork -or $script:dllFetch) }
     if ($script:dlssWork) { $ui.DlssSay.Text = T 'dlssLooking' @([int]$script:dlssWork.say.seen); return }
+    if ($script:dllFetch) { return }
     $lines = @()
     if ($has.nvidia -ne $false) {
         $now = Get-DlssNow 'dlss'; $kept = "$($config.dlssDir)"
@@ -220,13 +255,199 @@ function Show-Dlss {
     $ui.DlssSay.Text = $lines -join "`n"
 }
 
-# The box under the rows of the upscaler: the lines, and the three buttons.
+# ---- Fetching the files from their makers, when asked ----
+# Where neither the games here nor a folder chosen have them, "Download …" fetches the files from
+# their makers' own repositories on GitHub: NVIDIA's DLSS SDK (NVIDIA/DLSS) and Intel's XeSS SDK
+# (intel/xess), each at one fixed commit, every file with its size and SHA-256 written down here
+# (and the maker's licence beside them). Only what is missing is offered (DLSS only where the card
+# is or may be NVIDIA's), and nothing is fetched before the question, which names the source, the
+# licence, the size and the folder, is answered with yes. A file is fetched under another name and
+# taken only if its size and SHA-256 are the ones written down; if one of a kind is not, nothing of
+# that kind is kept. They go to dll\<kind>-<version> in the launcher's own folder (%LOCALAPPDATA%,
+# so an update of the launcher or of the runtime leaves them), and that folder is kept as dlssDir or
+# xessDir, as a folder found would be. nvngx_dlssd.dll (ray reconstruction) is not fetched: the
+# runtime does not load it.
+$script:dllGet = [ordered]@{
+    dlss = @{ who = 'NVIDIA DLSS'; version = '310.9.16'; page = 'https://github.com/NVIDIA/DLSS/tree/v310.9.16'; licence = 'https://github.com/NVIDIA/DLSS/blob/v310.9.16/LICENSE.txt'
+        base = 'https://raw.githubusercontent.com/NVIDIA/DLSS/9981c6350dc58c0ce21f024fd65e31e851c31689/'
+        files = @(
+            @{ path = 'lib/Windows_x86_64/rel/nvngx_dlss.dll'; size = 58956912; sha = 'd00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e' }
+            @{ path = 'lib/Windows_x86_64/rel/nvngx_dlssg.dll'; size = 7506544; sha = '8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7' }
+            @{ path = 'LICENSE.txt'; size = 26620; sha = 'd4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0' }
+        ) }
+    xess = @{ who = 'Intel XeSS'; version = '3.0.2'; page = 'https://github.com/intel/xess/tree/v3.0.2'; licence = 'https://github.com/intel/xess/blob/v3.0.2/LICENSE.txt'
+        base = 'https://raw.githubusercontent.com/intel/xess/8fe81bdbbaf00b3c1b733fd0d830c333dc84e6f0/'
+        files = @(
+            @{ path = 'bin/libxess.dll'; size = 77795704; sha = '251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7' }
+            @{ path = 'bin/libxess_fg.dll'; size = 22957432; sha = 'ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27' }
+            @{ path = 'bin/libxell.dll'; size = 415368; sha = 'd2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7' }
+            @{ path = 'LICENSE.txt'; size = 4194; sha = '784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df' }
+        ) }
+}
+$script:dllFetch = $null
+function Get-DllGetDir($kind) { Join-Path $state "dll\$kind-$($script:dllGet[$kind].version)" }
+function Get-FileSha256($file) {
+    $sha = [Security.Cryptography.SHA256]::Create(); $in = [IO.File]::OpenRead($file)
+    try { [BitConverter]::ToString($sha.ComputeHash($in)).Replace('-', '').ToLowerInvariant() } finally { $in.Dispose(); $sha.Dispose() }
+}
+# '' if `$file` is the one written down (its size, then its SHA-256), else why not.
+function Test-DllFile($file, $want) {
+    $name = Split-Path -Leaf $want.path
+    try {
+        $size = (New-Object IO.FileInfo $file).Length
+        if ($size -ne $want.size) { return T 'dllBadSize' @($name, $size, $want.size) }
+        $has = Get-FileSha256 $file
+        if ($has -ne $want.sha) { return T 'dllBad' @($name, $has, $want.sha) }
+        ''
+    } catch { "$($_.Exception.Message)" }
+}
+# Whether a kind lies fetched already, whole and as written down.
+function Test-DllGot($kind) {
+    $dir = Get-DllGetDir $kind
+    -not @($script:dllGet[$kind].files | Where-Object { Test-DllFile (Join-Path $dir (Split-Path -Leaf $_.path)) $_ }).Count
+}
+# The kinds that are missing, or whole without their frame generation: what "Download …" offers.
+function Get-DllWanted {
+    if (-not $script:victory -or -not $script:kin) { return @() }
+    $has = Get-UpscaleHas
+    @(foreach ($kind in $script:dllGet.Keys) {
+            if ($kind -eq 'dlss' -and $has.nvidia -eq $false) { continue }
+            $now = Get-DlssNow $kind
+            if (-not $now -or -not $now.g) { $kind }
+        })
+}
+# The button pressed: what is missing and lies fetched already is taken; for the rest the question,
+# then the fetch, beside the window (Step-DllFetch, by the timer).
+function Request-DllGet {
+    if ($script:dllFetch -or $script:dlssWork -or $Shot -or $PrintStart) { return }
+    $kinds = @(Get-DllWanted)
+    $left = @()
+    foreach ($kind in $kinds) {
+        if (Test-DllGot $kind) {
+            $config[$script:dllKinds[$kind].setting] = Get-DllGetDir $kind
+            Say (T 'dllHave' @($script:dllGet[$kind].who, $script:dllGet[$kind].version, (Get-DllGetDir $kind)))
+        } else { $left += $kind }
+    }
+    if ($kinds.Count -ne $left.Count) { Save-Config; Update-Form }
+    if (-not $left.Count) { Show-Dlss; return }
+    if (-not (Show-Ask (T 'dllAskTitle') (Get-DllAskText $left) (T 'dllAskYes') (T 'askNo'))) { return }
+    $jobs = foreach ($kind in $left) { foreach ($f in $script:dllGet[$kind].files) { @{ kind = $kind; want = $f; url = $script:dllGet[$kind].base + $f.path; name = (Split-Path -Leaf $f.path) } } }
+    $script:dllFetch = @{ jobs = @($jobs); at = -1; bad = @{}; began = Get-Date; total = [double](@($jobs | ForEach-Object { $_.want.size }) | Measure-Object -Sum).Sum; done = 0.0 }
+    Start-DllNext
+    Show-Dlss
+}
+# The question's text: each kind with its source, licence and size, and the folder.
+function Get-DllAskText($kinds) {
+    $parts = foreach ($kind in $kinds) {
+        $g = $script:dllGet[$kind]
+        $names = (@($g.files | Where-Object { $_.path -like '*.dll' } | ForEach-Object { Split-Path -Leaf $_.path }) -join ', ')
+        $mb = 0.0; foreach ($x in $g.files) { $mb += $x.size }; $mb /= 1MB
+        T 'dllAskKind' @($g.who, $g.version, $names, $mb, $g.page, $g.licence, "`n")
+    }
+    T 'dllAsk' @(($parts -join "`n`n"), (Join-Path $state 'dll'), "`n")
+}
+# (A kind's files are fetched into <folder>.new-<this process> first; it becomes the folder once all are there.)
+function Get-DllStage($kind) { "$(Get-DllGetDir $kind).new-$PID" }
+# The next file asked for, first by .NET, then (where that fails) by Windows' curl.exe.
+function Start-DllNext {
+    $f = $script:dllFetch
+    $f.at++
+    while ($f.at -lt $f.jobs.Count -and $f.bad.Contains($f.jobs[$f.at].kind)) { $f.done += $f.jobs[$f.at].want.size; $f.at++ }
+    if ($f.at -ge $f.jobs.Count) { Complete-DllFetch; return }
+    $j = $f.jobs[$f.at]
+    $stage = Get-DllStage $j.kind
+    try {
+        if ($f.at -eq 0 -or $f.jobs[$f.at - 1].kind -ne $j.kind) {
+            foreach ($old in @(Get-ChildItem -LiteralPath (Split-Path $stage) -Directory -Filter "$(Split-Path -Leaf (Get-DllGetDir $j.kind)).new-*" -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+            [void][IO.Directory]::CreateDirectory($stage)
+        }
+        $j.part = Join-Path $stage "$($j.name).part"
+        if (Test-Path -LiteralPath $j.part) { Remove-Item -LiteralPath $j.part -Force -ErrorAction Stop }
+        $client = New-Object Net.WebClient; Set-WebClient $client
+        $j.client = $client; $j.task = $client.DownloadFileTaskAsync([Uri]$j.url, $j.part)
+    } catch { $j.client = $null; $j.why = "$($_.Exception.Message)"; if (-not (Start-DllCurl $j)) { Stop-DllKind $j $j.why } }
+}
+function Start-DllCurl($j) {
+    $curl = Get-Curl
+    if (-not $curl -or $j.curled) { return $false }
+    $j.curled = $true
+    try {
+        if (Test-Path -LiteralPath $j.part) { Remove-Item -LiteralPath $j.part -Force -ErrorAction Stop }
+        $line = @('--silent', '--fail', '--location', '--max-time', '1800', '--user-agent', 'VIctory-Launcher', '--output', ('"{0}"' -f (Split-Path -Leaf $j.part)), ('"{0}"' -f $j.url))
+        $p = Start-Process -FilePath $curl -ArgumentList $line -WorkingDirectory (Get-Literal (Split-Path $j.part)) -WindowStyle Hidden -PassThru
+        $null = $p.Handle
+        $j.process = $p
+        $true
+    } catch { $false }
+}
+# A kind given up: its folder being filled goes, the rest of its files are not asked for.
+function Stop-DllKind($j, $why) {
+    $f = $script:dllFetch
+    $f.bad[$j.kind] = $true
+    $g = $script:dllGet[$j.kind]
+    Say (T 'dllFailed' @($g.who, $g.version, "$why".Trim()))
+    try { $stage = Get-DllStage $j.kind; if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop } } catch { }
+    $f.done += $j.want.size
+    Start-DllNext
+}
+# (Each look of the window's timer.)
+function Step-DllFetch {
+    $f = $script:dllFetch
+    if (-not $f -or $f.at -lt 0 -or $f.at -ge $f.jobs.Count) { return }
+    $j = $f.jobs[$f.at]
+    $ended = if ($j.process) { $j.process.HasExited } elseif ($j.task) { $j.task.IsCompleted } else { $true }
+    if (-not $ended) {
+        $now = 0.0; try { if (Test-Path -LiteralPath $j.part) { $now = [double](New-Object IO.FileInfo $j.part).Length } } catch { }
+        if ($ui.DlssSay) { $ui.DlssSay.Text = T 'dllFetching' @($j.name, $script:dllGet[$j.kind].who, ($now / 1MB), ($j.want.size / 1MB)) }
+        if ($null -eq $script:step -and -not $script:queue.Count) { Show-Progress (T 'dllFetchingBar' @($script:dllGet[$j.kind].who)) ([int](($f.done + $now) / 1MB)) ([int]($f.total / 1MB)) ((Get-Date) - $f.began).TotalSeconds 'MB' }
+        return
+    }
+    $why = ''
+    if ($j.process) { if ($j.process.ExitCode -ne 0) { $why = "curl $($j.process.ExitCode)" } }
+    elseif ($j.task) {
+        if ($j.task.Status -ne 'RanToCompletion') { $e = $j.task.Exception; while ($e -and $e.InnerException) { $e = $e.InnerException }; $why = if ($e) { "$($e.Message)" } else { 'canceled' } }
+        try { $j.client.Dispose() } catch { }
+        $j.client = $null; $j.task = $null
+        if ($why -and (Start-DllCurl $j)) { return }
+    }
+    if (-not $why) { $why = Test-DllFile $j.part $j.want }
+    if (-not $why) {
+        try {
+            $to = Join-Path (Split-Path $j.part) $j.name
+            if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Force -ErrorAction Stop }
+            [IO.File]::Move($j.part, $to)
+        } catch { $why = "$($_.Exception.Message)" }
+    }
+    if ($why) { Stop-DllKind $j $why; return }
+    $f.done += $j.want.size
+    # (The kind's last file: its folder becomes the one kept.)
+    if ($f.at + 1 -ge $f.jobs.Count -or $f.jobs[$f.at + 1].kind -ne $j.kind) { Complete-DllKind $j.kind }
+    Start-DllNext
+}
+function Complete-DllKind($kind) {
+    $final = Get-DllGetDir $kind; $stage = Get-DllStage $kind; $g = $script:dllGet[$kind]
+    try {
+        if (Test-Path -LiteralPath $final) { Remove-Item -LiteralPath $final -Recurse -Force -ErrorAction Stop }
+        [IO.Directory]::Move($stage, $final)
+        $config[$script:dllKinds[$kind].setting] = $final
+        Save-Config
+        Say (T 'dllGot' @($g.who, $g.version, $final))
+    } catch { $script:dllFetch.bad[$kind] = $true; Say (T 'dllFailed' @($g.who, $g.version, "$($_.Exception.Message)".Trim())) }
+}
+function Complete-DllFetch {
+    $script:dllFetch = $null
+    if ($null -eq $script:step -and -not $script:queue.Count) { Hide-Progress }
+    Update-Form
+    Show-Dlss
+}
+
+# The box under the rows of the upscaler: the lines, and the four buttons.
 if ($ui.RowDlss -and $ui.RowDlss.Parent -is [Windows.Controls.Panel]) {
     $box = New-Object Windows.Controls.StackPanel; $box.Margin = New-Object Windows.Thickness 0, 0, 0, 8
     $sayLine = New-Object Windows.Controls.TextBlock; $sayLine.FontSize = 11; $sayLine.Opacity = 0.75; $sayLine.TextWrapping = 'Wrap'; $sayLine.Margin = New-Object Windows.Thickness 0, 0, 0, 6
     $buttons = New-Object Windows.Controls.WrapPanel
     $ui.DlssBox = $box; $ui.DlssSay = $sayLine
-    foreach ($n in 'DlssFind', 'DlssPick', 'DlssForget') {
+    foreach ($n in 'DlssFind', 'DlssPick', 'DlssGet', 'DlssForget') {
         $b = New-Object Windows.Controls.Button; $b.Style = $window.FindResource('Quiet'); $b.FontSize = 11.5
         $ui[$n] = $b; [void]$buttons.Children.Add($b)
     }
@@ -240,5 +461,6 @@ if ($ui.RowDlss -and $ui.RowDlss.Parent -is [Windows.Controls.Panel]) {
             if ($d.ShowDialog() -eq 'OK') { Start-DlssSearch @($d.SelectedPath) }
         })
     $ui.DlssForget.Add_Click({ $config.dlssDir = ''; $config.xessDir = ''; Save-Config; Update-Form; Show-Dlss })
-    $timer.Add_Tick({ if ($script:dlssWork) { Step-DlssSearch } })
+    $ui.DlssGet.Add_Click({ Request-DllGet })
+    $timer.Add_Tick({ if ($script:dlssWork) { Step-DlssSearch }; if ($script:dllFetch) { Step-DllFetch } })
 }

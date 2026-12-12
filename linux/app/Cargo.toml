@@ -1,6 +1,6 @@
 [package]
 name = "victory-launcher"
-version = "0.5.2"
+version = "0.5.3"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "VIctory Launcher for Linux: prepares and starts a VIctory fork's Windows program under Proton"

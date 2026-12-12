@@ -215,6 +215,7 @@
 #                          ask=end, ask=endother and ask=unverified render the questions before a session is
 #                          ended, before a runtime not started here is, and before a version without a checksum;
 #                          ask=pinned renders the one before a pinned ready-made version is fetched;
+#                          ask=dllget renders the one before DLSS and XeSS are fetched from their makers (launcher-dlss.ps1);
 #                          ask=restore, ask=program, ask=gone and ask=stall render the questions before a
 #                          backup of the saves is brought back, before a start with a program that changed
 #                          or is gone, and of the freeze watch; stall=3/2.4 writes the freeze watch's line
@@ -249,7 +250,7 @@ $script:gitQuiet = @('-c', 'credential.helper=', '-c', 'core.askPass=', '-c', 'c
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.9.2'
+$launcherVersion = '1.9.3'
 
 # The edition: a file launcher-edition.txt beside the scripts whose first word is `palmline` makes
 # this the Palmline Launcher, which goes with a Palmline package (build.ps1 -Edition palmline
@@ -6000,6 +6001,7 @@ if ($Poke) {
             elseif ($value -eq 'stall') { $null = Show-Ask (T 'askStallTitle') (T 'askStall' @(3, [int]$script:stallSpan, 2.4, "`n", [int]$config.stopGrace)) (T 'askGuardYes') (T 'askGuardNo') $ShotOut }
             # (ask=before: before a checkout is set back to the commit it was at before its last update.)
             elseif ($value -eq 'before') { $null = Show-Ask (T 'askBeforeTitle' @('Example')) (T 'askBefore' @('Example', '4f2a9c1', 'Fix the menu''s flicker', '9d03b7e', 'Faster shader cache', "`n")) (T 'askBeforeYes') (T 'askNo') $ShotOut }
+            elseif ($value -eq 'dllget') { $null = Show-Ask (T 'dllAskTitle') (Get-DllAskText @('dlss', 'xess')) (T 'dllAskYes') (T 'askNo') $ShotOut }
             elseif ($value -eq 'pinned') { $null = Show-Ask (T 'askReleaseTitle' @('Example')) (T 'askReleasePin' @('Example', 'example-win64.zip', 'v1.2.0', 'https://github.com/owner/example/releases/download/v1.2.0/example-win64.zip', "`n", (T 'askPinChecked' @('0123456789abcdef')))) (T 'askReleaseYes') (T 'askNo') $ShotOut }
             else { $null = Show-Ask (T 'askInstallTitle' @('Example')) (T 'askInstall' @('Example', 'https://github.com/owner/example.git', "`n")) (T 'askInstallYes') (T 'askNo') $ShotOut }
             exit 0

@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
-pub const LAUNCHER_VERSION: &str = "1.9.2";
+pub const LAUNCHER_VERSION: &str = "1.9.3";
 pub const SELF_REPO: &str = "DismalWraps/VIctory-Launcher";
 
 /// The parts of PLAY, each a tab of its own: playing itself first, then the settings by kind.
@@ -126,6 +126,8 @@ pub enum Ask {
     CleanSure,
     /// Before a cache is cleared.
     CacheClear(crate::caches::Clear),
+    /// Before DLSS or XeSS is fetched from its maker (the kinds, by their ids).
+    DllGet(Vec<&'static str>),
 }
 
 pub enum Msg {
@@ -155,6 +157,8 @@ pub enum Msg {
     /// nvngx_dlss.dll as found in the Steam libraries.
     /// The copies of nvngx_dlss.dll and of libxess.dll found in the Steam libraries.
     DlssFound(Vec<PathBuf>, Vec<PathBuf>),
+    /// DLSS or XeSS as fetched from its maker: each kind's id and what came of it.
+    DllGot(Vec<(&'static str, Result<(), String>)>),
     /// The mods of the package (its program's file; what was read).
     ModsList(String, crate::mods::Listing),
     /// The plan of an install, or why there is none (and whether the check was the launcher's own).
@@ -213,6 +217,8 @@ pub struct App {
     pub dlss_found: Option<Vec<PathBuf>>,
     pub xess_found: Option<Vec<PathBuf>>,
     pub dlss_busy: bool,
+    /// DLSS or XeSS being fetched from its maker (crate::dllget).
+    pub dll_busy: bool,
     /// What the game changed was looked at once the window had its cards.
     taken_at_open: bool,
     /// The package's save after the prologue, as looked for for the program in use (its file).
@@ -412,6 +418,7 @@ impl App {
             dlss_found: None,
             xess_found: None,
             dlss_busy: false,
+            dll_busy: false,
             taken_at_open: false,
             prologue_tpl: None,
             find: None,
@@ -797,6 +804,87 @@ impl App {
             let xess = found.pop().unwrap_or_default();
             let dlss = found.pop().unwrap_or_default();
             let _ = tx.send(Msg::DlssFound(dlss, xess));
+        });
+    }
+    /// The kinds "Download …" offers: DLSS where the card is (or may be) NVIDIA's and its
+    /// nvngx_dlss.dll or nvngx_dlssg.dll is missing; XeSS where libxess.dll is missing, or its
+    /// frame generation's files beside it.
+    pub fn dlls_wanted(&self) -> Vec<&'static crate::dllget::Kind> {
+        if !self.prog.as_ref().map(|p| p.palmline).unwrap_or(false) {
+            return Vec::new();
+        }
+        let h = self.host();
+        let mut out = Vec::new();
+        if (h.kind == "nvidia" || h.kind.is_empty()) && (h.dlss.is_none() || h.dlssg.is_none()) {
+            out.push(&crate::dllget::DLSS);
+        }
+        if h.xess.is_none() || !h.xess_fg {
+            out.push(&crate::dllget::XESS);
+        }
+        out
+    }
+    /// "Download …" pressed: what lies fetched already is taken; for the rest the question.
+    pub fn ask_dlls(&mut self) {
+        if self.dll_busy || self.dlss_busy || self.shot.is_some() {
+            return;
+        }
+        let mut left = Vec::new();
+        for k in self.dlls_wanted() {
+            let dir = crate::dllget::dir(&self.store.dir, k);
+            if crate::dllget::got(&dir, k) {
+                self.take_dlls(k, &dir);
+                self.say(&self.tf("dllHave", &[k.who, k.version, &dir.display().to_string()]));
+            } else {
+                left.push(k.id);
+            }
+        }
+        if !left.is_empty() {
+            self.ask = Some(Ask::DllGet(left));
+        }
+    }
+    /// A fetched kind's folder chosen, as a folder found would be.
+    fn take_dlls(&mut self, k: &crate::dllget::Kind, dir: &Path) {
+        let v = dir.display().to_string();
+        if k.id == "dlss" {
+            self.cfg.dlss_dll = v;
+        } else {
+            self.cfg.xess_dll = v;
+        }
+        self.save_cfg();
+    }
+    /// The question's text.
+    fn dll_ask_text(&self, ids: &[&'static str]) -> String {
+        let parts: Vec<String> = ids
+            .iter()
+            .filter_map(|id| crate::dllget::by_id(id))
+            .map(|k| self.tf("dllAskKind", &[k.who, k.version, &k.dlls(), &format!("{:.0}", k.size() as f64 / 1048576.0), k.page, k.licence, "\n"]))
+            .collect();
+        self.tf("dllAsk", &[&parts.join("\n\n"), &self.store.dir.display().to_string(), "\n"])
+    }
+    /// The kinds fetched, one after the other, beside the window.
+    pub fn fetch_dlls(&mut self, ids: Vec<&'static str>) {
+        let kinds: Vec<&'static crate::dllget::Kind> = ids.iter().filter_map(|id| crate::dllget::by_id(id)).collect();
+        if kinds.is_empty() || self.dll_busy {
+            return;
+        }
+        self.dll_busy = true;
+        let total: u64 = kinds.iter().map(|k| k.size()).sum();
+        self.progress = Some((0, total));
+        let names: Vec<&str> = kinds.iter().map(|k| k.who).collect();
+        self.say(&self.tf("dllFetching", &[&names.join(", ")]));
+        let (tx, store_dir) = (self.tx.clone(), self.store.dir.clone());
+        std::thread::spawn(move || {
+            let mut out = Vec::new();
+            let mut before = 0u64;
+            for k in kinds {
+                let t2 = tx.clone();
+                let r = crate::dllget::fetch(k, &crate::dllget::dir(&store_dir, k), &move |a| {
+                    let _ = t2.send(Msg::Progress(before + a, total));
+                });
+                before += k.size();
+                out.push((k.id, r));
+            }
+            let _ = tx.send(Msg::DllGot(out));
         });
     }
     /// The start settings as the file has them: the PALMLINE_ switches passed (no folders or
@@ -1908,6 +1996,21 @@ impl App {
                     }
                     self.dlss_found = Some(list);
                 }
+                Msg::DllGot(list) => {
+                    self.dll_busy = false;
+                    self.progress = None;
+                    for (id, r) in list {
+                        let Some(k) = crate::dllget::by_id(id) else { continue };
+                        match r {
+                            Ok(()) => {
+                                let dir = crate::dllget::dir(&self.store.dir, k);
+                                self.take_dlls(k, &dir);
+                                self.say(&self.tf("dllGot", &[k.who, k.version, &dir.display().to_string()]));
+                            }
+                            Err(e) => self.say(&self.tf("dllFailed", &[k.who, k.version, &e])),
+                        }
+                    }
+                }
                 Msg::ModsList(exe, l) => self.mods_loaded(exe, l),
                 Msg::ModsPlan(r, direct) => self.mods_planned(r, direct),
                 Msg::Lab(b, t) => self.lab_loaded(b, t),
@@ -2722,6 +2825,7 @@ impl App {
                 (self.t("cleanSureTitle"), self.tf("cleanSure", &[&plan.extra.len().to_string(), &crate::gamefolder::size_text(plan.bytes, self.lang == "de"), &plan.game.display().to_string()]), self.t("cleanSureYes"))
             }
             Ask::CacheClear(what) => self.cache_ask(what),
+            Ask::DllGet(ids) => (self.t("dllAskTitle"), self.dll_ask_text(ids), self.t("dllAskYes")),
         };
         // (A third button: the next copy found.)
         let next = match &self.ask {
@@ -2792,6 +2896,7 @@ impl App {
                     }
                 }
                 Some(Ask::CacheClear(what)) => self.clear_cache_asked(what),
+                Some(Ask::DllGet(ids)) => self.fetch_dlls(ids),
                 Some(Ask::RemoveFork(k)) => {
                     self.cfg.forks.remove(&k);
                     if self.fork_key == k {

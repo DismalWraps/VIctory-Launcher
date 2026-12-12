@@ -742,7 +742,23 @@ impl App {
             let from = if self.cfg.dlss_dll.is_empty() { self.cfg.xess_dll.clone() } else { self.cfg.dlss_dll.clone() };
             self.open_browser(Pick::DlssDir, &from);
         }
+        // (Fetched from the maker, after a question: only where something is missing.)
+        if self.dll_busy || !self.dlls_wanted().is_empty() {
+            let get = self.t(if self.dll_busy { "dllGetting" } else { "dllGet" });
+            let gw = self.look.quiet_width(ui, &get);
+            let r = self.look.quiet(ui, Rect::from_min_size(pos2(x + sw + 8.0 + pw + 8.0, y), vec2(gw, 29.0)), "dll-get", &get, !self.dll_busy && !self.dlss_busy);
+            if r.clicked() {
+                self.ask_dlls();
+            }
+            if !self.dll_busy {
+                r.on_hover_text(self.t("dllGetTip"));
+            }
+        }
         y += 36.0;
+        if self.dll_busy {
+            let pr = self.progress.map(|(a, b)| format!("{:.1} / {:.1} MB", a as f64 / 1048576.0, b as f64 / 1048576.0)).unwrap_or_default();
+            y += self.look.para(ui, x, y, w, &self.tf("dllProgress", &[&pr]), look::regular(11.0), c("#ffd166")) + 4.0;
+        }
         // (Two or more copies found: which one.)
         if let Some(list) = self.dlss_found.clone().filter(|l| l.len() >= 2) {
             let items: Vec<(String, bool)> = list.iter().map(|f| (ellipsis(&short(f), 70), f.display().to_string() == self.cfg.dlss_dll)).collect();

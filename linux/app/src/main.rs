@@ -14,6 +14,7 @@
 mod app;
 mod caches;
 mod controls;
+mod dllget;
 mod extras_ui;
 mod find;
 mod gamefolder;
