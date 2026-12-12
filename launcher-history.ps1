@@ -6,7 +6,9 @@
 # always held the median, the low end, the worst reading and the seconds to the first reading),
 # the settings it ran with and the code it ended with by itself (and, behind all of these, what
 # its last lines said of why, where they said something known: "Why a session ended", below;
-# and behind that its low figures without the warm-up and its peaks of memory);
+# and behind that its low figures without the warm-up and its peaks of memory; and behind those
+# what its summary says beyond them: its slow moments, its frames over 100 ms, the ERROR lines and
+# warnings of its log and its build: "A session's summary", below);
 # every step that ended (a download, a build, the preparation),
 # with its code where it failed (and, of a download or a build, what its last lines said of why,
 # where they said something known: launcher-forks.ps1); every check of the game's files;
@@ -70,12 +72,42 @@ foreach ($language in 'de', 'en') {
             causeCommit = 'Windows konnte der Laufzeit keinen Speicher mehr zusagen: Arbeitsspeicher und Auslagerungsdatei zusammen (Commit) waren aufgebraucht. Andere Programme schließen und Windows die Größe der Auslagerungsdatei verwalten lassen; das Profil „Series S“ braucht weniger Speicher.'
             causeMemory = 'Wahrscheinlich ist der Laufzeit der Speicher ausgegangen: der Grafikspeicher der Karte oder der Arbeitsspeicher. Andere Programme schließen, ein kleineres Profil wählen („Series S“ braucht am wenigsten) und „Raytracing“ ausschalten.'
             causeDevice = 'Wahrscheinlich hat der Grafiktreiber die Karte zurückgesetzt, oder sie hat nicht mehr geantwortet (device removed). Den Grafiktreiber aktualisieren, eine Übertaktung zurücknehmen und es mit „Sicherer Modus“ oder ohne „Raytracing“ versuchen. Auf Karten von NVIDIA: im Tab PC-CHECK den Shader-Heap auf 2048 MiB setzen.'
+            causeTdr = 'Windows hat die Grafikkarte zurückgesetzt, weil ein Bild länger gebraucht hat als das Zeitlimit des Treibers (TDR, ohne Einstellung 2 Sekunden). Mehr Zeit gibt „Zeitlimit auf 10 s anheben …“ in der Zusammenfassung dieser Sitzung oder im Tab PC-CHECK; das gilt nach einem Neustart von Windows. Sonst hilft, was bei „device removed“ hilft: Grafiktreiber aktualisieren, Übertaktung zurücknehmen, „Sicherer Modus“.'
+            causeDll = 'Windows konnte die Laufzeit nicht laden: Eine DLL fehlt, passt nicht oder ließ sich nicht starten. Meist fehlen Dateien neben dem Programm (den Fork im Tab FORKS neu installieren oder bauen) oder die Microsoft Visual C++ Runtime (x64); auch ein Schutzprogramm kann eine DLL entfernt haben.'
+            causeCpu = 'Der Prozessor kennt einen Befehl der Laufzeit nicht (0xC000001D). Meist fehlt ihm AVX2, das die Laufzeit voraussetzt; der Tab PC-CHECK zeigt, ob er es hat.'
+            causeNoDevice = 'Die Grafikkarte oder ihr Treiber konnte der Laufzeit kein Direct3D-12-Gerät geben, und sie hat ohne Karte zum Zeichnen aufgehört (Exit 78). Den Grafiktreiber aktualisieren; im Tab PC-CHECK nachsehen, welche Karte gewählt ist (auf Laptops die starke, nicht die eingebaute); und ob D3D12\D3D12Core.dll neben dem Programm die des Pakets ist. Was die Karte abgelehnt hat, steht in der Zeile der Laufzeit.'
+            causeGpuUnsupported = 'Der Grafikkarte fehlt etwas, das die Laufzeit braucht (Raytracing DXR 1.1, Mesh-Shader oder SV_Barycentrics). Das ist kein Absturz und keine verlorene Karte: ältere Karten wie GTX 10/16, RX 5000 oder viele eingebaute Grafikchips können es nicht. Ein neuer Treiber hilft nur, wo die Karte es kann; auf Laptops im Tab PC-CHECK die starke Karte wählen.'
+            causeUnknown = 'Die Laufzeit hat nicht gesagt, warum. „Logs packen“ im Tab VERLAUF sammelt, was das Projekt des Forks für eine Meldung braucht.'
             causeGameFile = 'Der Laufzeit fehlt eine Datei des Spiels, oder im gewählten Ordner liegt nicht das ganze Spiel. Im Tab SPIELEN nachsehen, ob oben die ausführbare Datei des eigenen Spiels gewählt ist; „Spieldateien prüfen“ zeigt, welche Dateien fehlen.'
             causeVersion = 'Die ausführbare Datei des Spiels ist nicht die, die diese Laufzeit erwartet: wahrscheinlich eine andere Version, nachträglich verändert (etwa durch einen FPS-Patch) oder beschädigt. „Spieldateien prüfen“ zeigt, ob sie verändert ist; dann die unveränderte Datei zurückkopieren.'
             causeAccess = 'Windows hat den Zugriff auf eine Datei oder einen Ordner verweigert, wahrscheinlich auf den Daten- oder Cache-Ordner der Laufzeit. Nachsehen, ob ein Schutzprogramm den Ordner sperrt (etwa der überwachte Ordnerzugriff von Windows) und ob der Ordner des Spielstands schreibgeschützt ist.'
             causeCache = 'Möglicherweise liegt es am Shader- oder Pipeline-Cache der Laufzeit: Sie hat gemeldet, dass sie ihn nicht lesen oder nicht schreiben konnte. „Alles vorbereiten“ im Tab SPIELEN baut ihn neu auf.'
             causeFile = 'Die Laufzeit hat eine Datei oder einen Ordner nicht gefunden. Wahrscheinlich fehlt eine Datei des Spiels, oder sein Ordner wurde verschoben: „Spieldateien prüfen“ zeigt, was fehlt.'
             causeCrash = 'Die Laufzeit ist abgestürzt: ein Fehler in ihrem eigenen Programm oder im Spiel. „Sicherer Modus“ einschalten oder eine andere Version des Forks versuchen; „Logs packen“ im Tab VERLAUF sammelt, was das Projekt des Forks für eine Meldung braucht.'
+            lsHead = 'LETZTE SITZUNG'; lsHeadOf = 'SITZUNG'; lsBuild = 'Build {0}'; lsBuildNone = 'Build nicht bekannt'
+            lsEnded = 'Beendet'; lsLength = 'Dauer'; lsPicture = 'Bild und Modus'; lsSave = 'Spielstand'; lsPictureNone = 'nicht festgehalten'
+            lsBreakdown = 'AUFSCHLÜSSELUNG'; lsReal = 'Echte FPS (Median von allem, was gespielt wurde)'; lsRealMean = 'Echte FPS (Mittelwert: diese Sitzung hat noch keinen Median festgehalten)'
+            lsSlow = 'Langsame Momente (9 von 10 Fenstern liegen darüber)'; lsSlowFew = 'zu wenige Fenster'
+            lsStutter = 'Bilder über 100 ms (Ruckler)'; lsLeast = 'mindestens {0:n0}'; lsUnsaid = 'nicht gemeldet'; lsNotKept = 'nicht festgehalten'
+            lsLeastTip = 'Diese Laufzeit nennt alle 5 Sekunden nur Perzentile ihrer Bildzeiten (Median, 95., 99., längstes Bild), keine Anzahl. Gezählt ist, was diese Werte sicher belegen; es können mehr gewesen sein.'
+            lsWindowTip = 'Ein Fenster ist eine Messung der Laufzeit, etwa alle 5 Sekunden. 9 von 10 dieser Messungen lagen über diesem Wert.'
+            lsBefore = '(vorher {0})'; lsFps = '{0:n1} fps'; lsCount = '{0:n0}'
+            lsRealNote = 'Echte FPS: die Bilder, die das Spiel zeichnet. Bildgenerierung zeigt mehr auf dem Bildschirm.'
+            lsFgOn = 'Bildgenerierung war an ({0}). Sie steckt in keiner dieser Zahlen.'
+            lsLog = 'PROTOKOLL'; lsErrors = 'ERROR-Zeilen im Protokoll'; lsWarnings = 'Warnungen'
+            lsCompare = 'VERGLICHEN MIT DER SITZUNG DAVOR ({0})'; lsNoBefore = 'Noch keine Sitzung davor mit {0}.'
+            lsBetter = 'Besser als die davor: {0} FPS'; lsWorse = 'Schlechter als die davor: {0} FPS'; lsSame = 'Gleich wie die davor: {0} FPS'
+            lsUnfair = 'Die Sitzung davor lief mit anderem Bild oder Modus: {0}. Der Vergleich ist daher nicht fair.'
+            lsOtherBuild = 'Die Sitzung davor lief mit einem anderen Build: {0}.'
+            lsOthers = 'ANDERE BUILDS'; lsOthersNone = 'Noch keine Sitzung mit einem anderen Fork oder Build.'
+            lsOthersNote = 'Je Fork die letzte Sitzung mit gleichem Bild und Modus, sonst seine letzte überhaupt; vom selben Fork je anderem Build.'
+            lsColBuild = 'Fork und Build'; lsColEnded = 'Beendet'; lsColFps = 'Echte FPS'; lsColDiff = 'Diese Sitzung'; lsColLike = 'Vergleich'
+            lsLike = 'gleiches Bild und gleicher Modus'; lsUnlike = 'nicht vergleichbar'; lsMean = '{0} (Mittelwert)'
+            lsClose = 'Schließen'; lsPlayNone = 'Noch keine Sitzung mit {0}.'; lsPlayOpen = 'Zusammenfassung …'
+            lsPlayLine = '{0}  ·  {1}  ·  Echte FPS {2}'
+            lsHistoryTip = 'Klicken: die Zusammenfassung dieser Sitzung.'
+            lsSigned = '{0:+0.0;−0.0;±0.0}'; lsOtherSettings = 'andere Einstellungen'
+            lsWhy = 'WIE SIE ENDETE'; lsCode = 'Fehler'; lsBy = 'Beendet'
         }
         en = @{
             hHistory = 'HISTORY'; hClear = 'Clear the history'
@@ -111,12 +143,42 @@ foreach ($language in 'de', 'en') {
             causeCommit = 'Windows could not promise the runtime any more memory: memory and page file together (commit) were used up. Close other programs and let Windows manage the size of the page file; the profile "Series S" needs less memory.'
             causeMemory = 'Probably the runtime ran out of memory: the graphics card''s or the computer''s. Close other programs, choose a smaller profile ("Series S" needs least) and turn off "Ray tracing".'
             causeDevice = 'Probably the graphics driver reset the card, or the card stopped answering (device removed). Update the graphics driver, take back any overclocking and try "Safe mode" or no "Ray tracing". On cards of NVIDIA: set the shader heap to 2048 MiB on the PC CHECK tab.'
+            causeTdr = 'Windows reset the graphics card because a frame took longer than the driver''s time limit (TDR, 2 seconds where it is not set). "Raise the time limit to 10 s …" in this session''s summary or on the PC CHECK tab gives more time; it applies after a restart of Windows. Otherwise what helps with "device removed" helps: update the graphics driver, take back overclocking, "Safe mode".'
+            causeDll = 'Windows could not load the runtime: a DLL is missing, does not fit or could not start. Mostly files beside the program are missing (install or build the fork again on the FORKS tab) or the Microsoft Visual C++ runtime (x64); a virus scanner may also have removed a DLL.'
+            causeCpu = 'The processor does not know an instruction of the runtime (0xC000001D). Mostly it lacks AVX2, which the runtime needs; the PC CHECK tab shows whether it has it.'
+            causeNoDevice = 'The graphics card or its driver could not give the runtime a Direct3D 12 device, and it stopped with nothing to draw with (exit 78). Update the graphics driver; on the PC CHECK tab, look which card is chosen (on a laptop the strong one, not the built-in one); and whether D3D12\D3D12Core.dll beside the program is the package''s. The runtime''s line says what the card refused.'
+            causeGpuUnsupported = 'The graphics card lacks something the runtime needs (ray tracing DXR 1.1, mesh shaders or SV_Barycentrics). This is no crash and no lost card: older cards such as GTX 10/16, RX 5000 or many built-in graphics chips cannot do it. A new driver helps only where the card can; on a laptop choose the strong card on the PC CHECK tab.'
+            causeUnknown = 'The runtime did not say why. "Pack the logs" on the HISTORY tab gathers what the fork''s project needs for a report.'
             causeGameFile = 'A file of the game is missing for the runtime, or the folder chosen does not hold the whole game. Look on the PLAY tab whether the executable of your own game is chosen at the top; "Verify game files" shows which files are missing.'
             causeVersion = 'The game''s executable is not the one this runtime expects: probably another version, changed afterwards (by an FPS patch, say) or damaged. "Verify game files" shows whether it is changed; then copy the unchanged file back.'
             causeAccess = 'Windows denied access to a file or a folder, probably the runtime''s data or cache folder. Look whether a virus scanner locks the folder (Windows'' controlled folder access, for one) and whether the save''s folder is read-only.'
             causeCache = 'Possibly it is the runtime''s shader or pipeline cache: it said that it could not read or could not write it. "Prepare everything" on the PLAY tab builds it anew.'
             causeFile = 'The runtime did not find a file or a folder. Probably a file of the game is missing, or its folder was moved: "Verify game files" shows what is missing.'
             causeCrash = 'The runtime crashed: a fault in its own program or in the game. Turn on "Safe mode" or try another version of the fork; "Pack the logs" on the HISTORY tab gathers what the fork''s project needs for a report.'
+            lsHead = 'LAST SESSION'; lsHeadOf = 'SESSION'; lsBuild = 'build {0}'; lsBuildNone = 'build not known'
+            lsEnded = 'Ended'; lsLength = 'Length'; lsPicture = 'Picture and mode'; lsSave = 'Save'; lsPictureNone = 'not written down'
+            lsBreakdown = 'BREAKDOWN'; lsReal = 'Real FPS (median of all that was played)'; lsRealMean = 'Real FPS (the mean: this session kept no median yet)'
+            lsSlow = 'Slow moments (9 windows of 10 are above)'; lsSlowFew = 'too few windows'
+            lsStutter = 'Frames over 100 ms (stutters)'; lsLeast = 'at least {0:n0}'; lsUnsaid = 'not reported'; lsNotKept = 'not written down'
+            lsLeastTip = 'Every 5 seconds this runtime names only percentiles of its frame times (median, 95th, 99th, longest frame), not a count. Counted is what those prove for certain; there may have been more.'
+            lsWindowTip = 'A window is one reading of the runtime, about every 5 seconds. 9 of 10 of these readings were above this figure.'
+            lsBefore = '(before {0})'; lsFps = '{0:n1} fps'; lsCount = '{0:n0}'
+            lsRealNote = 'Real FPS: the frames the game draws. Frame generation shows more on screen.'
+            lsFgOn = 'Frame generation was on ({0}). It is in none of these figures.'
+            lsLog = 'LOG'; lsErrors = 'ERROR lines in the log'; lsWarnings = 'Warnings'
+            lsCompare = 'COMPARED WITH THE SESSION BEFORE ({0})'; lsNoBefore = 'No session before with {0} yet.'
+            lsBetter = 'Better than the one before: {0} FPS'; lsWorse = 'Worse than the one before: {0} FPS'; lsSame = 'The same as the one before: {0} FPS'
+            lsUnfair = 'The session before ran with another picture or mode: {0}. So the comparison is not fair.'
+            lsOtherBuild = 'The session before ran another build: {0}.'
+            lsOthers = 'OTHER BUILDS'; lsOthersNone = 'No session with another fork or build yet.'
+            lsOthersNote = 'Of each fork the last session with the same picture and mode, else its last at all; of the same fork, one of each other build.'
+            lsColBuild = 'Fork and build'; lsColEnded = 'Ended'; lsColFps = 'Real FPS'; lsColDiff = 'This session'; lsColLike = 'Comparison'
+            lsLike = 'same picture and mode'; lsUnlike = 'not like for like'; lsMean = '{0} (mean)'
+            lsClose = 'Close'; lsPlayNone = 'No session with {0} yet.'; lsPlayOpen = 'Summary …'
+            lsPlayLine = '{0}  ·  {1}  ·  Real FPS {2}'
+            lsHistoryTip = 'Click: this session''s summary.'
+            lsSigned = '{0:+0.0;−0.0;±0.0}'; lsOtherSettings = 'other settings'
+            lsWhy = 'HOW IT ENDED'; lsCode = 'Error'; lsBy = 'Ended'
         }
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
@@ -164,6 +226,8 @@ function Show-PlayStats {
     } else { $ui.PlayTime.Text = '–'; $ui.PlayTimeNote.Text = T 'playTimeEmpty' @($fork) }
     if ($null -ne $f.fps) { $ui.PlayFps.Text = T 'playFps' @($f.fps); $ui.PlayFpsNote.Text = T $(if ($f.steady) { 'playFpsSteady' } elseif ($f.mixed) { 'playFpsMixed' } else { 'playFpsAll' }) @($script:warmSeconds) }
     else { $ui.PlayFps.Text = '–'; $ui.PlayFpsNote.Text = T 'playFpsNone' }
+    # (And under them the fork's last session in one line, with the way to its summary: below.)
+    Show-PlayLast $fork
 }
 
 # ---- Why a session ended ----
@@ -226,6 +290,18 @@ $script:causes = @(
     # crates/victory-hle/src/modules/xmem.rs (commit_limit_message, through log_crash: "VIctory:
     # Windows commit limit reached while committing <n> bytes of <what>: <Windows' text> (os error
     # 1455)."); Windows' code of a program ended for it (STATUS_COMMITMENT_LIMIT).
+    # Palmline's and larp's crates/palmline-gpu/src/host/device.rs: a card that lacks what the
+    # runtime needs (require_ray_queries, require_shader_caps, tracing::error!: "host device:
+    # unsupported GPU: it reports no DirectX ray tracing ...", "... it does not support <mesh
+    # shaders, SV_Barycentrics> ..."); and no device at all (stop_without_device: "host device: no
+    # usable D3D12 device (<the last card's refusal>), so the runtime stops here ...", or "host
+    # device: the D3D12 device was made, but <step> failed (<error>, HRESULT 0x...) ..."). Each
+    # ends the program with 78 (EXIT_UNSUPPORTED_GPU), for a game's start as for a preparation;
+    # the code alone is the second row's. `show`: the runtime's line is said under the cause
+    # (Complete-Session), as it names the refusal. Before the rows of memory and of a device
+    # removed, whose words the refusal in its brackets may hold.
+    @{ key = 'causeGpuUnsupported'; show = $true; pattern = 'host\s+device:\s+unsupported\s+GPU' }
+    @{ key = 'causeNoDevice'; show = $true; pattern = 'host\s+device:\s+(?:no\s+usable\s+D3D12\s+device|the\s+D3D12\s+device\s+was\s+made,\s+but)'; code = '^0000004E$' }
     @{ key = 'causeCommit'; pattern = 'Windows\s+commit\s+limit\s+reached|\(os error 1455\)'; code = '^C000012D$' }
     # E_OUTOFMEMORY as the windows crate writes an error of Direct3D's ("<Windows' text>
     # (0x8007000E)", in crates/victory-gpu wherever an error is put into a line, as in
@@ -233,6 +309,13 @@ $script:causes = @(
     # failed"; crates/victory-hle/src/modules/xmem.rs (tracing::warn!: "XMemAllocDefault: the host
     # heap is out of memory"); Windows' codes of a program ended for it (E_OUTOFMEMORY, STATUS_NO_MEMORY).
     @{ key = 'causeMemory'; pattern = '0x8007000E|E_OUTOFMEMORY|memory\s+allocation\s+of\s+\d+\s+bytes\s+failed|the\s+host\s+heap\s+is\s+out\s+of\s+memory'; code = '^(?:8007000E|C0000017)$' }
+    # A card Windows reset because a frame took longer than its timeout (TdrDelay): Palmline's
+    # crates/palmline-gpu/src/tdr.rs (note_removal, tracing::error!: "device removal with a short
+    # GPU timeout (TdrDelay): ..."), written when the device was found removed and TdrDelay is
+    # under 10 s; and Windows' own record of it, event 4101 of "Display" in the System log, which
+    # Complete-Session (launcher.ps1) puts among the last lines as "launcher: Windows reset the
+    # display driver". Before the general row of a device removed, which fits these too.
+    @{ key = 'causeTdr'; pattern = 'short\s+GPU\s+timeout\s+\(TdrDelay\)|launcher:\s+Windows\s+reset\s+the\s+display\s+driver' }
     # crates/victory-gpu/src/host.rs (fail: "host GPU device removed after a submission of <n>
     # lists ...; device removed: <Windows' text> (0x887A0006)", written by tracing::error! and,
     # through crates/victory-hle/src/modules/d3d12x.rs, as "VIctory: host GPU failure: ..."; and
@@ -276,6 +359,16 @@ $script:causes = @(
     # thread's number behind its name from Rust 1.91 on); crates/victory-loader/src/crash.rs
     # ("VIctory: panic on thread ...", "VIctory: unhandled exception 0xc0000005 at ...").
     @{ key = 'causeCrash'; pattern = 'thread\s+''[^'']*''(?:\s+\(\d+\))?\s+panicked\s+at|VIctory:\s+panic\s+on\s+thread|VIctory:\s+unhandled\s+exception' }
+    # Where no line said more, Windows' codes of a program it could not load (a DLL not found,
+    # 0xC0000135; of the wrong kind, 0xC000007B; that failed to start, 0xC0000142), of an
+    # instruction the processor does not have (0xC000001D), and of a crash: an access violation
+    # (0xC0000005), a stack overflow (0xC00000FD), a heap found broken (0xC0000374), a program
+    # that ended itself at once on a fault (0xC0000409, fail-fast) and a breakpoint (0x80000003).
+    # (Not 101, a Rust panic's code: cargo ends with it too, where a start script builds and the
+    # build fails.)
+    @{ key = 'causeDll'; code = '^(?:C0000135|C000007B|C0000142)$' }
+    @{ key = 'causeCpu'; code = '^C000001D$' }
+    @{ key = 'causeCrash'; code = '^(?:C0000005|C00000FD|C0000374|C0000409|80000003)$' }
 )
 # The cause of a session's end: the first row of the table that fits, or nothing. `$lines`: the
 # last lines it wrote; `$code`: what it ended with by itself ('' where it was ended here, or the
@@ -299,6 +392,34 @@ function Get-SessionCause($lines, $code, $stoppedBy, $played = $true, $gone = $f
         if ($row.gone) { if ($gone -and -not $played) { return $row }; continue }
         if ($row.code -and $hex -match $row.code) { return $row }
         if ($row.pattern -and $text -and [regex]::IsMatch($text, $row.pattern, [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant')) { return $row }
+    }
+}
+
+# The last of `$lines` that fits `$pattern`, without the time, level and place a log line of
+# Palmline's kind begins with, and no longer than 600 signs; '' where none fits.
+function Get-CauseLine($lines, $pattern) {
+    $found = ''
+    foreach ($line in @($lines)) {
+        $plain = "$line" -replace '^\s*\d{4}-\d\d-\d\dT[\d:.]+Z?\s+[A-Z]+\s+[\w:]+:\s+', ''
+        if ($pattern -and [regex]::IsMatch($plain, $pattern, [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant')) { $found = Get-Short $plain.Trim() 600 }
+    }
+    $found
+}
+
+# Why a preparation step of the runtime (shaders, warm) ended with `$code`, where it is a card to
+# run on that it did not find: the rows of the table above that `show` their line, tried on the
+# lines of that kind it said (Read-StepLines), else the row of the code alone (78). `row` and its
+# `line`; nothing where neither fits.
+function Get-PrepCause($s, $code) {
+    $lines = @($s.gpuLines | Where-Object { $_ })
+    foreach ($row in @($script:causes | Where-Object { $_.show })) {
+        $line = Get-CauseLine $lines $row.pattern
+        if ($line) { return @{ row = $row; line = $line } }
+    }
+    $n = 0L
+    if ([long]::TryParse("$code", [ref]$n) -and $n -ne 0) {
+        $hex = ($n -band 4294967295L).ToString('X8')
+        foreach ($row in @($script:causes | Where-Object { $_.show -and $_.code })) { if ($hex -match $row.code) { return @{ row = $row; line = '' } } }
     }
 }
 
@@ -369,7 +490,9 @@ function Get-HistoryText($h) {
     # (Only a key of the table of causes is said: a file written by hand, or by a launcher that
     # knows more causes, may hold anything in that place.)
     $cause = if ($why -and @($script:causes | Where-Object { $_.key -ceq $why }).Count) { T $why }
-        elseif ($fault -and @($script:faults | Where-Object { $_.key -ceq $fault }).Count) { T $fault } else { '' }
+        elseif ($fault -and @($script:faults | Where-Object { $_.key -ceq $fault }).Count) { T $fault }
+        # (A preparation that found no card to run on keeps the key of that cause: Get-PrepCause.)
+        elseif ($fault -and @($script:causes | Where-Object { $_.show -and $_.key -ceq $fault }).Count) { T $fault } else { '' }
     @{ text = $text; more = $more; figures = $figures; steady = $two.steady; peaks = $two.peaks; cause = $cause }
 }
 function Show-History {
@@ -406,6 +529,13 @@ function Show-History {
         if ($said.cause) { $why = New-Text $said.cause 11.5 0.95 '#ffd166' -Wrap; $why.Margin = New-Edge 0 3 0 0; [void]$text.Children.Add($why) }
         Add-Cell $g 0 $time; Add-Cell $g 1 $dot; Add-Cell $g 2 $text
         $row.Child = $g
+        # (A session's row opens its summary when clicked: Show-SessionSummary, below.)
+        if ($h.key -eq 'hSession') {
+            $row.Cursor = [Windows.Input.Cursors]::Hand; $row.Tag = $h; $row.ToolTip = T 'lsHistoryTip'
+            $row.Add_MouseEnter({ param($from, $e) $from.BorderBrush = Get-Brush '#fd8ab4' })
+            $row.Add_MouseLeave({ param($from, $e) $from.BorderBrush = Get-Brush '#3a2a44' })
+            $row.Add_MouseLeftButtonUp({ param($from, $e) Show-SessionSummary $from.Tag })
+        }
         [void]$panel.Children.Add($row)
     }
 }
@@ -422,6 +552,388 @@ $ui.HClear.Add_Click({
     # (The time played of the title is read from these entries: launcher.ps1, Get-TitlePlayed.)
     Show-Game
 })
+
+# ---- A session's summary ("Last session") ----
+# A card over the window, as a question is (Show-Ask), of one session of the history: opened by
+# the first tab's line of the fork's last session (Show-PlayLast) and by a click on a session's
+# row on the History tab. It says, of what that session's entry keeps:
+#   the fork and its build, when it ended, its length, its picture and mode and its save;
+#   Real FPS        the median of all its readings (the ninth value); an entry that kept no median
+#                   says its mean (the third), marked so;
+#   slow moments    the reading 9 of 10 readings are above (the twenty-second value, Get-SlowReading);
+#   frames over 100 ms   as the runtime counted them (the twenty-third, with how in the twenty-fourth:
+#                   Read-SessionLine);
+#   ERROR lines and warnings in its log (the twenty-fifth and twenty-sixth);
+#   behind each, the same figure of the session before with the same fork ("before");
+#   a comparison of the two Real FPS, with a note where the one before ran with other settings
+#   (Get-RunKey: what a fork's frame rates are kept by) or another build;
+#   and a table of the other builds played: of each other fork its last session with the same
+#   picture and mode (Get-PictureKey: the settings that change what is drawn, without the fork's
+#   own switches, which another fork does not have), else its last at all, marked as not like for
+#   like; of the same fork one row for each other build it was played with.
+# The readings are what the runtime says of its frame rate: the frames the title draws. Frame
+# generation adds frames on the screen that are in none of them (Palmline counts a frame at the
+# title's own present, palmline-gpu host\present.rs, also where its frame generation presents
+# more). Nothing of that is counted in here, and nothing here is guessed: where the runtime said
+# nothing of a figure, or the entry is from before it was kept, that is said.
+# (No row for the open world against cutscenes and interiors: no runtime of these families says in
+# its lines which of them is on screen, and the number of draws a frame does not tell them apart.)
+
+# A line of a running session that the summary counts (Step-Session, launcher.ps1, gives every line
+# that is no frame rate, without its colours). `$x.lines` holds the counts:
+#   errors, warnings   lines of the runtime's own log with that level (tracing's form: the time,
+#                      then ERROR or WARN); a start script's lines are not counted;
+#   exact              frames over 100 ms as the runtime counted them: "frame times: <n> frames, ...;
+#                      <n> over 50 ms, <n> over 100 ms" (VIctory-NVIDIA's line, in foxhound,
+#                      Darner and their forks; "frame times over the last 5 s: ..." in Whiplash);
+#   least              what Palmline's and larp's line proves of them where a runtime counts none:
+#                      "times between presents over <n> frames: shortest <ms> ms, median <ms>, 95th
+#                      percentile <ms>, 99th <ms>, longest <ms>; ..." (palmline-gpu host\meter.rs,
+#                      intervals_line; every 5 s). A percentile there is the time at the place
+#                      round((n - 1) * share) of the sorted times, so where it is over 100 ms, so are
+#                      all from that place on: n minus that place. Where only the longest is, one;
+#   build              the build a runtime names of itself (Palmline: "Palmline: palmline build
+#                      <name>" with build="<name>"; "dev", a build of no release, says nothing).
+function Read-SessionLine($x, $plain) {
+    $l = $x.lines
+    if ($null -eq $l) { return }
+    if ($plain -match '^\s*\d{4}-\d\d-\d\dT[0-9:.]+Z?\s+(ERROR|WARN)\b') { if ($matches[1] -eq 'ERROR') { $l.errors++ } else { $l.warnings++ }; return }
+    if ($plain -match 'frame times\b[^;]*;\s*\d+ over 50 ms, (\d+) over 100 ms') { $l.exact += [int]$matches[1]; $l.counted = $true; return }
+    if ($plain -match 'times between presents over (\d+) frames: shortest [0-9.]+ ms, median ([0-9.]+), 95th percentile ([0-9.]+), 99th ([0-9.]+), longest ([0-9.]+)') {
+        $m = $matches; $n = [int]$m[1]
+        $median = [double]::Parse($m[2], $inv); $p95 = [double]::Parse($m[3], $inv); $p99 = [double]::Parse($m[4], $inv); $longest = [double]::Parse($m[5], $inv)
+        $place = { param($share) [int][math]::Round(($n - 1) * $share, [MidpointRounding]::AwayFromZero) }
+        $l.least += $(if ($n -lt 1) { 0 } elseif ($median -gt 100) { $n - (& $place 0.5) } elseif ($p95 -gt 100) { $n - (& $place 0.95) } elseif ($p99 -gt 100) { $n - (& $place 0.99) } elseif ($longest -gt 100) { 1 } else { 0 })
+        $l.bounded = $true; return
+    }
+    if (-not $l.build -and $plain -match '\bbuild="([^"\s]{1,40})"' -and $matches[1] -ne 'dev') { $l.build = $matches[1] }
+}
+# The reading 9 of 10 of a session's readings are above (or as high as), to one decimal: of the
+# sorted readings the one at the tenth of the way. $null where there are fewer than ten (some fifty
+# seconds of a runtime that says a frame rate every five).
+function Get-SlowReading($readings) {
+    if ($null -eq $readings) { return $null }
+    $sorted = if ($readings -is [Collections.Generic.List[double]]) { $readings.ToArray() } else { [double[]]@($readings) }
+    if ($sorted.Count -lt 10) { return $null }
+    [array]::Sort($sorted)
+    [math]::Round($sorted[[int][math]::Floor(($sorted.Count - 1) * 0.1)], 1)
+}
+# The build a session ran: the fork's ready-made version or the commit it was built from (as the
+# launcher wrote it down when it installed or built it), and the build the runtime named of itself.
+function Get-BuildName($fork, $said) {
+    $own = if ($fork -and "$($fork.release)") { "$($fork.release)" } elseif ($fork -and "$($fork.commit)") { "$($fork.commit)" } else { '' }
+    (@(@($own, "$said") | Where-Object { $_ } | Select-Object -Unique)) -join ' · '
+}
+# What a session's entry keeps behind its twenty-one values (launcher.ps1, Complete-Session), six
+# more, the twenty-second to the twenty-seventh: the slow moments (Get-SlowReading), the frames over
+# 100 ms and how they were counted ('count' or 'least'; both '' where the runtime said nothing of
+# its frame times), the ERROR lines and the warnings, and the build. A place is '' where there is
+# no figure for it.
+function Get-SessionLast($x) {
+    $l = $x.lines
+    $slow = Get-SlowReading $x.readings
+    $over = ''; $how = ''
+    if ($l) { if ($l.counted) { $over = [int]$l.exact; $how = 'count' } elseif ($l.bounded) { $over = [int]$l.least; $how = 'least' } }
+    @($(if ($null -ne $slow) { $slow } else { '' }), $over, $how, $(if ($l) { [int]$l.errors } else { '' }), $(if ($l) { [int]$l.warnings } else { '' }), (Get-BuildName $x.fork $(if ($l) { $l.build })))
+}
+# The settings that change what is drawn and how fast, as one text: two sessions with the same are
+# like for like, whichever fork ran them (the fork's own switches are not in it: Get-RunKey has them).
+function Get-PictureKey($set) {
+    if (-not $set) { return '' }
+    $s = ConvertTo-Table $set
+    $lit = if ($s.rayTracing) { 'rt' } else { "$($s.ambient)/$($s.ambientAir)" }
+    @("$($s.profile)", "$($s.output)", "$($s.renderScale)", "$($s.upscaler)", "$($s.frameInterval)", "$($s.windowMax)", $lit, [bool]$s.safe, "$($s.hostUpscaler):$($s.dlss)", "$($s.frameGen)", "$($s.frameGenerator)", "$($s.dlssPreset)", "$($s.reflex)", [bool]$s.lossless, "$($s.adapter)") -join '|'
+}
+# A session's entry read for the summary: each figure $null where the entry has none, or where a
+# file written by hand holds something else there. `kept`: the entry is from a launcher that keeps
+# the six values of the summary (an older one has none of them: "not written down").
+function Get-SessionFacts($h) {
+    $v = @($h.values)
+    $num = { param($i, $most) if ($v.Count -gt $i) { $one = 0.0; if ("$($v[$i])" -and [double]::TryParse("$($v[$i])", [Globalization.NumberStyles]::Float, $inv, [ref]$one) -and $one -ge 0 -and $one -le $most) { $one } } }
+    $set = if ($h.set) { ConvertTo-Table $h.set } else { $null }
+    $f = @{ entry = $h; fork = "$($v[0])"; at = $(try { [datetime]::ParseExact("$($h.at)", 'yyyy-MM-dd HH:mm:ss', $inv) } catch { $null })
+        seconds = (& $num 1 1e9); mean = (& $num 2 10000); readings = (& $num 3 1e9); median = (& $num 8 10000); slow = (& $num 21 10000)
+        over = (& $num 22 1e9); how = ''; errors = (& $num 24 1e9); warnings = (& $num 25 1e9); build = ''; set = $set; save = "$($v[4])"; kept = ($v.Count -ge 27) }
+    if ($v.Count -gt 23 -and "$($v[23])" -cin 'count', 'least') { $f.how = "$($v[23])" } else { $f.over = $null }
+    if ($v.Count -gt 26) { $f.build = Get-Short "$($v[26])".Trim() 60 }
+    # (How it ended: the code it ended with by itself, by what it was ended here, and the key of its
+    # cause where it is one of the table's.)
+    $f.code = "$($v[5])".Trim(); $f.by = "$($v[6])"
+    $f.cause = if ($v.Count -gt 12 -and "$($v[12])" -and @($script:causes | Where-Object { $_.key -ceq "$($v[12])" }).Count) { "$($v[12])" } else { '' }
+    $f.real = if ($null -ne $f.median) { $f.median } else { $f.mean }
+    $f.realMean = ($null -eq $f.median -and $null -ne $f.mean)
+    $f.run = if ($set) { Get-RunKey $set } else { '' }
+    $f.picture = Get-PictureKey $set
+    $f
+}
+# Where an entry stands in the history (-1: not there).
+function Get-HistoryIndex($h) {
+    for ($i = $script:history.Count - 1; $i -ge 0; $i--) { if ([object]::ReferenceEquals($script:history[$i], $h)) { return $i } }
+    -1
+}
+# The session before `$h` with the same fork, or $null.
+function Get-SessionBefore($h) {
+    $fork = "$(@($h.values)[0])"
+    for ($k = (Get-HistoryIndex $h) - 1; $k -ge 0; $k--) { $o = $script:history[$k]; if ($o.key -eq 'hSession' -and "$(@($o.values)[0])" -eq $fork) { return $o } }
+    $null
+}
+# The newest session of the fork `$fork` ($null: none); with no fork named, the newest of all.
+function Get-LastSession($fork) {
+    for ($k = $script:history.Count - 1; $k -ge 0; $k--) { $o = $script:history[$k]; if ($o.key -eq 'hSession' -and (-not "$fork" -or "$(@($o.values)[0])" -eq "$fork")) { return $o } }
+    $null
+}
+# The rows of the table of other builds, of the session `$this` (Get-SessionFacts): see above.
+# Each is the facts of one session, with `like` (the same picture and mode). Those like for like
+# first, each part newest first.
+function Get-OtherBuilds($this) {
+    $groups = [ordered]@{}
+    for ($k = $script:history.Count - 1; $k -ge 0; $k--) {
+        $o = $script:history[$k]
+        if ($o.key -ne 'hSession' -or [object]::ReferenceEquals($o, $this.entry)) { continue }
+        $f = Get-SessionFacts $o
+        if ($null -eq $f.real) { continue }
+        $group = if ($f.fork -ne $this.fork) { "f:$($f.fork)" } elseif ($f.build -and $f.build -ne $this.build) { "b:$($f.build)" } else { '' }
+        if (-not $group) { continue }
+        $f.like = [bool]($this.picture -and $f.picture -eq $this.picture)
+        $was = $groups[$group]
+        if (-not $was) { $groups[$group] = $f } elseif ($f.like -and -not $was.like) { $groups[$group] = $f }
+    }
+    @(@($groups.Values | Where-Object { $_.like }) + @($groups.Values | Where-Object { -not $_.like }))
+}
+# A figure as the summary says it: fps, a count, a difference with its sign.
+function Format-Fps($value) { if ($null -eq $value) { '–' } else { T 'lsFps' @([double]$value) } }
+function Format-Signed($value) { T 'lsSigned' @([math]::Round([double]$value, 1)) }
+# When a session ended, as the language writes a day and a time.
+function Format-Ended($when, [switch]$Short) {
+    if (-not $when) { return '–' }
+    $culture = [Globalization.CultureInfo]::GetCultureInfo($(if ($config.language -eq 'de') { 'de-DE' } else { 'en-US' }))
+    $form = if ($Short) { if ($config.language -eq 'de') { 'ddd d. MMM, HH:mm' } else { 'ddd, MMM d, HH:mm' } } elseif ($config.language -eq 'de') { 'dddd, d. MMMM yyyy, HH:mm' } else { 'dddd, MMMM d, yyyy, HH:mm' }
+    $when.ToString($form, $culture)
+}
+# What differs in the picture and mode of `$before` from `$this`: the parts of its summary that
+# this one's has not (Get-SummaryOf), or "other settings" where the difference is in none of them.
+function Get-SetDifference($this, $before) {
+    $mine = @(if ($this.set) { (Get-SummaryOf $this.set) -split '\s+·\s+' })
+    $theirs = @(if ($before.set) { (Get-SummaryOf $before.set) -split '\s+·\s+' })
+    $other = @($theirs | Where-Object { $_ -and $mine -notcontains $_ })
+    if ($other.Count) { $other -join ' · ' } else { T 'lsOtherSettings' }
+}
+# The first tab's line of the fork's last session, under the time played and the frame rate: when
+# it ended, its length and its Real FPS, and under it how it stands against the session before.
+function Show-PlayLast($fork) {
+    if (-not $ui.PlayLastBox) { return }
+    $ui.HPlayLast.Text = T 'lsHead'; $ui.PlayLastOpen.Content = T 'lsPlayOpen'
+    $h = Get-LastSession $fork
+    $ui.PlayLastOpen.Tag = $h; $ui.PlayLastOpen.IsEnabled = [bool]$h
+    if (-not $h) { $ui.PlayLast.Text = '–'; $ui.PlayLastNote.Text = T 'lsPlayNone' @($fork); $ui.PlayLastNote.Foreground = Get-Brush '#f5eef7'; return }
+    $f = Get-SessionFacts $h
+    $real = if ($f.realMean) { T 'lsMean' @((Format-Fps $f.real)) } else { Format-Fps $f.real }
+    $ui.PlayLast.Text = T 'lsPlayLine' @((Format-Ended $f.at -Short), $(if ($null -ne $f.seconds) { Format-Time $f.seconds } else { '–' }), $real)
+    $note = ''; $colour = '#f5eef7'
+    $was = Get-SessionBefore $h
+    if ($was) {
+        $b = Get-SessionFacts $was
+        if ($null -ne $f.real -and $null -ne $b.real) {
+            $d = [math]::Round($f.real - $b.real, 1)
+            $note = T $(if ($d -ge 0.05) { 'lsBetter' } elseif ($d -le -0.05) { 'lsWorse' } else { 'lsSame' }) @((Format-Signed $d))
+            $colour = if ($d -ge 0.05) { '#7ef0b0' } elseif ($d -le -0.05) { '#ff9466' } else { '#f5eef7' }
+            if ($f.run -ne $b.run) { $note += '  ·  ' + (T 'lsUnlike'); $colour = '#ffd166' }
+        }
+    } else { $note = T 'lsNoBefore' @($f.fork) }
+    $ui.PlayLastNote.Text = $note; $ui.PlayLastNote.Foreground = Get-Brush $colour
+}
+# The summary's card of the session `$h`. With `$shot`, rendered to that file and not shown (for
+# whoever changes its look: -Poke summary=last).
+function Show-SessionSummary($h, $shot = '') {
+    if (-not $h) { return }
+    $f = Get-SessionFacts $h
+    $was = Get-SessionBefore $h
+    $b = if ($was) { Get-SessionFacts $was }
+    [xml]$form = @'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="VIctory" SizeToContent="WidthAndHeight" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="#f5eef7" UseLayoutRounding="True">
+  <Border x:Name="Card" Margin="30" CornerRadius="16" Background="#fb1b1224" BorderBrush="#99e2cce8" BorderThickness="1" Padding="26,22,26,20" Width="780">
+    <Border.Effect><DropShadowEffect Color="#fd8ab4" BlurRadius="36" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
+    <StackPanel>
+      <Grid Margin="0,0,0,14">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <Border Width="42" Height="42" CornerRadius="21" VerticalAlignment="Top" Margin="0,2,16,0">
+          <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#fd8ab4" Offset="0"/><GradientStop Color="#ffb38a" Offset="1"/></LinearGradientBrush></Border.Background>
+          <Path Data="M2,15 V10 M7.5,15 V3 M13,15 V7" Stroke="#ffffff" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <StackPanel Grid.Column="1">
+          <TextBlock x:Name="Kicker" FontFamily="Bahnschrift" FontStretch="SemiCondensed" FontSize="13" FontWeight="SemiBold" Foreground="#fd8ab4" Margin="0,0,0,2"/>
+          <TextBlock x:Name="Head" FontSize="21" FontWeight="Bold" Foreground="#ffffff" TextWrapping="Wrap"/>
+          <TextBlock x:Name="Build" FontSize="12" Opacity="0.7" TextWrapping="Wrap" Margin="0,2,0,0"/>
+        </StackPanel>
+      </Grid>
+      <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+        <StackPanel x:Name="Body"/>
+      </ScrollViewer>
+      <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0"/>
+    </StackPanel>
+  </Border>
+</Window>
+'@
+    $box = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $form))
+    $box.Title = $script:appName
+    # (The window's own scroll bar, in its colours.)
+    try { $bar = $window.TryFindResource([Windows.Controls.Primitives.ScrollBar]); if ($bar) { $box.Resources.Add([Windows.Controls.Primitives.ScrollBar], $bar) } } catch { }
+    $card = $box.FindName('Card'); $body = $box.FindName('Body')
+    $box.FindName('Kicker').Text = T $(if ([object]::ReferenceEquals($h, (Get-LastSession ''))) { 'lsHead' } else { 'lsHeadOf' })
+    $box.FindName('Head').Text = $f.fork
+    $box.FindName('Build').Text = if ($f.build) { T 'lsBuild' @($f.build) } else { T 'lsBuildNone' }
+    $headStyle = $window.FindResource('Head')
+    $section = { param($text) $t = New-Object Windows.Controls.TextBlock; $t.Style = $headStyle; $t.Text = "$text"; $t.Margin = New-Edge 0 16 0 6; [void]$body.Children.Add($t) }
+    $panel = { $p = New-Object Windows.Controls.Border; $p.CornerRadius = 12; $p.Background = Get-Brush '#cc281a35'; $p.BorderBrush = Get-Brush '#3d2c48'; $p.BorderThickness = 1; $p.Padding = New-Edge 16 8 16 8; $s = New-Object Windows.Controls.StackPanel; $p.Child = $s; [void]$body.Children.Add($p); $s }
+    $quiet = @((T 'lsNotKept'), (T 'lsUnsaid'), (T 'lsSlowFew'), '–')
+    # (A row: what it is, its figure, and that of the session before.)
+    $row = { param($into, $label, $value, $before, $colour, $tip, [double]$size = 15)
+        $g = New-Object Windows.Controls.Grid; $g.Margin = New-Edge 0 4 0 4
+        foreach ($w in 0, 150, 150) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = if ($w) { New-Object Windows.GridLength $w } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $g.ColumnDefinitions.Add($c) }
+        $l = New-Text $label 12.5 0.88 $null -Wrap; $l.Margin = New-Edge 0 0 12 0
+        # (Where there is no figure, what is said instead stands quieter than a figure would.)
+        $n = if ("$value" -cin $quiet) { New-Text $value 12 0.6 } else { New-Text $value $size 1 $(if ($colour) { $colour } else { '#ffffff' }) -Bold }
+        $n.HorizontalAlignment = 'Right'; if ("$value" -cnotin $quiet) { $n.FontWeight = [Windows.FontWeights]::Bold }
+        $o = New-Text "$before" 12 0.6; $o.Margin = New-Edge 14 0 0 0
+        if ($tip) { $n.ToolTip = New-Tip $tip; $l.ToolTip = New-Tip $tip }
+        Add-Cell $g 0 $l; Add-Cell $g 1 $n; Add-Cell $g 2 $o
+        [void]$into.Children.Add($g) }
+    $fact = { param($label, $value)
+        $g = New-Object Windows.Controls.Grid; $g.Margin = New-Edge 0 2 0 2
+        foreach ($w in 150, 0) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = if ($w) { New-Object Windows.GridLength $w } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $g.ColumnDefinitions.Add($c) }
+        $l = New-Text $label 12.5 0.65; $l.VerticalAlignment = 'Top'; $v = New-Text $value 12.5 0.95 $null -Wrap
+        Add-Cell $g 0 $l; Add-Cell $g 1 $v; [void]$body.Children.Add($g) }
+    $before = { param($value) if ("$value" -and "$value" -ne '–') { T 'lsBefore' @("$value") } else { '' } }
+    # The facts of the session.
+    & $fact (T 'lsEnded') (Format-Ended $f.at)
+    & $fact (T 'lsLength') $(if ($null -ne $f.seconds) { Format-Time $f.seconds } else { '–' })
+    & $fact (T 'lsPicture') $(if ($f.set) { try { Get-SummaryOf $f.set } catch { T 'lsPictureNone' } } else { T 'lsPictureNone' })
+    if ($f.save) { & $fact (T 'lsSave') $f.save }
+    # How it ended, where it did not end well: the code in Windows' words (Get-Exit), or the guard
+    # that ended it, and in plain words why (its cause, else that the runtime did not say). After a
+    # reset of the card by its timeout, the way to give it more time (launcher-pc.ps1, Set-Tdr):
+    # the card is closed first, then the question is asked.
+    $failed = $f.code -and $f.code -ne '0'
+    if ($failed -or $f.by -in 'guard', 'stall' -or $f.cause) {
+        & $section (T 'lsWhy')
+        $p = & $panel
+        $top = if ($failed) { "$(T 'lsCode'): $((Get-Exit $f.code).text)" } elseif ($f.by -eq 'guard') { "$(T 'lsBy'): $(T 'hWithGuard')" } elseif ($f.by -eq 'stall') { "$(T 'lsBy'): $(T 'hWithStall')" } else { '' }
+        if ($top) { $t = New-Text $top 13 1 '#ff9466' -Bold -Wrap; $t.Margin = New-Edge 0 4 0 4; [void]$p.Children.Add($t) }
+        $why = if ($f.cause) { T $f.cause } elseif ($failed) { T 'causeUnknown' } else { '' }
+        if ($why) { $t = New-Text $why 12.5 0.92 $null -Wrap; $t.Margin = New-Edge 0 2 0 6; [void]$p.Children.Add($t) }
+        if ($f.cause -eq 'causeTdr' -and (Get-Command Get-TdrRoom -ErrorAction SilentlyContinue)) {
+            $room = Get-TdrRoom
+            if ($room.low) {
+                $raise = New-Object Windows.Controls.Button
+                $raise.Style = $window.FindResource('Quiet'); $raise.Content = T 'tdrButton' @($script:tdrRoomy); $raise.HorizontalAlignment = 'Left'; $raise.Margin = New-Edge 0 2 0 6
+                $raise.ToolTip = New-Tip (T 'tdrNote' @((Get-TdrText $room)))
+                $raise.Add_Click({ param($from, $e) $script:afterSummary = 'tdr'; [Windows.Window]::GetWindow($from).DialogResult = $false })
+                [void]$p.Children.Add($raise)
+            } else { $t = New-Text (T 'tdrRoomy' @((Get-TdrText $room))) 12 0.8 '#7ef0b0' -Wrap; $t.Margin = New-Edge 0 2 0 6; [void]$p.Children.Add($t) }
+        }
+    }
+    # The breakdown: the frame rates, and what the runtime said of its frame times.
+    & $section (T 'lsBreakdown')
+    $p = & $panel
+    $slowSaid = { param($x) if ($null -ne $x.slow) { Format-Fps $x.slow } elseif ($x.kept) { T 'lsSlowFew' } else { T 'lsNotKept' } }
+    $overSaid = { param($x) if ($null -ne $x.over) { if ($x.how -eq 'least') { T 'lsLeast' @([int]$x.over) } else { T 'lsCount' @([int]$x.over) } } elseif ($x.kept) { T 'lsUnsaid' } else { T 'lsNotKept' } }
+    $real = if ($f.realMean) { T 'lsMean' @((Format-Fps $f.real)) } else { Format-Fps $f.real }
+    & $row $p (T $(if ($f.realMean) { 'lsRealMean' } else { 'lsReal' })) $real (& $before $(if ($b) { Format-Fps $b.real })) '#ffffff' $null 20
+    & $row $p (T 'lsSlow') (& $slowSaid $f) (& $before $(if ($b -and $null -ne $b.slow) { Format-Fps $b.slow })) $null (T 'lsWindowTip')
+    & $row $p (T 'lsStutter') (& $overSaid $f) (& $before $(if ($b -and $null -ne $b.over) { & $overSaid $b })) $(if ($null -ne $f.over -and $f.over -gt 0) { '#ffb27a' }) $(if ($f.how -eq 'least') { T 'lsLeastTip' })
+    $note = New-Text (T 'lsRealNote') 11.5 0.7 $null -Wrap; $note.Margin = New-Edge 2 8 0 0; $note.FontStyle = [Windows.FontStyles]::Italic; [void]$body.Children.Add($note)
+    # (Frames made on the way to the screen, by the runtime's frame generation or by Lossless Scaling: said, and in no figure.)
+    $made = @(if ($f.set) { if ("$($f.set.frameGen)" -in '2', '3', '4') { T 'sumFg' @("$($f.set.frameGen)") }; if ($f.set.lossless -eq $true) { 'Lossless Scaling' } })
+    if ($made.Count) { $fg = New-Text (T 'lsFgOn' @(($made -join ', '))) 11.5 0.85 '#8aecff' -Wrap; $fg.Margin = New-Edge 2 4 0 0; [void]$body.Children.Add($fg) }
+    # The log: its ERROR lines and its warnings.
+    & $section (T 'lsLog')
+    $p = & $panel
+    $countSaid = { param($x, $value) if ($null -ne $value) { T 'lsCount' @([int]$value) } elseif ($x.kept) { T 'lsUnsaid' } else { T 'lsNotKept' } }
+    & $row $p (T 'lsErrors') (& $countSaid $f $f.errors) (& $before $(if ($b -and $null -ne $b.errors) { T 'lsCount' @([int]$b.errors) })) $(if ($f.errors -gt 0) { '#ff9466' })
+    & $row $p (T 'lsWarnings') (& $countSaid $f $f.warnings) (& $before $(if ($b -and $null -ne $b.warnings) { T 'lsCount' @([int]$b.warnings) })) $(if ($f.warnings -gt 0) { '#ffd166' })
+    # Against the session before with the same fork.
+    if ($b) {
+        & $section (T 'lsCompare' @((Format-Ended $b.at -Short)))
+        $p = & $panel
+        if ($null -ne $f.real -and $null -ne $b.real) {
+            $d = [math]::Round($f.real - $b.real, 1)
+            $verdict = New-Text (T $(if ($d -ge 0.05) { 'lsBetter' } elseif ($d -le -0.05) { 'lsWorse' } else { 'lsSame' }) @((Format-Signed $d))) 16 1 $(if ($d -ge 0.05) { '#7ef0b0' } elseif ($d -le -0.05) { '#ff9466' } else { '#ffffff' }) -Wrap
+            $verdict.FontWeight = [Windows.FontWeights]::Bold; $verdict.Margin = New-Edge 0 4 0 4; [void]$p.Children.Add($verdict)
+        }
+        if ($f.run -ne $b.run) { $t = New-Text ('⚠ ' + (T 'lsUnfair' @((Get-SetDifference $f $b)))) 12 0.95 '#ffd166' -Wrap; $t.Margin = New-Edge 0 2 0 4; [void]$p.Children.Add($t) }
+        if ($b.build -and $f.build -and $b.build -ne $f.build) { $t = New-Text (T 'lsOtherBuild' @($b.build)) 12 0.75 $null -Wrap; $t.Margin = New-Edge 0 2 0 4; [void]$p.Children.Add($t) }
+    } else {
+        & $section (T 'lsCompare' @('–'))
+        $t = New-Text (T 'lsNoBefore' @($f.fork)) 12 0.75 $null -Wrap; [void]$body.Children.Add($t)
+    }
+    # The other builds played.
+    & $section (T 'lsOthers')
+    $others = @(Get-OtherBuilds $f)
+    if ($others.Count) {
+        $p = & $panel
+        $line = { param($cells, [switch]$Top)
+            $g = New-Object Windows.Controls.Grid; $g.Margin = New-Edge 0 $(if ($Top) { 2 } else { 5 }) 0 $(if ($Top) { 4 } else { 5 })
+            foreach ($w in 0, 150, 100, 110, 170) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = if ($w) { New-Object Windows.GridLength $w } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $g.ColumnDefinitions.Add($c) }
+            for ($i = 0; $i -lt $cells.Count; $i++) { $cell = $cells[$i]; if ($i -in 2, 3) { $cell.HorizontalAlignment = 'Right' }; if ($i -eq 4) { $cell.Margin = New-Edge 16 0 0 0 }; Add-Cell $g $i $cell }
+            [void]$p.Children.Add($g) }
+        & $line @((New-Text (T 'lsColBuild') 11 0.6), (New-Text (T 'lsColEnded') 11 0.6), (New-Text (T 'lsColFps') 11 0.6), (New-Text (T 'lsColDiff') 11 0.6), (New-Text (T 'lsColLike') 11 0.6)) -Top
+        foreach ($o in $others) {
+            $name = New-Object Windows.Controls.StackPanel
+            [void]$name.Children.Add((New-Text $o.fork 13 1 $null -Bold))
+            if ($o.build) { [void]$name.Children.Add((New-Text (T 'lsBuild' @($o.build)) 11 0.6)) }
+            $fps = New-Text $(if ($o.realMean) { T 'lsMean' @((Format-Fps $o.real)) } else { Format-Fps $o.real }) 13 1 '#ffffff' -Bold
+            $diff = if ($null -ne $f.real) { [math]::Round($f.real - $o.real, 1) } else { $null }
+            $vs = New-Text $(if ($null -ne $diff) { (Format-Signed $diff) + ' FPS' } else { '–' }) 13 1 $(if ($null -eq $diff -or -not $o.like) { '#cbbcd0' } elseif ($diff -ge 0.05) { '#7ef0b0' } elseif ($diff -le -0.05) { '#ff9466' } else { '#ffffff' }) -Bold
+            $mark = New-Object Windows.Controls.Grid; $mark.VerticalAlignment = 'Center'
+            foreach ($w in 15, 0) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = if ($w) { New-Object Windows.GridLength $w } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $mark.ColumnDefinitions.Add($c) }
+            $dot = New-Object Windows.Shapes.Ellipse; $dot.Width = 8; $dot.Height = 8; $dot.Fill = Get-Brush $(if ($o.like) { '#7ef0b0' } else { '#ffd166' }); $dot.VerticalAlignment = 'Top'; $dot.HorizontalAlignment = 'Left'; $dot.Margin = New-Edge 0 4 0 0
+            Add-Cell $mark 0 $dot; Add-Cell $mark 1 (New-Text (T $(if ($o.like) { 'lsLike' } else { 'lsUnlike' })) 11.5 0.85 $null -Wrap)
+            if (-not $o.like -and $f.set -and $o.set) { $mark.ToolTip = New-Tip (Get-SetDifference $f $o) }
+            & $line @($name, (New-Text (Format-Ended $o.at -Short) 12 0.8), $fps, $vs, $mark)
+        }
+        $t = New-Text (T 'lsOthersNote') 11 0.6 $null -Wrap; $t.Margin = New-Edge 2 6 0 0; [void]$body.Children.Add($t)
+    } else { [void]$body.Children.Add((New-Text (T 'lsOthersNone') 12 0.75 $null -Wrap)) }
+    # Its one button.
+    $close = New-Object Windows.Controls.Button
+    $close.Style = $window.FindResource('Quiet'); $close.Content = T 'lsClose'; $close.IsCancel = $true; $close.IsDefault = $true; $close.FontSize = 13; $close.MinWidth = 120; $close.Margin = New-Edge 0 0 0 0
+    $close.Add_Click({ param($from, $e) [Windows.Window]::GetWindow($from).DialogResult = $false })
+    [void]$box.FindName('Buttons').Children.Add($close)
+    $card.Add_MouseLeftButtonDown({ param($from, $e) try { [Windows.Window]::GetWindow($from).DragMove() } catch { } })
+    if ($shot) {
+        $card.Measure((New-Object Windows.Size 2000, 4000)); $card.Arrange((New-Object Windows.Rect $card.DesiredSize)); $card.UpdateLayout()
+        $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]$card.DesiredSize.Width), ([int]$card.DesiredSize.Height), 96, 96, ([Windows.Media.PixelFormats]::Pbgra32)
+        $bmp.Render($card)
+        $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder; $enc.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($bmp))
+        $file = [IO.File]::Create($shot); try { $enc.Save($file) } finally { $file.Close() }
+        return
+    }
+    # (No higher than the screen leaves: the part under the head scrolls.)
+    $box.FindName('Scroll').MaxHeight = [math]::Max(240, ([Windows.SystemParameters]::WorkArea.Height / [math]::Max(0.5, $script:scale)) - 280)
+    if ($script:scale -lt 1) { $card.LayoutTransform = New-Object Windows.Media.ScaleTransform $script:scale, $script:scale }
+    try { $box.Owner = $window } catch { $box.WindowStartupLocation = 'CenterScreen'; $box.Topmost = $true }
+    $ui.Shade.Visibility = 'Visible'
+    $script:afterSummary = ''
+    try { [void]$box.ShowDialog() } finally { $ui.Shade.Visibility = 'Collapsed' }
+    # (What a button of the card asked for, now that the card is closed.)
+    if ($script:afterSummary -eq 'tdr') { $script:afterSummary = ''; Set-Tdr $false }
+}
+$ui.PlayLastOpen.Add_Click({ if ($ui.PlayLastOpen.Tag) { Show-SessionSummary $ui.PlayLastOpen.Tag } })
+# The session the poke summary=<which> means: `last`, the fork chosen's last session (or the
+# newest of all where it has none); a number n, the n-th newest session of all (1: the newest).
+function Get-SummaryPoke($which) {
+    $n = 0
+    if ([int]::TryParse("$which", [ref]$n) -and $n -ge 1) {
+        for ($k = $script:history.Count - 1; $k -ge 0; $k--) { if ($script:history[$k].key -eq 'hSession') { $n--; if (-not $n) { return $script:history[$k] } } }
+        return $null
+    }
+    if ("$which" -ne 'last') { throw "-Poke: summary is last or a number (1: the newest session)" }
+    $fork = if ($script:fork -and "$($script:fork.name)") { "$($script:fork.name)" } else { 'victory' }
+    $h = Get-LastSession $fork
+    if (-not $h) { $h = Get-LastSession '' }
+    $h
+}
 
 # ---- The logs, packed for someone else to read ----
 # The work, as it runs beside the window. `$job`: `zip` (the file to make), `files` (each `name`,

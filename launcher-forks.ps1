@@ -99,7 +99,7 @@ foreach ($language in 'de', 'en') {
             askSha = 'SHA-256 laut GitHub: {0}';askInstaller = 'Das ist ein Installationsprogramm: Der Launcher lädt es nur herunter und prüft es, er führt es nie aus. Starten musst du es selbst.'; installerSaved = '{0}: Installationsprogramm geladen nach {1} (SHA-256 {2}). Der Launcher führt es nicht aus; selbst starten, wenn du dem Projekt vertraust.'
             stepRelease = 'Fertige Version laden: {0}'; releaseDone = '{0}: Version {1} liegt in {2}.'; releaseBad = 'Die geladene Datei hat nicht die Prüfsumme, die GitHub für sie nennt: sie wurde nicht übernommen.'; releaseNone = 'In der geladenen Datei wurde kein Programm gefunden.'
             askUnverifiedTitle = '„{0}“ ohne Prüfsumme installieren?'; askUnverifiedYes = 'Ungeprüft installieren'
-            askUnverified = 'GitHub nennt für {0} keine Prüfsumme. Der Launcher kann deshalb nicht prüfen, ob die geladene Datei die ist, die das Projekt veröffentlicht hat.{1}{1}Wird sie trotzdem installiert, steht ihre SHA-256 danach in den Zeilen und im Installationsvermerk, zum Vergleichen von Hand.'
+            askUnverified = 'Das Release nennt für {0} keine Prüfsumme. Der Launcher kann deshalb nicht prüfen, ob die geladene Datei die ist, die das Projekt veröffentlicht hat.{1}{1}Wird sie trotzdem installiert, steht ihre SHA-256 danach in den Zeilen und im Installationsvermerk, zum Vergleichen von Hand.'
             releaseSha = 'Ungeprüft übernommen (GitHub nennt keine Prüfsumme). SHA-256 der geladenen Datei: {0}'
             releaseKept = 'Die Version davor liegt in {0}; „Zur vorigen Version“ holt sie zurück.'
             releaseFailed = 'Die fertige Version wurde nicht installiert: {0} Was vorher installiert war, liegt unverändert an seinem Platz.'
@@ -123,6 +123,16 @@ foreach ($language in 'de', 'en') {
             bUpdateTip = 'Holt den neuesten Stand und baut ihn. Der Stand davor wird gemerkt: „Zurück zur Version davor“ führt dorthin. Eigene Änderungen in der Kopie des Launchers werden nie verworfen: Sie werden vorher als Patch gesichert, und steht eine dem neuen Stand im Weg, hält das Update an (für eigene Arbeit: „Eigener Ordner“).'
             askInstallTitle = '„{0}“ herunterladen und bauen?'
             askInstall = 'Das Projekt wird von{2}{1}{2}heruntergeladen und auf diesem Rechner gebaut. Dabei und beim Starten läuft Programmcode dieses Projekts hier, mit deinen Rechten.{2}{2}Nur fortfahren, wenn du dem Projekt vertraust.'
+            askMoved = 'Warum von dort: Das GitHub-Repository {0} sagt in seiner README, dass Code und Releases auf {1} liegen („{2}“).'
+            dMoved = 'Code und Releases kommen von {1}: Das GitHub-Repository {0} enthält sie nicht und sagt in seiner README: „{2}“. Quelltext und fertige Version holt der Launcher deshalb von dort (nur über https, mit denselben Prüfungen wie bei GitHub).'
+            dMovedOff = 'Laut README liegt der Code auf {0}; du hast gewählt, beim GitHub-Repository zu bleiben.'
+            dHost = 'Liegt nicht auf GitHub, sondern auf {0} ({1}). Quelltext und fertige Versionen kommen von dort, nur über https.'
+            host_gitea = 'Gitea/Forgejo'; host_gitlab = 'GitLab'
+            dGone = 'GitHub sagt: Dieses Repository gibt es nicht (mehr) – gelöscht, privat gestellt oder umbenannt. Herunterladen geht nicht; der Launcher fragt nach keiner Anmeldung.'
+            dTakedown = 'GitHub hat dieses Repository aus rechtlichen Gründen gesperrt (HTTP 451, etwa nach einer DMCA-Meldung). Herunterladen geht nicht mehr.'
+            bMovedOff = 'Beim GitHub-Repository bleiben'; bMovedOffTip = 'Holt Quelltext und fertige Versionen wieder von {0} auf GitHub statt von dem Ort, den die README nennt.'
+            bMovedOn = 'Zu {0} folgen'; bMovedOnTip = 'Holt Quelltext und fertige Versionen von {0}, wie es die README des GitHub-Repositorys sagt.'
+            movedStay = '{0}: Quelltext und fertige Versionen kommen wieder von {1} auf GitHub.'; movedFollow = '{0}: Quelltext und fertige Versionen kommen von {1}.'
             askInstallYes = 'Herunterladen und bauen'; askNo = 'Abbrechen'
             askUninstallTitle = '„{0}“ deinstallieren?'
             askUninstall = 'Der Ordner{2}{0}{2}mit dem heruntergeladenen und gebauten Projekt wird gelöscht. Messwerte und Spielstände bleiben.'
@@ -304,7 +314,7 @@ foreach ($language in 'de', 'en') {
             askSha = 'SHA-256 as GitHub names it: {0}';askInstaller = 'This is an installer: the launcher only downloads and checks it, it never runs it. You start it yourself.'; installerSaved = '{0}: installer downloaded to {1} (SHA-256 {2}). The launcher does not run it; start it yourself if you trust the project.'
             stepRelease = 'Get the ready-made version: {0}'; releaseDone = '{0}: version {1} is in {2}.'; releaseBad = 'The downloaded file does not have the checksum GitHub names for it: it was not taken.'; releaseNone = 'No program was found in the downloaded file.'
             askUnverifiedTitle = 'Install "{0}" without a checksum?'; askUnverifiedYes = 'Install unverified'
-            askUnverified = 'GitHub names no checksum for {0}. So the launcher cannot check that the downloaded file is the one the project published.{1}{1}If it is installed all the same, its SHA-256 is said in the lines afterwards and kept in the install record, to compare by hand.'
+            askUnverified = 'The release names no checksum for {0}. So the launcher cannot check that the downloaded file is the one the project published.{1}{1}If it is installed all the same, its SHA-256 is said in the lines afterwards and kept in the install record, to compare by hand.'
             releaseSha = 'Taken unverified (GitHub names no checksum). SHA-256 of the downloaded file: {0}'
             releaseKept = 'The version before it is in {0}; "Back to the previous version" brings it back.'
             releaseFailed = 'The ready-made version was not installed: {0} What was installed before is in its place, as it was.'
@@ -328,6 +338,16 @@ foreach ($language in 'de', 'en') {
             bUpdateTip = 'Fetches the newest version and builds it. The version before is remembered: "Back to the version before" leads there. Changes of your own in the launcher''s copy are never thrown away: they are saved as a patch first, and where one stands in the new version''s way the update stops (for work of your own: "Folder of my own").'
             askInstallTitle = 'Download and build "{0}"?'
             askInstall = 'The project is downloaded from{2}{1}{2}and built on this computer. While that happens and when it is started, this project''s code runs here, with your rights.{2}{2}Go on only if you trust the project.'
+            askMoved = 'Why from there: the GitHub repository {0} says in its README that its code and releases are on {1} ("{2}").'
+            dMoved = 'Code and releases come from {1}: the GitHub repository {0} does not hold them and says in its README: "{2}". So the launcher fetches the source and the ready-made version from there (by https only, with the same checks as on GitHub).'
+            dMovedOff = 'Its README says the code is on {0}; you chose to stay with the GitHub repository.'
+            dHost = 'Not on GitHub but on {0} ({1}). The source and ready-made versions come from there, by https only.'
+            host_gitea = 'Gitea/Forgejo'; host_gitlab = 'GitLab'
+            dGone = 'GitHub says this repository does not exist (any more): deleted, made private or renamed. It cannot be downloaded; the launcher asks for no sign-in.'
+            dTakedown = 'GitHub has blocked this repository for legal reasons (HTTP 451, after a DMCA notice, for instance). It can no longer be downloaded.'
+            bMovedOff = 'Stay with the GitHub repository'; bMovedOffTip = 'Fetches the source and ready-made versions from {0} on GitHub again instead of the place its README names.'
+            bMovedOn = 'Follow to {0}'; bMovedOnTip = 'Fetches the source and ready-made versions from {0}, as the GitHub repository''s README says.'
+            movedStay = '{0}: the source and ready-made versions come from {1} on GitHub again.'; movedFollow = '{0}: the source and ready-made versions come from {1}.'
             askInstallYes = 'Download and build'; askNo = 'Cancel'
             askUninstallTitle = 'Uninstall "{0}"?'
             askUninstall = 'The folder{2}{0}{2}with the downloaded and built project is deleted. Readings and saves stay.'
@@ -815,8 +835,10 @@ function Read-Catalog($text) {
     $data = $text | ConvertFrom-Json
     $list = @()
     foreach ($e in @($data.efforts)) {
-        $repo = "$($e.repo)"
-        if ($repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or $repo.StartsWith('-') -or $repo.Contains('..')) { continue }
+        $repo = "$($e.repo)"; $link = ''
+        # (A repository named by its link: on GitHub as owner/name, on another host by that link: Get-RepoPlace.)
+        if ($repo -match '^https://') { $p = Get-RepoPlace $repo; if (-not $p) { continue }; if ($p.kind -eq 'github') { $repo = "$($p.owner)/$($p.name)" } else { $link = $p.git; $repo = '' } }
+        if (-not $link -and ($repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or $repo.StartsWith('-') -or $repo.Contains('..'))) { continue }
         if ($e.nuked -or ($e.stats -and ($e.stats.missing -or $e.stats.archived))) { continue }
         # (What it says of how far a project is lies under a field named after the title: the one
         # with a frame rate in it.)
@@ -824,7 +846,7 @@ function Read-Catalog($text) {
         foreach ($p in $e.PSObject.Properties) { if ($p.Name -ne 'stats' -and $p.Value -is [Management.Automation.PSCustomObject] -and $null -ne $p.Value.fps) { $scores = $p.Value; break } }
         $branch = "$($e.branch)"; if ($branch -notmatch '^[A-Za-z0-9_][A-Za-z0-9_./-]*$' -or $branch.Contains('..')) { $branch = '' }
         $number = { param($v) if ($v -is [ValueType] -and $v -isnot [bool]) { [double]$v } else { $null } }
-        $list += @{ key = $repo.ToLowerInvariant(); name = "$($e.name)"; repo = $repo; url = "https://github.com/$repo.git"; branch = $branch
+        $list += @{ key = $(if ($link) { ($link -replace '^https://', '' -replace '\.git$', '').ToLowerInvariant() } else { $repo.ToLowerInvariant() }); name = "$($e.name)"; repo = $repo; url = $(if ($link) { $link } else { "https://github.com/$repo.git" }); branch = $branch
             gpu = @($e.gpu | Where-Object { $_ } | ForEach-Object { "$_" }); approach = "$($e.approach)"; summary = "$($e.summary)"
             highlights = @($e.highlights | Where-Object { $_ } | ForEach-Object { "$_" }); blockers = @($e.blockers | Where-Object { $_ } | ForEach-Object { "$_" })
             verified = ("$($e.verification)" -eq 'portwatch'); scores = $scores; fps = $(if ($scores) { & $number $scores.fps }); render = $(if ($scores) { & $number $scores.render })
@@ -932,7 +954,7 @@ function Show-Forks {
         $names = New-Object Windows.Controls.StackPanel
         [void]$names.Children.Add((New-Text $(if ($e.rec -and $e.rec.pinned) { "★ $($e.name)" } else { $e.name }) 13.5 1 $null -Bold))
         $has = Get-Marks $e
-        $sub = @($(if ($e.repo) { $e.repo } elseif ($e.rec) { $e.rec.dir })) + @($(if ($e.gpu.Count) { $e.gpu -join ', ' })) + @($e.approach) | Where-Object { $_ }
+        $sub = @($(if ($e.repo) { $e.repo } elseif ($e.url -and -not ($e.rec -and $e.rec.local)) { "$($e.url)" -replace '^https://', '' -replace '\.git$', '' } elseif ($e.rec) { $e.rec.dir })) +@($(if ($e.gpu.Count) { $e.gpu -join ', ' })) + @($e.approach) | Where-Object { $_ }
         # (What it can do about upscaling and frames in between stands before where it is from.)
         $second = New-Object Windows.Controls.DockPanel; $second.Margin = New-Edge 0 1 8 0
         # (First: that it is the one recommended for this PC, and the version it is held at.)
@@ -975,7 +997,7 @@ function Show-Fork {
     $add = { param($element, $below = 6) $element.Margin = New-Edge 0 0 0 $below; [void]$panel.Children.Add($element) }
     $head = { param($key) $t = New-Object Windows.Controls.TextBlock; $t.Style = $window.FindResource('Head'); $t.Text = T $key; $t.Margin = New-Edge 0 8 0 6; [void]$panel.Children.Add($t) }
     & $add (New-Text $e.name 19 1 $null -Bold) 2
-    $facts = @($(if ($e.repo) { $e.repo })) + @($(if ($e.branch -or ($r -and $r.branch)) { T 'dBranch' @($(if ($r -and $r.branch) { $r.branch } else { $e.branch })) }))
+    $facts = @($(if ($e.repo) { $e.repo } elseif ($e.url -and -not ($r -and $r.local)) { "$($e.url)" -replace '^https://', '' -replace '\.git$', '' })) +@($(if ($e.branch -or ($r -and $r.branch)) { T 'dBranch' @($(if ($r -and $r.branch) { $r.branch } else { $e.branch })) }))
     if ($null -ne $e.stars) { $facts += T 'dStars' @([int]$e.stars) }
     if ($e.pushed) { $facts += T 'dPushed' @($(try { ([datetime]$e.pushed).ToLocalTime().ToString((T 'date')) } catch { $e.pushed })) }
     & $add (New-Text (($facts | Where-Object { $_ }) -join '  ·  ') 11.5 0.7 $null -Wrap)
@@ -998,6 +1020,17 @@ function Show-Fork {
         } elseif ($has.sure) { & $add (New-Text (T 'markNone') 11.5 0.6 $null -Wrap) 8 }
     }
     $sayAbout = {
+        # Where it is fetched from, where that is not its GitHub repository: the host its README sent
+        # it to and why (or that its owner stays on GitHub), or the host its link names; and that the
+        # host said it is not there.
+        if (-not ($r -and $r.local)) {
+            $moved = Get-Moved $e $r
+            if ($moved -and -not $moved.off) { & $add (New-Text (T 'dMoved' @($e.repo, $moved.url, $moved.line)) 12 1 '#8aecff' -Wrap) 6 }
+            elseif ($moved) { & $add (New-Text (T 'dMovedOff' @($moved.url)) 11.5 0.75 $null -Wrap) 6 }
+            else { $place = Get-ReleasePlace $e $r; if ($place -and $place.kind -ne 'github') { & $add (New-Text (T 'dHost' @($place.web, (T "host_$($place.kind)"))) 11.5 0.8 '#8aecff' -Wrap) 6 } }
+            $gone = Get-RepoGone $e $r
+            if ($gone) { & $add (New-Text (T $(if ($gone -eq 'takedown') { 'dTakedown' } else { 'dGone' })) 12 1 '#ff6a8a' -Wrap) 6 }
+        }
         # What the launcher's own list says of it: whether it is the one recommended for this PC
         # (and by which of its hints), its note, what it needs; and the version it is held at.
         if ($e.recommended) { & $add (New-Text (T 'dRec' @((Get-RecommendedText $e))) 12 1 '#9df0c0' -Wrap) 2; & $add (New-Text (T 'recSource') 11 0.6 $null -Wrap) 6 }
@@ -1235,7 +1268,12 @@ function Show-Fork {
         }
         if ($pin) { & $say (T $(if ($pin.kind -eq 'tag') { 'bUnpinRelease' } else { 'bUnpinBranch' })) 'unpin' (T 'bUnpinTip' @($pin.short)) }
         elseif ($r -and $r.pinOff -and $e.known -and $e.known.pin) { & $say (T 'bPinKnown' @($(if ($e.known.pin.commit) { $e.known.pin.commit.Substring(0, 7) } else { $e.known.pin.tag }))) 'pinknown' (T 'bPinKnownTip') }
-        if ($e.repo) { & $put 'bWeb' 'web'; & $put 'bFork' 'fork' }
+        $place = Get-ReleasePlace $e $r
+        if ($e.repo -or ($place -and $place.kind -ne 'github')) { & $put 'bWeb' 'web' }
+        if ($e.repo) { & $put 'bFork' 'fork' }
+        # (A GitHub repository whose README sends it elsewhere: followed there, or not, by its owner's word.)
+        $moved = if ($r -and -not $r.local) { Get-Moved $e $r } else { $null }
+        if ($moved) { & $say $(if ($moved.off) { T 'bMovedOn' @($moved.place.host) } else { T 'bMovedOff' }) $(if ($moved.off) { 'movedon' } else { 'movedoff' }) $(if ($moved.off) { T 'bMovedOnTip' @($moved.url) } else { T 'bMovedOffTip' @($e.repo) }) }
         & $put $(if ($r -and $r.pinned) { 'bPinned' } else { 'bPin' }) 'pin'
         if ($r -and $r.local) { & $put 'bRemove' 'remove' } elseif ($st -ne 'Available') { & $put 'bUninstall' 'uninstall' }
         [void]$panel.Children.Add($buttons)
@@ -1359,7 +1397,7 @@ function New-Tag($text, $colour, $tip = $null) {
 function Show-ForkButtons {
     $busy = $ui.Stop.IsEnabled
     $runs = (Test-Running)
-    foreach ($tag in 'install', 'download', 'release', 'retry', 'build', 'submodules', 'before', 'uninstall', 'use', 'pinversion', 'unpin', 'pinknown') { $b = $script:forkParts["b:$tag"]; if ($b) { $b.IsEnabled = -not $busy -and -not ($runs -and $script:pick -eq $script:forkKey) } }
+    foreach ($tag in 'install', 'download', 'release', 'retry', 'build', 'submodules', 'before', 'uninstall', 'use', 'pinversion', 'unpin', 'pinknown', 'movedoff', 'movedon') { $b = $script:forkParts["b:$tag"]; if ($b) { $b.IsEnabled = -not $busy -and -not ($runs -and $script:pick -eq $script:forkKey) } }
     # (A checkout that lacks a file its source takes in is not built: only once the file is there.)
     $e = if ($script:pick) { Get-Entry $script:pick } else { $null }
     $b = $script:forkParts['b:build']
@@ -1672,17 +1710,23 @@ function Install-Fork($e, [switch]$BuildOnly, [switch]$DownloadOnly) {
     # (The commit a copy is at is asked of Git, also where it is only built.)
     if ($commit -and -not $script:tools.git) { Say (T 'toolsMissing' @('Git')); return }
     if (-not $r.local -and -not $BuildOnly) {
-        if (-not $r.url -or $r.url -notmatch '^https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9_./~-]+$') { Say (T 'badLink'); return }
+        # (From the host its README sent it to, where it did and that was not turned off: Get-CloneUrl.)
+        $from = Get-CloneUrl $e $r
+        if (-not $from -or $from -notmatch '^https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9_./~-]+$' -or $from.Contains('..')) { Say (T 'badLink'); return }
         # (A ready-made version had before: the source goes beside it, and is what is used from now on.)
         if ($r.release -and $r.sourceDir -and (Test-Path -LiteralPath (Join-Path $r.sourceDir '.git'))) { $r.dir = $r.sourceDir }
         $there = $r.dir -and (Test-Path -LiteralPath (Join-Path $r.dir '.git'))
         if ($r.release -and -not $there) { $r.dir = '' }
         if (-not $there) {
-            if (-not (Show-Ask (T 'askInstallTitle' @($e.name)) (T 'askInstall' @($e.name, $r.url, "`n")) (T 'askInstallYes') (T 'askNo'))) { return }
+            $asked = T 'askInstall' @($e.name, $from, "`n")
+            $moved = Get-Moved $e $r
+            if ($moved -and -not $moved.off) { $asked += "`n`n" + (T 'askMoved' @($e.repo, $moved.place.host, $moved.line)) }
+            if (-not (Show-Ask (T 'askInstallTitle' @($e.name)) $asked (T 'askInstallYes') (T 'askNo'))) { return }
             $r.dir = Join-Path (Get-InstallDir) ($e.key -replace '[^A-Za-z0-9_.-]+', '-')
             if ((Test-Path -LiteralPath $r.dir) -and @(Get-ChildItem -LiteralPath $r.dir -Force | Select-Object -First 1).Count) { Say (T 'folderThere' @($r.dir)); $r.dir = ''; return }
             New-Item -ItemType Directory -Force (Get-InstallDir) | Out-Null
-            $a = @('clone', '--depth', '1', '--progress'); if ($r.branch) { $a += '--branch', $r.branch }; $a += '--', $r.url, $r.dir
+            # (A branch named for the GitHub repository is not asked of the host it moved to: that host's own is taken.)
+            $a = @('clone', '--depth', '1', '--progress'); if ($r.branch -and -not ($moved -and -not $moved.off)) { $a += '--branch', $r.branch }; $a += '--', $from, $r.dir
             $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepClone' @($e.name); exe = $script:tools.git; args = $a; dir = (Get-InstallDir) })
         } elseif (-not $commit) {
             # (An update of a copy that is here: the fetch asks for as many commits as what is new can
@@ -2009,8 +2053,10 @@ $script:faults = @(
     # asks for a sign-in then, and git, which is told never to ask (launcher.ps1, $script:gitQuiet),
     # ends at once ("fatal: could not read Username for 'https://github.com': terminal prompts
     # disabled"; "remote: Repository not found."; "Authentication failed"; a takedown's "HTTP 451"
-    # or "Access to this repository has been disabled"). (launcher-lab.ps1 has its texts.)
-    @{ key = 'faultGone'; pattern = 'could\s+not\s+read\s+(?:Username|Password)|terminal\s+prompts\s+disabled|Repository\s+not\s+found|repository\s+''[^'']+''\s+not\s+found|Authentication\s+failed|Invalid\s+username\s+or\s+(?:password|token)|(?:HTTP|returned\s+error:)\s*451|451\s+Unavailable|repository\s+has\s+been\s+disabled|access\s+to\s+this\s+repository' }
+    # or "Access to this repository has been disabled"). Git 2.51 with no credential helper and
+    # credential.interactive=false, as the launcher runs it, says only "fatal: unable to get
+    # password from user" for such a repository on GitHub. (launcher-lab.ps1 has its texts.)
+    @{ key = 'faultGone'; pattern = 'unable\s+to\s+get\s+(?:password|username)\s+from\s+user|could\s+not\s+read\s+(?:Username|Password)|terminal\s+prompts\s+disabled|Repository\s+not\s+found|repository\s+''[^'']+''\s+not\s+found|Authentication\s+failed|Invalid\s+username\s+or\s+(?:password|token)|(?:HTTP|returned\s+error:)\s*451|451\s+Unavailable|repository\s+has\s+been\s+disabled|access\s+to\s+this\s+repository' }
     # git 2.51 (`git submodule update`: "fatal: No url found for submodule path 'vendor/thing' in
     # .gitmodules"; `git submodule status`: "fatal: no submodule mapping found in .gitmodules for
     # path 'vendor/thing'"); and what the build scripts of projects with vendored sources write
@@ -2181,15 +2227,25 @@ function Update-Submodules($e) {
 # What a project's latest release on GitHub has that can be run here: an .exe, or a .zip for
 # Windows. Asked of GitHub when the project is looked at (at most every six hours for each), and
 # kept with it.
-function Read-Release($json) {
+# `$place` (Get-RepoPlace): the host it was asked of. A release on GitHub is taken from where
+# GitHub keeps a release's files; one on another host only with files on that same host, by https
+# (a link of a release that leads elsewhere is passed over). GitLab names its files as links
+# (`assets.links`): read as the others are.
+function Read-Release($json, $place = $null) {
     try { $release = ConvertFrom-Json $json } catch { return @{ at = (Get-Date).ToString('o') } }
     $found = @{ at = (Get-Date).ToString('o'); tag = "$($release.tag_name)" }
     if ($found.tag -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$') { return @{ at = $found.at } }
-    $assets = @($release.assets | Where-Object { "$($_.browser_download_url)" -match '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^\s"<>]+$' -and "$($_.name)" -match '^[A-Za-z0-9][A-Za-z0-9 ._+()-]*\.(exe|zip)$' })
+    $fileUrl = if ($place -and $place.kind -ne 'github') { '^' + [regex]::Escape("$($place.base)") + '/[^\s"<>]+$' } else { '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^\s"<>]+$' }
+    $all = @($release.assets)
+    # (GitLab's `assets` is one table with `links` in it; GitHub's and Gitea's a list of files.)
+    if ($release.assets -is [Management.Automation.PSCustomObject] -and $release.assets.PSObject.Properties['links']) {
+        $all = @($release.assets.links | ForEach-Object { [pscustomobject]@{ name = "$($_.name)"; browser_download_url = $(if ("$($_.direct_asset_url)") { "$($_.direct_asset_url)" } else { "$($_.url)" }); size = 0; digest = '' } })
+    }
+    $assets = @($all | Where-Object { "$($_.browser_download_url)" -match $fileUrl -and -not "$($_.browser_download_url)".Contains('..') -and "$($_.name)" -match '^[A-Za-z0-9][A-Za-z0-9 ._+()-]*\.(exe|zip)$' })
     # (The whole package for Windows first (an archive that names Windows, not an update to one);
     # then the program named like the project; then another archive or program; an installer
     # last, and that one is only downloaded, never run: Install-Release.)
-    $repoWord = ("$($release.html_url)" -replace '^https://github\.com/[^/]+/([^/]+)/.*$', '$1' -replace '[^A-Za-z0-9]', '').ToLowerInvariant()
+    $repoWord = if ($place) { ("$($place.name)" -replace '[^A-Za-z0-9]', '').ToLowerInvariant() } else { ("$($release.html_url)" -replace '^https://[^/]+/[^/]+/([^/]+)/.*$', '$1' -replace '[^A-Za-z0-9]', '').ToLowerInvariant() }
     $i = 0
     $scored = foreach ($a in $assets) {
         $i++; $n = "$($a.name)"; $word = ($n -replace '\.(exe|zip)$', '' -replace '[^A-Za-z0-9]', '').ToLowerInvariant()
@@ -2211,7 +2267,7 @@ function Read-Release($json) {
         $found.digest = $(if ("$($pick.digest)" -match '^sha256:([0-9a-fA-F]{64})$') { $matches[1].ToLowerInvariant() } else { '' })
         # (A list of checksums the release has beside, SHA256SUMS.txt or <file>.sha256: fetched after
         # the file and compared with it, Install-Release. The one made for the file itself first.)
-        $sums = @($release.assets | Where-Object { "$($_.browser_download_url)" -match '^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/download/[^\s"<>]+$' -and "$($_.name)" -match '(?i)^(sha256sums?|checksums?|sha256|sums)(\.txt)?$|\.sha256(sums?)?(\.txt)?$' -and [double]$_.size -lt 1MB })
+        $sums = @($all | Where-Object { "$($_.browser_download_url)" -match $fileUrl -and "$($_.name)" -match '(?i)^(sha256sums?|checksums?|sha256|sums)(\.txt)?$|\.sha256(sums?)?(\.txt)?$' -and [double]$_.size -lt 1MB })
         $own = @($sums | Where-Object { "$($_.name)" -match "^(?i)$([regex]::Escape($found.name))\.sha256" })
         $list = @($sums | Where-Object { "$($_.name)" -match '(?i)^(sha256sums?|checksums?|sha256|sums)(\.txt)?$' })
         $sum = @($own + $list | Select-Object -First 1)
@@ -2219,41 +2275,216 @@ function Read-Release($json) {
     }
     $found
 }
+# ---- Repositories on other hosts, and a GitHub repository that says its code is elsewhere ----
+# A project may lie on another host than GitHub: a Gitea or a Forgejo (Codeberg is one), or a
+# GitLab. Its entry names it by its https link (`url`: launcher-forks.json, Add-Link, PortWatch's
+# lists); its source is fetched from there with Git as from GitHub (Git never asks for a sign-in:
+# launcher.ps1, $script:gitQuiet), and its latest release is asked of that host's interface:
+# /api/v1/repos/<owner>/<name>/releases/latest (Gitea, Forgejo, Codeberg), or
+# /api/v4/projects/<owner>%2F<name>/releases/permalink/latest (GitLab: a project directly under
+# its group or user). Its files are taken only from that host and only by https (Read-Release),
+# and checked and unpacked as a GitHub release's are (Install-Release).
+# A GitHub repository may hold no more than a README and an installer and say in its README that
+# its code and its releases are elsewhere ("Code: https://git.example.org/owner/name"). Where its
+# latest release on GitHub has nothing to run but an installer, or there is none, its README is
+# read (from raw.githubusercontent.com: no part of the API's hourly allowance). A line of it that
+# names the code, the source, a move or the releases beside an https link <host>/<owner>/<name>
+# on another host is taken (Find-MovedLine), once that host's interface says it has such a
+# repository. From then on the project is followed there: its source is fetched from there and so
+# is its ready-made version. Its pane says where it goes and the README's line that says why, and
+# "Stay on GitHub" turns that off for it (`movedOff`). Kept with its record (`moved`: url, line,
+# at), else for the window's time ($script:movedOf).
+$script:movedOf = @{}
+# An https link of a repository read: `kind` ('github'; 'gitea' for Gitea, Forgejo and Codeberg;
+# 'gitlab'), `host`, `base` (https://<host>[:<port>]), `owner`, `name`, `web` (its page), `git`
+# (what Git fetches), `api` (its latest release) and `repoApi` (the repository itself). Nothing
+# for a link that is not https://<host>/<owner>/<name> (a .git behind it is taken).
+function Get-RepoPlace($url) {
+    $u = "$url".Trim().TrimEnd('/') -replace '\.git$', ''
+    if ($u -notmatch '^https://([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)(:\d{1,5})?/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)$') { return $null }
+    $hostName = $matches[1].ToLowerInvariant(); $port = "$($matches[2])"; $owner = $matches[3]; $name = $matches[4]
+    if ($owner.StartsWith('-') -or $name.StartsWith('-') -or $owner.StartsWith('.') -or $name.StartsWith('.') -or $u.Contains('..')) { return $null }
+    $base = "https://$hostName$port"
+    $p = @{ host = $hostName; base = $base; owner = $owner; name = $name; web = "$base/$owner/$name"; git = "$base/$owner/$name.git" }
+    if ($hostName -eq 'github.com' -or $hostName -eq 'www.github.com') {
+        $p.kind = 'github'; $p.host = 'github.com'; $p.base = 'https://github.com'; $p.web = "https://github.com/$owner/$name"; $p.git = "https://github.com/$owner/$name.git"
+        $p.api = "https://api.github.com/repos/$owner/$name/releases/latest"; $p.repoApi = "https://api.github.com/repos/$owner/$name"
+    } elseif ($hostName -eq 'gitlab.com' -or $hostName.StartsWith('gitlab.')) {
+        $p.kind = 'gitlab'; $id = [Uri]::EscapeDataString("$owner/$name")
+        $p.api = "$base/api/v4/projects/$id/releases/permalink/latest"; $p.repoApi = "$base/api/v4/projects/$id"
+    } else {
+        $p.kind = 'gitea'
+        $p.api = "$base/api/v1/repos/$owner/$name/releases/latest"; $p.repoApi = "$base/api/v1/repos/$owner/$name"
+    }
+    $p
+}
+# The host a GitHub repository's README says its code lives on (Get-Moved: `url`, `git`, `line`,
+# `place`, and `off` where its owner said to stay on GitHub); nothing where none is known.
+function Get-Moved($e, $r = $null) {
+    if (-not $r) { $r = $e.rec }
+    $m = if ($r -and $r.moved) { ConvertTo-Table $r.moved } else { ConvertTo-Table $script:movedOf["$($e.key)"] }
+    if (-not $m -or -not "$($m.url)") { return $null }
+    $place = Get-RepoPlace "$($m.url)"
+    if (-not $place -or $place.kind -eq 'github') { return $null }
+    @{ url = $place.web; git = $place.git; line = "$($m.line)"; place = $place; off = [bool]($r -and $r.movedOff) }
+}
+# Where an entry's releases are asked and its source is fetched: the host its README sent it to
+# (unless its owner said to stay), its GitHub repository, or the host its link names.
+function Get-ReleasePlace($e, $r = $null) {
+    if (-not $r) { $r = $e.rec }
+    if ($r -and $r.local) { return $null }
+    $moved = Get-Moved $e $r
+    if ($moved -and -not $moved.off) { return $moved.place }
+    if ("$($e.repo)" -match '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { return Get-RepoPlace "https://github.com/$($e.repo)" }
+    $url = if ($r -and "$($r.url)") { "$($r.url)" } else { "$($e.url)" }
+    if ($url) { return Get-RepoPlace $url }
+    $null
+}
+# The link Git fetches an entry's source from.
+function Get-CloneUrl($e, $r) {
+    $moved = Get-Moved $e $r
+    if ($moved -and -not $moved.off) { return $moved.git }
+    if ($r -and "$($r.url)") { "$($r.url)" } else { "$($e.url)" }
+}
+# The line of a README that says the code is elsewhere, and where: `url` (the repository's page)
+# and `line` (as it stands, without the signs of Markdown); nothing where no line says so. A link
+# to GitHub itself, a chat, a video or a picture is no such place.
+function Find-MovedLine($text) {
+    $best = $null
+    foreach ($line in @("$text" -split '\r?\n')) {
+        if ($line.Length -gt 800 -or $line -notmatch 'https://') { continue }
+        foreach ($m in [regex]::Matches($line, 'https://[A-Za-z0-9.-]+(?::\d{1,5})?/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[^\s)\]>"''<]*)?')) {
+            $link = $m.Value -replace '/(?:releases|src|tree|-|archive|commits?|raw|blob|wiki|issues|tags)(?:/.*)?$', '' -replace '[/.,;:]+$', ''
+            $place = Get-RepoPlace $link
+            if (-not $place -or $place.kind -eq 'github' -or $place.host -match '(^|\.)(githubusercontent\.com|githubassets\.com|github\.io|discord(app)?\.(gg|com)|youtube\.com|youtu\.be|twitter\.com|x\.com|reddit\.com|patreon\.com|ko-fi\.com|shields\.io|imgur\.com|twitch\.tv|rumble\.com|portwatch-vi\.xyz)$') { continue }
+            $words = $line.Replace($m.Value, ' ')
+            # (Said right before the link: "Code: <link>", "moved to <link>". Before a line that only
+            # names the code somewhere.)
+            $before = ($line.Substring(0, $m.Index) -replace '[*_`#>\[\]()]', ' ').TrimEnd()
+            $score = if ($before -match '(?i)\b(code|source(?:\s+code)?|sources|repository|repo|git|c.digo(?:\s+fonte)?|quelltext|moved\s+to|migrated\s+to|now\s+at|lives\s+(?:at|on))\s*[:=-]?$') { 4 }
+                elseif ($words -match '(?i)\b(moved|migrated|now\s+lives|lives\s+(?:at|on)|hosted\s+(?:at|on)|mudou|movido|umgezogen)\b') { 3 } elseif ($words -match '(?i)\b(code|source|sources|repository|repo|c.digo|quelltext)\b') { 2 } elseif ($words -match '(?i)\breleases?\b') { 1 } else { 0 }
+            if ($score -and (-not $best -or $score -gt $best.score)) { $best = @{ score = $score; url = $place.web; line = (Get-Short (($line -replace '[*_`#>]', '' -replace '^\s*[-+]\s+', '' -replace '\s+', ' ').Trim()) 220) } }
+        }
+    }
+    $best
+}
+# What was found of an entry's latest release at the place asked now (an answer of another place,
+# from before a move was known or after it was turned off, is not this one's).
+function Get-ReleaseSeen($e, $r, $place) {
+    $seen = if ($r) { ConvertTo-Table $r.releaseSeen } else { ConvertTo-Table $script:releaseOf[$e.key] }
+    if (-not $seen) { return @{} }
+    $from = if ("$($seen.from)") { "$($seen.from)" } else { "https://api.github.com/repos/$($e.repo)/releases/latest" }
+    if (-not $place -or $from -ne $place.api) { return @{} }
+    $seen
+}
 # What is known of a project's latest release (see Read-Release); asks for it where that is old.
 # A project pinned to a release is offered that release and no other: its file by the pin's
-# names, from where GitHub keeps a release's files, with the pinned SHA-256 to compare it with
-# (`pin`; `pinned`), so GitHub need not have answered for it. One pinned to a commit, or with a
-# pin that cannot be read, is offered no ready-made version.
+# names, from where GitHub (or a Gitea or Forgejo) keeps a release's files, with the pinned
+# SHA-256 to compare it with (`pin`; `pinned`), so the host need not have answered for it. One
+# pinned to a commit, or with a pin that cannot be read, is offered no ready-made version.
 function Get-ReleaseAsset($e, $r) {
-    if (-not $e.repo -or $e.repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or ($r -and $r.local)) { return $null }
-    $seen = if ($r) { ConvertTo-Table $r.releaseSeen } else { ConvertTo-Table $script:releaseOf[$e.key] }
+    if ($r -and $r.local) { return $null }
+    $place = Get-ReleasePlace $e $r
+    if (-not $place) { return $null }
+    $seen = Get-ReleaseSeen $e $r $place
     $old = $true
     if ($seen.at) { try { $old = ((Get-Date) - [datetime]$seen.at).TotalHours -ge 6 } catch { } }
     if ($old -and -not $script:releaseAsk -and $keep -and -not $Shot) {
-        $script:releaseAsk = @{ key = $e.key; web = Start-Web "https://api.github.com/repos/$($e.repo)/releases/latest" }
+        $script:releaseAsk = @{ key = $e.key; repo = "$($e.repo)"; place = $place; phase = 'release'; web = Start-Web $place.api }
     }
     $pin = Get-Pin $e
     if ($pin) {
         if ($pin.kind -ne 'tag') { return $null }
-        # (The latest release is the pinned one: what GitHub says of its file is known as well.)
+        # (The latest release is the pinned one: what the host says of its file is known as well.)
         if ($seen.url -and "$($seen.tag)" -eq $pin.tag -and (-not $pin.asset -or "$($seen.name)" -eq $pin.asset)) {
             $a = @{}; foreach ($k in $seen.Keys) { $a[$k] = $seen[$k] }
             $a.pin = $pin.sha256; $a.pinned = $true
             return $a
         }
-        if (-not $pin.asset) { return $null }
-        return @{ tag = $pin.tag; name = $pin.asset; url = "https://github.com/$($e.repo)/releases/download/$([Uri]::EscapeDataString($pin.tag))/$([Uri]::EscapeDataString($pin.asset))"; size = 0.0; digest = ''; pin = $pin.sha256; pinned = $true }
+        if (-not $pin.asset -or $place.kind -eq 'gitlab') { return $null }
+        return @{ tag = $pin.tag; name = $pin.asset; url = "$($place.web)/releases/download/$([Uri]::EscapeDataString($pin.tag))/$([Uri]::EscapeDataString($pin.asset))"; size = 0.0; digest = ''; pin = $pin.sha256; pinned = $true }
     }
     if ($seen.url) { $seen } else { $null }
 }
+# Whether the host said the repository is not there: 'takedown' (HTTP 451: blocked for legal
+# reasons) or 'missing' (HTTP 404 for the repository itself: deleted, private or renamed away);
+# '' where it did not say so.
+function Get-RepoGone($e, $r = $null) {
+    if (-not $r) { $r = $e.rec }
+    $place = Get-ReleasePlace $e $r
+    if (-not $place) { return '' }
+    "$((Get-ReleaseSeen $e $r $place).gone)"
+}
 $script:releaseOf = @{}
-# (Each look of the window's timer.)
+# The HTTP status an answer that did not come names ("(404)", "(451)"); 0 where it names none.
+function Get-WebStatus($w) { if ("$($w.error)" -match '\((\d{3})\)') { [int]$matches[1] } else { 0 } }
+# (Each look of the window's timer.) A look goes through these, each a question of its own:
+#   release   the latest release, of the place asked (Get-ReleasePlace);
+#   repo      on GitHub, where it said 404 for that: the repository itself (gone, or there without
+#             a release); a 451 says it was taken down;
+#   readme    on GitHub, where there was nothing to run but an installer, or no release: its
+#             README, for a line that says the code is elsewhere (Find-MovedLine);
+#   probe     the host that line names: whether it has that repository; if it has, the project is
+#             followed there, and its release asked of it (release again, of that place).
+# What the first look found is kept, whatever comes after it, so that it is not asked again for
+# six hours; a host that does not answer leaves the project where it was.
 function Step-Release {
     $a = $script:releaseAsk
     if (-not $a -or -not (Step-Web $a.web)) { return }
     $script:releaseAsk = $null
-    # (No release at all is an answer too: not asked again for six hours.)
-    $found = if ($null -ne $a.web.text) { Read-Release $a.web.text } else { @{ at = (Get-Date).ToString('o') } }
+    $now = (Get-Date).ToString('o')
+    $next = $null
+    switch ($a.phase) {
+        'release' {
+            # (No release at all is an answer too: not asked again for six hours.)
+            $found = if ($null -ne $a.web.text) { Read-Release $a.web.text $a.place } else { @{ at = $now } }
+            $found.from = $a.place.api
+            $status = if ($null -eq $a.web.text) { Get-WebStatus $a.web } else { 0 }
+            if ($status -eq 451) { $found.gone = 'takedown' }
+            $a.found = $found
+            if ($a.place.kind -eq 'github' -and -not $found.gone) {
+                if ($status -eq 404) { $next = 'repo' }
+                elseif (-not $found.url -or $found.installer) { $next = 'readme' }
+            }
+        }
+        'repo' {
+            $status = if ($null -eq $a.web.text) { Get-WebStatus $a.web } else { 0 }
+            if ($status -eq 451) { $a.found.gone = 'takedown' } elseif ($status -eq 404) { $a.found.gone = 'missing' }
+            elseif ($null -ne $a.web.text) { $next = 'readme' }
+        }
+        'readme' {
+            $said = if ($null -ne $a.web.text -and "$($a.web.text)".Length -lt 2MB) { Find-MovedLine "$($a.web.text)" } else { $null }
+            if ($said) { $a.moved = $said; $next = 'probe' }
+        }
+        'probe' {
+            $there = $false
+            if ($null -ne $a.web.text) { try { $j = ConvertFrom-Json "$($a.web.text)"; $there = [bool]("$($j.full_name)$($j.path_with_namespace)") } catch { } }
+            if ($there) {
+                $moved = @{ url = $a.moved.url; line = $a.moved.line; at = $now }
+                $r = $config.forks[$a.key]
+                if ($r) { $r.moved = $moved } else { $script:movedOf[$a.key] = $moved }
+                # (Its owner said to stay on GitHub: what GitHub said is all.)
+                if ($r -and $r.movedOff) { break }
+                # (What GitHub said is kept as GitHub's; the host's release is asked now.)
+                if ($r) { $r.releaseSeen = $a.found; Save-Config } else { $script:releaseOf[$a.key] = $a.found }
+                $place = Get-RepoPlace $a.moved.url
+                if ($place) { $script:releaseAsk = @{ key = $a.key; repo = $a.repo; place = $place; phase = 'release'; web = Start-Web $place.api } }
+                if ($script:pick -eq $a.key) { Show-Fork }
+                return
+            }
+        }
+    }
+    if ($next) {
+        $url = switch ($next) {
+            'repo' { $a.place.repoApi }
+            'readme' { "https://raw.githubusercontent.com/$($a.place.owner)/$($a.place.name)/HEAD/README.md" }
+            'probe' { (Get-RepoPlace $a.moved.url).repoApi }
+        }
+        $a.phase = $next; $a.web = Start-Web $url
+        $script:releaseAsk = $a
+        return
+    }
+    $found = $a.found
     $r = $config.forks[$a.key]
     if ($r) {
         $r.releaseSeen = $found
@@ -2261,7 +2492,7 @@ function Step-Release {
         if ($r.release -and $found.tag -and $found.url -and $r.release -ne $found.tag -and -not (Get-Pin (Get-Entry $a.key))) { $r.newer = $found.tag }
         Save-Config
     } else { $script:releaseOf[$a.key] = $found }
-    if ($script:pick -eq $a.key -and $found.url) { Show-Fork }
+    if ($script:pick -eq $a.key -and ($found.url -or $found.gone)) { Show-Fork }
 }
 # A ready-made version lies in a folder of its own, <key>-release, and is put there in one step:
 # it is unpacked into a folder beside it (<folder>.new; an archive that wraps everything in one
@@ -2388,17 +2619,34 @@ function Get-ReleaseBefore($r) {
 }
 # An archive unpacked into `$folder` (which is there and empty), with .NET's own ZipFile:
 # Expand-Archive reads [ and ] in the folder's name as a pattern. An archive with an entry that
-# would land outside the folder (a whole path, or a .. in it) is not unpacked at all.
+# would land outside the folder (a whole path, or a .. in it) is not unpacked at all. Each entry is
+# written by its own name, with \ and / both read as a folder's sign (an archive made on Windows
+# by some tools names its folders with \), so that what is unpacked does not depend on how the
+# .NET of this Windows reads such names; names with letters beyond ASCII (UTF-8 in the archive)
+# are written as they are.
 function Expand-Release($file, $folder) {
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $root = [IO.Path]::GetFullPath("$folder").TrimEnd('\') + '\'
     $zip = [IO.Compression.ZipFile]::OpenRead($file)
     try {
+        $plan = @()
         foreach ($entry in $zip.Entries) {
             $name = "$($entry.FullName)"
-            if ($name -match '^[\\/]' -or $name.Contains(':') -or @($name -split '[\\/]' | Where-Object { $_ -eq '..' }).Count) { throw (T 'releaseUnsafe' @($name)) }
+            $parts = @($name -split '[\\/]+' | Where-Object { $_ -ne '' -and $_ -ne '.' })
+            if ($name -match '^[\\/]' -or $name.Contains(':') -or @($parts | Where-Object { $_ -eq '..' }).Count) { throw (T 'releaseUnsafe' @($name)) }
+            if (-not $parts.Count) { continue }
+            $to = [IO.Path]::GetFullPath((Join-Path $root ($parts -join '\')))
+            if (-not $to.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { throw (T 'releaseUnsafe' @($name)) }
+            $plan += , @($entry, $to, ($name -match '[\\/]$' -and $entry.Length -eq 0))
+        }
+        foreach ($p in $plan) {
+            if ($p[2]) { [void][IO.Directory]::CreateDirectory($p[1]); continue }
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($p[1]))
+            $in = $p[0].Open()
+            try { $out = [IO.File]::Open($p[1], [IO.FileMode]::Create, [IO.FileAccess]::Write, [IO.FileShare]::None); try { $in.CopyTo($out) } finally { $out.Dispose() } } finally { $in.Dispose() }
+            try { [IO.File]::SetLastWriteTime($p[1], $p[0].LastWriteTime.DateTime) } catch { }
         }
     } finally { $zip.Dispose() }
-    [IO.Compression.ZipFile]::ExtractToDirectory($file, $folder)
 }
 # The folder `$from` takes the place of `$folder`; what was there is kept as <folder>.old, and an
 # older one of that name goes once the new one is in its place. Where a step fails, each folder
@@ -2462,7 +2710,7 @@ function Install-Release($e, [switch]$Again) {
     $pin = Get-Pin $e
     if ($pin -and $pin.bad) { Say (T 'pinUnreadable' @($e.name)); return }
     $asset = Get-ReleaseAsset $e $r
-    if (-not $asset) { return }
+    if (-not $asset -or "$($asset.url)" -notmatch '^https://') { return }
     if (-not ($Again -and (Test-FetchFailed $e.key $asset))) {
         # (Of a pinned version the question says that it is, and what its file will be compared with.)
         $asked = if ($asset.pinned) { T 'askReleasePin' @($e.name, $asset.name, $asset.tag, $asset.url, "`n", $(if ($asset.pin) { T 'askPinChecked' @("$($asset.pin)".Substring(0, 16)) } else { T 'askPinUnchecked' })) }
@@ -2519,13 +2767,12 @@ function Install-Release($e, [switch]$Again) {
             if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction Stop }
             [void][IO.Directory]::CreateDirectory($new)
             if ($s.file -match '\.zip$') { Expand-Release $s.file $new } else { [IO.File]::Copy($s.file, (Join-Path $new $asset.name)) }
-            # (An archive that wraps everything in one folder: that folder is the version.)
+            # (An archive that wraps everything in one folder: that folder is the version. Looked at
+            # first, as Find-Program looks one folder down as well.)
             $from = $new
-            if (-not (Find-Program $new)) {
-                $inside = @(Get-ChildItem -LiteralPath $new -Force)
-                if ($inside.Count -eq 1 -and $inside[0].PSIsContainer -and (Find-Program $inside[0].FullName)) { $from = $inside[0].FullName }
-                else { Say (T 'releaseNone'); return }
-            }
+            $inside = @(Get-ChildItem -LiteralPath $new -Force)
+            if ($inside.Count -eq 1 -and $inside[0].PSIsContainer -and (Find-Program $inside[0].FullName)) { $from = $inside[0].FullName }
+            elseif (-not (Find-Program $new)) { Say (T 'releaseNone'); return }
             $record = [ordered]@{ project = "$($s.name)"; repository = "$($s.repo)"; tag = "$($asset.tag)"; file = "$($asset.name)"; from = "$($asset.url)"; installed = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', $inv)
                 sha256 = $sha; published = "$($asset.digest)"; verified = [bool](($asset.digest -and $sha -eq $asset.digest) -or ($listed -and $sha -eq $listed)); pin = "$($asset.pin)"
                 sums = "$($asset.sumsName)"; listed = "$listed" }
@@ -2557,10 +2804,15 @@ function Install-Release($e, [switch]$Again) {
             Remove-Item -LiteralPath $s.file, "$($s.file).sums" -ErrorAction SilentlyContinue; Show-Forks; Show-Fork
         }
     }
-    $step = @{ kind = 'tool'; title = T 'stepRelease' @($e.name); dir = (Get-InstallDir); rec = $r; asset = $asset; file = $file; folder = $folder; name = $e.name; repo = "$($e.repo)"; key = $e.key; then = $done
+    $place = Get-ReleasePlace $e $r
+    $step = @{ kind = 'tool'; title = T 'stepRelease' @($e.name); dir = (Get-InstallDir); rec = $r; asset = $asset; file = $file; folder = $folder; name = $e.name; repo = $(if ($place -and $place.kind -ne 'github') { "$($place.web)" } else { "$($e.repo)" }); key = $e.key; then = $done
         # (The file did not come: the fetch is kept as failed, and the pane offers it again.)
         fail = { param($s) Remove-Item -LiteralPath $s.file -ErrorAction SilentlyContinue; Set-FetchFailed $s.key $s.asset; Show-Fork } }
-    if ($curl) { $step.exe = $curl; $step.args = @('--silent', '--show-error', '--fail', '--location', '--max-time', '1800', '--user-agent', 'VIctory-Launcher', '--output', $file, $asset.url) }
+    # (By https alone, also where the host sends it on: --proto and --proto-redir. The file is named
+    # without its folder, which the step starts curl in: an older curl.exe of Windows reads its
+    # arguments in the system's code page and loses letters such as ä or Cyrillic in a folder's
+    # name; the name of the file itself is plain.)
+    if ($curl) { $step.exe = $curl; $step.args = @('--silent', '--show-error', '--fail', '--location', '--proto', '=https', '--proto-redir', '=https', '--max-time', '1800', '--user-agent', 'VIctory-Launcher', '--output', (Split-Path -Leaf $file), $asset.url) }
     else {
         # (No curl on this Windows: fetched here, with the window waiting. A failure is said as a
         # step's is: with what it probably is, where its text says something known.)
@@ -2581,7 +2833,7 @@ function Install-Release($e, [switch]$Again) {
         $sums = @{}; foreach ($k in $step.Keys) { $sums[$k] = $step[$k] }
         $sums.title = T 'stepSums' @($asset.sumsName); $sums.fail = $done; $sums.faults = $false
         $step.then = $null
-        if ($curl) { $sums.exe = $curl; $sums.args = @('--silent', '--show-error', '--fail', '--location', '--max-time', '120', '--max-filesize', '1048576', '--user-agent', 'VIctory-Launcher', '--output', "$file.sums", $asset.sums) }
+        if ($curl) { $sums.exe = $curl; $sums.args = @('--silent', '--show-error', '--fail', '--location', '--proto', '=https', '--proto-redir', '=https', '--max-time', '120', '--max-filesize', '1048576', '--user-agent', 'VIctory-Launcher', '--output', "$(Split-Path -Leaf $file).sums", $asset.sums) }
         else { try { [IO.File]::WriteAllBytes("$file.sums", (Get-WebBytes $asset.sums)) } catch { }; $sums.exe = $env:ComSpec; $sums.args = @('/c', 'rem') }
         $script:queue.Enqueue($step); $script:queue.Enqueue($sums)
         return
@@ -2774,7 +3026,19 @@ function Invoke-Fork($what) {
         'use' { if (Use-Fork $e) { Show-Fork } }
         'play' { if (Use-Fork $e) { Show-Fork; Start-Title } }
         'folder' { if ($e.rec -and $e.rec.dir -and (Test-Path -LiteralPath $e.rec.dir)) { Start-Process explorer.exe -ArgumentList "`"$($e.rec.dir)`"" } }
-        'web' { if ($e.repo -match '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { Start-Process "https://github.com/$($e.repo)" } }
+        # (Its page where it is fetched from: GitHub, or the host its link names or its README sent it to; https alone.)
+        'web' { $place = Get-ReleasePlace $e $e.rec; if ($place -and "$($place.web)" -match '^https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { Start-Process $place.web } elseif ($e.repo -match '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { Start-Process "https://github.com/$($e.repo)" } }
+        # (Followed to the host its README names, or kept on GitHub: by its owner's word. Not while a step runs.)
+        { $_ -in 'movedoff', 'movedon' } {
+            if (-not $ui.Stop.IsEnabled) {
+                $r = Get-Record $e; $r.movedOff = ($what -eq 'movedoff')
+                if (-not $r.moved -and $script:movedOf[$e.key]) { $r.moved = $script:movedOf[$e.key] }
+                Save-Config
+                $moved = Get-Moved $e $r
+                if ($moved) { Say $(if ($r.movedOff) { T 'movedStay' @($e.name, $e.repo) } else { T 'movedFollow' @($e.name, $moved.url) }) }
+                Show-Forks; Show-Fork
+            }
+        }
         'fork' { if ($e.repo -match '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { Start-Process "https://github.com/$($e.repo)/fork" } }
         'pin' { $r = Get-Record $e; $r.pinned = -not $r.pinned; Save-Config; Show-Forks; Show-Fork }
         # (The version it is held at: the one installed pinned, a pin left, the list's pin taken again. Not while a step runs.)

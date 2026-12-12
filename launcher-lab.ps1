@@ -29,6 +29,7 @@ foreach ($language in 'de', 'en') {
             labHead = 'PORTWATCH-LISTEN'; labSay = 'Die Lab-Builds und der Tracker von portwatch-vi.xyz, auf Wunsch geladen. „Hinzufügen“ nimmt ein Projekt in die Liste links auf; heruntergeladen wird erst dort.'
             labLoad = 'Laden'; labReload = 'Neu laden'; labLoading = 'Lade die Listen von PortWatch …'; labFailed = 'PortWatch nicht erreichbar: {0}'; labLoaded = 'Geladen: {0} Lab-Builds, {1} Einträge im Tracker.'
             labBuilds = 'LAB-BUILDS ({0})'; labTracker = 'TRACKER ({0})'; labAdd = 'Hinzufügen'; labAdded = 'In der Liste'; labShow = 'Zeigen'
+            labNoSource = 'Kein öffentliches Repository, und PortWatch nennt keine Quelle: Der Launcher kann diesen Build nicht holen.'; labGoneNote = 'PortWatch: {0}'
             labNoRepo = 'Kein öffentliches Repository: {0}'; labMissing = 'laut Tracker nicht mehr erreichbar'; labArchived = 'archiviert'
             labStatus = 'Status: {0} · Empfehlungen: {1}'; labAddedSaid = '{0} wurde in die Liste aufgenommen.'
             pLab = 'Lab-Test'; pLabTip = 'Voreinstellung für einen Lab-Test: Ausgabe 4K (3840×2160), gezeichnet 1440p (DLSS bzw. FSR Qualität, XeSS Ultra Qualität), Frame Generation aus, Overlay an, Protokoll an.'
@@ -58,6 +59,7 @@ foreach ($language in 'de', 'en') {
             labHead = 'PORTWATCH LISTS'; labSay = 'The Lab builds and the tracker of portwatch-vi.xyz, fetched when asked for. "Add" puts a project in the list on the left; it is downloaded only from there.'
             labLoad = 'Load'; labReload = 'Load again'; labLoading = 'Fetching PortWatch''s lists …'; labFailed = 'PortWatch could not be reached: {0}'; labLoaded = 'Loaded: {0} Lab builds, {1} tracker entries.'
             labBuilds = 'LAB BUILDS ({0})'; labTracker = 'TRACKER ({0})'; labAdd = 'Add'; labAdded = 'In the list'; labShow = 'Show'
+            labNoSource = 'No public repository, and PortWatch names no source: the launcher cannot fetch this build.'; labGoneNote = 'PortWatch: {0}'
             labNoRepo = 'No public repository: {0}'; labMissing = 'no longer reachable, says the tracker'; labArchived = 'archived'
             labStatus = 'status: {0} · endorsements: {1}'; labAddedSaid = '{0} was added to the list.'
             pLab = 'Lab test'; pLabTip = 'Preset for a Lab test: output 4K (3840×2160), drawn at 1440p (DLSS or FSR Quality, XeSS Ultra Quality), frame generation off, overlay on, log on.'
@@ -262,13 +264,27 @@ function Step-Lab {
     $script:labFetch = @(); $script:labData = $data; $script:labError = $errors -join '  ·  '
     Show-Fork
 }
-function Test-RepoName($repo) { "$repo" -match '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -and -not "$repo".Contains('..') -and -not "$repo".StartsWith('-') }
+function Test-RepoName($repo) { [bool](Get-LabRepo $repo) }
+# What a list names as a project's repository, read: owner/name on GitHub (or its link there), or
+# the https link of a repository on another host (Gitea, Forgejo, Codeberg, GitLab: launcher-forks.ps1,
+# Get-RepoPlace). `key` as the launcher's list keys it, `repo` (GitHub's owner/name, else ''),
+# `url` (what Git fetches); nothing for anything else.
+function Get-LabRepo($repo) {
+    $text = "$repo".Trim() -replace '^https://(?:www\.)?github\.com/', '' -replace '\.git$', '' -replace '/+$', ''
+    if ($text -match '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -and -not $text.Contains('..') -and -not $text.StartsWith('-')) { return @{ key = $text.ToLowerInvariant(); repo = $text; url = "https://github.com/$text.git" } }
+    if ($text -match '^https://' -and (Get-Command Get-RepoPlace -ErrorAction SilentlyContinue)) {
+        $p = Get-RepoPlace $text
+        if ($p -and $p.kind -ne 'github') { return @{ key = ($p.git -replace '^https://', '' -replace '\.git$', '').ToLowerInvariant(); repo = ''; url = $p.git } }
+    }
+    $null
+}
 # A project of the lists taken into the launcher's list (not downloaded: that is done from there).
 function Add-LabEntry($repo, $branch, $name) {
-    if (-not (Test-RepoName $repo)) { return }
-    $key = "$repo".ToLowerInvariant()
+    $l = Get-LabRepo $repo
+    if (-not $l) { return }
+    $key = $l.key
     if (-not (Get-Entry $key)) {
-        $config.forks[$key] = New-Fork @{ name = $(if ($name) { "$name" } else { ($repo -split '/')[-1] }); repo = $repo; url = "https://github.com/$repo.git"; pinned = $true }
+        $config.forks[$key] = New-Fork @{ name = $(if ($name) { "$name" } else { ($key -split '/')[-1] }); repo = $l.repo; url = $l.url; pinned = $true }
         if ("$branch" -match '^[A-Za-z0-9_][A-Za-z0-9_./-]*$' -and -not "$branch".Contains('..')) { $config.forks[$key].branch = "$branch" }
         Save-Config
         Say (T 'labAddedSaid' @($repo))
@@ -297,25 +313,33 @@ function Show-LabLists($panel) {
         [void]$t.Children.Add((New-Text $title 12.5 1 $null -Bold))
         if ($sub) { [void]$t.Children.Add((New-Text $sub 11 0.65 $null -Wrap)) }
         Add-Cell $g 0 $t
-        if (Test-RepoName $repo) {
-            $there = [bool](Get-Entry "$repo".ToLowerInvariant())
+        $l = Get-LabRepo $repo
+        if ($l) {
+            $there = [bool](Get-Entry $l.key)
             $btn = New-Object Windows.Controls.Button; $btn.Style = $window.FindResource('Quiet'); $btn.VerticalAlignment = 'Top'
             $btn.Content = T $(if ($there) { 'labShow' } else { 'labAdd' }); $btn.Tag = "$repo|$branch|$name"
-            $btn.Add_Click({ param($from, $x) $p = "$($from.Tag)" -split '\|', 3; if (Get-Entry $p[0].ToLowerInvariant()) { $script:labView = $false; Select-Fork $p[0].ToLowerInvariant() } else { Add-LabEntry $p[0] $p[1] $p[2] } })
+            $btn.Add_Click({ param($from, $x) $p = "$($from.Tag)" -split '\|', 3; $l = Get-LabRepo $p[0]; if (-not $l) { return }; if (Get-Entry $l.key) { $script:labView = $false; Select-Fork $l.key } else { Add-LabEntry $p[0] $p[1] $p[2] } })
             Add-Cell $g 1 $btn
         }
         [void]$panel.Children.Add($g)
     }
     & $head (T 'labBuilds' @($d.builds.Count))
     foreach ($x in $d.builds) {
-        $repo = "$($x.repo)" -replace '^https://github\.com/', '' -replace '\.git$', ''
-        $sub = @($(if (Test-RepoName $repo) { $repo } else { T 'labNoRepo' @((Get-Short "$($x.source)" 140)) })) + @(T 'labStatus' @("$($x.status)", "$($x.endorsements)"))
+        $repo = "$($x.repo)".Trim()
+        $l = Get-LabRepo $repo
+        # (A build without a repository: where PortWatch says it is shared (a chat server, a torrent),
+        # in its own words and whole; that there is nothing to fetch from here, where it says nothing.)
+        $source = ("$($x.source)" -replace '\s+', ' ').Trim()
+        $sub = @($(if ($l) { $(if ($l.repo) { $l.repo } else { $l.url -replace '^https://', '' -replace '\.git$', '' }) } elseif ($source) { T 'labNoRepo' @((Get-Short $source 600)) } else { T 'labNoSource' })) + @(T 'labStatus' @("$($x.status)", "$($x.endorsements)"))
         & $row "$($x.name)" ($sub -join '  ·  ') $repo '' "$($x.name)"
     }
     & $head (T 'labTracker' @($d.tracker.Count))
     foreach ($x in $d.tracker) {
         $flags = @(if ($x.stats -and $x.stats.missing) { T 'labMissing' }) + @(if ($x.stats -and $x.stats.archived) { T 'labArchived' })
-        $sub = @("$($x.repo)$(if ($x.branch) { " @ $($x.branch)" })") + @("$($x.tier)") + @($(if ($x.gpu) { @($x.gpu) -join ', ' })) + $flags | Where-Object { $_ }
+        # (What PortWatch says of one that was taken down, or of one without a repository: its own note.)
+        if ($x.nuked -and "$($x.nuked.note)") { $flags += T 'labGoneNote' @((Get-Short ("$($x.nuked.note)" -replace '\s+', ' ').Trim() 300)) }
+        $place = if ("$($x.repo)") { "$($x.repo)$(if ($x.branch) { " @ $($x.branch)" })" } elseif ("$($x.byline)") { T 'labNoRepo' @((Get-Short "$($x.byline)" 200)) } else { T 'labNoSource' }
+        $sub = @($place) + @("$($x.tier)") + @($(if ($x.gpu) { @($x.gpu) -join ', ' })) + $flags | Where-Object { $_ }
         & $row "$($x.name)" ($sub -join '  ·  ') "$($x.repo)" "$($x.branch)" "$($x.name)"
     }
 }

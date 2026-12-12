@@ -6,7 +6,11 @@ VIctory Launcher for Linux is licensed under GPL-3.0-or-later (see [LICENSE](LIC
 
 ### Fonts: Noto Sans, Noto Sans Mono, Noto Sans Symbols, Noto Sans Symbols 2
 
-Copyright 2010, 2012-2020 Google Inc.; 2015-2020 Google LLC. SIL Open Font License 1.1. The files are `assets/fonts/*.ttf`, taken unchanged from Debian's packages `fonts-noto-core`, `fonts-noto-extra` and `fonts-noto-mono` 20201225-2; the licence's full text is `assets/fonts/OFL.txt` (in the AppImage: `usr/share/doc/victory-launcher/OFL.txt`). They are built into the program.
+Copyright 2010, 2012-2020 Google Inc.; 2015-2020 Google LLC. SIL Open Font License 1.1. The files are `assets/fonts/Noto*.ttf`, taken unchanged from Debian's packages `fonts-noto-core`, `fonts-noto-extra` and `fonts-noto-mono` 20201225-2; the licence's full text is `assets/fonts/OFL.txt` (in the AppImage: `usr/share/doc/victory-launcher/OFL.txt`). They are built into the program.
+
+### Fonts: Barlow Condensed (Bold), Barlow Semi Condensed (SemiBold, Bold)
+
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow). SIL Open Font License 1.1. The files are `assets/fonts/Barlow*.ttf`, taken unchanged from the project's release; the licence's full text is `assets/fonts/OFL-Barlow.txt` (in the AppImage: `usr/share/doc/victory-launcher/OFL-Barlow.txt`). They are built into the program and draw the name, the tabs' titles, the headings and the start button, where the Windows launcher uses Bahnschrift (a Windows font that is not free to pass on).
 
 ### egui's own fonts (crate `epaint_default_fonts`)
 

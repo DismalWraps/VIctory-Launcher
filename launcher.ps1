@@ -231,7 +231,9 @@
 #                          part=options (after pick=) shows "All options", lab=search:<words> its search,
 #                          lab=view PortWatch's lists, lab=files:<folder> those lists read from lab_builds.json
 #                          and tracker.json in that folder, lab=preset the preset "Lab test" (launcher-lab.ps1);
-#                          dlss=quality and frameGen=2 are choices like the others)
+#                          dlss=quality and frameGen=2 are choices like the others;
+#                          summary=last with -Shot renders the card of the last session's summary (of the
+#                          fork chosen; summary=2 the second newest session of all, and so on))
 param([switch]$Shot, [string]$ShotOut = '', [switch]$Prepare, [switch]$Verify, [string]$MakeList = '', [string]$ListTitle = '', [string]$PcSpeed = '', [string]$Install = '', [switch]$Start, [string]$Run = '', [string]$PrintBuild = '', [switch]$PrintStart, [string]$ConfigFile = '', [string]$Poke = '', [string]$SelfUpdate = '', [string]$ShotSize = '')
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 # What is read of a project's source before it is built: its workspace, its program, how it is
@@ -247,7 +249,7 @@ $script:gitQuiet = @('-c', 'credential.helper=', '-c', 'core.askPass=', '-c', 'c
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.8.0'
+$launcherVersion = '1.9.0'
 
 # The edition: a file launcher-edition.txt beside the scripts whose first word is `palmline` makes
 # this the Palmline Launcher, which goes with a Palmline package (build.ps1 -Edition palmline
@@ -318,6 +320,9 @@ $config = @{
     # folders of the user's own it was asked about, with yes or no. launcher-update.ps1.)
     pad = $false; padDirs = @(); padAsked = @(); padNot = @()
     verified = ''; verifiedState = ''; verifiedDir = ''; verifiedFiles = 0; verifiedBytes = 0; verifiedBad = ''; verifiedList = ''
+    # (Windows' time limit for a card as it was before the launcher raised it, "<TdrDelay>,<TdrDdiDelay>"
+    # with - for a value that was not set; '' where it did not raise it. launcher-pc.ps1, Set-Tdr.)
+    tdrBefore = ''
 }
 $modes = '3840x2160', '2560x1440', '1920x1080', '1664x936', '1280x720'   # the title's own list
 function Test-Number($text, $least, $most) {
@@ -481,6 +486,7 @@ if ($config.skipIntro -isnot [bool]) { $config.skipIntro = $true }
 if ($config.skipPrologue -isnot [bool]) { $config.skipPrologue = $false }
 if ($config.noNudity -isnot [bool]) { $config.noNudity = $false }
 $config.adapter = "$($config.adapter)"
+$config.tdrBefore = "$($config.tdrBefore)"; if ($config.tdrBefore -notmatch '^(?:-|\d{1,6}),(?:-|\d{1,6})$') { $config.tdrBefore = '' }
 # (The saves' backup: on unless turned off; so many copies a fork, 1 to 50.)
 if ($config.backup -isnot [bool]) { $config.backup = $true }
 $n = 0
@@ -665,6 +671,67 @@ namespace VIctoryLauncher
             if (Interlocked.Decrement(ref running) == 0) Finished = true;
         }
     }
+
+    public class GpuCard { public string Name = ""; public uint Vendor; public double Memory; }
+
+    // The cards in the order a runtime takes them: Direct3D's list with the fastest first
+    // (IDXGIFactory6, as larp's family and VIctory ask it), the one that is only software left
+    // out; where Windows is too old for that order, its plain list. Only asked: no device is made.
+    public static class Gpu
+    {
+        [System.Runtime.InteropServices.DllImport("dxgi.dll", ExactSpelling = true)] static extern int CreateDXGIFactory1(ref Guid kind, out IntPtr factory);
+        [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.StdCall)] delegate int QueryInterface(IntPtr self, ref Guid kind, out IntPtr found);
+        [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.StdCall)] delegate int EnumAdapters1(IntPtr self, uint index, out IntPtr adapter);
+        [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.StdCall)] delegate int EnumByPreference(IntPtr self, uint index, int preference, ref Guid kind, out IntPtr adapter);
+        [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.StdCall)] delegate int GetDesc1(IntPtr self, IntPtr desc);
+
+        static Delegate Method(IntPtr self, int slot, Type kind)
+        {
+            return System.Runtime.InteropServices.Marshal.GetDelegateForFunctionPointer(System.Runtime.InteropServices.Marshal.ReadIntPtr(System.Runtime.InteropServices.Marshal.ReadIntPtr(self), slot * IntPtr.Size), kind);
+        }
+
+        public static GpuCard[] Cards()
+        {
+            List<GpuCard> found = new List<GpuCard>();
+            Guid factoryKind = new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), sixKind = new Guid("c1b6694f-ff09-44a9-b03c-77900a0a1d17"), adapterKind = new Guid("29038f61-3839-4626-91fd-086879011a05");
+            IntPtr factory, six = IntPtr.Zero;
+            if (CreateDXGIFactory1(ref factoryKind, out factory) < 0 || factory == IntPtr.Zero) return found.ToArray();
+            IntPtr block = System.Runtime.InteropServices.Marshal.AllocHGlobal(512);
+            try
+            {
+                if (((QueryInterface)Method(factory, 0, typeof(QueryInterface)))(factory, ref sixKind, out six) < 0) six = IntPtr.Zero;
+                EnumByPreference byPreference = six != IntPtr.Zero ? (EnumByPreference)Method(six, 29, typeof(EnumByPreference)) : null;
+                EnumAdapters1 plain = (EnumAdapters1)Method(factory, 12, typeof(EnumAdapters1));
+                for (uint i = 0; i < 16; i++)
+                {
+                    IntPtr adapter;
+                    // (Preference 1: the fastest first.)
+                    int answer = byPreference != null ? byPreference(six, i, 1, ref adapterKind, out adapter) : plain(factory, i, out adapter);
+                    if (answer < 0 || adapter == IntPtr.Zero) break;
+                    try
+                    {
+                        if (((GetDesc1)Method(adapter, 10, typeof(GetDesc1)))(adapter, block) < 0) continue;
+                        // (Its description: 128 signs of name, four numbers, three sizes, an id of 8 bytes, flags; 2 there: software.)
+                        if ((System.Runtime.InteropServices.Marshal.ReadInt32(block, 272 + 3 * IntPtr.Size + 8) & 2) != 0) continue;
+                        GpuCard c = new GpuCard();
+                        c.Name = System.Runtime.InteropServices.Marshal.PtrToStringUni(block, 128); int end = c.Name.IndexOf('\0'); if (end >= 0) c.Name = c.Name.Substring(0, end);
+                        c.Name = c.Name.Trim();
+                        c.Vendor = (uint)System.Runtime.InteropServices.Marshal.ReadInt32(block, 256);
+                        c.Memory = IntPtr.Size == 8 ? (double)(ulong)System.Runtime.InteropServices.Marshal.ReadInt64(block, 272) : (double)(uint)System.Runtime.InteropServices.Marshal.ReadInt32(block, 272);
+                        found.Add(c);
+                    }
+                    finally { System.Runtime.InteropServices.Marshal.Release(adapter); }
+                }
+            }
+            finally
+            {
+                System.Runtime.InteropServices.Marshal.FreeHGlobal(block);
+                if (six != IntPtr.Zero) System.Runtime.InteropServices.Marshal.Release(six);
+                System.Runtime.InteropServices.Marshal.Release(factory);
+            }
+            return found.ToArray();
+        }
+    }
 }
 '@
 
@@ -674,7 +741,7 @@ $script:texts = @{
         sub = 'Laufzeit-Starter  ·  {0}'
         bgPick = 'Eigenes Hintergrundbild…'
         bgPickTip = 'Ein eigenes Bild (etwa ein eigener Screenshot) als Hintergrund. Es wird nach %LOCALAPPDATA%\VIctory-Launcher kopiert und bleibt auf diesem Rechner.'
-        bgReset = 'Zurücksetzen'
+        bgReset = 'Hintergrund zurücksetzen'
         bgResetTip = 'Das eigene Bild entfernen und wieder den gezeichneten Hintergrund zeigen.'
         hGame = 'SPIEL'; hProfile = 'PROFIL'; hPrep = 'VORBEREITUNG'; hPicture = 'BILD'; hLight = 'LICHT'; hSession = 'ANZEIGE UND SITZUNG'
         p4k = 'Series X · 4K'; p4kTag = 'wie das Spiel selbst: 3840×2160'
@@ -767,6 +834,15 @@ $script:texts = @{
         exitC000007B = 'eine DLL passt nicht (32 statt 64 Bit) oder ist beschädigt.'
         exitC0000142 = 'eine DLL ließ sich nicht initialisieren.'
         exitC0000005 = 'Zugriffsverletzung: ein Absturz in der Laufzeit oder im Spiel.'
+        exitC0000409 = 'die Laufzeit hat sich bei einem Fehler sofort selbst beendet (fail-fast): ein Absturz.'
+        exitC00000FD = 'Stapelüberlauf: ein Absturz in der Laufzeit oder im Spiel.'
+        exitC0000374 = 'der Speicher des Programms war beschädigt: ein Absturz.'
+        exitC000001D = 'der Prozessor kennt einen Befehl nicht (meist fehlt AVX2).'
+        exit80000003 = 'Haltepunkt: die Laufzeit hat bei einem Fehler angehalten.'
+        exit887A0005 = 'die Grafikkarte ging verloren (device removed).'
+        exit887A0006 = 'die Grafikkarte hat nicht mehr geantwortet (device hung).'
+        exit887A0007 = 'die Grafikkarte wurde zurückgesetzt (device reset).'
+        exit0000004E = 'bei Palmline und larp: keine Grafikkarte, auf der die Laufzeit laufen kann (kein nutzbares Direct3D-12-Gerät, oder der Karte fehlt eine nötige Fähigkeit).'
         savedBroken = 'Die Einstellungsdatei ließ sich nicht lesen. Sie wurde nicht überschrieben, sondern beiseitegelegt: {0}'
         savedBrokenAnew = 'Die Einstellungsdatei ließ sich nicht lesen; der Launcher beginnt deshalb mit den Voreinstellungen. Sie wurde nicht überschrieben, sondern beiseitegelegt: {0}'
         saveFailed = 'Die Einstellungen ließen sich nicht speichern ({0}): {1}'
@@ -885,7 +961,7 @@ $script:texts = @{
         sub = 'Runtime launcher  ·  {0}'
         bgPick = 'Own background picture…'
         bgPickTip = 'A picture of your own (a screenshot of yours, for instance) as the background. It is copied to %LOCALAPPDATA%\VIctory-Launcher and stays on this computer.'
-        bgReset = 'Reset'
+        bgReset = 'Reset background'
         bgResetTip = 'Remove your own picture and show the drawn background again.'
         hGame = 'GAME'; hProfile = 'PROFILE'; hPrep = 'PREPARATION'; hPicture = 'PICTURE'; hLight = 'LIGHT'; hSession = 'DISPLAY AND SESSION'
         p4k = 'Series X · 4K'; p4kTag = 'as the game itself: 3840×2160'
@@ -978,6 +1054,15 @@ $script:texts = @{
         exitC000007B = 'a DLL does not fit (32-bit in place of 64-bit) or is damaged.'
         exitC0000142 = 'a DLL could not be initialised.'
         exitC0000005 = 'access violation: a crash in the runtime or in the game.'
+        exitC0000409 = 'the runtime ended itself at once on a fault (fail-fast): a crash.'
+        exitC00000FD = 'stack overflow: a crash in the runtime or in the game.'
+        exitC0000374 = 'the program''s memory was damaged: a crash.'
+        exitC000001D = 'the processor does not know an instruction (mostly AVX2 is missing).'
+        exit80000003 = 'breakpoint: the runtime stopped on a fault.'
+        exit887A0005 = 'the graphics card was lost (device removed).'
+        exit887A0006 = 'the graphics card stopped answering (device hung).'
+        exit887A0007 = 'the graphics card was reset (device reset).'
+        exit0000004E = 'with Palmline and larp: no graphics card the runtime can run on (no usable Direct3D 12 device, or the card lacks something it needs).'
         savedBroken = 'The settings file could not be read. It was not written over but moved aside: {0}'
         savedBrokenAnew = 'The settings file could not be read, so the launcher starts from its defaults. It was not written over but moved aside: {0}'
         saveFailed = 'The settings could not be saved ({0}): {1}'
@@ -1110,7 +1195,8 @@ function Get-Exit($code) {
     if ($n -gt [int]::MaxValue) { $n -= 4294967296 }
     $hex = ([int]$n).ToString('X8')
     $means = if ($script:texts.de.ContainsKey("exit$hex")) { T "exit$hex" } else { '' }
-    if ($means) { @{ name = "0x$hex"; means = $means; text = (T 'exitKnown' @("0x$hex", $means)) } }
+    # (A small code of a program's own, such as 78, by its number; Windows' own in sixteens.)
+    if ($means) { $name = if ($n -ge 0 -and $n -lt 65536) { "$n" } else { "0x$hex" }; @{ name = $name; means = $means; text = (T 'exitKnown' @($name, $means)) } }
     elseif ($n -lt 0) { @{ name = "0x$hex"; means = ''; text = (T 'exitHigh' @("0x$hex", "$n")) } }
     else { @{ name = "$n"; means = ''; text = (T 'exitLow' @("$n", ('0x' + ([int]$n).ToString('X')))) } }
 }
@@ -1161,22 +1247,50 @@ function Find-Program($folder, [switch]$Here) {
             }
         }
     }
-    # Else any program there (in the folder, its bin\, its target\release or target\diag) that says
-    # of itself what such a runtime says: "Run an Xbox Series title", or a command run with
-    # --execute and folders by <NAME>_DATA_DIR. (Only in a folder chosen: not in those the launcher
+    # Else a program there (in the folder, its bin\, its target\release or target\diag, and in each
+    # folder one down and its bin\: a release that keeps its runtime in a folder of its own beside a
+    # launcher of its own) that says of itself what such a runtime says. "Run an Xbox Series title"
+    # is the runtime's own line and goes before a command run with --execute and folders by
+    # <NAME>_DATA_DIR alone (a project's own launcher may say that much of the runtime it starts);
+    # of those alike, one whose name is not that of a launcher, setup, installer or updater, then
+    # the one nearer the top, then by name. (Only in a folder chosen: not in those the launcher
     # looks into by itself at its start.)
-    foreach ($place in @(if (-not $Here) { $places })) {
-        foreach ($sub in '', 'bin', 'target\release', 'target\diag') {
-            $dir = if ($sub) { Join-Path $place $sub } else { $place }
-            foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.exe' -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -lt 400MB } | Sort-Object Name)) {
-                try {
-                    $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($f.FullName))
-                    if ($text.Contains('Run an Xbox Series title') -or ($text.Contains('--execute') -and $text.Contains('_DATA_DIR'))) { return $f.FullName }
-                } catch { }
-            }
+    if ($Here) { return $null }
+    $dirs = @()
+    foreach ($place in $places) { foreach ($sub in '', 'bin', 'target\release', 'target\diag') { $dirs += , @($(if ($sub) { Join-Path $place $sub } else { $place }), 0) } }
+    # (One folder down only in a folder that is no checkout: a release's, or one of the owner's own.)
+    $checkout = (Test-Path -LiteralPath (Join-Path $folder '.git')) -or (Test-Path -LiteralPath (Join-Path $folder 'Cargo.toml') -PathType Leaf)
+    foreach ($down in @(if (-not $checkout) { Get-ChildItem -LiteralPath $folder -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -notin 'target', 'node_modules', 'src', 'crates', 'docs' -and $places -notcontains $_.FullName } })) {
+        $dirs += , @($down.FullName, 1); $dirs += , @((Join-Path $down.FullName 'bin'), 1)
+    }
+    $best = $null
+    foreach ($d in $dirs) {
+        foreach ($f in @(Get-ChildItem -LiteralPath $d[0] -Filter '*.exe' -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -lt 400MB } | Sort-Object Name)) {
+            $says = Get-ProgramSays $f
+            if (-not $says) { continue }
+            $helper = $f.BaseName -match '(?i)launcher|setup|install|update|uninst'
+            $rank = [int]($says -eq 'runtime') * 4 + [int](-not $helper) * 2 + [int]($d[1] -eq 0)
+            # (The runtime's own line, in a program not named as a helper, in the folder itself: none goes before it.)
+            if ($rank -eq 7) { return $f.FullName }
+            if (-not $best -or $rank -gt $best.rank) { $best = @{ rank = $rank; file = $f.FullName } }
         }
     }
-    $null
+    if ($best) { $best.file } else { $null }
+}
+# What a program says of itself: 'runtime' ("Run an Xbox Series title"), 'command' (--execute and
+# <NAME>_DATA_DIR) or ''. Read once per file, its size and its time (Find-Program looks often).
+$script:programSays = @{}
+function Get-ProgramSays($f) {
+    $key = "$($f.FullName)|$($f.Length)|$($f.LastWriteTimeUtc.Ticks)"
+    if ($script:programSays.ContainsKey($key)) { return $script:programSays[$key] }
+    $says = ''
+    try {
+        $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($f.FullName))
+        $says = if ($text.Contains('Run an Xbox Series title')) { 'runtime' } elseif ($text.Contains('--execute') -and $text.Contains('_DATA_DIR')) { 'command' } else { '' }
+        $text = $null
+    } catch { return '' }
+    $script:programSays[$key] = $says
+    $says
 }
 # The record of the fork whose folder `$root` is (or lies in); a folder not known yet is one of
 # the owner's own.
@@ -1679,6 +1793,13 @@ try {
         if ($p -and $p.DriverDesc -and $null -ne $p.'HardwareInformation.qwMemorySize' -and [double]$p.'HardwareInformation.qwMemorySize' -gt $largest) { $largest = [double]$p.'HardwareInformation.qwMemorySize'; $card = "$($p.DriverDesc)" }
     }
 } catch { }
+# The card the runtime draws with is the one Direct3D lists first with the fastest first (not
+# simply the one with the most memory, nor the first Windows names): where it can be asked, that
+# one. `$script:gpuCards`: Direct3D's cards in that order (name, maker's number, own memory).
+$script:gpuCards = @()
+try { $script:gpuCards = @([VIctoryLauncher.Gpu]::Cards() | Where-Object { $_.Name }) } catch { }
+if ($script:gpuCards.Count) { $card = "$($script:gpuCards[0].Name)" }
+foreach ($g in $script:gpuCards) { if (-not $script:cardVendors["$($g.Name)"] -and $g.Vendor) { $script:cardVendors["$($g.Name)"] = '{0:x4}' -f [int]$g.Vendor } }
 
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -1999,6 +2120,15 @@ try {
                   <TextBlock x:Name="PlayFpsNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </Border>
             </Grid>
+            <!-- The fork's last session in one line, and its summary behind the button (launcher-history.ps1, Show-PlayLast). -->
+            <Border x:Name="PlayLastBox" CornerRadius="12" Background="#cc281a35" BorderBrush="#3d2c48" BorderThickness="1" Padding="18,12,18,14" Margin="0,14,0,0">
+              <DockPanel>
+                <Button x:Name="PlayLastOpen" DockPanel.Dock="Right" Style="{StaticResource Quiet}" FontSize="11.5" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                <StackPanel><TextBlock x:Name="HPlayLast" Style="{StaticResource Head}" Margin="0,0,0,4"/>
+                  <TextBlock x:Name="PlayLast" FontSize="15" FontWeight="SemiBold" Foreground="#ffffff" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock x:Name="PlayLastNote" FontSize="11.5" TextWrapping="Wrap" Margin="0,3,0,0"/></StackPanel>
+              </DockPanel>
+            </Border>
           </StackPanel>
         </Border>
         <Border Grid.Column="2" Style="{StaticResource Card}">
@@ -2425,6 +2555,7 @@ foreach ($n in 'TabSavesPick', 'TabSaves', 'HSaves', 'SNew', 'SImport', 'SFolder
 # (The parts of the first tab, and what its part "Play" and the third box of lines have.)
 foreach ($n in 'PlayMainPick', 'PlayPicturePick', 'PlaySettingsPick', 'PlayPrepPick', 'PlayControlsPick', 'PlayMain', 'PlayPicture', 'PlaySettings', 'PlayPrep', 'PlayControls', 'ControlsHost',
     'PlaySaveManage', 'PlaySave', 'HProgress', 'PlayProgSay', 'PlayProgDone', 'PlayProgLeft', 'PlayProgNote', 'HPlayTime', 'PlayTime', 'PlayTimeNote', 'HPlayFps', 'PlayFps', 'PlayFpsNote',
+    'PlayLastBox', 'HPlayLast', 'PlayLast', 'PlayLastNote', 'PlayLastOpen',
     'HPlayReady', 'PlayPrepOpen', 'PlayReady', 'Prog3', 'ProgNote3', 'ProgText3', 'ProgTrack3', 'ProgFill3', 'HPlayLines', 'Out3', 'HPerf', 'HCard', 'PlayCardSay', 'PlayCard', 'PlayCardNote', 'PlayCardPc',
     'HSteps', 'PrepFirst', 'HStartup', 'SkipIntro', 'SkipPrologue', 'NoNudity') { $ui[$n] = $window.FindName($n) }
 # (The Palmline Launcher: its own name, no Forks tab, and the runtime is the package's: shown, not chosen.)
@@ -2703,7 +2834,10 @@ function Show-Backdrop {
     if (-not $shown) { $ui.Photo.Source = $null }
     $ui.Photo.Visibility = $ui.PhotoShade.Visibility = $(if ($shown) { 'Visible' } else { 'Collapsed' })
     $ui.SceneBox.Visibility = $(if ($shown) { 'Collapsed' } else { 'Visible' })
-    $ui.BgReset.IsEnabled = [bool]$file
+    # (It takes away the own picture alone, so it is there only while one is set: a greyed button
+    # read as resetting the launcher or the game.)
+    $ui.BgReset.Visibility = $(if ($file) { 'Visible' } else { 'Collapsed' })
+    $ui.BgPick.Margin = New-Object Windows.Thickness 0, 0, 0, $(if ($file) { 6 } else { 0 })
 }
 # The owner's own picture: copied beside launcher.json (never into the repository).
 function Set-OwnBackdrop($from) {
@@ -4676,6 +4810,8 @@ function Start-Title {
         # (When each of those frame rates was read, for the figures without the warm-up. And the most
         # memory seen of it: `ram` and `seen` in bytes, by the guard's looks; `said` in MB, by its own lines.)
         times = (New-Object Collections.Generic.List[double]); peak = @{ ram = 0.0; said = 0.0; seen = 0.0 }
+        # (What its summary counts of its lines: launcher-history.ps1, Read-SessionLine.)
+        lines = @{ errors = 0; warnings = 0; exact = 0; counted = $false; least = 0; bounded = $false; build = '' }
         # (For what is said of its end: its last lines, and its program where that is there now.)
         tail = (New-Object Collections.Generic.Queue[string]); program = $(if ("$($script:victory)" -and (Test-Path -LiteralPath $script:victory -PathType Leaf)) { "$($script:victory)" } else { '' })
         # (Of a program without a console: where a log of its own would be, Read-OwnLog.)
@@ -4726,6 +4862,9 @@ function Step-Session {
             # (The runtime's own lines begin with their time; before the first of them the start
             # script speaks: what it could not find, what it runs without.)
             if ($plain -match '^\s*\d{4}-\d\d-\d\dT\d\d:') { $x.runtimeSpoke = $true }
+            # (What the session's summary counts of its lines: its ERROR lines and warnings, its frames
+            # over 100 ms and the build it names. launcher-history.ps1, Read-SessionLine.)
+            Read-SessionLine $x $plain
             # (A line of a submission that took long is the freeze watch's to look at: Step-Stall.)
             if ($plain.IndexOf('slow host submission', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $x.heard = @($x.heard) + $plain }
             # (A line that names how much of the card's memory is in use: the most so far is kept.)
@@ -4785,7 +4924,15 @@ function Complete-Session {
     $cause = $null
     if ($null -ne $x.tail -and -not $unseen.Count) {
         $gone = [bool]("$($x.program)" -and -not (Test-Path -LiteralPath $x.program -PathType Leaf))
-        $cause = Get-SessionCause $x.tail.ToArray() $code "$($x.stoppedBy)" ($null -ne $x.firstAt) $gone
+        # (Windows' own record of a card it reset by its time limit while the session ran, event
+        # 4101 of "Display" in the System log ("Display driver ... stopped responding and has
+        # successfully recovered"), on every card: asked only of a session that ended with an
+        # error, and put among its last lines in a line of the launcher's for causeTdr. Only read.)
+        $tail = @($x.tail.ToArray())
+        if ("$code" -and $code -ne 0) {
+            try { if (@(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Display'; Id = 4101; StartTime = $x.began } -MaxEvents 1 -ErrorAction Stop).Count) { $tail += 'launcher: Windows reset the display driver during the session (System log, Display 4101)' } } catch { }
+        }
+        $cause = Get-SessionCause $tail $code "$($x.stoppedBy)" ($null -ne $x.firstAt) $gone
     }
     if ($null -ne $x.firstAt) {
         # (The time counts from the first frame rate said: what comes before is start-up. A time of
@@ -4829,6 +4976,9 @@ function Complete-Session {
         # one; the places before it stay empty where there is nothing for them, as above.)
         $calm = Get-SteadyMean $x.readings $x.times
         if ($null -ne $calm) { while ($values.Count -lt 20) { $values += '' }; $values += $calm }
+        # (The twenty-second to the twenty-seventh: what the session's summary says beyond all that,
+        # launcher-history.ps1, Get-SessionLast; the places before them stay empty as above.)
+        while ($values.Count -lt 21) { $values += '' }; $values += @(Get-SessionLast $x)
         Add-History 'session' 'hSession' $values $x.set
     }
     elseif ($unseen.Count) { Say (T 'sessionUnseen' @($unseen -join ', ')); Add-History 'session' 'hSessionUnseen' @($x.name, ($unseen -join ', '), "$($x.title)") }
@@ -4841,6 +4991,8 @@ function Complete-Session {
     if ($ui.PlaySave) { Show-PlayMain }
     if ("$code" -and $code -ne 0) { Say (T 'sessionFailed' @((Get-Exit $code).text)) }
     if ($cause) { Say "⚠ $(T $cause.key)" }
+    # (Of a cause that `show`s it, the runtime's own line that fits, whole: it names what the card refused.)
+    if ($cause -and $cause.show) { $own = Get-CauseLine $tail $cause.pattern; if ($own) { Say "   $own" } }
     if ($x.keep -and $x.process.HasExited) {
         try {
             $kept = Join-Path $state ('logs\{0}-{1}.log' -f ($x.name -replace '[^A-Za-z0-9_.-]+', '-'), $x.began.ToString('yyyyMMdd-HHmm'))
@@ -5488,6 +5640,9 @@ function Read-StepLines($s, $lines) {
     foreach ($line in $lines) {
         $quiet = $false
         $said = if ($script:kin) { $line -replace '^\d{4}-\d\d-\d\dT[\d:.]+Z?\s+[A-Z]+\s+[\w:]+:\s+', '' } else { $line }
+        # (A runtime that finds no card to run on says why in one line, then ends with 78: the line
+        # is kept whole for what is said of the step's end, Get-PrepCause.)
+        if ($said -match '^\s*host\s+device:\s+(?:no\s+usable|the\s+D3D12\s+device\s+was\s+made|unsupported)') { $s.gpuLines = @($s.gpuLines) + $said.Substring(0, [math]::Min($script:tailWide, $said.Length)) }
         if ($said -match '^\s*\d+ pipelines known.*; (\d+) to make') { $s.total = [int]$matches[1]; Set-Done $s 0 }
         elseif ($said -match '^\s*(\d+) of (\d+), ') { $s.total = [int]$matches[2]; Set-Done $s ([int]$matches[1]); $quiet = ([int]$matches[1] % 1000) -ne 0 }
         elseif ($said -match '^\s*(\d+) made in ') { Set-Done $s ([int]$matches[1]); $s.total = $s.done }
@@ -5558,6 +5713,11 @@ $timer.Add_Tick({
         # (What a failed download or build probably is, where its last lines say something known:
         # one line under its code, and the row's key with its entry. It is only said.)
         if (-not $ok -and -not $stopped -and $s.kind -eq 'tool') { $s.fault = Get-StepFault $s; if ($s.fault) { Say "⚠ $(Get-BuildFaultText $s.fault)" } }
+        # (A preparation the runtime ended for want of a card to run on: why in plain words, and its line.)
+        if (-not $ok -and -not $stopped -and $s.kind -in 'shaders', 'warm') {
+            $why = Get-PrepCause $s $s.process.ExitCode
+            if ($why) { $s.fault = $why.row; Say "⚠ $(T $why.row.key)"; if ($why.line) { Say "   $($why.line)" } }
+        }
         # (A translation made with other switches than the last one starts the preparation anew.)
         if ($ok -and $s.kind -eq 'shaders') { if ("$($script:fork.prepared)" -ne "$($s.prepared)") { $script:fork.warmed = '' }; $script:fork.translated = $script:version; $script:fork.prepared = "$($s.prepared)"; Save-Config }
         if ($ok -and $s.kind -eq 'warm') { $script:fork.warmed = $script:version; Find-DriverId $s.began; Save-Config }
@@ -5833,6 +5993,14 @@ if ($Poke) {
             elseif ($value -eq 'pinned') { $null = Show-Ask (T 'askReleaseTitle' @('Example')) (T 'askReleasePin' @('Example', 'example-win64.zip', 'v1.2.0', 'https://github.com/owner/example/releases/download/v1.2.0/example-win64.zip', "`n", (T 'askPinChecked' @('0123456789abcdef')))) (T 'askReleaseYes') (T 'askNo') $ShotOut }
             else { $null = Show-Ask (T 'askInstallTitle' @('Example')) (T 'askInstall' @('Example', 'https://github.com/owner/example.git', "`n")) (T 'askInstallYes') (T 'askNo') $ShotOut }
             exit 0
+        }
+        # (summary=last or summary=<n>: a session's summary, launcher-history.ps1; with -Shot its card is
+        # rendered in place of the window, else it is shown.)
+        if ($key -eq 'summary') {
+            $h = Get-SummaryPoke $value
+            if (-not $h) { throw "-Poke: no session in the history for summary=$value" }
+            if ($Shot) { Show-SessionSummary $h $ShotOut; exit 0 }
+            Show-SessionSummary $h; continue
         }
         if ($key -eq 'pick') { Select-Fork $value; continue }
         # (rtcache=look: the runtimes' caches measured and said in the lines, launcher-caches.ps1.)

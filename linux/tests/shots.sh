@@ -10,8 +10,17 @@ mkdir -p "$out"
 w=$(mktemp -d)
 trap 'rm -rf "$w"' EXIT
 export XDG_DATA_HOME="$w/share" APPIMAGE_EXTRACT_AND_RUN=1
+# (The drivers' caches of a sample home, the game looked for in the sample folders only.)
+export XDG_CACHE_HOME="$w/cache" VICTORY_LAUNCHER_FIND_ROOTS="$w/Games"
+unset __GL_SHADER_DISK_CACHE_PATH MESA_SHADER_CACHE_DIR
 d="$XDG_DATA_HOME/victory-launcher"
 mkdir -p "$d"
+# (Sparse files: sizes for the pictures, next to no room on the disk.)
+mkdir -p "$w/cache/nvidia/GLCache/0a1b2c" "$w/cache/mesa_shader_cache" "$d/cache/owner-VIctory-Example/shaders" "$d/cache/owner-VIctory-Example/pipelines" \
+  "$d/shadercache/owner-VIctory-Example/vkd3d" "$d/shadercache/owner-VIctory-Example/nvidia"
+truncate -s 11G "$w/cache/nvidia/GLCache/0a1b2c/cache.bin"; truncate -s 300M "$w/cache/mesa_shader_cache/index"
+truncate -s 3G "$d/cache/owner-VIctory-Example/shaders/shaders.bin"; truncate -s 900M "$d/cache/owner-VIctory-Example/pipelines/pipelines.bin"
+truncate -s 700M "$d/shadercache/owner-VIctory-Example/vkd3d/vkd3d-proton.cache"; truncate -s 1500M "$d/shadercache/owner-VIctory-Example/nvidia/GLCache.bin"
 make_pe() {
   local f=$1; shift
   { printf 'MZ'; head -c 58 /dev/zero; printf '\x40\x00\x00\x00PE\x00\x00\x64\x86'; head -c 200 /dev/zero
@@ -19,8 +28,8 @@ make_pe() {
 }
 game="$w/Games/Example Game"; fork="$d/forks/owner-VIctory-Example-release"
 mkdir -p "$game" "$fork"
-printf 'MZ' >"$game/game_scarlett_master.exe"
-printf '<Game><Identity Name="Example.Game" Version="1.0.2.1"/><ShellVisuals DefaultDisplayName="Example Game"/><TitleId>1A2B3C4D</TitleId><ExecutableList><Executable Name="game_scarlett_master.exe"/></ExecutableList></Game>' >"$game/MicrosoftGame.config"
+printf 'MZ' >"$game/title.exe"
+printf '<Game><Identity Name="Example.Game" Version="1.0.2.1"/><ShellVisuals DefaultDisplayName="Example Game"/><TitleId>1A2B3C4D</TitleId><ExecutableList><Executable Name="title.exe"/></ExecutableList></Game>' >"$game/MicrosoftGame.config"
 make_pe "$fork/victory.exe" VICTORY_OUTPUT VICTORY_RENDER_SCALE VICTORY_UPSCALER VICTORY_FRAME_INTERVAL_MS VICTORY_WINDOW_MAX VICTORY_PANEL \
   VICTORY_AMBIENT VICTORY_AMBIENT_AIR VICTORY_BVH_BUILDER VICTORY_SKIP_INTRO VICTORY_DATA_DIR VICTORY_CACHE_DIR NAME=VALUE d3dcompiler_47
 # (A start script of the kind some forks have, with a setting that cannot be worked out here.)
@@ -47,7 +56,7 @@ printf '%s\n' "2026-12-01 20:10:02 added $d/tools/protons/GE-Proton11-16-x86_64"
   "2026-12-01 20:11:40 system max-map revert: sysctl -w vm.max_map_count=65530" >"$d/setup/setup.log"
 cat >"$d/launcher.json" <<EOF
 {
-  "exe": "$game/game_scarlett_master.exe",
+  "exe": "$game/title.exe",
   "runtime": "$fork",
   "profile": "x4k",
   "save": "Save 1",
@@ -79,8 +88,10 @@ cat >"$d/history.json" <<'EOF'
   { "at": "2026-11-30 18:02:11", "kind": "fork", "key": "hForkAdd", "values": ["owner/VIctory-Example"] },
   { "at": "2026-11-30 18:04:40", "kind": "fork", "key": "hInstalled", "values": ["VIctory-Example", "v2026.11.30.03", "3f5c…"] },
   { "at": "2026-11-30 19:41:05", "kind": "session", "key": "histSession", "values": ["VIctory-Example", "5520", "23.9", "5400", "0", "", "24.1", "17.2", "11.0", "1A2B3C4D", "Save 1", "24.6", "owner/VIctory-Example"] },
-  { "at": "2026-11-30 21:10:33", "kind": "session", "key": "histSession", "values": ["VIctory-Example", "3360", "22.6", "3300", "5", "causeCompiler", "22.9", "15.8", "9.4", "1A2B3C4D", "Save 1", "23.1", "owner/VIctory-Example"] },
-  { "at": "2026-12-01 09:12:00", "kind": "save", "key": "hSaveFix", "values": ["Save 1", "inner/1A2B3C4D → 1A2B3C4D"] }
+  { "at": "2026-11-30 21:10:33", "kind": "session", "key": "histSession", "values": ["VIctory-Example", "3360", "22.6", "3300", "5", "causeCompiler", "22.9", "15.8", "9.4", "1A2B3C4D", "Save 1", "23.1", "owner/VIctory-Example", "18.2", "41", "count", "3", "17", "v2026.11.30.03", "x4k|3840x2160|||33.3||rt|false|||", "Series X  ·  3840×2160  ·  ray tracing on", ""] },
+  { "at": "2026-12-01 09:12:00", "kind": "save", "key": "hSaveFix", "values": ["Save 1", "inner/1A2B3C4D → 1A2B3C4D"] },
+  { "at": "2026-12-01 22:05:10", "kind": "session", "key": "histSession", "values": ["Other-Fork", "2400", "26.0", "2350", "ended", "", "26.4", "19.0", "12.0", "1A2B3C4D", "Save 1", "26.2", "owner/Other-Fork", "21.5", "12", "least", "0", "4", "v1.4.0", "x4k|3840x2160|||33.3||rt|false|||", "Series X  ·  3840×2160  ·  ray tracing on", ""] },
+  { "at": "2026-12-02 20:41:00", "kind": "session", "key": "histSession", "values": ["VIctory-Example", "4210", "24.3", "4150", "ended", "", "24.8", "17.9", "10.1", "1A2B3C4D", "Save 1", "25.0", "owner/VIctory-Example", "20.4", "9", "count", "0", "6", "v2026.11.30.03", "x4k|3840x2160|||33.3||rt|false|||", "Series X  ·  3840×2160  ·  ray tracing on", ""] }
 ]
 EOF
 n=0
@@ -144,9 +155,44 @@ for lang in ${SHOTS_LANGS:-de en}; do
   mkdir -p "$m/crashy"; printf '[mod]\nid = "crashy"\nname = "Crashy"\nversion = "2.0.0"\nkind = "script"\nentry = "c.lua"\nabi = 1\n' >"$m/crashy/mod.toml"
   d2="$w/share2/victory-launcher"; mkdir -p "$d2"
   printf '{ "runtime": "%s", "profile": "x4k" }\n' "$pk" >"$d2/launcher.json"
-  for shot in "mods:tab=mods" "mods-keys:tab=mods,mods=keys" "lab:tab=forks,lab=sample"; do
+  for shot in "mods:tab=mods" "mods-keys:tab=mods,mods=keys" "mods-once:tab=mods,mods=once" "lab:tab=forks,lab=sample"; do
     name=${shot%%:*}
     if XDG_DATA_HOME="$w/share2" timeout 90 "$prog" --shot "$out/$name.$lang.png" --poke "language=$lang,${shot#*:}" >/dev/null 2>"$w/err.txt"; then
+      n=$((n + 1)); echo "  $name.$lang.png"
+    else
+      echo "  $name.$lang.png: no picture ($(tail -n 3 "$w/err.txt" | tr '\n' ' '))"
+    fi
+  done
+  # The search (the box, and a hit lit up where it is), the caches at the end of the PC check,
+  # the magnifier's question for a second copy of the game.
+  copy2="$w/Games/Second copy"
+  mkdir -p "$copy2"; cp "$game/title.exe" "$game/MicrosoftGame.config" "$copy2/"
+  for shot in "summary:tab=play,summary=last" "history-summary:tab=history,summary=3" "search:tab=play,findbox=shader" "search-hit:tab=play,find=prepare first" "caches:rtcache=end" "findgame:tab=play,sub=advanced,findgame=ask"; do
+    name=${shot%%:*}
+    if timeout 90 "$prog" --shot "$out/$name.$lang.png" --poke "language=$lang,${shot#*:}" >/dev/null 2>"$w/err.txt"; then
+      n=$((n + 1)); echo "  $name.$lang.png"
+    else
+      echo "  $name.$lang.png: no picture ($(tail -n 3 "$w/err.txt" | tr '\n' ' '))"
+    fi
+  done
+  rm -rf "$copy2"
+  # The clean-up of the game folder: a folder with every file of the checksum list (sparse, of
+  # the listed sizes) and a few that do not belong, a data folder of its own.
+  full="$w/Full Game"
+  if [ ! -d "$full" ]; then
+    tr -d '\r' <"$(dirname "$0")/../assets/checksums/xbox-1.0.2.1.txt" | grep -v '^#' | while read -r _ size path; do
+      [ -n "$path" ] || continue
+      mkdir -p "$full/$(dirname "$path")"; truncate -s "$size" "$full/$path"
+    done
+    mkdir -p "$full/mods" "$full/screenshots"
+    printf 'MZ' >"$full/dxgi.dll"; printf '[GENERAL]\n' >"$full/ReShade.ini"
+    truncate -s 2M "$full/mods/old-trainer.asi"; truncate -s 5M "$full/screenshots/shot-0001.png"
+  fi
+  d3="$w/share3/victory-launcher"; mkdir -p "$d3"
+  printf '{ "exe": "%s", "runtime": "%s", "profile": "x4k" }\n' "$full/title.exe" "$fork" >"$d3/launcher.json"
+  for shot in "clean:tab=play,sub=preparation,clean=ask" "clean-delete:tab=play,sub=preparation,clean=delete"; do
+    name=${shot%%:*}
+    if XDG_DATA_HOME="$w/share3" timeout 90 "$prog" --shot "$out/$name.$lang.png" --poke "language=$lang,${shot#*:}" >/dev/null 2>"$w/err.txt"; then
       n=$((n + 1)); echo "  $name.$lang.png"
     else
       echo "  $name.$lang.png: no picture ($(tail -n 3 "$w/err.txt" | tr '\n' ' '))"

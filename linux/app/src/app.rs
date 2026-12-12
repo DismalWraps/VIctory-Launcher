@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
-pub const LAUNCHER_VERSION: &str = "1.7.0";
+pub const LAUNCHER_VERSION: &str = "1.9.0";
 pub const SELF_REPO: &str = "DismalWraps/VIctory-Launcher";
 
 /// The parts of PLAY, each a tab of its own: playing itself first, then the settings by kind.
@@ -59,6 +59,28 @@ pub enum Tab {
     History,
 }
 
+/// The signs of the sidebar's tabs: the Windows launcher's paths, in a box of 24 (a flag, a
+/// triangle, a branch, a folder, a box, a screen, a clock).
+pub const NAV_ICONS: [&str; 7] = [
+    "M5,21 V4 M5,4.5 H17 L14.5,8.5 L17,12.5 H5",
+    "M8,5 L19,12 L8,19 Z",
+    "M7,3 V21 M7,15 C7,10 17,12.5 17,7 M17,3 V7",
+    "M4,6 H10 L12,8 H20 V19 H4 Z",
+    "M12,3 L20,7.5 V16.5 L12,21 L4,16.5 V7.5 Z M4,7.5 L12,12 L20,7.5 M12,12 V21",
+    "M3,5 H21 V16 H3 Z M9,20 H15 M12,16 V20",
+    "M12,3 A9,9 0 1 1 3,12 M3,12 A9,9 0 0 1 12,3 M12,7.5 V12 L15.5,14",
+];
+/// The tabs in the sidebar's order: the tab, its name's key, its name for --poke, its sign.
+pub const TABS: [(Tab, &str, &str, &str); 7] = [
+    (Tab::Guide, "tabGuide", "guide", NAV_ICONS[0]),
+    (Tab::Play, "tabPlay", "play", NAV_ICONS[1]),
+    (Tab::Forks, "tabForks", "forks", NAV_ICONS[2]),
+    (Tab::Saves, "tabSaves", "saves", NAV_ICONS[3]),
+    (Tab::Mods, "tabMods", "mods", NAV_ICONS[4]),
+    (Tab::Pc, "tabPc", "pc", NAV_ICONS[5]),
+    (Tab::History, "tabHistory", "history", NAV_ICONS[6]),
+];
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Pick {
     Game,
@@ -71,6 +93,10 @@ pub enum Pick {
     /// A mod's zip (or a single .dll/.asi) to install, and a mod's folder.
     ModZip,
     ModDir,
+    /// The owner's own background picture.
+    Background,
+    /// The folder the clean-up moves the game folder's extra files to.
+    CleanDir,
 }
 
 /// The window's own folder browser (no dialog of the desktop's is needed).
@@ -94,6 +120,12 @@ pub enum Ask {
     Prepare(bool),
     /// Before a first start of a build that is not prepared.
     PrepareFirst,
+    /// A copy of the game found: the copies, and which is asked about.
+    FindGame(Vec<PathBuf>, usize),
+    /// Before the clean-up deletes for good (its plan waits in `clean_pending`).
+    CleanSure,
+    /// Before a cache is cleared.
+    CacheClear(crate::caches::Clear),
 }
 
 pub enum Msg {
@@ -101,7 +133,8 @@ pub enum Msg {
     Checked(Vec<String>),
     Protons(Vec<(String, String)>),
     Facts(pc::Facts),
-    Release(String, Result<Option<net::Release>, String>),
+    /// A fork's latest release (none: why, as a key of the texts and what goes into it).
+    Release(String, Result<Option<net::Release>, String>, (String, Vec<String>)),
     Progress(u64, u64),
     Installed(String, Result<(String, net::Release, String, String), String>),
     SelfTag(Result<String, String>),
@@ -128,6 +161,11 @@ pub enum Msg {
     ModsPlan(Result<crate::mods::Plan, crate::mods::Why>, bool),
     /// PortWatch's two lists (Lab builds, tracker) as fetched.
     Lab(Result<String, String>, Result<String, String>),
+    /// The copies of the game found.
+    GameCopies(crate::gamefolder::Found),
+    /// The caches measured, and a clearing done.
+    Caches(crate::caches::Measure),
+    CachesCleared(crate::caches::Cleared),
 }
 
 /// Two actions (or two of the game's pad buttons) want the same binding: which, its side and
@@ -187,6 +225,9 @@ pub struct App {
     pub look: Look,
     _glow: egui::TextureHandle,
     backdrop: Option<egui::TextureHandle>,
+    /// The shades over the header card's picture (left to right), as textures.
+    hero_shade: egui::TextureHandle,
+    photo_shade: egui::TextureHandle,
     pub prog: Option<Program>,
     pub fork_key: String,
     pub lines: Vec<String>,
@@ -237,6 +278,37 @@ pub struct App {
     pub help_failed: Vec<String>,
     /// The newest save slot of each save profile, as last read (by fork and profile).
     pub slots: std::cell::RefCell<std::collections::BTreeMap<String, (Instant, Option<saves::Slot>)>>,
+    /// The search: the box while open, whether the quiet parts are to be drawn for it, what each
+    /// place drew, and a hit to go to once they are (--poke find=).
+    pub find: Option<crate::find::FindView>,
+    pub find_due: bool,
+    pub find_seen: Vec<(crate::find::Place, Vec<look::Seen>)>,
+    pub find_go_pending: Option<String>,
+    /// The window's clock (seconds), as of this frame.
+    pub now_time: f64,
+    /// The game being looked for.
+    pub finding_game: bool,
+    /// The clean-up: its question, its work under way, and its plan before "delete for good".
+    pub clean: Option<crate::extras_ui::CleanAsk>,
+    pub clean_job: Option<std::sync::Arc<crate::gamefolder::CleanJob>>,
+    pub clean_pending: Option<crate::gamefolder::CleanPlan>,
+    /// The caches as last measured; a measure or a clearing under way (and which).
+    pub caches: Option<crate::caches::Measure>,
+    pub caches_busy: bool,
+    pub caches_clearing: bool,
+    /// The owner's own background picture, and whether it is to be read again.
+    pub photo: Option<egui::TextureHandle>,
+    pub photo_due: bool,
+    /// The next start without mods (PALMLINE_NO_MODS=1 for one start; not kept).
+    pub mods_once: bool,
+    /// The session whose summary is open over the window (its place in the history).
+    pub summary_of: Option<usize>,
+    /// How high the summary's content was the frame before.
+    pub summary_h: f32,
+    /// The PC check is to be scrolled to its end (--poke rtcache=end); a picture to show as the
+    /// owner's own for pictures (--poke bg=).
+    pub pc_to_end: bool,
+    pub photo_poke: Option<PathBuf>,
 }
 
 pub struct Options {
@@ -249,10 +321,11 @@ impl App {
         look::fonts(&cc.egui_ctx);
         let mut style = (*cc.egui_ctx.style()).clone();
         style.visuals = egui::Visuals::dark();
-        style.visuals.selection.bg_fill = c("#ff3d9a").gamma_multiply(0.6);
-        style.visuals.extreme_bg_color = c("#1a1030");
+        style.visuals.selection.bg_fill = c("#fd8ab4").gamma_multiply(0.6);
+        style.visuals.extreme_bg_color = c("#1a1121");
+        style.visuals.panel_fill = c("#150d1c");
         style.visuals.widgets.noninteractive.fg_stroke.color = c(look::FG);
-        style.visuals.text_cursor.stroke.color = c("#ff8ac0");
+        style.visuals.text_cursor.stroke.color = c("#fd8ab4");
         style.spacing.scroll.bar_width = 8.0;
         cc.egui_ctx.set_style(style);
         let (look, glow) = Look::new(&cc.egui_ctx);
@@ -283,6 +356,8 @@ impl App {
             look,
             _glow: glow,
             backdrop,
+            hero_shade: look::gradient(&cc.egui_ctx, "hero-shade", (0x12, 0x0a, 0x16), &[(0.0, 0xe0), (0.38, 0x80), (0.62, 0x00), (1.0, 0x00)]),
+            photo_shade: look::gradient(&cc.egui_ctx, "photo-shade", (0x12, 0x0a, 0x16), &[(0.0, 0xb0), (0.3, 0x50), (0.55, 0x00), (1.0, 0x00)]),
             prog: None,
             fork_key: String::new(),
             lines: Vec::new(),
@@ -339,6 +414,25 @@ impl App {
             dlss_busy: false,
             taken_at_open: false,
             prologue_tpl: None,
+            find: None,
+            find_due: false,
+            find_seen: Vec::new(),
+            find_go_pending: None,
+            now_time: 0.0,
+            finding_game: false,
+            clean: None,
+            clean_job: None,
+            clean_pending: None,
+            caches: None,
+            caches_busy: false,
+            caches_clearing: false,
+            photo: None,
+            photo_due: true,
+            mods_once: false,
+            summary_of: None,
+            summary_h: 640.0,
+            pc_to_end: false,
+            photo_poke: None,
         };
         app.ctl_bind = crate::controls::load(&app.controls_dir().join("bindings.json"));
         for b in app.store.broken.clone() {
@@ -362,6 +456,8 @@ impl App {
         app.list_protons();
         // (The cards: which one the scripts go by and which the game can be given.)
         app.gather_facts();
+        // (The caches, for "Ready to play" and the PC check.)
+        app.measure_caches();
         if app.cfg.update_check && app.shot.is_none() && !store::palmline_edition() {
             app.check_self();
         }
@@ -504,40 +600,8 @@ impl App {
     }
     /// What MicrosoftGame.config beside the game says: id, name, version.
     pub fn game_title(&self) -> (String, String, String) {
-        let Some(d) = self.game_dir() else { return Default::default() };
-        let Ok(bytes) = std::fs::read(d.join("MicrosoftGame.config")) else { return Default::default() };
-        if bytes.len() > 4 << 20 {
-            return Default::default();
-        }
-        let text = if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE {
-            String::from_utf16_lossy(&bytes[2..].chunks(2).map(|c| u16::from_le_bytes([c[0], *c.get(1).unwrap_or(&0)])).collect::<Vec<_>>())
-        } else {
-            String::from_utf8_lossy(&bytes).trim_start_matches('\u{feff}').to_string()
-        };
-        let attr = |tag: &str, name: &str| -> String {
-            let mut at = 0;
-            while let Some(i) = text[at..].find(&format!("<{}", tag)) {
-                let s = at + i + tag.len() + 1;
-                let next = text[s..].chars().next().unwrap_or('>');
-                let end = text[s..].find('>').map(|e| s + e).unwrap_or(text.len());
-                if next.is_whitespace() || next == '/' || next == '>' {
-                    let body = &text[s..end];
-                    let key = format!(" {}=\"", name);
-                    if let Some(k) = format!(" {}", body).find(&key) {
-                        let v = &format!(" {}", body)[k + key.len()..];
-                        return v.split('"').next().unwrap_or("").replace("&amp;", "&").trim().to_string();
-                    }
-                }
-                at = end;
-            }
-            String::new()
-        };
-        let id = text.find("<TitleId>").and_then(|i| text[i + 9..].split('<').next()).map(|s| s.trim().to_string()).unwrap_or_else(|| attr("Identity", "Name"));
-        let mut name = attr("ShellVisuals", "DefaultDisplayName");
-        if name.is_empty() || name.starts_with("ms-resource:") {
-            name = attr("Identity", "Name");
-        }
-        (id, name, attr("Identity", "Version"))
+        let Some(c) = self.game_dir().and_then(|d| crate::gamefolder::read_config(&d)) else { return Default::default() };
+        (c.id, c.name, c.version)
     }
 
     // ---- The save in use ----
@@ -677,6 +741,10 @@ impl App {
         if p.palmline && !own.iter().any(|(k, _)| k == crate::startfile::VAR) {
             own.push((crate::startfile::VAR.into(), self.start_file().display().to_string()));
         }
+        // (The next start without mods, where the program has mods: for this one start.)
+        if self.mods_once && self.mods_target().is_some() && !own.iter().any(|(k, _)| k == "PALMLINE_NO_MODS") {
+            own.push(("PALMLINE_NO_MODS".into(), "1".into()));
+        }
         own
     }
 
@@ -716,8 +784,7 @@ impl App {
             return;
         }
         self.dlss_busy = true;
-        let h = store::home();
-        let steams = vec![h.join(".steam/steam"), h.join(".steam/root"), h.join(".local/share/Steam"), h.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"), h.join("snap/steam/common/.local/share/Steam")];
+        let steams = crate::gamefolder::steam_homes(&store::home());
         let tx = self.tx.clone();
         std::thread::spawn(move || {
             let mut found = plan::find_in_steam(&steams, &[plan::DLSS_DLL, plan::XESS_DLL], 40);
@@ -1285,6 +1352,8 @@ impl App {
             Ok(mut s) => {
                 s.save = self.cfg.save.clone();
                 self.session = Some(s);
+                // (The next start without mods was this one.)
+                self.mods_once = false;
             }
             Err(e) => {
                 let l = self.tf("startFailed", &[&session::layer_path(), &e]);
@@ -1583,7 +1652,8 @@ impl App {
         let (tx, key) = (self.tx.clone(), key.to_string());
         std::thread::spawn(move || {
             let r = net::latest_release(&repo);
-            let _ = tx.send(Msg::Release(key, r));
+            let why = if matches!(r, Ok(None)) { net::why_none(&repo) } else { (String::new(), Vec::new()) };
+            let _ = tx.send(Msg::Release(key, r, why));
         });
     }
     pub fn install(&mut self, key: &str) {
@@ -1660,6 +1730,12 @@ impl App {
     fn take_messages(&mut self) {
         while let Ok(m) = self.rx.try_recv() {
             match m {
+                Msg::GameCopies(f) => self.found_game(f),
+                Msg::Caches(m) => {
+                    self.caches_busy = false;
+                    self.caches = Some(m);
+                }
+                Msg::CachesCleared(c) => self.caches_cleared(c),
                 Msg::UpdateSeen(r) => {
                     self.upd_busy = false;
                     if let Err(e) = &r {
@@ -1783,15 +1859,26 @@ impl App {
                 Msg::ModsList(exe, l) => self.mods_loaded(exe, l),
                 Msg::ModsPlan(r, direct) => self.mods_planned(r, direct),
                 Msg::Lab(b, t) => self.lab_loaded(b, t),
-                Msg::Release(k, r) => {
+                Msg::Release(k, r, (why, args)) => {
                     self.net_busy.clear();
                     match r {
                         Ok(rel) => {
                             if rel.is_none() {
-                                self.say(&self.t("releaseNone"));
+                                // (Why: gone, blocked, empty, source only, nothing to run; else the general line.)
+                                if why.is_empty() {
+                                    self.say(&self.t("releaseNone"));
+                                } else {
+                                    let refs: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
+                                    self.say(&self.tf(&why, &refs));
+                                }
+                            }
+                            if let Some(m) = rel.as_ref().map(|r| r.moved.clone()).filter(|m| !m.is_empty()) {
+                                let repo = self.cfg.forks.get(&k).map(|f| f.repo.clone()).unwrap_or_default();
+                                self.say(&self.tf("releaseMoved", &[&repo, &m]));
                             }
                             self.releases.insert(k, rel);
                         }
+                        Err(e) if e == net::RATE => self.say(&self.t("netRateLimit")),
                         Err(e) => self.say(&self.tf("netFailed", &[&e])),
                     }
                 }
@@ -1983,7 +2070,28 @@ impl App {
             session::steady_mean(&s.readings, &s.times).map(|m| format!("{:.1}", m)).unwrap_or_default(),
             s.fork_key.clone(),
         ];
+        // (What the session's summary needs beyond them: crate::summary.)
+        let (over, how) = s.counts.over();
+        let own_build = self.cfg.forks.get(&s.fork_key).map(|f| if !f.release.is_empty() { f.release.clone() } else { f.program_sha256.chars().take(10).collect() }).unwrap_or_default();
+        let mut builds: Vec<String> = vec![own_build, s.counts.build.clone()].into_iter().filter(|b| !b.is_empty()).collect();
+        builds.dedup();
+        let mut values = values;
+        values.extend([
+            crate::summary::slow_reading(&s.readings).map(|x| format!("{:.1}", x)).unwrap_or_default(),
+            over,
+            how.to_string(),
+            s.counts.errors.to_string(),
+            s.counts.warnings.to_string(),
+            builds.join(" · "),
+            self.picture_key(),
+            self.summary(),
+            if plan::has_row(self.prog.as_ref(), "frameGen") { self.cfg.frame_gen.clone() } else { String::new() },
+        ]);
+        let played = !s.readings.is_empty();
         self.add_history("session", "histSession", values);
+        if played {
+            self.summary_of = crate::summary::last(&self.history, "");
+        }
         self.save_cfg();
         // (What the player changed in Palmline's F1 menu: its start settings and its bindings.)
         self.take_from_game();
@@ -1995,15 +2103,7 @@ impl App {
         for (k, v) in std::mem::take(&mut self.pokes) {
             match k.as_str() {
                 "tab" => {
-                    self.tab = match v.as_str() {
-                        "guide" => Tab::Guide,
-                        "forks" => Tab::Forks,
-                        "saves" => Tab::Saves,
-                        "mods" => Tab::Mods,
-                        "pc" => Tab::Pc,
-                        "history" => Tab::History,
-                        _ => Tab::Play,
-                    };
+                    self.tab = TABS.iter().find(|x| x.2 == v).map(|x| x.0).unwrap_or(Tab::Play);
                     if self.tab == Tab::Pc {
                         self.check_pc();
                     }
@@ -2032,8 +2132,56 @@ impl App {
                         self.bind_now(side, id, 0, value, true);
                     }
                 }
-                // (MODS for pictures: mods=list|keys, the part shown.)
+                // (MODS for pictures: mods=list|keys, the part shown; mods=once: the next start
+                // without mods switched on.)
+                "mods" if v == "once" => self.mods_once = true,
                 "mods" => self.mods.sub = if v == "keys" { 1 } else { 0 },
+                // (The search: findbox=<words>, the box with them typed; find=<words>, led to
+                // what it finds first.)
+                "findbox" => self.open_find(&v),
+                // (summary=last: the summary of the newest session; summary=<n>: of the n-th newest.)
+                "summary" => {
+                    let n = if v == "last" { 1 } else { v.parse::<usize>().unwrap_or(1).max(1) };
+                    let all: Vec<usize> = (0..self.history.len()).rev().filter(|k| self.history[*k].key == "histSession").collect();
+                    self.summary_of = all.get(n - 1).copied();
+                }
+                "find" => {
+                    self.find_due = true;
+                    self.find_go_pending = Some(v);
+                }
+                // (findgame=ask: the question for each copy as the magnifier asks it, the copies
+                // looked for where VICTORY_LAUNCHER_FIND_ROOTS says; findgame=look: said only.)
+                "findgame" => {
+                    let f = crate::gamefolder::find_copies(&crate::gamefolder::search_roots(), Duration::from_secs(40));
+                    if v == "ask" {
+                        self.found_game(f);
+                    } else {
+                        for c in &f.copies {
+                            self.say(&format!("findgame {}", c.display()));
+                        }
+                    }
+                }
+                // (clean=ask: the clean-up's question; clean=delete: the same with deleting chosen;
+                // clean=sure: the last question before deleting; clean=move:<folder>: carried out.)
+                "clean" => self.clean_poke(&v),
+                // (rtcache=look: the caches measured and said in the lines; rtcache=end: the PC
+                // check scrolled to its end, where they are.)
+                "rtcache" => {
+                    let m = crate::caches::measure(&self.cache_roots());
+                    for d in &m.drivers {
+                        self.say(&format!("cache {} {} files {} bytes, unused {} bytes", d.kind, d.count, d.bytes, d.old_bytes));
+                    }
+                    for e in &m.runtimes {
+                        self.say(&format!("rtcache {} own={} {} bytes free={:.0}", e.dir.display(), e.own, e.bytes, e.free_gb));
+                    }
+                    self.caches = Some(m);
+                    if v == "end" {
+                        self.tab = Tab::Pc;
+                        self.pc_to_end = true;
+                    }
+                }
+                // (bg=<file>: the owner's own picture, for pictures of it; nothing is kept.)
+                "bg" => self.photo_poke = Some(PathBuf::from(v)),
                 "lab" => {
                     self.lab.view = true;
                     self.tab = Tab::Forks;
@@ -2099,12 +2247,30 @@ pub fn fmt_time(secs: f64) -> String {
 
 impl eframe::App for App {
     fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
-        [0.047, 0.027, 0.098, 1.0]
+        [0.082, 0.051, 0.110, 1.0]
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.now_time = ctx.input(|i| i.time);
         self.take_messages();
         self.step_session();
+        self.clean_step();
+        if self.photo_due {
+            self.photo_due = false;
+            self.load_photo(ctx);
+        }
+        if let Some(f) = self.photo_poke.take() {
+            if let Ok(img) = image::open(&f) {
+                let rgba = img.to_rgba8();
+                let size = [rgba.width() as usize, rgba.height() as usize];
+                self.photo = Some(ctx.load_texture("photo", egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()), egui::TextureOptions::LINEAR));
+            }
+        }
+        // (The search: Ctrl+K or Ctrl+F, not while a question or a key to take is open.)
+        let overlay = self.ctl_clash.is_some() || self.ctl_capture.is_some() || self.browser.is_some() || self.ask.is_some() || self.clean.is_some() || self.mods.ask.is_some() || self.setup.is_some() || self.scripts_open || self.summary_of.is_some();
+        if self.find.is_none() && !overlay && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
+            self.open_find("");
+        }
         // (The window fits the desktop: on a smaller one all of it is drawn smaller.)
         if !self.sized {
             if let Some(m) = ctx.input(|i| i.viewport().monitor_size) {
@@ -2125,11 +2291,15 @@ impl eframe::App for App {
         if !self.pokes.is_empty() {
             self.poke();
         }
-        egui::CentralPanel::default().frame(egui::Frame::default().fill(c("#0c0719"))).show(ctx, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::default().fill(c("#150d1c"))).show(ctx, |ui| {
             let full = ui.max_rect();
             let at = pos2(full.left() + ((full.width() - W) / 2.0).max(0.0), full.top() + ((full.height() - H) / 2.0).max(0.0));
             let r = Rect::from_min_size(at, vec2(W, H));
             self.frame(ui, r);
+            // (What the tab draws is kept for the search.)
+            let place = self.place_now();
+            self.look.seen.borrow_mut().clear();
+            self.look.collect.set(true);
             match self.tab {
                 Tab::Guide => self.guide_tab(ui, r),
                 Tab::Play => self.play_tab(ui, r),
@@ -2140,8 +2310,24 @@ impl eframe::App for App {
                 Tab::Pc => self.pc_tab(ui, r),
                 Tab::History => self.history_tab(ui, r),
             }
+            self.look.collect.set(false);
+            let seen = std::mem::take(&mut *self.look.seen.borrow_mut());
+            self.keep_seen(place, seen);
+            if self.find_due {
+                self.find_due = false;
+                self.find_collect(ui, r);
+                if let Some(q) = self.find_go_pending.take() {
+                    let items = self.find_index();
+                    match crate::find::find_items(&items, &q).first().map(|h| (*h).clone()) {
+                        Some(h) => self.find_go(&h),
+                        None => self.say(&format!("find: nothing for '{}'", q)),
+                    }
+                }
+            }
             self.bottom(ui, r);
-            if self.ctl_clash.is_some() {
+            if self.find.is_some() {
+                self.find_card(ui, r);
+            } else if self.ctl_clash.is_some() {
                 self.clash_card(ui, r);
             } else if self.ctl_capture.is_some() {
                 self.capture_card(ui, r);
@@ -2149,19 +2335,23 @@ impl eframe::App for App {
                 self.browser_card(ui, r);
             } else if self.ask.is_some() {
                 self.ask_card(ui, r);
+            } else if self.clean.is_some() {
+                self.clean_card(ui, r);
             } else if self.mods.ask.is_some() {
                 self.mods_ask_card(ui, r);
             } else if self.setup.is_some() {
                 self.setup_card(ui, r);
             } else if self.scripts_open {
                 self.scripts_card(ui, r);
+            } else if self.summary_of.is_some() {
+                self.summary_card(ui, r);
             }
         });
         // A picture of the window, for whoever changes it (--shot): taken after a few frames.
         if let Some((file, n)) = self.shot.clone() {
             // (Taken once what is asked beside the window has answered: the PC check, the check.)
             let setup_busy = self.setup.as_ref().map(|v| v.loading || v.undo_busy).unwrap_or(false);
-            let ready = n >= 30 && !self.checking && !self.facts_busy && !setup_busy;
+            let ready = n >= 30 && !self.checking && !self.facts_busy && !setup_busy && !self.caches_busy && !self.finding_game && self.clean_job.is_none() && !self.find_due;
             if n < 100_000 && (ready || n > 900) {
                 ctx.send_viewport_cmd(ViewportCommand::Screenshot(egui::UserData::default()));
                 self.shot = Some((file.clone(), 100_000));
@@ -2183,7 +2373,7 @@ impl eframe::App for App {
             }
             ctx.request_repaint();
         }
-        if self.session.is_some() || self.checking || self.facts_busy || self.help_busy || self.ctl_busy || self.mods.busy || self.mods.planning || self.lab.busy || !self.net_busy.is_empty() || self.setup.as_ref().map(|v| v.loading || v.undo_busy).unwrap_or(false) {
+        if self.session.is_some() || self.checking || self.facts_busy || self.caches_busy || self.finding_game || self.clean_job.is_some() || self.find.is_some() || self.help_busy || self.ctl_busy || self.mods.busy || self.mods.planning || self.lab.busy || !self.net_busy.is_empty() || self.setup.as_ref().map(|v| v.loading || v.undo_busy).unwrap_or(false) {
             ctx.request_repaint_after(Duration::from_millis(250));
         } else {
             ctx.request_repaint_after(Duration::from_secs(2));
@@ -2209,47 +2399,15 @@ impl eframe::App for App {
 }
 
 impl App {
-    /// The frame: backdrop, dimming, title, tabs, top-right buttons.
+    /// The frame: the ground, the sidebar (the name, the tabs, at its foot the search, the
+    /// languages and the backdrop), the header card with the tab's title, the window's buttons.
     fn frame(&mut self, ui: &mut Ui, r: Rect) {
         let p = ui.painter().clone();
-        if let Some(t) = &self.backdrop {
-            // (As the Windows launcher's Viewbox: the scene of 1440 x 920 fills the window's height.)
-            let k = r.height() / 920.0;
-            let w = 1440.0 * k;
-            let img = Rect::from_min_size(pos2(r.center().x - w / 2.0, r.top()), vec2(w, r.height()));
-            p.image(t.id(), img, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-        }
-        // What is under the controls is dimmed, so that they read.
-        let dim = Rect::from_min_max(pos2(r.left(), r.top() + 222.0), r.max);
-        let stops = [(0.0, 0x00u8), (0.1, 0x99), (0.5, 0xd0), (1.0, 0xf0)];
-        let mut mesh = egui::Mesh::default();
-        for (i, (t, a)) in stops.iter().enumerate() {
-            let y = dim.top() + dim.height() * t;
-            let col = Color32::from_rgba_unmultiplied(0x0c, 0x07, 0x19, *a);
-            mesh.colored_vertex(pos2(dim.left(), y), col);
-            mesh.colored_vertex(pos2(dim.right(), y), col);
-            if i > 0 {
-                let b = (i * 2) as u32;
-                mesh.add_triangle(b - 2, b - 1, b);
-                mesh.add_triangle(b - 1, b, b + 1);
-            }
-        }
-        p.add(egui::Shape::mesh(mesh));
-        // The title with its pink glow, and the line under it.
-        let title_at = pos2(r.left() + 40.0, r.top() + 34.0);
-        let title = if store::palmline_edition() { "Palmline" } else { "VIctory" };
-        for i in 0..12 {
-            let a = i as f32 / 12.0 * std::f32::consts::TAU;
-            for (d, alpha) in [(2.5f32, 10u8), (6.0, 5), (10.0, 3)] {
-                p.text(title_at + vec2(a.cos() * d, a.sin() * d), Align2::LEFT_TOP, title, look::black(58.0), Color32::from_rgba_unmultiplied(0xff, 0x3d, 0x9a, alpha));
-            }
-        }
-        p.text(title_at, Align2::LEFT_TOP, title, look::black(58.0), Color32::WHITE);
-        let card = self.facts.as_ref().and_then(|f| f.cards.first().map(|c| c.name.clone())).unwrap_or_default();
-        let sub = if card.is_empty() { self.t("subLinux") } else { format!("{}  ·  {}", self.t("subLinux"), card) };
-        p.text(pos2(r.left() + 44.0, r.top() + 110.0), Align2::LEFT_TOP, sub, look::regular(14.0), c("#f6d7ff"));
-        // The window is moved by its upper part.
-        let drag = ui.interact(Rect::from_min_max(r.min, pos2(r.right(), r.top() + 160.0)), ui.id().with("drag"), egui::Sense::click_and_drag());
+        // The ground: plum, with a faint light from the top right.
+        p.rect_filled(r, egui::CornerRadius::ZERO, c("#150d1c"));
+        look::radial(&p, r, pos2(r.left() + 0.9 * r.width(), r.top() + 0.05 * r.height()), vec2(0.85 * r.width(), 0.95 * r.height()), c("#33613d68"));
+        // The window is moved by its upper part (the tabs and buttons drawn after it come first).
+        let drag = ui.interact(Rect::from_min_max(r.min, pos2(r.right(), r.top() + 222.0)), ui.id().with("drag"), egui::Sense::click_and_drag());
         if drag.drag_started() {
             ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
         }
@@ -2257,82 +2415,146 @@ impl App {
             let max = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
             ui.ctx().send_viewport_cmd(ViewportCommand::Maximized(!max));
         }
-        // The tabs.
-        let mut x = r.left() + 42.0;
-        let bottom = r.top() + 210.0;
-        // (Palmline Launcher has no list of forks: it knows only the Palmline beside it.)
-        let tabs: Vec<(Tab, &str)> = [(Tab::Guide, "tabGuide"), (Tab::Play, "tabPlay"), (Tab::Forks, "tabForks"), (Tab::Saves, "tabSaves"), (Tab::Mods, "tabMods"), (Tab::Pc, "tabPc"), (Tab::History, "tabHistory")]
-            .into_iter()
-            .filter(|(t, _)| !(store::palmline_edition() && *t == Tab::Forks))
-            .collect();
-        for (tab, key) in tabs {
-            let (resp, w) = self.look.tab(ui, x, bottom, key, &self.t(key), self.tab == tab);
-            if resp.clicked() {
-                self.tab = tab;
-                if tab == Tab::Pc && self.facts.is_none() {
+        // The sidebar's ground.
+        let side = Rect::from_min_size(r.min, vec2(232.0, r.height()));
+        p.rect_filled(side, egui::CornerRadius::ZERO, c("#100a16"));
+        p.line_segment([pos2(side.right() - 0.5, side.top()), pos2(side.right() - 0.5, side.bottom())], egui::Stroke::new(1.0, c("#14ffffff")));
+        // The header card.
+        let hero = Rect::from_min_max(pos2(r.left() + 256.0, r.top() + 18.0), pos2(r.right() - 24.0, r.top() + 212.0));
+        self.hero(ui, hero);
+        // The name, with its pink glow, and the line under it. (Palmline Launcher: in two lines.)
+        let lines: &[&str] = if store::palmline_edition() { &["Palmline", "Launcher"] } else { &["VIctory"] };
+        let at = pos2(r.left() + 26.0, r.top() + 30.0);
+        for (i, line) in lines.iter().enumerate() {
+            let y = at.y + 40.0 * i as f32 - 5.0;
+            for k in 0..12 {
+                let a = k as f32 / 12.0 * std::f32::consts::TAU;
+                for (d, alpha) in [(2.5f32, 2u8), (6.0, 1)] {
+                    p.text(pos2(at.x + a.cos() * d, y + a.sin() * d), Align2::LEFT_TOP, *line, look::cond(42.0), Color32::from_rgba_unmultiplied(0xfd, 0x8a, 0xb4, alpha));
+                }
+            }
+            p.text(pos2(at.x, y), Align2::LEFT_TOP, *line, look::cond(42.0), Color32::WHITE);
+        }
+        let bar_y = at.y + 40.0 * lines.len() as f32 + 6.0;
+        self.look.glow_rect(ui, Rect::from_min_size(pos2(at.x + 2.0, bar_y), vec2(38.0, 3.0)), 1.5, 1.0);
+        // The tabs. (Palmline Launcher has no list of forks: it knows only the Palmline beside it.)
+        let mut y = bar_y + 3.0 + 36.0;
+        for (tab, key, name, icon) in TABS.iter().filter(|(t, ..)| !(store::palmline_edition() && *t == Tab::Forks)) {
+            let item = Rect::from_min_size(pos2(r.left() + 12.0, y), vec2(208.0, 44.0));
+            if self.look.nav(ui, item, &format!("nav-{}", name), &self.t(key), icon, self.tab == *tab).clicked() {
+                self.tab = *tab;
+                if *tab == Tab::Pc && self.facts.is_none() {
                     self.check_pc();
                 }
             }
-            x += w + 8.0;
+            y += 48.0;
         }
-        // The top right: languages, and the window's own two buttons.
-        let y = r.top() + 12.0;
-        let mut right = r.right() - 14.0;
-        let close = Rect::from_min_size(pos2(right - 38.0, y), vec2(38.0, 28.0));
-        if self.look.frame_button(ui, close, "close", true).on_hover_text(self.t("winClose")).clicked() {
-            ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+        // The sidebar's foot: the search, the languages, the own picture and its reset.
+        let (x0, x1) = (r.left() + 16.0, r.left() + 216.0);
+        let row = |top: f32| Rect::from_min_max(pos2(x0, top), pos2(x1, top + 27.0));
+        let reset = row(r.bottom() - 20.0 - 27.0);
+        let pick = row(reset.top() - 6.0 - 27.0);
+        let langs = row(pick.top() - 6.0 - 27.0);
+        let search = row(langs.top() - 10.0 - 27.0);
+        if self.look.ghost_in(ui, search, "find-open", &self.t("findOpen"), 1.0, true).on_hover_text(self.t("findOpenTip")).clicked() {
+            self.open_find("");
         }
-        right -= 42.0;
-        let min = Rect::from_min_size(pos2(right - 38.0, y), vec2(38.0, 28.0));
-        if self.look.frame_button(ui, min, "min", false).on_hover_text(self.t("winMin")).clicked() {
-            ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true));
-        }
-        right -= 56.0;
-        let (en, w) = self.look.ghost(ui, right, y + 1.0, "en", "English", if self.lang == "en" { 1.0 } else { 0.55 });
-        if en.clicked() {
-            self.lang = "en".into();
-            self.save_cfg();
-        }
-        right -= w + 6.0;
-        let (de, _) = self.look.ghost(ui, right, y + 1.0, "de", "Deutsch", if self.lang == "de" { 1.0 } else { 0.55 });
-        if de.clicked() {
+        let half = (langs.width() - 6.0) / 2.0;
+        let de = Rect::from_min_size(langs.min, vec2(half, 27.0));
+        let en = Rect::from_min_size(pos2(langs.right() - half, langs.top()), vec2(half, 27.0));
+        if self.look.ghost_in(ui, de, "de", "Deutsch", if self.lang == "de" { 1.0 } else { 0.55 }, true).clicked() {
             self.lang = "de".into();
             self.save_cfg();
         }
+        if self.look.ghost_in(ui, en, "en", "English", if self.lang == "en" { 1.0 } else { 0.55 }, true).clicked() {
+            self.lang = "en".into();
+            self.save_cfg();
+        }
+        if self.look.ghost_in(ui, pick, "bg-pick", &self.t("bgPick"), 1.0, true).on_hover_text(self.t("bgPickTip")).clicked() {
+            let from = store::home().join("Pictures");
+            self.open_browser(Pick::Background, &from.display().to_string());
+        }
+        let own = self.photo_files().iter().any(|f| f.is_file());
+        // Only shown while an own picture is set, like the Windows launcher.
+        if own && self.look.ghost_in(ui, reset, "bg-reset", &self.t("bgReset"), 1.0, true).on_hover_text(self.t("bgResetTip")).clicked() {
+            self.clear_photo();
+        }
+        // The window's own two buttons, on the header card.
+        let close = Rect::from_min_size(pos2(r.right() - 38.0 - 38.0, r.top() + 30.0), vec2(38.0, 28.0));
+        if self.look.frame_button(ui, close, "close", true).on_hover_text(self.t("winClose")).clicked() {
+            ui.ctx().send_viewport_cmd(ViewportCommand::Close);
+        }
+        let min = Rect::from_min_size(pos2(close.left() - 4.0 - 38.0, close.top()), vec2(38.0, 28.0));
+        if self.look.frame_button(ui, min, "min", false).on_hover_text(self.t("winMin")).clicked() {
+            ui.ctx().send_viewport_cmd(ViewportCommand::Minimized(true));
+        }
     }
 
-    /// The bottom: what is chosen in a line, the start line, the foot, and the start button.
-    fn bottom(&mut self, ui: &mut Ui, r: Rect) {
-        let y = r.bottom() - 96.0 + 20.0;
-        let x = r.left() + 28.0;
+    /// The header card: the backdrop (the drawn one, or the owner's own picture), a shade from
+    /// the left, the tab's title and the line under it.
+    fn hero(&mut self, ui: &mut Ui, hero: Rect) {
         let p = ui.painter().clone();
-        p.text(pos2(x, y), Align2::LEFT_TOP, self.summary(), look::semibold(14.0), c(look::FG));
-        let line = self.start_line();
-        let shown: String = if line.chars().count() > 172 { line.chars().take(171).collect::<String>() + "…" } else { line.clone() };
-        let resp = ui.interact(Rect::from_min_size(pos2(x, y + 22.0), vec2(1140.0, 16.0)), ui.id().with("startline"), egui::Sense::hover());
-        p.text(pos2(x, y + 23.0), Align2::LEFT_TOP, shown, look::mono(11.0), c("#d8caf5"));
-        resp.on_hover_text(line);
-        let mut fork = self.fork().map(|f| if f.release.is_empty() { f.name.clone() } else { format!("{} {}", f.name, f.release) }).unwrap_or_else(|| self.t("missing"));
-        // (A Palmline package says its version: VERSION.)
-        if let Some(v) = self.package().and_then(|p| crate::update::package_version(&p)) {
-            fork = if store::palmline_edition() { v } else { format!("Palmline {}", v) };
+        let radius = egui::CornerRadius::same(16);
+        let full = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        if let Some(photo) = &self.photo {
+            // (As WPF's UniformToFill: the picture fills the card, cut at its sides or its top
+            // and bottom, centred.)
+            let s = photo.size_vec2();
+            let k = (hero.width() / s.x).max(hero.height() / s.y);
+            let (uw, uh) = (hero.width() / k / s.x, hero.height() / k / s.y);
+            let uv = Rect::from_center_size(pos2(0.5, 0.5), vec2(uw, uh));
+            p.add(egui::epaint::RectShape::filled(hero, radius, Color32::WHITE).with_texture(photo.id(), uv));
+            p.add(egui::epaint::RectShape::filled(hero, radius, Color32::WHITE).with_texture(self.photo_shade.id(), full));
+        } else if let Some(t) = &self.backdrop {
+            // (The scene of 1440 x 920 as wide as the card, from its top.)
+            let k = hero.width() / 1440.0;
+            let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, (hero.height() / k / 920.0).min(1.0)));
+            p.add(egui::epaint::RectShape::filled(hero, radius, Color32::WHITE).with_texture(t.id(), uv));
         }
-        let foot = self.tf("footLinux", &[&fork, LAUNCHER_VERSION, env!("CARGO_PKG_VERSION")]);
-        p.text(pos2(x, y + 44.0), Align2::LEFT_TOP, foot, look::regular(11.0), fade(c(look::FG), 0.6));
-        let go = Rect::from_min_size(pos2(r.right() - 28.0 - 193.0, r.bottom() - 78.0), vec2(193.0, 49.0));
-        if let Some(s) = &self.session {
-            let state = if s.stopping.is_some() {
+        p.add(egui::epaint::RectShape::filled(hero, radius, Color32::WHITE).with_texture(self.hero_shade.id(), full));
+        p.rect_stroke(hero, radius, egui::Stroke::new(1.0, c("#1fffffff")), egui::StrokeKind::Inside);
+        // The title: the tab's name in capitals, with a dark shade around it.
+        let key = TABS.iter().find(|x| x.0 == self.tab).map(|x| x.1).unwrap_or("tabPlay");
+        let title = self.t(key).to_uppercase();
+        let tp = pos2(hero.left() + 30.0, hero.top() + 92.0);
+        for k in 0..12 {
+            let a = k as f32 / 12.0 * std::f32::consts::TAU;
+            for (d, alpha) in [(2.0f32, 40u8), (5.0, 18), (9.0, 8)] {
+                p.text(tp + vec2(a.cos() * d, a.sin() * d), Align2::LEFT_TOP, &title, look::cond(50.0), Color32::from_rgba_unmultiplied(0x12, 0x0a, 0x16, alpha));
+            }
+        }
+        p.text(tp, Align2::LEFT_TOP, &title, look::cond(50.0), Color32::WHITE);
+        let card = self.card_in_use().map(|c| c.name).or_else(|| self.facts.as_ref().and_then(|f| f.cards.first().map(|c| c.name.clone()))).unwrap_or_default();
+        let sub = if card.is_empty() { self.t("heroSubBare") } else { self.tf("heroSub", &[&card]) };
+        let sp = pos2(hero.left() + 32.0, hero.top() + 153.0);
+        for (d, alpha) in [(1.0f32, 70u8), (2.5, 30)] {
+            for k in 0..8 {
+                let a = k as f32 / 8.0 * std::f32::consts::TAU;
+                p.text(sp + vec2(a.cos() * d, a.sin() * d), Align2::LEFT_TOP, &sub, look::regular(14.0), Color32::from_rgba_unmultiplied(0x12, 0x0a, 0x16, alpha));
+            }
+        }
+        p.text(sp, Align2::LEFT_TOP, &sub, look::regular(14.0), c("#f3dff0"));
+    }
+
+    /// The bottom: what is chosen in a line (or the session's state), the start line in two, the
+    /// foot, and the start button.
+    fn bottom(&mut self, ui: &mut Ui, r: Rect) {
+        let x = r.left() + 256.0;
+        let p = ui.painter().clone();
+        let go = Rect::from_min_size(pos2(r.right() - 28.0 - 192.0, r.bottom() - 80.0), vec2(192.0, 51.0));
+        let mut right = go.left() - 26.0;
+        // (A session: its state in place of the summary, and "End" beside the start button.)
+        let state = self.session.as_ref().map(|s| {
+            if s.stopping.is_some() {
                 self.t("runningStops")
             } else if !s.setting_up.is_empty() {
                 self.tf("setupRunningNow", &[&fmt_time(s.began.elapsed().as_secs_f64()), &s.setting_up])
             } else if s.preparing && s.total > 0 {
-            {
                 let t = self.tf("preparingOf", &[&s.step, &s.done.to_string(), &s.total.to_string(), &format!("{:.0}", s.done as f64 * 100.0 / s.total as f64), &fmt_time(s.began.elapsed().as_secs_f64())]);
                 match s.left_secs() {
                     Some(left) => format!("{}  ·  {}", t, self.tf("stepLeft", &[&fmt_time(left as f64)])),
                     None => t,
                 }
-            }
             } else if s.preparing {
                 self.tf("preparingNow", &[&fmt_time(s.began.elapsed().as_secs_f64()), &crate::tabs::ellipsis(&s.last_line, 60)])
             } else if !s.spoke {
@@ -2342,14 +2564,42 @@ impl App {
             } else {
                 let mean = s.readings.iter().sum::<f64>() / s.readings.len() as f64;
                 self.tf("runningNow", &[&format!("{:.1}", self.last_fps), &format!("{:.1}", mean), &fmt_time(s.began.elapsed().as_secs_f64())])
-            };
-            p.text(pos2(go.left() - 14.0, go.top() + 6.0), Align2::RIGHT_TOP, state, look::regular(12.0), c("#ffd166"));
+            }
+        });
+        if state.is_some() {
             let end = self.t("endRuntime");
             let w = self.look.quiet_width(ui, &end);
-            if self.look.quiet(ui, Rect::from_min_size(pos2(go.left() - 14.0 - w, go.top() + 24.0), vec2(w, 28.0)), "end", &end, true).clicked() {
+            let er = Rect::from_min_size(pos2(go.left() - 14.0 - w, go.center().y - 15.0), vec2(w, 30.0));
+            if self.look.quiet(ui, er, "end", &end, true).clicked() {
                 self.ask = Some(Ask::EndOwn);
             }
+            right = er.left() - 14.0;
         }
+        let width = right - x;
+        let first = match &state {
+            Some(s) => (s.clone(), c("#ffd166")),
+            None => (self.summary(), c(look::FG)),
+        };
+        let one = |text: String, font: egui::FontId, col: Color32, rows: usize| {
+            let mut job = egui::text::LayoutJob::simple(text, font, col, width);
+            job.wrap.max_rows = rows;
+            job.wrap.break_anywhere = rows > 1;
+            job.wrap.overflow_character = Some('…');
+            p.layout_job(job)
+        };
+        let y = r.bottom() - 96.0 + 12.0;
+        p.galley(pos2(x, y), one(first.0, look::semibold(13.5), first.1, 1), Color32::WHITE);
+        let line = self.start_line();
+        let resp = ui.interact(Rect::from_min_size(pos2(x, y + 20.0), vec2(width, 28.0)), ui.id().with("startline"), egui::Sense::hover());
+        p.galley(pos2(x, y + 21.0), one(line.clone(), look::mono(10.5), c("#dacfdf"), 2), Color32::WHITE);
+        resp.on_hover_text(line);
+        let mut fork = self.fork().map(|f| if f.release.is_empty() { f.name.clone() } else { format!("{} {}", f.name, f.release) }).unwrap_or_else(|| self.t("missing"));
+        // (A Palmline package says its version: VERSION.)
+        if let Some(v) = self.package().and_then(|p| crate::update::package_version(&p)) {
+            fork = if store::palmline_edition() { v } else { format!("Palmline {}", v) };
+        }
+        let foot = self.tf("footLinux", &[&fork, LAUNCHER_VERSION, env!("CARGO_PKG_VERSION")]);
+        p.galley(pos2(x, y + 50.0), one(foot, look::regular(11.0), fade(c(look::FG), 0.6), 1), Color32::WHITE);
         let can = self.session.is_none() && self.prog.is_some() && self.game_dir().is_some();
         if self.look.go(ui, go, "go", &self.t("start"), can).clicked() {
             self.start_title();
@@ -2411,15 +2661,30 @@ impl App {
                 let first = matches!(ask, Ask::PrepareFirst);
                 (self.t(if first { "askPrepareFirstTitle" } else { "askPrepareTitle" }), self.tf("askPrepare", &[&verb, "\n"]), self.t("askPrepareYes"))
             }
+            Ask::FindGame(list, i) => {
+                let (title, text) = self.find_game_ask(list, *i);
+                (title, text, self.t("findGameYes"))
+            }
+            Ask::CleanSure => {
+                let plan = self.clean_pending.clone().unwrap_or_default();
+                (self.t("cleanSureTitle"), self.tf("cleanSure", &[&plan.extra.len().to_string(), &crate::gamefolder::size_text(plan.bytes, self.lang == "de"), &plan.game.display().to_string()]), self.t("cleanSureYes"))
+            }
+            Ask::CacheClear(what) => self.cache_ask(what),
+        };
+        // (A third button: the next copy found.)
+        let next = match &self.ask {
+            Some(Ask::FindGame(list, i)) if i + 1 < list.len() => Some(self.t("findGameNext")),
+            _ => None,
         };
         let p = ui.painter().clone();
         p.rect_filled(r, egui::CornerRadius::ZERO, Color32::from_black_alpha(150));
         // (As high as its text needs.)
         let text_h = p.layout(text.clone(), look::regular(12.5), Color32::WHITE, 572.0).size().y;
         let card = Rect::from_center_size(r.center(), vec2(620.0, (text_h + 130.0).max(220.0)));
-        self.look.card(ui, card);
-        p.rect_filled(card, egui::CornerRadius::same(14), c("#120a26"));
-        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#ff5ea8")), egui::StrokeKind::Inside);
+        let shadow = egui::epaint::Shadow { offset: [0, 0], blur: 36, spread: 0, color: fade(c(look::PINK), 0.4) };
+        p.add(shadow.as_shape(card, egui::CornerRadius::same(16)));
+        p.rect_filled(card, egui::CornerRadius::same(16), c("#fb1b1224"));
+        p.rect_stroke(card, egui::CornerRadius::same(16), egui::Stroke::new(1.0, c("#99e2cce8")), egui::StrokeKind::Inside);
         p.text(card.min + vec2(24.0, 20.0), Align2::LEFT_TOP, &title, look::semibold(17.0), c(look::FG));
         self.look.para(ui, card.left() + 24.0, card.top() + 56.0, 572.0, &text, look::regular(12.5), fade(c(look::FG), 0.85));
         let no = self.t(match self.ask {
@@ -2433,11 +2698,25 @@ impl App {
         let nr = Rect::from_min_size(pos2(card.right() - 24.0 - wn, card.bottom() - 52.0), vec2(wn, 32.0));
         let yes_click = {
             let resp = ui.interact(yr, ui.id().with("ask-yes"), egui::Sense::click());
-            self.look.glow_rect(ui, yr, 9.0, if resp.hovered() { 0.88 } else { 1.0 });
+            self.look.glow_rect(ui, yr, 16.0, if resp.hovered() { 0.88 } else { 1.0 });
             p.text(yr.center(), Align2::CENTER_CENTER, &yes, look::semibold(12.5), Color32::WHITE);
             resp.clicked()
         };
         let no_click = self.look.quiet(ui, nr, "ask-no", &no, true).clicked();
+        let next_click = match &next {
+            Some(n) => {
+                let wx = self.look.quiet_width(ui, n).max(90.0);
+                let xr = Rect::from_min_size(pos2(yr.left() - 8.0 - wx, yr.top()), vec2(wx, 32.0));
+                self.look.quiet(ui, xr, "ask-next", n, true).clicked()
+            }
+            None => false,
+        };
+        if next_click {
+            if let Some(Ask::FindGame(list, i)) = self.ask.take() {
+                self.ask = Some(Ask::FindGame(list, i + 1));
+            }
+            return;
+        }
         if yes_click {
             let ask = self.ask.take();
             match ask {
@@ -2454,6 +2733,13 @@ impl App {
                 Some(Ask::D3dc) => self.start_now(),
                 Some(Ask::Prepare(then)) => self.run_prepare(then),
                 Some(Ask::PrepareFirst) => self.run_prepare(true),
+                Some(Ask::FindGame(list, i)) => self.take_game(&list[i]),
+                Some(Ask::CleanSure) => {
+                    if let Some(plan) = self.clean_pending.take() {
+                        self.clean_start(plan, None);
+                    }
+                }
+                Some(Ask::CacheClear(what)) => self.clear_cache_asked(what),
                 Some(Ask::RemoveFork(k)) => {
                     self.cfg.forks.remove(&k);
                     if self.fork_key == k {
@@ -2516,7 +2802,7 @@ impl App {
 
     // ---- The folder browser ----
     pub fn open_browser(&mut self, purpose: Pick, from: &str) {
-        let files = matches!(purpose, Pick::Game | Pick::ImportZip | Pick::ModZip);
+        let files = matches!(purpose, Pick::Game | Pick::ImportZip | Pick::ModZip | Pick::Background);
         let mut dir = PathBuf::from(from.trim());
         while !dir.as_os_str().is_empty() && !dir.is_dir() {
             dir = dir.parent().map(|p| p.to_path_buf()).unwrap_or_default();
@@ -2533,8 +2819,8 @@ impl App {
         let p = ui.painter().clone();
         p.rect_filled(r, egui::CornerRadius::ZERO, Color32::from_black_alpha(150));
         let card = Rect::from_center_size(r.center(), vec2(760.0, 560.0));
-        p.rect_filled(card, egui::CornerRadius::same(14), c("#120a26"));
-        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#ff5ea8")), egui::StrokeKind::Inside);
+        p.rect_filled(card, egui::CornerRadius::same(14), c("#1b1224"));
+        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#fd8ab4")), egui::StrokeKind::Inside);
         let Some(mut b) = self.browser.take() else { return };
         let title = match b.purpose {
             Pick::Game => self.t("pickGame"),
@@ -2545,6 +2831,8 @@ impl App {
             Pick::DlssDir => self.t("dlssPick"),
             Pick::ModZip => self.t("modsInstallZipTitle"),
             Pick::ModDir => self.t("modsInstallDirTitle"),
+            Pick::Background => self.t("bgPickTitle"),
+            Pick::CleanDir => self.t("cleanPick"),
         };
         p.text(card.min + vec2(22.0, 18.0), Align2::LEFT_TOP, &title, look::semibold(15.0), c(look::FG));
         let field = Rect::from_min_size(card.min + vec2(22.0, 50.0), vec2(card.width() - 44.0 - 60.0, 30.0));
@@ -2558,7 +2846,7 @@ impl App {
             }
         }
         let list = Rect::from_min_max(card.min + vec2(22.0, 90.0), pos2(card.right() - 22.0, card.bottom() - 64.0));
-        p.rect_filled(list, egui::CornerRadius::same(8), c("#1a1030"));
+        p.rect_filled(list, egui::CornerRadius::same(8), c("#1a1121"));
         let mut go_to: Option<PathBuf> = None;
         let mut chosen: Option<PathBuf> = None;
         ui.scope_builder(egui::UiBuilder::new().max_rect(list.shrink(6.0)), |ui| {
@@ -2566,7 +2854,7 @@ impl App {
                 if let Some(up) = b.dir.parent() {
                     let (rr, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
                     if resp.hovered() {
-                        ui.painter().rect_filled(rr, egui::CornerRadius::same(4), c("#2a1b4d"));
+                        ui.painter().rect_filled(rr, egui::CornerRadius::same(4), c("#2e2038"));
                     }
                     ui.painter().text(rr.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, "⬑  ..", look::regular(12.5), c(look::FG));
                     if resp.clicked() {
@@ -2576,7 +2864,7 @@ impl App {
                 for (name, is_dir) in &b.entries {
                     let (rr, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), egui::Sense::click());
                     if resp.hovered() {
-                        ui.painter().rect_filled(rr, egui::CornerRadius::same(4), c("#2a1b4d"));
+                        ui.painter().rect_filled(rr, egui::CornerRadius::same(4), c("#2e2038"));
                     }
                     let mark = if *is_dir { "▸  " } else { "    " };
                     ui.painter().text(rr.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, format!("{}{}", mark, name), look::regular(12.5), if *is_dir { c(look::FG) } else { c("#ffd98a") });
@@ -2675,6 +2963,13 @@ impl App {
                 }
             }
             Pick::ModZip | Pick::ModDir => self.mods_install(path),
+            Pick::Background => self.set_photo(&path),
+            Pick::CleanDir => {
+                if let Some(a) = self.clean.as_mut() {
+                    a.to = s;
+                    a.bad = false;
+                }
+            }
             Pick::ExportZip => {
                 if let Some(name) = self.save_pick.clone().filter(|n| !n.is_empty()) {
                     let zip = path.join(format!("{}.zip", store::safe_name(&name)));
@@ -2700,7 +2995,11 @@ fn read_dir_into(b: &mut Browser) {
                     }
                     let d = e.path().is_dir();
                     let low = n.to_lowercase();
-                    let keep = d || (b.files && (if b.purpose == Pick::ModZip { low.ends_with(".zip") || low.ends_with(".dll") || low.ends_with(".asi") } else { low.ends_with(".exe") || low.ends_with(".zip") }));
+                    let keep = d || (b.files && match b.purpose {
+                        Pick::ModZip => low.ends_with(".zip") || low.ends_with(".dll") || low.ends_with(".asi"),
+                        Pick::Background => low.ends_with(".png") || low.ends_with(".jpg") || low.ends_with(".jpeg"),
+                        _ => low.ends_with(".exe") || low.ends_with(".zip"),
+                    });
                     keep.then_some((n, d))
                 })
                 .collect()

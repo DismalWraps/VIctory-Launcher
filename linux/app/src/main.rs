@@ -12,7 +12,11 @@
 // GPL-3.0-or-later.
 
 mod app;
+mod caches;
 mod controls;
+mod extras_ui;
+mod find;
+mod gamefolder;
 mod lab;
 mod look;
 mod mods;
@@ -25,10 +29,13 @@ mod saves;
 mod scripts;
 mod session;
 mod setup;
+mod source;
 mod startfile;
 mod store;
+mod summary;
 mod tabs;
 mod texts;
+mod texts_extra;
 mod update;
 
 use eframe::egui;
@@ -48,7 +55,7 @@ fn main() {
                 return;
             }
             "-h" | "--help" => {
-                println!("victory-launcher [--print-start] [--save-shape <folder>] [--shot <png> [--poke k=v,...]] [--version]");
+                println!("victory-launcher [--print-start] [--print-build <folder>] [--save-shape <folder>] [--shot <png> [--poke k=v,...]] [--version]");
                 return;
             }
             "--shot" if i + 1 < args.len() => {
@@ -123,6 +130,30 @@ fn main() {
                     println!("{}:{}  {}={}  {}", e.script, e.line, e.name, e.value, how);
                 }
                 println!("in effect: {}", r.settings().iter().map(|(k, v)| format!("{}={}", k, v)).collect::<Vec<_>>().join(" "));
+                return;
+            }
+            "--print-build" if i + 1 < args.len() => {
+                // What the launcher reads of a checkout there: its kind, workspace, program, start
+                // command, family, how it would be built here and what that lacks (nothing is built).
+                let dir = std::path::PathBuf::from(&args[i + 1]);
+                println!("{}", source::print_build(&dir));
+                return;
+            }
+            "--print-release" if i + 1 < args.len() => {
+                // A project's latest release as "Look for a ready-made version" reads it (the file
+                // it would take, where it was found), or why there is none. Asks the network.
+                let Some(repo) = net::repo_of(&args[i + 1]) else {
+                    println!("not a project: {}", args[i + 1]);
+                    return;
+                };
+                match net::latest_release(&repo) {
+                    Ok(Some(r)) => println!("release: {} {} ({} bytes){}{}", r.tag, r.name, r.size, if r.sha256.is_empty() { "" } else { " sha256 named" }, if r.moved.is_empty() { String::new() } else { format!(" moved to {}", r.moved) }),
+                    Ok(None) => {
+                        let (k, v) = net::why_none(&repo);
+                        println!("none: {} {}", if k.is_empty() { "unknown" } else { &k }, v.join(" "));
+                    }
+                    Err(e) => println!("error: {}", e),
+                }
                 return;
             }
             "--print-start" => {

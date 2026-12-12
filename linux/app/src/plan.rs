@@ -219,23 +219,47 @@ pub fn find_program(folder: &Path) -> Option<PathBuf> {
             }
         }
     }
-    // A runtime of another name: a Windows program in the folder, its bin/ or its build's
-    // folders that says what it is for ("Run an Xbox Series title") or has a `run` command
-    // with --execute.
+    // A runtime of another name: a Windows program in the folder, its bin/, its build's folders
+    // or one folder down (a release packed in a folder of its own, its bin/ too) that says what it
+    // is for ("Run an Xbox Series title") or has a `run` command with --execute. One that says it
+    // goes before one known only by --execute; a launcher, setup, installer or updater of a
+    // project's own only where there is no other.
+    let mut dirs: Vec<PathBuf> = Vec::new();
     for p in &places {
         for dir in ["", "bin", "target/release", "target/diag", "target/x86_64-pc-windows-msvc/release"] {
-            let d = if dir.is_empty() { p.clone() } else { p.join(dir) };
-            let Ok(rd) = std::fs::read_dir(&d) else { continue };
-            let mut exes: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|f| f.is_file() && f.extension().map(|x| x.eq_ignore_ascii_case("exe")).unwrap_or(false)).collect();
-            exes.sort();
-            for f in exes.into_iter().take(12) {
-                if f.metadata().map(|m| m.len() < 512 << 20).unwrap_or(false) && std::fs::read(&f).map(|b| is_runtime(&b) && (!palm || memmem::find(&b, b"PALMLINE_DATA_DIR").is_some())).unwrap_or(false) {
-                    return Some(f);
-                }
+            dirs.push(if dir.is_empty() { p.clone() } else { p.join(dir) });
+        }
+    }
+    if let Ok(rd) = std::fs::read_dir(folder) {
+        let mut subs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|d| d.is_dir() && !d.file_name().map(|n| n.to_string_lossy().starts_with('.') || n == "target").unwrap_or(true)).collect();
+        subs.sort();
+        for d in subs.into_iter().take(24) {
+            dirs.push(d.join("bin"));
+            dirs.push(d);
+        }
+    }
+    let mut best: Option<(u8, PathBuf)> = None;
+    for d in dirs {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        let mut exes: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|f| f.is_file() && f.extension().map(|x| x.eq_ignore_ascii_case("exe")).unwrap_or(false)).collect();
+        exes.sort();
+        for f in exes.into_iter().take(24) {
+            if !f.metadata().map(|m| m.len() < 512 << 20).unwrap_or(false) {
+                continue;
+            }
+            let Ok(b) = std::fs::read(&f) else { continue };
+            if !is_runtime(&b) || (palm && memmem::find(&b, b"PALMLINE_DATA_DIR").is_none()) {
+                continue;
+            }
+            let name = f.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+            let helper = ["launcher", "setup", "install", "update"].iter().any(|w| name.contains(w));
+            let score = if memmem::find(&b, b"Run an Xbox Series title").is_some() { 2 } else { 1 } + if helper { 0 } else { 2 };
+            if best.as_ref().map(|(s, _)| score > *s).unwrap_or(true) {
+                best = Some((score, f));
             }
         }
     }
-    None
+    best.map(|(_, f)| f)
 }
 /// The runtimes known by the name of their program, in this order.
 pub const KNOWN_PROGRAMS: &[&str] = &["victory.exe", "palmline.exe", "larp.exe"];
@@ -767,8 +791,9 @@ impl Host {
 pub fn find_dlss_in_steam(steams: &[PathBuf], limit: usize) -> Vec<PathBuf> {
     find_in_steam(steams, &[DLSS_DLL], limit).remove(0)
 }
-/// The same for several DLLs in one walk (nvngx_dlss.dll and libxess.dll): one list per name.
-pub fn find_in_steam(steams: &[PathBuf], names: &[&str], limit: usize) -> Vec<Vec<PathBuf>> {
+/// The Steam libraries (folders with steamapps) the Steam folders `steams` are and name in their
+/// libraryfolders.vdf, each once.
+pub fn steam_libraries(steams: &[PathBuf]) -> Vec<PathBuf> {
     let mut libs: Vec<PathBuf> = Vec::new();
     for s in steams {
         let vdf = s.join("steamapps").join("libraryfolders.vdf");
@@ -797,6 +822,11 @@ pub fn find_in_steam(steams: &[PathBuf], names: &[&str], limit: usize) -> Vec<Ve
             true
         }
     });
+    libs
+}
+/// The same for several DLLs in one walk (nvngx_dlss.dll and libxess.dll): one list per name.
+pub fn find_in_steam(steams: &[PathBuf], names: &[&str], limit: usize) -> Vec<Vec<PathBuf>> {
+    let libs = steam_libraries(steams);
     let mut found: Vec<Vec<(std::time::SystemTime, PathBuf)>> = vec![Vec::new(); names.len()];
     let mut budget: usize = 600_000;
     for lib in &libs {
@@ -1415,6 +1445,17 @@ mod tests {
         std::fs::write(other.join("bin/sunset.exe"), pe(3, b"Run an Xbox Series title\0SUNSET_DATA_DIR\0")).unwrap();
         assert_eq!(find_program(&other).unwrap(), other.join("bin/sunset.exe"));
         assert!(find_program(&t.join("nothing")).is_none());
+        // A release with a launcher of its own on top and the runtime one folder down; one with
+        // the runtime in <name>-<version>/bin/.
+        let vesper = t.join("vesper-release");
+        std::fs::create_dir_all(vesper.join("vesper")).unwrap();
+        std::fs::write(vesper.join("VesperLauncher.exe"), pe(3, b"--execute\0series-s\0VESPER_DATA_DIR\0")).unwrap();
+        std::fs::write(vesper.join("vesper/vesper.exe"), pe(3, b"Run an Xbox Series title\0VESPER_DATA_DIR\0")).unwrap();
+        assert_eq!(find_program(&vesper).unwrap(), vesper.join("vesper/vesper.exe"));
+        let nb = t.join("nb-release");
+        std::fs::create_dir_all(nb.join("NonbigR-1.2/bin")).unwrap();
+        std::fs::write(nb.join("NonbigR-1.2/bin/nonbigr-runtime.exe"), pe(3, b"Run an Xbox Series title\0NONBIGR_DATA_DIR\0")).unwrap();
+        assert_eq!(find_program(&nb).unwrap(), nb.join("NonbigR-1.2/bin/nonbigr-runtime.exe"));
         let _ = std::fs::remove_dir_all(&t);
     }
     /// A real package, where one is named (VL_RUNTIME_DIR=<folder>): what is found in it, said.

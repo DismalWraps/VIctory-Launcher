@@ -49,6 +49,8 @@ pub struct Session {
     pub said: Vec<String>,
     /// The save profile played with ('' = the runtime's own data).
     pub save: String,
+    /// What the session's summary counts of its lines (`crate::summary::Counts`).
+    pub counts: crate::summary::Counts,
 }
 
 /// What became of a line.
@@ -180,6 +182,7 @@ impl Session {
         asking: false,
         said: Vec::new(),
         save: String::new(),
+        counts: Default::default(),
         }
     }
     #[cfg(test)]
@@ -299,6 +302,9 @@ impl Session {
                 self.times.push(t);
             }
             return Taken::Fps(fps);
+        }
+        if !plain.starts_with("[victory-proton]") {
+            self.counts.take(&plain);
         }
         self.tail.push(plain.chars().take(300).collect());
         if self.tail.len() > 60 {

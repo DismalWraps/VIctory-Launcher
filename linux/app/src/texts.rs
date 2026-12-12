@@ -266,7 +266,7 @@ fn pair(key: &str) -> (&'static str, &'static str) {
         "askRemove" => ("Der Fork wird von der Liste genommen. Sein Ordner, sein Präfix und seine Spielstände bleiben, wo sie sind.", "The fork is taken off the list. Its folder, its prefix and its saves stay where they are."),
         "askRemoveYes" => ("Von der Liste nehmen", "Take it off"),
         // ---- The folder browser ----
-        "pickGame" => ("Die ausführbare Datei deines eigenen Exemplars (game_scarlett_master.exe)", "The executable of your own copy (game_scarlett_master.exe)"),
+        "pickGame" => ("Die ausführbare Datei deines eigenen Exemplars", "The executable of your own copy"),
         "pickRuntime" => ("Der Ordner einer Laufzeit (victory.exe, palmline.exe, bin/larp.exe …)", "The folder of a runtime (victory.exe, palmline.exe, bin/larp.exe …)"),
         "pickInstall" => ("Der Ordner, in den fertige Versionen geholt werden", "The folder ready-made versions are fetched into"),
         "importPick" => ("Spielstand importieren (.zip)", "Import a save (.zip)"),
@@ -459,7 +459,7 @@ fn pair(key: &str) -> (&'static str, &'static str) {
         "guideSay" => ("Was zu tun ist, der Reihe nach. Jeder Schritt sagt, ob er erledigt ist, und hat einen Knopf dorthin, wo er erledigt wird.", "What there is to do, in order. Each step says whether it is done, and has a button to where it is done."),
         "guideGo" => ("Dorthin", "Go there"),
         "g1" => ("Das Spiel wählen", "Choose the game"),
-        "g1Say" => ("Die ausführbare Datei deines eigenen Exemplars (game_scarlett_master.exe). In den Ordner des Spiels schreibt der Launcher nie etwas.", "The executable of your own copy (game_scarlett_master.exe). The launcher never writes anything into the game's folder."),
+        "g1Say" => ("Die ausführbare Datei deines eigenen Exemplars. In den Ordner des Spiels schreibt der Launcher nie etwas.", "The executable of your own copy. The launcher never writes anything into the game's folder."),
         "g2" => ("Proton bereitlegen", "Have Proton ready"),
         "g2Say" => ("umu-launcher aus der Paketverwaltung der Distribution, und Proton Experimental aus Steam (Bibliothek › Werkzeuge) oder GE-Proton. Der Launcher installiert das nicht selbst; er sagt, was er findet.", "umu-launcher from your distribution's package manager, and Proton Experimental from Steam (Library › Tools) or GE-Proton. The launcher does not install these itself; it says what it finds."),
         "g3" => ("Einen Fork wählen", "Choose a fork"),
@@ -469,7 +469,7 @@ fn pair(key: &str) -> (&'static str, &'static str) {
         "g5" => ("Starten", "Start"),
         "g5Say" => ("Im Tab SPIELEN Profil, Bild und Spielstand wählen und „Spiel starten“. Die Zeile, die gestartet wird, steht unten.", "On the PLAY tab choose profile, picture and save, and \"Start game\". The line that is started stands at the bottom."),
         "hLinuxNote" => ("UNTER LINUX", "ON LINUX"),
-        "linuxNote" => ("Das ist eine Vorschau. Die Forks sind für Windows geschrieben; unter Linux laufen ihre unveränderten Programme unter Proton, gestartet von victory-proton (umu-launcher, sonst Steams Proton, zuletzt wine). Erprobt ist das auf wenigen Rechnern und nur kurz.\n\nShader und Pipelines baut der Launcher vor dem Start (Tab SPIELEN › Vorbereitung), wo die Laufzeit die Befehle dafür hat (VIctorys Skripte, Palmlines „shaders“ und „warm“).\n\nNicht in dieser Ausgabe: das Bauen von Forks aus dem Quelltext, die Prüfung der Spieldateien, die öffentliche Liste von PortWatch, die Tastenbelegung, der Speicherwächter und der Einfrier-Wächter. Was es nur unter Windows gibt (Firewall-Sperre, PlayStation-Pads über die DLL, Lossless Scaling), fehlt hier mit Absicht.", "This is a preview. The forks are written for Windows; on Linux their unchanged programs run under Proton, started by victory-proton (umu-launcher, else Steam's Proton, wine last). That is tried on few computers and only briefly.\n\nShaders and pipelines are built by the launcher before the start (PLAY tab › Preparation), where the runtime has the commands for it (VIctory's scripts, Palmline's \"shaders\" and \"warm\").\n\nNot in this edition: building forks from source, verifying the game files, PortWatch's public list, the key bindings, the memory guard and the freeze watch. What exists only on Windows (the firewall block, PlayStation pads through the DLL, Lossless Scaling) is left out on purpose."),
+        "linuxNote" => ("Das ist eine Vorschau. Die Forks sind für Windows geschrieben; unter Linux laufen ihre unveränderten Programme unter Proton, gestartet von victory-proton (umu-launcher, sonst Steams Proton, zuletzt wine). Erprobt ist das auf wenigen Rechnern und nur kurz.\n\nShader und Pipelines baut der Launcher vor dem Start (Tab SPIELEN › Vorbereitung), wo die Laufzeit die Befehle dafür hat (VIctorys Skripte, Palmlines „shaders“ und „warm“).\n\nNicht in dieser Ausgabe: das Bauen von Forks aus dem Quelltext, die Prüfung der Spieldateien, der Speicherwächter und der Einfrier-Wächter. Was es nur unter Windows gibt (Firewall-Sperre, PlayStation-Pads über die DLL, Lossless Scaling), fehlt hier mit Absicht.", "This is a preview. The forks are written for Windows; on Linux their unchanged programs run under Proton, started by victory-proton (umu-launcher, else Steam's Proton, wine last). That is tried on few computers and only briefly.\n\nShaders and pipelines are built by the launcher before the start (PLAY tab › Preparation), where the runtime has the commands for it (VIctory's scripts, Palmline's \"shaders\" and \"warm\").\n\nNot in this edition: building forks from source, verifying the game files, the memory guard and the freeze watch. What exists only on Windows (the firewall block, PlayStation pads through the DLL, Lossless Scaling) is left out on purpose."),
         // ---- 0.1.1: the fork's start scripts, the card, d3dcompiler_47 ----
         "scriptsLine" => ("Aus den Startskripten ({0}): {1} Einstellungen", "From the start scripts ({0}): {1} settings"),
         "scriptsLineNot" => ("Aus den Startskripten ({0}): {1} Einstellungen, {2} nicht übernommen", "From the start scripts ({0}): {1} settings, {2} not taken"),
@@ -723,7 +723,7 @@ fn pair(key: &str) -> (&'static str, &'static str) {
         "updDone" => ("Palmline-Paket aktualisiert auf {0}; die Version davor liegt in {1}. Den Launcher neu starten, damit auch er die neue Version ist.", "Palmline package updated to {0}; the version before is in {1}. Restart the launcher so that it is the new version too."),
         "updFailed" => ("! Kein Update: {0}. Das Paket ist, wie es war.", "! No update: {0}. The package is as it was."),
         "updRolledBack" => ("Zurück zur Version {0}. Den Launcher neu starten.", "Back to version {0}. Restart the launcher."),
-        _ => return crate::mods_texts::pair(key).unwrap_or(("?", "?")),
+        _ => return crate::mods_texts::pair(key).or_else(|| crate::texts_extra::pair(key)).unwrap_or(("?", "?")),
     }
 }
 
@@ -731,7 +731,7 @@ fn pair(key: &str) -> (&'static str, &'static str) {
 mod tests {
     #[test]
     fn every_key_used_has_a_text() {
-        let src = [include_str!("app.rs"), include_str!("tabs.rs"), include_str!("setup.rs"), include_str!("mods_ui.rs"), include_str!("lab.rs")].join("\n");
+        let src = [include_str!("app.rs"), include_str!("tabs.rs"), include_str!("setup.rs"), include_str!("mods_ui.rs"), include_str!("lab.rs"), include_str!("find.rs"), include_str!("extras_ui.rs"), include_str!("summary.rs")].join("\n");
         let mut missing = Vec::new();
         for pat in ["self.t(\"", "self.tf(\""] {
             for (i, _) in src.match_indices(pat) {
@@ -768,7 +768,7 @@ mod tests {
     /// names; and every key it uses has a text in both languages.
     #[test]
     fn palmline_edition_texts() {
-        let src = [include_str!("app.rs"), include_str!("tabs.rs"), include_str!("setup.rs"), include_str!("mods_ui.rs"), include_str!("lab.rs")].join("\n");
+        let src = [include_str!("app.rs"), include_str!("tabs.rs"), include_str!("setup.rs"), include_str!("mods_ui.rs"), include_str!("lab.rs"), include_str!("find.rs"), include_str!("extras_ui.rs"), include_str!("summary.rs")].join("\n");
         let mut keys: Vec<String> = Vec::new();
         for pat in ["self.t(\"", "self.tf(\""] {
             for (i, _) in src.match_indices(pat) {

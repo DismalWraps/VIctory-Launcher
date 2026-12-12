@@ -41,6 +41,8 @@ foreach ($language in 'de', 'en') {
             adviceWhy4k = 'Deine Karte hat genug eigenen Speicher für das Bild der Konsole in voller Größe.'
             adviceWhyS = 'Der eigene Speicher deiner Karte reicht für das Series-S-Profil, nicht für Series X in 4K.'
             adviceWhyLow = 'Der eigene Speicher deiner Karte liegt unter dem, was dieser Fork braucht. Am ehesten geht Series S in kleinster Ausgabegröße ohne Raytracing – oder ein Fork mit Sparmodus (Tab FORKS).'
+            pCompact = 'Kompakt'
+            adviceWhyAmd8 = 'Deine AMD-Karte hat {0} GB eigenen Speicher. Was nicht hineinpasst, lagert der Treiber in den Arbeitsspeicher aus; bei 8 GB geschieht das sofort, und das Spiel ruckelt stark oder die Karte geht verloren. Das kompakte Profil braucht am wenigsten Grafikspeicher: Series S, 1280×720, ohne Raytracing. „Empfehlung übernehmen“ setzt es, ohne Klick ändert sich nichts. Forks mit Sparmodus für kleine AMD-Karten stehen im Tab FORKS (Spalte „gemacht für“).'
             adviceRtCost = 'Raytracing kostet etwa ein Drittel der Bildrate, beleuchtet Räume und Schatten aber erst richtig. Wird es zu langsam, zuerst das abschalten.'
             adviceMine = 'Bei dir schon gemessen ({0}):'; adviceMineRun = 'Ø {0:n1} fps · {1} · {2}'; adviceMineBest = 'Am schnellsten lief bisher: {0}'
             adviceDlss = 'Der gewählte Fork hat DLSS und Frame Generation (Tab SPIELEN, Karte BILD): das macht das Bild flüssiger, als die Schätzung oben sagt.'
@@ -94,6 +96,22 @@ foreach ($language in 'de', 'en') {
             nvHeapUndoAsk = 'Die Laufzeit ({0}) entfernt ihr eigenes Profil aus dem NVIDIA-Treiber; danach gilt wieder der Standard von 512 MiB.{1}Einen Wert, den sie in einem anderen Profil gesetzt hat (etwa einem der NVIDIA App), lässt das stehen. Windows fragt nach Administratorrechten.'
             nvHeapUndoYes = 'Entfernen'
             nvHeapDone = 'Shader-Heap: geändert. Gilt ab dem nächsten Spielstart.'; nvHeapFailed = '! Shader-Heap nicht geändert: {0}'
+            pcTdr = 'GPU-Zeitlimit (TDR)'; tdrValue = '{0} s'; tdrValueDefault = '{0} s (Standard von Windows)'
+            tdrSaid = 'TdrDelay {0}  ·  TdrDdiDelay {1}'
+            tdrLow = 'Eine Sitzung endete, weil Windows die Karte nach diesem Zeitlimit zurückgesetzt hat. Mit {0} s hat ein langsames Bild (Laden, Shader bauen) mehr Zeit, statt die Sitzung zu beenden. Windows fragt dafür nach Administratorrechten; es gilt nach einem Neustart von Windows.'
+            tdrOk = 'Genug Zeit für langsame Bilder. Geänderte Werte nimmt Windows erst nach einem Neustart.'
+            tdrPlain = 'So lange darf ein Bild dauern, bevor Windows die Karte zurücksetzt. Erst nach einer Sitzung, die daran endete, bietet der Launcher an, es anzuheben.'
+            tdrButton = 'Zeitlimit auf {0} s anheben …'; tdrUndo = 'Zurücknehmen …'
+            tdrNote = 'Jetzt: {0}. Hebt nur an, senkt nie; gilt nach einem Neustart von Windows; „Zurücknehmen“ im Tab PC-CHECK stellt die alten Werte wieder her.'
+            tdrRoomy = 'Das Zeitlimit ist schon großzügig ({0}). Wurde es eben geändert, gilt es erst nach einem Neustart von Windows.'
+            tdrTitle = 'GPU-Zeitlimit anheben?'
+            tdrAsk = 'Windows setzt eine Grafikkarte zurück, deren Bild länger dauert als TdrDelay, und die Laufzeit endet dann mit „device removed“. Jetzt: {0}.{2}TdrDelay und TdrDdiDelay werden auf {1} Sekunden angehoben, wo sie kleiner sind; kleiner gemacht wird nichts. Dafür startet Windows PowerShell als Administrator (Windows fragt) und schreibt die zwei Werte unter HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers.{2}Es gilt nach einem Neustart von Windows. „Zurücknehmen“ im Tab PC-CHECK stellt die Werte von jetzt wieder her. Hängt eine Karte wirklich, dauert es dann bis zu {1} s, bis Windows sie zurücksetzt.'
+            tdrYes = 'Anheben'
+            tdrUndoTitle = 'GPU-Zeitlimit zurücknehmen?'
+            tdrUndoAsk = 'Die Werte von vor dem Anheben kommen zurück: TdrDelay {0}, TdrDdiDelay {1} (wo kein Wert stand, wird er entfernt und Windows nimmt seinen Standard).{2}Windows fragt nach Administratorrechten. Es gilt nach einem Neustart von Windows.'
+            tdrUndoYes = 'Zurücknehmen'
+            tdrDone = 'GPU-Zeitlimit: {0}. Gilt nach einem Neustart von Windows.'; tdrAlready = 'GPU-Zeitlimit: schon {0}. Nichts geändert.'; tdrFailed = '! GPU-Zeitlimit nicht geändert: {0}'
+            tdrUnset = 'nicht gesetzt'
             pcBar = 'Resizable BAR'; pcAt_bar = 'Resizable BAR'; barSaid = '{0}  ·  Kartenspeicher direkt nutzbar (Direct3D): {1}'
             barOn = 'an'; barOff = 'aus'; barPart = 'an, aber kleiner als der Speicher der Karte'; barUnknown = 'nicht bekannt'; barYes = 'ja'; barNo = 'nein'; barOwn = 'Speicher des Rechners'
             barNone = 'Die Frage stellt sich hier nicht'; barNoneNote = 'Der Speicher dieser Karte ist der des Rechners selbst: Der Prozessor erreicht ihn ohnehin ganz.'
@@ -139,6 +157,8 @@ foreach ($language in 'de', 'en') {
             adviceWhy4k = 'Your card has enough memory of its own for the console''s picture at full size.'
             adviceWhyS = 'Your card''s own memory is enough for the Series S profile, not for Series X at 4K.'
             adviceWhyLow = 'Your card''s own memory is below what this fork needs. Series S at the smallest output size without ray tracing is the most likely to work, or a fork with a saving mode (FORKS tab).'
+            pCompact = 'Compact'
+            adviceWhyAmd8 = 'Your AMD card has {0} GB of its own memory. What does not fit, the driver moves to the PC''s memory; with 8 GB that happens at once, and the game stutters badly or the card is lost. The compact profile needs the least graphics memory: Series S, 1280×720, no ray tracing. "Apply the recommendation" sets it; nothing changes without the click. Forks with a saving mode for small AMD cards are on the FORKS tab (column "made for").'
             adviceRtCost = 'Ray tracing costs about a third of the frame rate, but only it lights rooms and shadows as they should be. If it gets too slow, turn that off first.'
             adviceMine = 'Already measured on your PC ({0}):'; adviceMineRun = '{0:n1} fps avg · {1} · {2}'; adviceMineBest = 'The fastest so far: {0}'
             adviceDlss = 'The fork chosen has DLSS and frame generation (PLAY tab, PICTURE card): that makes the picture smoother than the estimate above says.'
@@ -192,6 +212,22 @@ foreach ($language in 'de', 'en') {
             nvHeapUndoAsk = 'The runtime ({0}) removes its own profile from the NVIDIA driver; the default of 512 MiB applies again.{1}A value it set in another profile (such as one of the NVIDIA app) stays. Windows asks for administrator rights.'
             nvHeapUndoYes = 'Remove'
             nvHeapDone = 'Shader heap: changed. It applies from the next start of the game.'; nvHeapFailed = '! Shader heap not changed: {0}'
+            pcTdr = 'GPU timeout (TDR)'; tdrValue = '{0} s'; tdrValueDefault = '{0} s (Windows'' default)'
+            tdrSaid = 'TdrDelay {0}  ·  TdrDdiDelay {1}'
+            tdrLow = 'A session ended because Windows reset the card after this time limit. With {0} s a slow frame (loading, making shaders) gets more time instead of ending the session. Windows asks for administrator rights for it; it applies after a restart of Windows.'
+            tdrOk = 'Enough time for slow frames. Windows takes changed values only after a restart.'
+            tdrPlain = 'How long a frame may take before Windows resets the card. Only after a session that ended on it does the launcher offer to raise it.'
+            tdrButton = 'Raise the time limit to {0} s …'; tdrUndo = 'Take back …'
+            tdrNote = 'Now: {0}. Only raises, never lowers; applies after a restart of Windows; "Take back" on the PC CHECK tab restores the old values.'
+            tdrRoomy = 'The time limit is generous already ({0}). If it was just changed, it applies only after a restart of Windows.'
+            tdrTitle = 'Raise the GPU time limit?'
+            tdrAsk = 'Windows resets a graphics card whose frame takes longer than TdrDelay, and the runtime then ends with "device removed". Now: {0}.{2}TdrDelay and TdrDdiDelay are raised to {1} seconds where they are lower; nothing is made lower. For this Windows starts PowerShell as an administrator (Windows asks) and writes the two values under HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers.{2}It applies after a restart of Windows. "Take back" on the PC CHECK tab restores the values of now. If a card really hangs, it then takes up to {1} s until Windows resets it.'
+            tdrYes = 'Raise'
+            tdrUndoTitle = 'Take back the GPU time limit?'
+            tdrUndoAsk = 'The values from before the raise come back: TdrDelay {0}, TdrDdiDelay {1} (where there was no value, it is removed and Windows takes its default).{2}Windows asks for administrator rights. It applies after a restart of Windows.'
+            tdrUndoYes = 'Take back'
+            tdrDone = 'GPU time limit: {0}. It applies after a restart of Windows.'; tdrAlready = 'GPU time limit: already {0}. Nothing changed.'; tdrFailed = '! GPU time limit not changed: {0}'
+            tdrUnset = 'not set'
             pcBar = 'Resizable BAR'; pcAt_bar = 'Resizable BAR'; barSaid = '{0}  ·  card memory usable directly (Direct3D): {1}'
             barOn = 'on'; barOff = 'off'; barPart = 'on, but smaller than the card''s memory'; barUnknown = 'not known'; barYes = 'yes'; barNo = 'no'; barOwn = 'the computer''s memory'
             barNone = 'The question does not arise here'; barNoneNote = 'This card''s memory is the computer''s own: the processor reaches all of it anyway.'
@@ -285,7 +321,11 @@ $script:pcWork = {
         }
     } catch { }
     if (-not $pc.cards.Count) { try { foreach ($v in Get-CimInstance Win32_VideoController) { $pc.cards += @{ name = "$($v.Name)"; memory = [double]$v.AdapterRAM; driver = "$($v.DriverVersion)"; key = '' } } } catch { } }
-    $pc.card = $pc.cards | Sort-Object { -$_.memory } | Select-Object -First 1
+    # The main card: the one a runtime draws with, the first of Direct3D's with the fastest first
+    # (VIctoryLauncher.Gpu, launcher.ps1); the one with the most memory where that is not known.
+    $pc.card = $null
+    try { $first = @([VIctoryLauncher.Gpu]::Cards())[0]; if ($first) { $pc.card = $pc.cards | Where-Object { "$($_.name)".Trim() -eq "$($first.Name)".Trim() } | Select-Object -First 1 } } catch { }
+    if (-not $pc.card) { $pc.card = $pc.cards | Sort-Object { -$_.memory } | Select-Object -First 1 }
     & $at 0.63 'bar'
     # Resizable BAR, as it is read (Add-BarFacts puts it with the cards afterwards). `barDevices`:
     # the display adapters Windows has now, each with the sizes of the memory ranges given to it
@@ -329,12 +369,19 @@ function Get-PcAdvice($pc) {
     $a = @{ profile = 'x4k'; rayTracing = $true; output = ''; why = 'adviceWhy4k'; memory = 'vram32' }
     if ($gb -lt 30) { $a.profile = 's'; $a.why = 'adviceWhyS'; $a.memory = 'vram24' }
     if ($gb -lt 22) { $a.rayTracing = $false; $a.output = '1280x720'; $a.why = 'adviceWhyLow'; $a.memory = 'vramLow' }
+    # (An AMD card with 8 GB or less: the same smallest settings, offered by that name and with why
+    # in its own words. AMD by its PCI vendor number 1002 where Windows names it, else by its name.)
+    $a.compact = $false
+    if ($pc.card -and $gb -gt 0 -and $gb -le 8.5) {
+        $name = "$($pc.card.name)".Trim(); $vendor = $script:cardVendors[$name]
+        if ($(if ($vendor) { $vendor -eq '1002' } else { $name -match '\bAMD\b|Radeon' })) { $a.compact = $true; $a.why = 'adviceWhyAmd8'; $a.gb = $gb }
+    }
     $ref = $pcReference[$a.profile]
     $part = if ($pc.speed) { [math]::Max(0.3, [math]::Min(1.15, $pc.speed / $pcReference.speed)) } else { 1.0 }
     if (-not $a.rayTracing) { $part /= $pcReference.rtCost }
     $range = { param($pair) T 'fpsRange' @([int][math]::Round([math]::Min(30, $pair[0] * $part)), [int][math]::Round([math]::Min(30, $pair[1] * $part))) }
     $a.scenes = & $range $ref.scenes; $a.world = & $range $ref.world
-    $a.label = "$(if ($a.profile -eq 's') { T 'pS' } else { T 'p4k' })$(if ($a.output) { ' · ' + $a.output.Replace('x', '×') })"
+    $a.label = "$(if ($a.compact) { (T 'pCompact') + ' · ' })$(if ($a.profile -eq 's') { T 'pS' } else { T 'p4k' })$(if ($a.output) { ' · ' + $a.output.Replace('x', '×') })"
     $a
 }
 
@@ -631,6 +678,76 @@ function Set-NvHeap($undo) {
     $script:nvHeap = @{}
     Show-Pc
 }
+# ---- Windows' time limit for a card that does not answer (TDR) ----
+# Windows resets a card whose frame takes longer than TdrDelay seconds (2 where it is not set;
+# TdrDdiDelay, 5, for a call into the driver), and the runtime ends with "device removed". A slow
+# frame (a world loaded, shaders made) is then a crash, not a stutter. The values are read here
+# (reading needs no rights); they are changed only by the button, after the question, by a
+# Windows PowerShell started as an administrator (Windows asks): both raised to `$script:tdrRoomy`
+# where they are lower, never lowered (as Palmline's own `palmline tdr --delay 10`). Windows takes
+# them at its next start. What they were before is kept (`tdrBefore`: each value, or - where none
+# was set), and "Take back" puts exactly that back. The button is offered only after a session
+# that ended on such a reset (causeTdr, launcher-history.ps1).
+$script:tdrKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers'
+$script:tdrRoomy = 10
+# The values as the registry has them ($null: not set), and those Windows goes by; `low`: one of
+# them is under `$script:tdrRoomy`.
+function Get-TdrRoom {
+    $t = @{ delay = $null; ddi = $null }
+    try {
+        $p = Get-ItemProperty -LiteralPath $script:tdrKey -ErrorAction Stop
+        foreach ($pair in @('delay', 'TdrDelay'), @('ddi', 'TdrDdiDelay')) { $v = $p.PSObject.Properties[$pair[1]]; if ($v -and $v.Value -is [int] -and $v.Value -ge 0) { $t[$pair[0]] = [int]$v.Value } }
+    } catch { }
+    $t.delayIs = if ($null -ne $t.delay) { $t.delay } else { 2 }
+    $t.ddiIs = if ($null -ne $t.ddi) { $t.ddi } else { 5 }
+    $t.low = $t.delayIs -lt $script:tdrRoomy -or $t.ddiIs -lt $script:tdrRoomy
+    $t
+}
+function Get-TdrText($room) {
+    $one = { param($set, $is) if ($null -ne $set) { T 'tdrValue' @($set) } else { T 'tdrValueDefault' @($is) } }
+    T 'tdrSaid' @((& $one $room.delay $room.delayIs), (& $one $room.ddi $room.ddiIs))
+}
+# Whether one of the last sessions in the history ended on such a reset.
+function Test-TdrSeen {
+    for ($k = $script:history.Count - 1; $k -ge [math]::Max(0, $script:history.Count - 40); $k--) {
+        $h = $script:history[$k]; $v = @($h.values)
+        if (($h.key -eq 'hSession' -and $v.Count -gt 12 -and "$($v[12])" -ceq 'causeTdr') -or ($h.key -eq 'hSessionNone' -and $v.Count -gt 4 -and "$($v[4])" -ceq 'causeTdr')) { return $true }
+    }
+    $false
+}
+# Raised, or (`$undo`) put back as it was: after the question, as an administrator, then read again.
+function Set-Tdr($undo) {
+    $room = Get-TdrRoom
+    $lines = @()
+    if ($undo) {
+        if ("$($config.tdrBefore)" -notmatch '^(-|\d{1,6}),(-|\d{1,6})$') { return }
+        $was = @($matches[1], $matches[2])
+        $said = @($was | ForEach-Object { if ($_ -eq '-') { T 'tdrUnset' } else { T 'tdrValue' @($_) } })
+        if (-not (Show-Ask (T 'tdrUndoTitle') (T 'tdrUndoAsk' @($said[0], $said[1], "`n`n")) (T 'tdrUndoYes') (T 'askNo'))) { return }
+        foreach ($pair in @('TdrDelay', $was[0]), @('TdrDdiDelay', $was[1])) {
+            $lines += if ($pair[1] -eq '-') { "Remove-ItemProperty -LiteralPath `$k -Name $($pair[0]) -ErrorAction SilentlyContinue" } else { "Set-ItemProperty -LiteralPath `$k -Name $($pair[0]) -Value $([int]$pair[1]) -Type DWord" }
+        }
+    } else {
+        if (-not $room.low) { Say (T 'tdrAlready' @((Get-TdrText $room))); Show-Pc; return }
+        if (-not (Show-Ask (T 'tdrTitle') (T 'tdrAsk' @((Get-TdrText $room), $script:tdrRoomy, "`n`n")) (T 'tdrYes') (T 'askNo'))) { return }
+        if ($room.delayIs -lt $script:tdrRoomy) { $lines += "Set-ItemProperty -LiteralPath `$k -Name TdrDelay -Value $($script:tdrRoomy) -Type DWord" }
+        if ($room.ddiIs -lt $script:tdrRoomy) { $lines += "Set-ItemProperty -LiteralPath `$k -Name TdrDdiDelay -Value $($script:tdrRoomy) -Type DWord" }
+    }
+    # (The command goes to the new PowerShell as -EncodedCommand: no quoting of it can go wrong.)
+    $command = "`$ErrorActionPreference = 'Stop'; `$k = '$($script:tdrKey)'; try { $($lines -join '; '); exit 0 } catch { exit 1 }"
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+    try {
+        $run = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
+        if ($run.ExitCode -eq 0) {
+            # (What there was before the first raise is kept until it is taken back: a second raise does not replace it.)
+            if ($undo) { $config.tdrBefore = '' }
+            elseif (-not "$($config.tdrBefore)") { $config.tdrBefore = "$(if ($null -ne $room.delay) { $room.delay } else { '-' }),$(if ($null -ne $room.ddi) { $room.ddi } else { '-' })" }
+            Save-Config
+            Say (T 'tdrDone' @((Get-TdrText (Get-TdrRoom))))
+        } else { Say (T 'tdrFailed' @("exit $($run.ExitCode)")) }
+    } catch { Say (T 'tdrFailed' @($_.Exception.Message)) }
+    Show-Pc
+}
 function Show-Pc {
     if ($script:tab -ne 'pc') { return }
     $facts = $ui.PcFacts; $facts.Children.Clear(); $advice = $ui.PcAdvice; $advice.Children.Clear()
@@ -708,6 +825,24 @@ function Show-Pc {
             }
             if ($buttons.Children.Count) { [void]$facts.Children.Add($buttons) }
         }
+    }
+    # Windows' time limit for a card (Get-TdrRoom), on every card: where a session ended on it, or
+    # where the launcher changed it; with the button that raises it and the one that takes it back.
+    $tdrSeen = Test-TdrSeen
+    if ($tdrSeen -or "$($config.tdrBefore)") {
+        $room = Get-TdrRoom
+        & $fact (T 'pcTdr') (Get-TdrText $room) $(if ($room.low -and $tdrSeen) { '!' } else { '✓' }) $(if (-not $room.low) { T 'tdrOk' } elseif ($tdrSeen) { T 'tdrLow' @($script:tdrRoomy) } else { T 'tdrPlain' })
+        $buttons = New-Object Windows.Controls.WrapPanel; $buttons.Margin = New-Edge 150 -3 0 10
+        if ($room.low -and $tdrSeen) {
+            $set = New-Object Windows.Controls.Button; $set.Style = $window.FindResource('Quiet'); $set.Content = T 'tdrButton' @($script:tdrRoomy); $set.Margin = New-Edge 0 0 6 0
+            $set.ToolTip = New-Tip (T 'tdrNote' @((Get-TdrText $room)))
+            $set.Add_Click({ Set-Tdr $false }); [void]$buttons.Children.Add($set)
+        }
+        if ("$($config.tdrBefore)") {
+            $undo = New-Object Windows.Controls.Button; $undo.Style = $window.FindResource('Quiet'); $undo.Content = T 'tdrUndo'
+            $undo.Add_Click({ Set-Tdr $true }); [void]$buttons.Children.Add($undo)
+        }
+        if ($buttons.Children.Count) { [void]$facts.Children.Add($buttons) }
     }
     # Which card the runtime uses, where there is more than one to choose from.
     if (@($pc.cards).Count -gt 1 -and $script:victory) {
@@ -798,7 +933,7 @@ function Show-Pc {
     $say = { param($text, $size = 12.5, $opacity = 0.95, $colour = $null, $below = 8, [switch]$Bold) $t = New-Text $text $size $opacity $colour -Wrap -Bold:$Bold; $t.Margin = New-Edge 0 0 0 $below; [void]$advice.Children.Add($t) }
     & $say (T 'adviceProfile' @($a.label)) 20 1 $null 2 -Bold
     & $say (T 'adviceRt' @($(if ($a.rayTracing) { T 'adviceOn' } else { T 'adviceOff' }))) 15 1 '#ffb27a' 10 -Bold
-    & $say (T $a.why)
+    & $say (T $a.why @($(if ($a.compact) { [math]::Round($a.gb) } else { 0 }))) 12.5 $(if ($a.compact) { 1 } else { 0.95 }) $(if ($a.compact) { '#ffd166' })
     if ($pc.speed) { & $say (T 'adviceFps' @($a.scenes, $a.world)) 13.5 1 $null 4 -Bold; & $say (T 'adviceFpsNote') 11.5 0.7 }
     if ($a.rayTracing) { & $say (T 'adviceRtCost') 12 0.85 }
     if (-not $script:edition -and ((Test-Row 'dlss') -or (Test-Row 'frameGen'))) { & $say (T 'adviceDlss') 12 1 '#9df0c0' }

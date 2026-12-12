@@ -167,8 +167,11 @@ function Set-WebClient($client) {
     if ($client -is [Net.HttpWebRequest]) { $client.UserAgent = 'VIctory-Launcher' } else { $client.Headers['User-Agent'] = 'VIctory-Launcher' }
     if ($client.Proxy) { $client.Proxy.Credentials = [Net.CredentialCache]::DefaultCredentials }
 }
+# (The file is named without its folder: curl is started in that folder. An older curl.exe of
+# Windows reads its arguments in the system's code page and loses letters such as ä or Cyrillic in
+# a folder's name, as a user's name puts them into %LOCALAPPDATA%; the file's own name is plain.)
 function Get-CurlLine($url, $file) {
-    @('--silent', '--fail', '--location', '--max-time', '60', '--user-agent', 'VIctory-Launcher', '--output', ('"{0}"' -f $file), ('"{0}"' -f $url))
+    @('--silent', '--fail', '--location', '--max-time', '60', '--user-agent', 'VIctory-Launcher', '--output', ('"{0}"' -f (Split-Path -Leaf $file)), ('"{0}"' -f $url))
 }
 function Get-Curl {
     $curl = Join-Path ([Environment]::SystemDirectory) 'curl.exe'
@@ -192,7 +195,7 @@ function Start-WebOther($w) {
     if (-not $curl) { return $false }
     try {
         $w.file = Join-Path $state ('web-' + [guid]::NewGuid().ToString('n') + '.tmp')
-        $p = Start-Process -FilePath $curl -ArgumentList (Get-CurlLine $w.url $w.file) -WindowStyle Hidden -PassThru
+        $p = Start-Process -FilePath $curl -ArgumentList (Get-CurlLine $w.url $w.file) -WorkingDirectory (Get-Literal $state) -WindowStyle Hidden -PassThru
         # (Asked for now, so that the exit code can be read once it has ended.)
         $null = $p.Handle
         $w.process = $p
@@ -236,7 +239,7 @@ function Get-WebBytes($url) {
     if ($curl) {
         $file = Join-Path $state ('web-' + [guid]::NewGuid().ToString('n') + '.tmp')
         try {
-            $p = Start-Process -FilePath $curl -ArgumentList (Get-CurlLine $url $file) -WindowStyle Hidden -PassThru -Wait
+            $p = Start-Process -FilePath $curl -ArgumentList (Get-CurlLine $url $file) -WorkingDirectory (Get-Literal $state) -WindowStyle Hidden -PassThru -Wait
             if ($p.ExitCode -eq 0 -and (Test-Path -LiteralPath $file)) { return , [IO.File]::ReadAllBytes($file) }
         } catch { } finally { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue }
     }
@@ -256,7 +259,7 @@ function Start-WebWhere($url) {
 }
 # (curl does not go there either: it writes down the lines the answer begins with, which name the address.)
 function Get-CurlWhereLine($url, $file) {
-    @('--silent', '--max-time', '30', '--user-agent', 'VIctory-Launcher', '--output', 'NUL', '--dump-header', ('"{0}"' -f $file), ('"{0}"' -f $url))
+    @('--silent', '--max-time', '30', '--user-agent', 'VIctory-Launcher', '--output', 'NUL', '--dump-header', ('"{0}"' -f (Split-Path -Leaf $file)), ('"{0}"' -f $url))
 }
 # The second way, where the first got no answer. Whether it was started.
 function Start-WebWhereOther($w) {
@@ -264,7 +267,7 @@ function Start-WebWhereOther($w) {
     if (-not $curl) { return $false }
     try {
         $w.file = Join-Path $state ('web-' + [guid]::NewGuid().ToString('n') + '.tmp')
-        $p = Start-Process -FilePath $curl -ArgumentList (Get-CurlWhereLine $w.url $w.file) -WindowStyle Hidden -PassThru
+        $p = Start-Process -FilePath $curl -ArgumentList (Get-CurlWhereLine $w.url $w.file) -WorkingDirectory (Get-Literal $state) -WindowStyle Hidden -PassThru
         $null = $p.Handle
         $w.process = $p
         return $true
@@ -563,25 +566,45 @@ function Show-Self {
 }
 
 # ---- The update ----
-# The files named are fetched and checked, and only then put in place. How many.
+# The files named are fetched and checked, and only then put in place, all of them or none: each
+# new file is written beside the one it replaces (<name>.<process>.new, so on the same drive),
+# then each old one is moved aside (<name>.<process>.old) and the new one takes its name. Where
+# one of these fails, what was done is undone and the files are as they were; no launcher is left
+# half new. Every path goes through .NET, which takes any letter in a user's or a folder's name
+# (ä, ö, ü, Cyrillic). A file that runs can be moved aside but not removed: its .old stays until
+# the next update finds it. How many.
 function Update-SelfFiles($files, $ref, $say = $null) {
-    $new = Join-Path $state 'update'
-    Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue
+    $mark = ".$PID"
+    $plan = New-Object Collections.Generic.List[object]
     try {
         foreach ($f in $files) {
             if ($say) { & $say $f.path }
             $bytes = Get-WebBytes ("$($script:selfWeb.raw)/$ref/" + [Uri]::EscapeUriString($f.path))
             if (-not (Test-SelfFile $f $bytes)) { throw $(if ($f.sha256) { "$($f.path) came other than the release's list of its files says." } else { "$($f.path) came other than GitHub's list says (the project may just have changed: try again)." }) }
-            $to = Join-Path $new ($f.path -replace '/', '\')
-            New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
-            [IO.File]::WriteAllBytes($to, $bytes)
+            $to = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot ($f.path -replace '/', '\')))
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
+            # (What an update before left of this file, where it was running then.)
+            $leaf = [IO.Path]::GetFileName($to)
+            foreach ($left in @(Get-ChildItem -LiteralPath ([IO.Path]::GetDirectoryName($to)) -File -Filter "$leaf.*.old" -ErrorAction SilentlyContinue)) { if ($left.Name -match "^$([regex]::Escape($leaf))\.\d+\.old$") { try { $left.Delete() } catch { } } }
+            $one = @{ to = $to; new = "$to$mark.new"; old = "$to$mark.old"; had = [IO.File]::Exists($to); moved = $false; placed = $false }
+            $plan.Add($one)
+            [IO.File]::WriteAllBytes($one.new, $bytes)
         }
-        foreach ($f in $files) {
-            $to = Join-Path $PSScriptRoot ($f.path -replace '/', '\')
-            New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
-            [IO.File]::Copy((Join-Path $new ($f.path -replace '/', '\')), $to, $true)
+        try {
+            foreach ($one in $plan) {
+                if ($one.had) { if ([IO.File]::Exists($one.old)) { [IO.File]::Delete($one.old) }; [IO.File]::Move($one.to, $one.old); $one.moved = $true }
+                [IO.File]::Move($one.new, $one.to); $one.placed = $true
+            }
+        } catch {
+            # (Undone, the last first.)
+            for ($i = $plan.Count - 1; $i -ge 0; $i--) {
+                $one = $plan[$i]
+                try { if ($one.placed) { [IO.File]::Delete($one.to) }; if ($one.moved) { [IO.File]::Move($one.old, $one.to) } } catch { }
+            }
+            throw
         }
-    } finally { Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue }
+        foreach ($one in $plan) { if ($one.moved) { try { [IO.File]::Delete($one.old) } catch { } } }
+    } finally { foreach ($one in $plan) { try { if ([IO.File]::Exists($one.new)) { [IO.File]::Delete($one.new) } } catch { } } }
     @($files).Count
 }
 # The launcher again, once this one has closed: its program is made anew first if there is one
@@ -590,8 +613,10 @@ function Restart-Self {
     $root = $PSScriptRoot -replace "'", "''"
     $do = "Wait-Process -Id $PID -ErrorAction SilentlyContinue; "
     if (-not (@('VIctory-Launcher.exe', 'build.ps1', 'launcher-host.cs') | Where-Object { -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot $_)) })) { $do += "try { & '$root\build.ps1' | Out-Null } catch { }; " }
-    $do += "Start-Process -FilePath '$root\launcher.cmd' -WindowStyle Hidden"
-    Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command `"$do`"" -WindowStyle Hidden
+    $do += "Start-Process -FilePath '$root\launcher.cmd' -WorkingDirectory ([Management.Automation.WildcardPattern]::Escape('$root')) -WindowStyle Hidden"
+    # (As -EncodedCommand: the folder goes over whole, whatever letters, quotes or signs its name has.)
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($do))
+    Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', $encoded -WindowStyle Hidden
     $window.Close()
 }
 function Complete-Self($key, $values) {

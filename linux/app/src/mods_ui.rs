@@ -59,7 +59,7 @@ fn ask_json(base: &[String], tail: &[&str]) -> Option<serde_json::Value> {
 fn state_colour(state: &str) -> Color32 {
     match state {
         "ready" | "left-to-host" => c("#7ee0a0"),
-        "disabled" | "duplicate" => c("#a99bd0"),
+        "disabled" | "duplicate" => c("#a89cae"),
         "needs-confirmation" | "held-back" => c("#ffd166"),
         "quarantined" => c("#ffb27a"),
         _ => c("#ff7a8a"),
@@ -70,7 +70,7 @@ fn key_of(prefix: &str, code: &str) -> String {
 }
 
 impl App {
-    fn mods_target(&self) -> Option<Target> {
+    pub fn mods_target(&self) -> Option<Target> {
         self.prog.as_ref().and_then(|p| mods::target_of(&p.file))
     }
     /// Whether the tab's own texts know a key (a state, kind or problem the program may name that
@@ -316,6 +316,13 @@ impl App {
         y += 40.0;
         let pkg_line = self.tf("modsPkg", &[&t.pkg.display().to_string(), &t.mods.display().to_string()]);
         y += self.look.para(ui, x, y, w, &pkg_line, look::regular(11.5), fade(c(look::FG), 0.65)) + 6.0;
+        // The next start without mods: holds for one start (PALMLINE_NO_MODS=1), then switches itself off.
+        let (once_title, once_tag) = (self.t("modsOnce"), self.t("modsOnceTag"));
+        let (resp, sh) = self.look.switch(ui, x, y, w, "mods-once", &once_title, &once_tag, self.mods_once, self.session.is_none());
+        if resp.clicked() {
+            self.mods_once = !self.mods_once;
+        }
+        y += sh + 8.0;
         // What the last button said.
         let say_h = match &self.mods.say {
             Some((s, ok)) => self.look.para(ui, x, a.bottom() - 14.0 - 34.0, w, s, look::regular(12.0), if *ok { c("#7ee0a0") } else { c("#ffb27a") }),
@@ -352,7 +359,7 @@ impl App {
             notes.push((self.t("modsNoModsEnv"), c("#ffd166")));
         }
         if !l.sdk_mods_run && !l.direct {
-            notes.push((self.t("modsNoRun"), c("#c9bce8")));
+            notes.push((self.t("modsNoRun"), c("#cbbdd0")));
         }
         if running {
             notes.push((self.t("modsRunning"), c("#ffd166")));
@@ -416,7 +423,7 @@ impl App {
             }
             let k = key_of("modProb", &p.code);
             let text = if self.known(&k) { self.t(&k) } else { p.message.clone() };
-            lines.push((format!("  · {}", text), if p.severity == "error" { c("#ffb0b8") } else { c("#c9bce8") }));
+            lines.push((format!("  · {}", text), if p.severity == "error" { c("#ffb0b8") } else { c("#cbbdd0") }));
         }
         if state == "quarantined" {
             if let Some(d) = mods_dir {
@@ -467,8 +474,8 @@ impl App {
         let (rr, _) = ui.allocate_exact_size(vec2(width, h.max(44.0)), egui::Sense::hover());
         ui.add_space(5.0);
         let p = ui.painter();
-        p.rect_filled(rr, egui::CornerRadius::same(8), c("#1e1338"));
-        p.rect_stroke(rr, egui::CornerRadius::same(8), egui::Stroke::new(1.0, c("#352256")), egui::StrokeKind::Inside);
+        p.rect_filled(rr, egui::CornerRadius::same(8), c("#281a35"));
+        p.rect_stroke(rr, egui::CornerRadius::same(8), egui::Stroke::new(1.0, c("#3a2a44")), egui::StrokeKind::Inside);
         let mut cx = rr.left() + 12.0;
         let cy = rr.top() + 8.0;
         let name = m.name();
@@ -484,7 +491,7 @@ impl App {
         let sk = key_of("modState", &m.state);
         tags.push((if self.known(&sk) { self.t(&sk) } else { m.state.clone() }, state_colour(&m.state)));
         let kk = key_of("modKind", &m.kind);
-        tags.push((if self.known(&kk) { self.t(&kk) } else { m.kind.clone() }, c("#9d8ac7")));
+        tags.push((if self.known(&kk) { self.t(&kk) } else { m.kind.clone() }, c("#9a8aa2")));
         if !(m.managed && m.folder_role == "package") {
             let rk = format!("modRole_{}", m.folder_role);
             tags.push((if self.known(&rk) { self.t(&rk) } else { m.folder_role.clone() }, c("#7fb5ff")));
@@ -540,7 +547,7 @@ impl App {
             }
         }
         if !l.sdk_mods_run && !l.direct {
-            y += self.look.para(ui, x, y, w, &self.t("modsNoRun"), look::regular(11.5), c("#c9bce8")) + 4.0;
+            y += self.look.para(ui, x, y, w, &self.t("modsNoRun"), look::regular(11.5), c("#cbbdd0")) + 4.0;
         }
         if actions.is_empty() {
             y += self.look.para(ui, x, y, w, &self.t("keysNoActions"), look::regular(11.5), c("#ffd166")) + 4.0;
@@ -553,8 +560,8 @@ impl App {
         let mut save: Option<(usize, Option<String>, Option<String>)> = None;
         for n in 1..=9usize {
             let row = Rect::from_min_size(pos2(x, y), vec2(w, 36.0));
-            ui.painter().rect_filled(row, egui::CornerRadius::same(8), c("#1e1338"));
-            ui.painter().rect_stroke(row, egui::CornerRadius::same(8), egui::Stroke::new(1.0, c("#352256")), egui::StrokeKind::Inside);
+            ui.painter().rect_filled(row, egui::CornerRadius::same(8), c("#281a35"));
+            ui.painter().rect_stroke(row, egui::CornerRadius::same(8), egui::Stroke::new(1.0, c("#3a2a44")), egui::StrokeKind::Inside);
             ui.painter().text(pos2(row.left() + 12.0, row.center().y), Align2::LEFT_CENTER, self.tf("keysSlot", &[&n.to_string()]), look::semibold(12.5), c(look::FG));
             let mut text = self.mods.key_text.get(n - 1).cloned().unwrap_or_default();
             let fr = self.look.field(ui, Rect::from_min_size(pos2(row.left() + 96.0, row.top() + 3.0), vec2(160.0, 30.0)), &format!("mkey{}", n), &mut text, "");
@@ -665,8 +672,8 @@ impl App {
         let text_h = p.layout(text.clone(), look::regular(12.5), Color32::WHITE, 692.0).size().y;
         let card = Rect::from_center_size(r.center(), vec2(740.0, (text_h + 130.0).clamp(220.0, 820.0)));
         self.look.card(ui, card);
-        p.rect_filled(card, egui::CornerRadius::same(14), c("#120a26"));
-        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#ff5ea8")), egui::StrokeKind::Inside);
+        p.rect_filled(card, egui::CornerRadius::same(14), c("#1b1224"));
+        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#fd8ab4")), egui::StrokeKind::Inside);
         p.text(card.min + vec2(24.0, 20.0), Align2::LEFT_TOP, &title, look::semibold(17.0), c(look::FG));
         self.look.para(ui, card.left() + 24.0, card.top() + 56.0, 692.0, &text, look::regular(12.5), fade(c(look::FG), 0.85));
         let no = self.t("askNo");

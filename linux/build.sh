@@ -150,7 +150,7 @@ if [ -f "$here/assets/$id-512.png" ]; then
   install -m 644 "$here/assets/$id-512.png" "$app/usr/share/icons/hicolor/512x512/apps/$id.png"
 fi
 install -m 644 "$here/packaging/$id.appdata.xml" "$app/usr/share/metainfo/$id.appdata.xml"
-install -m 644 "$here/LICENSE" "$here/THIRD-PARTY-NOTICES.md" "$here/assets/fonts/OFL.txt" "$app/usr/share/doc/$id/"
+install -m 644 "$here/LICENSE" "$here/THIRD-PARTY-NOTICES.md" "$here/assets/fonts/OFL.txt" "$here/assets/fonts/OFL-Barlow.txt" "$app/usr/share/doc/$id/"
 [ "$edition" = victory ] && install -m 644 "$here/README.md" "$here/README.de.md" "$app/usr/share/doc/$id/"
 # (The save after the prologue, for "Skip prologue", where the tree has one: saves-template/after-prologue.)
 if [ -d "$here/saves-template/after-prologue" ]; then

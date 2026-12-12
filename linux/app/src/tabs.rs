@@ -163,7 +163,10 @@ impl App {
     fn choice_row(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, key: &str, note: &str, enabled: bool, say: bool) -> f32 {
         let op = if enabled { 1.0 } else { 0.5 };
         let p = ui.painter().clone();
-        p.text(pos2(x, y), Align2::LEFT_TOP, self.t(&format!("{}.title", key)), look::semibold(13.5), fade(c(look::FG), op));
+        let title = self.t(&format!("{}.title", key));
+        let tr = p.text(pos2(x, y), Align2::LEFT_TOP, &title, look::semibold(13.5), fade(c(look::FG), op));
+        self.look.mark(ui, tr, "row", &title, &self.t(&format!("{}.text", key)));
+        *self.look.context.borrow_mut() = title.clone();
         if !note.is_empty() {
             p.text(pos2(x + w, y + 3.0), Align2::RIGHT_TOP, note, look::regular(11.5), c("#ffb27a"));
         }
@@ -197,8 +200,8 @@ impl App {
 
     /// The box of lines: what the steps and the session said.
     pub fn lines_box(&mut self, ui: &mut Ui, r: Rect) {
-        ui.painter().rect_filled(r, egui::CornerRadius::same(10), c("#c0090514"));
-        ui.painter().rect_stroke(r, egui::CornerRadius::same(10), egui::Stroke::new(1.0, c("#33c9a6ff")), egui::StrokeKind::Inside);
+        ui.painter().rect_filled(r, egui::CornerRadius::same(10), c("#150d1c"));
+        ui.painter().rect_stroke(r, egui::CornerRadius::same(10), egui::Stroke::new(1.0, c("#2c2034")), egui::StrokeKind::Inside);
         let lines = self.lines.clone();
         ui.scope_builder(egui::UiBuilder::new().max_rect(r.shrink2(vec2(10.0, 8.0))), |ui| {
             egui::ScrollArea::vertical().id_salt(("lines", r.left() as i32)).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
@@ -211,8 +214,9 @@ impl App {
         });
     }
 
+    /// The room of a tab: right of the sidebar, under the header card, over the start line.
     pub fn area(&self, r: Rect) -> Rect {
-        Rect::from_min_max(pos2(r.left() + 24.0, r.top() + TOP), pos2(r.right() - 24.0, r.bottom() - BOTTOM))
+        Rect::from_min_max(pos2(r.left() + 256.0, r.top() + TOP), pos2(r.right() - 24.0, r.bottom() - BOTTOM))
     }
 
     // ================= PLAY =================
@@ -220,16 +224,21 @@ impl App {
     /// frame rate, whether all is ready), then the settings by kind.
     pub fn play_tab(&mut self, ui: &mut Ui, r: Rect) {
         let a = self.area(r);
-        let mut x = a.left();
+        let mut x = a.left() + 4.0;
         for (sub, key, name) in SUBS {
             let label = self.t(key);
-            let (resp, w) = self.look.subtab(ui, x, a.top(), &format!("sub-{}", name), &label, self.sub == *sub);
+            let (resp, w) = self.look.subtab(ui, x, a.top() - 6.0, &format!("sub-{}", name), &label, self.sub == *sub);
             if resp.clicked() {
                 self.sub = *sub;
             }
             x += w + 6.0;
         }
-        let body = Rect::from_min_max(pos2(a.left(), a.top() + 40.0), a.max);
+        self.play_body(ui, r);
+    }
+    /// The part of PLAY chosen, under its tabs.
+    pub fn play_body(&mut self, ui: &mut Ui, r: Rect) {
+        let a = self.area(r);
+        let body = Rect::from_min_max(pos2(a.left(), a.top() + 34.0), a.max);
         match self.sub {
             Sub::Play => self.sub_play(ui, body),
             Sub::Picture => self.sub_picture(ui, body),
@@ -322,16 +331,29 @@ impl App {
         if v.is_empty() && self.prog.is_some() {
             v.push((self.t("readyNothingToBuild"), quiet));
         }
+        // (A shader cache that is very full: NVIDIA's at 10 GB, a runtime's by its measure.)
+        for w in self.cache_warnings() {
+            v.push((w, yellow));
+        }
         v
     }
 
-    /// The main part: playing.
+    /// The main part: playing. On the left the save (a list of the profiles, each with its newest
+    /// slot), how far its story is, the time played and the frame rate with it; on the right
+    /// whether all is ready, and what is happening.
     fn sub_play(&mut self, ui: &mut Ui, body: Rect) {
-        let (l, rc) = self.two_cards(ui, body, 620.0);
+        let left_w = ((body.width() - 16.0) * 780.0 / 1376.0).round();
+        let (l, rc) = self.two_cards(ui, body, left_w);
         let (x, w) = (l.left() + 22.0, l.width() - 44.0);
         let mut y = l.top() + 16.0;
-        y += self.look.head(ui, x, y, &self.t("hPlayMain"));
-        // The save profile, as a drop-down list: each with its newest slot.
+        // SAVE, with "Manage…" at its right.
+        let manage = self.t("saveManage");
+        let mw = self.look.quiet_width(ui, &manage);
+        if self.look.quiet(ui, Rect::from_min_size(pos2(x + w - mw, y), vec2(mw, 30.0)), "save-manage", &manage, true).clicked() {
+            self.tab = Tab::Saves;
+        }
+        self.look.head(ui, x, y + 8.0, &self.t("hSave"));
+        y += 39.0;
         let names = saves::list(&self.saves_dir());
         if !self.cfg.save.is_empty() && !names.contains(&self.cfg.save) {
             let gone = self.cfg.save.clone();
@@ -340,8 +362,6 @@ impl App {
             self.say(&line);
             self.save_cfg();
         }
-        ui.painter().text(pos2(x, y), Align2::LEFT_TOP, self.t("saveProfile"), look::regular(11.5), fade(c(look::FG), 0.8));
-        y += 18.0;
         let with_slot = |me: &Self, name: String, save: &str| match me.slot_of(save) {
             Some(s) => format!("{}   —   {}", name, me.slot_text(&s)),
             None => name,
@@ -350,62 +370,48 @@ impl App {
         for n in &names {
             items.push((with_slot(self, n.clone(), n), &self.cfg.save == n));
         }
-        items.push((self.t("saveManage"), false));
         let (clicked, ch) = self.look.dropdown(ui, x, y, w, "profile-dd", &items, self.session.is_none());
         if let Some(i) = clicked {
-            if i == items.len() - 1 {
-                self.tab = Tab::Saves;
-            } else {
-                let n = if i == 0 { String::new() } else { names[i - 1].clone() };
-                self.use_save(&n);
-            }
+            let n = if i == 0 { String::new() } else { names[i - 1].clone() };
+            self.use_save(&n);
         }
         y += ch;
         let note = if self.cfg.save.is_empty() { self.t("saveNoteOwn") } else { self.tf("saveNoteNamed", &[&self.cfg.save]) };
-        y += self.look.para(ui, x, y, w, &note, look::regular(11.0), fade(c(look::FG), 0.7)) + 22.0;
-        // The story: how far it is, by the newest slot of the profile.
+        y += self.look.para(ui, x + 2.0, y, w, &note, look::regular(11.0), fade(c(look::FG), 0.7)) + 24.0;
+        // PROGRESS: how far the story is, by the newest slot of the profile.
+        y += self.look.head(ui, x, y, &self.t("hProgress")) + 6.0;
         let save = self.cfg.save.clone();
         let slot = self.slot_of(&save);
-        y += 22.0;
-        match &slot {
-            Some(s) => {
-                self.look.bar(ui, Rect::from_min_size(pos2(x, y), vec2(w, 14.0)), Some(s.percent / 100.0), &self.slot_text(s));
-                let kind = if s.auto { self.t("slotAuto") } else { self.t("slotManual") };
-                ui.painter().text(pos2(x, y + 20.0), Align2::LEFT_TOP, format!("{}  ·  {}", self.t("storyProgress"), kind), look::regular(11.0), fade(c(look::FG), 0.65));
-            }
-            None => {
-                self.look.bar(ui, Rect::from_min_size(pos2(x, y), vec2(w, 14.0)), Some(0.0), &self.t("slotNone"));
-                ui.painter().text(pos2(x, y + 20.0), Align2::LEFT_TOP, self.t("storyProgress"), look::regular(11.0), fade(c(look::FG), 0.65));
-            }
-        }
-        y += 50.0;
-        // Time played and frame rate with this profile.
+        let (said, part, kind) = match &slot {
+            Some(s) => (self.slot_text(s), (s.percent / 100.0) as f32, format!("{}  ·  {}", self.t("storyProgress"), if s.auto { self.t("slotAuto") } else { self.t("slotManual") })),
+            None => (self.t("slotNone"), 0.0, self.t("storyProgress")),
+        };
+        ui.painter().with_clip_rect(Rect::from_min_size(pos2(x, y), vec2(w, 24.0))).text(pos2(x, y), Align2::LEFT_TOP, &said, look::semibold(16.0), c(look::FG));
+        y += 30.0;
+        self.look.bar(ui, Rect::from_min_size(pos2(x, y), vec2(w, 18.0)), Some(part.max(0.012)), "");
+        y += 24.0;
+        y += self.look.para(ui, x + 2.0, y, w, &kind, look::regular(11.0), fade(c(look::FG), 0.7)) + 26.0;
+        // PLAY TIME and AVERAGE FPS with this profile, as two tiles.
         let (secs, avg, n) = self.profile_stats(&save);
-        let tw = (w - 12.0) / 2.0;
+        let tw = (w - 14.0) / 2.0;
         let tiles = [
-            (self.t("playTime"), if secs > 0 { fmt_time(secs as f64) } else { "—".into() }, if secs > 0 { self.t("playTimeNote") } else { self.t("notPlayedYet") }),
+            (self.t("hPlayTime"), if secs > 0 { fmt_time(secs as f64) } else { "—".into() }, if secs > 0 { self.t("playTimeNote") } else { self.t("notPlayedYet") }),
             (
-                self.t("avgFps"),
+                self.t("hPlayFps"),
                 avg.map(|m| if self.lang == "de" { format!("{:.1}", m).replace('.', ",") } else { format!("{:.1}", m) }).unwrap_or_else(|| "—".into()),
                 if avg.is_some() { self.tf("avgFpsNote", &[&n.to_string()]) } else { self.t("notMeasured") },
             ),
         ];
         for (i, (label, value, note)) in tiles.iter().enumerate() {
-            let t = Rect::from_min_size(pos2(x + i as f32 * (tw + 12.0), y), vec2(tw, 92.0));
-            ui.painter().rect_filled(t, egui::CornerRadius::same(10), c("#1a1030"));
-            ui.painter().rect_stroke(t, egui::CornerRadius::same(10), egui::Stroke::new(1.0, c("#2f1d52")), egui::StrokeKind::Inside);
-            ui.painter().text(t.min + vec2(14.0, 10.0), Align2::LEFT_TOP, label, look::semibold(12.0), c("#ff8ac0"));
-            ui.painter().text(t.min + vec2(14.0, 28.0), Align2::LEFT_TOP, value, look::black(28.0), Color32::WHITE);
-            ui.painter().text(t.min + vec2(14.0, 70.0), Align2::LEFT_TOP, note, look::regular(10.5), fade(c(look::FG), 0.65));
+            let t = Rect::from_min_size(pos2(x + i as f32 * (tw + 14.0), y), vec2(tw, 116.0));
+            ui.painter().rect_filled(t, egui::CornerRadius::same(14), c("#1e1428"));
+            ui.painter().rect_stroke(t, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#1affffff")), egui::StrokeKind::Inside);
+            self.look.head(ui, t.left() + 18.0, t.top() + 14.0, label);
+            ui.painter().text(t.min + vec2(18.0, 36.0), Align2::LEFT_TOP, value, look::cond(30.0), Color32::WHITE);
+            self.look.para(ui, t.left() + 18.0, t.top() + 74.0, tw - 36.0, note, look::regular(11.0), fade(c(look::FG), 0.7));
         }
-        y += 108.0;
-        // Ready to play: shaders and pipelines of this build.
-        y += self.look.head(ui, x, y, &self.t("hReady"));
-        for (line, col) in self.ready_lines() {
-            y += self.look.para(ui, x, y, w, &line, look::regular(11.5), col) + 3.0;
-        }
+        y += 132.0;
         // The game and the runtime, said; chosen under ADVANCED.
-        y += 8.0;
         let (_, name, version) = self.game_title();
         let game = if name.is_empty() { self.t("gameNotChosen") } else if version.is_empty() { name } else { format!("{} {}", name, self.tf("gameVersion", &[&version])) };
         let fork = match (&self.prog, self.fork()) {
@@ -413,8 +419,10 @@ impl App {
             _ => self.t("runtimeNotChosen"),
         };
         let line = self.tf("playWith", &[&game, &fork]);
-        let h = self.look.para(ui, x, y, w, &line, look::regular(11.5), fade(c(look::FG), 0.8));
-        y += h + 6.0;
+        if y + 60.0 < l.bottom() {
+            let h = self.look.para(ui, x, y, w, &line, look::regular(11.5), fade(c(look::FG), 0.8));
+            y += h + 8.0;
+        }
         let change = self.t("changeGameRuntime");
         let cw = self.look.quiet_width(ui, &change);
         if y + 31.0 < l.bottom() - 10.0 && self.look.quiet(ui, Rect::from_min_size(pos2(x, y), vec2(cw, 31.0)), "to-advanced", &change, true).clicked() {
@@ -430,10 +438,28 @@ impl App {
             }
             resp.on_hover_text(self.t("pLabTip"));
         }
+        // (The fork's last session, with the way to its summary.)
+        y += 31.0 + 22.0;
+        if y + 70.0 < l.bottom() {
+            self.last_session_line(ui, x, y, w);
+        }
 
-        // ---- The right card: a preparation under way, and what was said ----
+        // ---- The right card: ready to play, a preparation under way, and what is happening ----
         let (x, w) = (rc.left() + 18.0, rc.width() - 36.0);
-        let mut y = rc.top() + 14.0;
+        let mut y = rc.top() + 16.0;
+        let to_prep = self.t("playPrepOpen");
+        let pw = self.look.text_width(ui, &to_prep, look::regular(11.0));
+        let pr = Rect::from_min_size(pos2(x + w - pw, y + 1.0), vec2(pw, 15.0));
+        let presp = ui.interact(pr, ui.id().with("to-prep"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        ui.painter().text(pr.min, Align2::LEFT_TOP, &to_prep, look::regular(11.0), if presp.hovered() { c(look::FG) } else { fade(c(look::FG), 0.8) });
+        if presp.clicked() {
+            self.sub = Sub::Preparation;
+        }
+        y += self.look.head(ui, x, y, &self.t("hPlayReady")) + 4.0;
+        for (line, col) in self.ready_lines() {
+            y += self.look.para(ui, x, y, w, &format!("● {}", line.trim_start_matches(['●', '⚠', '✓', ' '])), look::regular(11.5), col) + 3.0;
+        }
+        y += 10.0;
         if let Some(s) = self.session.as_ref().filter(|s| s.preparing) {
             let (step, done, total) = (s.step.clone(), s.done, s.total);
             y += self.look.head(ui, x, y, &self.t("hPrepRunning"));
@@ -441,7 +467,7 @@ impl App {
             self.step_bar(ui, Rect::from_min_size(pos2(x, y), vec2(w, 12.0)), &step, done, total);
             y += 26.0;
         }
-        y += self.look.head(ui, x, y, &self.t("hSaid"));
+        y += self.look.head(ui, x, y, &self.t("hPlayLines")) + 4.0;
         self.lines_box(ui, Rect::from_min_max(pos2(x, y), pos2(x + w, rc.bottom() - 14.0)));
     }
 
@@ -471,7 +497,7 @@ impl App {
 
     /// PICTURE: the console, the sizes, the upscaler, the window.
     fn sub_picture(&mut self, ui: &mut Ui, body: Rect) {
-        let (l, rc) = self.two_cards(ui, body, 440.0);
+        let (l, rc) = self.two_cards(ui, body, 380.0);
         let (x, w) = (l.left() + 18.0, l.width() - 36.0);
         let mut y = l.top() + 14.0;
         y += self.look.head(ui, x, y, &self.t("hProfile"));
@@ -760,7 +786,7 @@ impl App {
     /// CONTROLS of a fork that reads a file of key bindings of its own (<NAME>_CONTROLS_FILE):
     /// the file is only passed on.
     fn controls_of_a_fork(&mut self, ui: &mut Ui, body: Rect) {
-        let card = Rect::from_min_size(body.min, vec2(900.0, body.height()));
+        let card = Rect::from_min_size(body.min, vec2(body.width().min(900.0), body.height()));
         self.look.card(ui, card);
         let (x, w) = (card.left() + 18.0, card.width() - 36.0);
         let mut y = card.top() + 14.0;
@@ -889,7 +915,7 @@ impl App {
                     let cx = area.left() + ci as f32 * (col_w + 28.0);
                     let mut cy = area.top();
                     for (pi, (name, ids)) in col_parts.iter().enumerate() {
-                        ui.painter().text(pos2(cx + 2.0, cy + 8.0), Align2::LEFT_TOP, name, look::bold(11.0), c("#ff8ac0"));
+                        ui.painter().text(pos2(cx + 2.0, cy + 8.0), Align2::LEFT_TOP, name, look::semicond(13.5), c("#fd8ab4"));
                         // (Over the first part of each column: what the columns on the right are.)
                         if pi == 0 {
                             let caps: Vec<String> = if side == Side::Keys { vec![self.t("ctlSlot1"), self.t("ctlSlot2")] } else { vec![self.t("ctlPressedWith")] };
@@ -915,7 +941,7 @@ impl App {
                 // The options of the file for this side.
                 if !opts.is_empty() {
                     let oy = area.top() + best + 4.0;
-                    ui.painter().text(pos2(area.left() + 2.0, oy + 8.0), Align2::LEFT_TOP, self.t("ctlOptions").to_uppercase(), look::bold(11.0), c("#ff8ac0"));
+                    ui.painter().text(pos2(area.left() + 2.0, oy + 8.0), Align2::LEFT_TOP, self.t("ctlOptions").to_uppercase(), look::semicond(13.5), c("#fd8ab4"));
                     for (i, o) in opts.iter().enumerate() {
                         let ox = area.left() + (i % 2) as f32 * (col_w + 28.0);
                         let oy = oy + HEAD + (i / 2) as f32 * OPT;
@@ -1006,7 +1032,7 @@ impl App {
         let changed = self.ctl_bind.changed(side, id);
         let cy = r.center().y;
         if changed {
-            ui.painter().circle_filled(pos2(r.left() + 11.0, cy), 3.5, c("#ff5ea8"));
+            ui.painter().circle_filled(pos2(r.left() + 11.0, cy), 3.5, c("#fd8ab4"));
         }
         let name = self.action_name(side, id);
         let font = if changed { look::semibold(13.0) } else { look::regular(13.0) };
@@ -1029,7 +1055,7 @@ impl App {
         if changed {
             let rr = Rect::from_min_size(pos2(r.right() - 30.0, r.top() + 3.0), vec2(26.0, r.height() - 6.0));
             let rs = ui.interact(rr, ui.id().with(("ctl-reset", id)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(self.t("ctlResetOne"));
-            ui.painter().text(rr.center(), Align2::CENTER_CENTER, "↺", look::regular(15.0), if rs.hovered() { c("#ff8ac0") } else { fade(c(look::FG), 0.75) });
+            ui.painter().text(rr.center(), Align2::CENTER_CENTER, "↺", look::regular(15.0), if rs.hovered() { c("#fd8ab4") } else { fade(c(look::FG), 0.75) });
             if rs.clicked() {
                 out = Some(Err(()));
             }
@@ -1039,7 +1065,7 @@ impl App {
             let sr = Self::slot_rect(r, values.len() - 1 - k);
             let s = ui.interact(sr, ui.id().with(("ctl-slot", id, k)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
             if s.hovered() {
-                ui.painter().rect_stroke(sr, egui::CornerRadius::same(7), egui::Stroke::new(1.0, fade(c("#ff5ea8"), 0.7)), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(sr, egui::CornerRadius::same(7), egui::Stroke::new(1.0, fade(c("#fd8ab4"), 0.7)), egui::StrokeKind::Inside);
             }
             self.binding_sign(ui, sr.center(), view, side, v);
             if s.clicked() && out.is_none() {
@@ -1067,9 +1093,9 @@ impl App {
             let tw = self.look.text_width(ui, text, look::semibold(12.0));
             let w = (tw + 18.0).max(28.0);
             let r = Rect::from_center_size(at, vec2(w, 22.0));
-            p.rect_filled(r.translate(vec2(0.0, 2.0)), egui::CornerRadius::same(round), c("#0c0719"));
-            p.rect_filled(r, egui::CornerRadius::same(round), c("#2a1b4d"));
-            p.rect_stroke(r, egui::CornerRadius::same(round), egui::Stroke::new(1.0, c("#8a6cc0")), egui::StrokeKind::Inside);
+            p.rect_filled(r.translate(vec2(0.0, 2.0)), egui::CornerRadius::same(round), c("#150d1c"));
+            p.rect_filled(r, egui::CornerRadius::same(round), c("#2e2038"));
+            p.rect_stroke(r, egui::CornerRadius::same(round), egui::Stroke::new(1.0, c("#7a5a84")), egui::StrokeKind::Inside);
             p.text(r.center(), Align2::CENTER_CENTER, text, look::semibold(12.0), Color32::WHITE);
             w
         };
@@ -1083,10 +1109,10 @@ impl App {
                 let col = match v {
                     "a" => c("#7cb4ff"),
                     "b" => c("#ff6b6b"),
-                    "x" => c("#ff8ad8"),
+                    "x" => c("#fd8ab4"),
                     _ => c("#4fe0a8"),
                 };
-                p.circle_filled(center, 11.0, c("#1a1030"));
+                p.circle_filled(center, 11.0, c("#1a1121"));
                 p.circle_stroke(center, 11.0, egui::Stroke::new(1.0, fade(col, 0.6)));
                 match v {
                     "a" => {
@@ -1116,14 +1142,14 @@ impl App {
                     "x" => c("#5aa0ff"),
                     _ => c("#ffd23f"),
                 };
-                p.circle_filled(center, 11.0, c("#1a1030"));
+                p.circle_filled(center, 11.0, c("#1a1121"));
                 p.circle_stroke(center, 11.0, egui::Stroke::new(1.5, col));
                 p.text(center, Align2::CENTER_CENTER, v.to_uppercase(), look::bold(12.0), col);
                 22.0
             }
             "dpad_up" | "dpad_down" | "dpad_left" | "dpad_right" => {
                 // (The cross, the pressed arm lit.)
-                let dim = c("#3a2a5e");
+                let dim = c("#3a2844");
                 p.rect_filled(Rect::from_center_size(center, vec2(6.0, 20.0)), egui::CornerRadius::same(1), dim);
                 p.rect_filled(Rect::from_center_size(center, vec2(20.0, 6.0)), egui::CornerRadius::same(1), dim);
                 let arm = match v {
@@ -1207,8 +1233,8 @@ impl App {
         let p = ui.painter().clone();
         p.rect_filled(r, egui::CornerRadius::ZERO, Color32::from_black_alpha(160));
         let card = Rect::from_center_size(r.center(), vec2(560.0, 240.0));
-        p.rect_filled(card, egui::CornerRadius::same(14), c("#120a26"));
-        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#ff5ea8")), egui::StrokeKind::Inside);
+        p.rect_filled(card, egui::CornerRadius::same(14), c("#1b1224"));
+        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#fd8ab4")), egui::StrokeKind::Inside);
         let title = self.t(if side == Side::Keys { "ctlPressKey" } else { "ctlPressPad" });
         p.text(pos2(card.center().x, card.top() + 28.0), Align2::CENTER_TOP, &title, look::semibold(17.0), c(look::FG));
         let name = self.action_name(side, &id);
@@ -1259,8 +1285,8 @@ impl App {
         p.rect_filled(r, egui::CornerRadius::ZERO, Color32::from_black_alpha(160));
         let text_h = p.layout(text.clone(), look::regular(12.5), Color32::WHITE, 512.0).size().y;
         let card = Rect::from_center_size(r.center(), vec2(560.0, (text_h + 140.0).max(220.0)));
-        p.rect_filled(card, egui::CornerRadius::same(14), c("#120a26"));
-        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#ff5ea8")), egui::StrokeKind::Inside);
+        p.rect_filled(card, egui::CornerRadius::same(14), c("#1b1224"));
+        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#fd8ab4")), egui::StrokeKind::Inside);
         p.text(card.min + vec2(24.0, 20.0), Align2::LEFT_TOP, &title, look::semibold(17.0), c(look::FG));
         self.look.para(ui, card.left() + 24.0, card.top() + 58.0, 512.0, &text, look::regular(12.5), fade(c(look::FG), 0.85));
         let (swap, replace, cancel) = (self.t("ctlSwap"), self.t("ctlReplace"), self.t("ctlCancel"));
@@ -1295,7 +1321,7 @@ impl App {
     /// load they may take, the card; and victory-proton's check with Proton and the card maker's
     /// defaults.
     fn sub_preparation(&mut self, ui: &mut Ui, body: Rect) {
-        let (l, rc) = self.two_cards(ui, body, 690.0);
+        let (l, rc) = self.two_cards(ui, body, 600.0);
         let (x, w) = (l.left() + 18.0, l.width() - 36.0);
         let mut y = l.top() + 14.0;
         y += self.look.head(ui, x, y, &self.t("hShadersPipes"));
@@ -1324,6 +1350,7 @@ impl App {
             (self.t("buildPipes"), idle && warm),
             (self.t("buildPipesAgain"), idle && warm),
             (self.t("stopStep"), preparing),
+            (self.clean_button_text(), self.session.is_none() && self.clean_job.is_none() && self.game_dir().is_some()),
         ];
         let (b, bh) = self.look.buttons(ui, x, y, w, "steps", &items);
         match b {
@@ -1340,6 +1367,7 @@ impl App {
                     s.ask_stop();
                 }
             }
+            Some(5) => self.clean_look(),
             _ => {}
         }
         y += bh + 6.0;
@@ -1391,7 +1419,7 @@ impl App {
         if ui.interact(mr, ui.id().with("more"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             self.ready_open = !self.ready_open;
         }
-        ui.painter().text(mr.min, Align2::LEFT_TOP, &more, look::regular(11.5), c("#cdbdf0"));
+        ui.painter().text(mr.min, Align2::LEFT_TOP, &more, look::regular(11.5), c("#cbbcd0"));
         let shown: Vec<String> = if self.checks.is_empty() {
             vec![if self.checking { self.t("checking") } else { self.t("checkNotYet") }]
         } else if self.ready_open {
@@ -1461,17 +1489,24 @@ impl App {
 
     /// ADVANCED: the game and the runtime, the game's language, the whole start line.
     fn sub_advanced(&mut self, ui: &mut Ui, body: Rect) {
-        let (l, rc) = self.two_cards(ui, body, 690.0);
+        let (l, rc) = self.two_cards(ui, body, 600.0);
         let (x, w) = (l.left() + 18.0, l.width() - 36.0);
         let mut y = l.top() + 14.0;
         y += self.look.head(ui, x, y, &self.t("hGame"));
         let mut exe = self.cfg.exe.clone();
-        let f = self.look.field(ui, Rect::from_min_size(pos2(x, y), vec2(w - 52.0, 30.0)), "exe", &mut exe, &self.t("pickExeHint"));
+        let f = self.look.field(ui, Rect::from_min_size(pos2(x, y), vec2(w - 100.0, 30.0)), "exe", &mut exe, &self.t("pickExeHint"));
         if f.changed() {
             self.cfg.exe = exe;
         }
         if f.lost_focus() {
             self.save_cfg();
+        }
+        // (The magnifier: the game looked for on this PC, each copy offered with a question.)
+        let mr = Rect::from_min_size(pos2(x + w - 92.0, y), vec2(44.0, 30.0));
+        let mresp = self.look.quiet(ui, mr, "find-game", "", !self.finding_game);
+        crate::find::magnifier_sign(ui.painter(), mr.center(), fade(c(look::FG), if self.finding_game { 0.4 } else { 0.9 }));
+        if mresp.on_hover_text(self.t("findGameTip")).clicked() {
+            self.find_game();
         }
         if self.look.quiet(ui, Rect::from_min_size(pos2(x + w - 44.0, y), vec2(44.0, 30.0)), "browse-exe", "…", true).clicked() {
             let from = self.cfg.exe.clone();
@@ -1571,7 +1606,7 @@ impl App {
             let line = if not > 0 { self.tf("scriptsLineNot", &[&names.join(" → "), &taken.to_string(), &not.to_string()]) } else { self.tf("scriptsLine", &[&names.join(" → "), &taken.to_string()]) };
             let rr = Rect::from_min_size(pos2(x, y), vec2(w, 16.0));
             let resp = ui.interact(rr, ui.id().with("scriptsline"), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-            ui.painter().text(rr.min, Align2::LEFT_TOP, format!("{}  ▾", line), look::regular(11.0), if resp.hovered() { c("#ff8ac0") } else { c("#cdbdf0") });
+            ui.painter().text(rr.min, Align2::LEFT_TOP, format!("{}  ▾", line), look::regular(11.0), if resp.hovered() { c("#fd8ab4") } else { c("#cbbcd0") });
             if resp.clicked() {
                 self.scripts_open = true;
             }
@@ -1650,7 +1685,7 @@ impl App {
         }
         y += self.look.head(ui, x, y, &self.t("hStartLine"));
         let line = self.start_line();
-        self.look.para(ui, x, y, w, &line, look::mono(11.0), c("#d8caf5"));
+        self.look.para(ui, x, y, w, &line, look::mono(11.0), c("#dacfdf"));
     }
 
     pub fn use_save(&mut self, name: &str) {
@@ -1670,7 +1705,7 @@ impl App {
     // ================= FORKS =================
     pub fn forks_tab(&mut self, ui: &mut Ui, r: Rect) {
         let a = self.area(r);
-        let left = Rect::from_min_size(a.min, vec2(800.0, a.height()));
+        let left = Rect::from_min_size(a.min, vec2(680.0, a.height()));
         let right = Rect::from_min_max(pos2(left.right() + 16.0, a.top()), a.max);
         self.look.card(ui, left);
         self.look.card(ui, right);
@@ -1719,12 +1754,12 @@ impl App {
             self.open_browser(Pick::Fork, &from);
         }
         y += 42.0;
-        let cols = [(0.0, "colProject"), (380.0, "colState"), (540.0, "colFps"), (650.0, "colPlayed")];
+        let cols = [(0.0, "colProject"), (310.0, "colState"), (440.0, "colFps"), (530.0, "colPlayed")];
         for (cx, k) in cols {
             ui.painter().text(pos2(x + 12.0 + cx, y), Align2::LEFT_TOP, self.t(k), look::regular(11.0), fade(c(look::FG), 0.6));
         }
         y += 20.0;
-        let list = Rect::from_min_max(pos2(x, y), pos2(x + w, left.bottom() - 120.0));
+        let list = Rect::from_min_max(pos2(x, y), pos2(x + w, left.bottom() - 150.0));
         let keys: Vec<String> = self.cfg.forks.keys().cloned().collect();
         let mut pick: Option<String> = None;
         let mut start_key: Option<String> = None;
@@ -1748,19 +1783,19 @@ impl App {
                     let star = if self.fork_key == *k { "★ " } else { "" };
                     p.text(rr.min + vec2(12.0, 7.0), Align2::LEFT_TOP, format!("{}{}", star, if f.name.is_empty() { k.clone() } else { f.name.clone() }), look::semibold(13.5), c(look::FG));
                     let sub = if f.local { f.dir.clone() } else if f.release.is_empty() { f.repo.clone() } else { format!("{}  ·  {}", f.repo, f.release) };
-                    p.text(rr.min + vec2(12.0, 27.0), Align2::LEFT_TOP, ellipsis(&sub, 52), look::regular(11.0), fade(c(look::FG), 0.65));
+                    p.text(rr.min + vec2(12.0, 27.0), Align2::LEFT_TOP, ellipsis(&sub, 44), look::regular(11.0), fade(c(look::FG), 0.65));
                     let (state, col) = if self.fork_key == *k {
-                        (self.t("stateInUse"), c("#ff8ac0"))
+                        (self.t("stateInUse"), c("#fd8ab4"))
                     } else if !f.dir.is_empty() && plan::find_program(std::path::Path::new(&f.dir)).is_some() {
                         (self.t("stateInstalled"), c("#7dffb0"))
                     } else {
                         (self.t("stateAvailable"), fade(c(look::FG), 0.7))
                     };
-                    p.text(rr.min + vec2(392.0, 16.0), Align2::LEFT_TOP, state, look::regular(12.0), col);
+                    p.text(rr.min + vec2(322.0, 16.0), Align2::LEFT_TOP, state, look::regular(12.0), col);
                     let fps = if f.samples > 0 { format!("{:.1}", f.mean) } else { "–".into() };
-                    p.text(rr.min + vec2(552.0, 16.0), Align2::LEFT_TOP, fps, look::regular(12.0), c("#ffb27a"));
+                    p.text(rr.min + vec2(452.0, 16.0), Align2::LEFT_TOP, fps, look::regular(12.0), c("#ffb27a"));
                     let played = if f.seconds > 0 { fmt_time(f.seconds as f64) } else { "–".into() };
-                    p.text(rr.min + vec2(662.0, 16.0), Align2::LEFT_TOP, played, look::regular(12.0), c(look::FG));
+                    p.text(rr.min + vec2(542.0, 16.0), Align2::LEFT_TOP, played, look::regular(12.0), c(look::FG));
                 }
             });
         });
@@ -1770,8 +1805,8 @@ impl App {
         if let Some(k) = start_key {
             self.use_fork(&k);
         }
-        let mut y = left.bottom() - 110.0;
-        ui.painter().text(pos2(x, y + 8.0), Align2::LEFT_TOP, self.t("hInstallDir"), look::bold(11.0), c("#ff8ac0"));
+        let mut y = left.bottom() - 140.0;
+        ui.painter().text(pos2(x, y + 8.0), Align2::LEFT_TOP, self.t("hInstallDir"), look::semicond(13.5), c("#fd8ab4"));
         let mut d = self.cfg.install_dir.clone();
         let hint = self.store.dir.join("forks").display().to_string();
         let fr = self.look.field(ui, Rect::from_min_size(pos2(x + 180.0, y), vec2(w - 180.0 - 52.0, 31.0)), "installdir", &mut d, &hint);
@@ -1786,7 +1821,7 @@ impl App {
             self.open_browser(Pick::InstallDir, &from);
         }
         y += 44.0;
-        ui.painter().text(pos2(x, y + 4.0), Align2::LEFT_TOP, self.t("hUpdates"), look::bold(11.0), c("#ff8ac0"));
+        ui.painter().text(pos2(x, y + 4.0), Align2::LEFT_TOP, self.t("hUpdates"), look::semicond(13.5), c("#fd8ab4"));
         let (resp, _) = self.look.switch(ui, x + 180.0, y, w - 180.0, "updcheck", &self.t("updateCheck"), &self.t("updateCheckTag"), self.cfg.update_check, true);
         if resp.clicked() {
             self.cfg.update_check = !self.cfg.update_check;
@@ -1922,7 +1957,7 @@ impl App {
     // ================= SAVES =================
     pub fn saves_tab(&mut self, ui: &mut Ui, r: Rect) {
         let a = self.area(r);
-        let left = Rect::from_min_size(a.min, vec2(740.0, a.height()));
+        let left = Rect::from_min_size(a.min, vec2(620.0, a.height()));
         let right = Rect::from_min_max(pos2(left.right() + 16.0, a.top()), a.max);
         self.look.card(ui, left);
         self.look.card(ui, right);
@@ -1994,7 +2029,7 @@ impl App {
                     p.text(rr.min + vec2(12.0, 26.0), Align2::LEFT_TOP, ellipsis(sub, 90), look::regular(11.0), fade(c(look::FG), 0.7));
                     let used = &self.cfg.save == key;
                     let tag = if used { self.t("sUsed") } else if chosen { self.t("sPicked") } else { String::new() };
-                    p.text(pos2(rr.right() - 12.0, rr.center().y), Align2::RIGHT_CENTER, tag, look::regular(12.0), c("#ff8ac0"));
+                    p.text(pos2(rr.right() - 12.0, rr.center().y), Align2::RIGHT_CENTER, tag, look::regular(12.0), c("#fd8ab4"));
                 }
             });
         });
@@ -2207,7 +2242,7 @@ impl App {
     // ================= PC CHECK =================
     pub fn pc_tab(&mut self, ui: &mut Ui, r: Rect) {
         let a = self.area(r);
-        let left = Rect::from_min_size(a.min, vec2(640.0, a.height()));
+        let left = Rect::from_min_size(a.min, vec2(600.0, a.height()));
         let right = Rect::from_min_max(pos2(left.right() + 16.0, a.top()), a.max);
         self.look.card(ui, left);
         self.look.card(ui, right);
@@ -2225,9 +2260,46 @@ impl App {
             self.open_setup();
         }
         y += 44.0;
+        let lr = Rect::from_min_max(pos2(x, y), pos2(left.right() - 8.0, left.bottom() - 12.0));
+        let to_end = self.pc_to_end;
+        if !self.shot_mode() {
+            self.pc_to_end = false;
+        }
+        ui.scope_builder(egui::UiBuilder::new().max_rect(lr), |ui| {
+            egui::ScrollArea::vertical().id_salt("pcfacts").auto_shrink([false, false]).show(ui, |ui| {
+                let top = ui.cursor().top();
+                let mut y = top;
+                self.pc_facts(ui, x, &mut y, w);
+                y += 10.0;
+                y += self.cache_rows(ui, x, y, w);
+                ui.allocate_space(vec2(w, (y - top).max(1.0)));
+                if to_end {
+                    ui.scroll_to_cursor(Some(egui::Align::BOTTOM));
+                }
+            });
+        });
+        let (x, w) = (right.left() + 18.0, right.width() - 36.0);
+        let mut y = right.top() + 14.0;
+        y += self.look.head(ui, x, y, &self.t("hPcStart"));
+        y += self.look.para(ui, x, y, w, &self.t("pcStartSay"), look::regular(11.5), fade(c(look::FG), 0.8)) + 8.0;
+        let lines = if self.checks.is_empty() { vec![self.t(if self.prog.is_none() { "pcNoFork" } else if self.checking { "checking" } else { "checkNotYet" })] } else { self.checks.clone() };
+        let lr = Rect::from_min_max(pos2(x, y), pos2(x + w, right.bottom() - 14.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(lr), |ui| {
+            egui::ScrollArea::vertical().id_salt("pcchecks").auto_shrink([false, false]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 4.0;
+                for l in &lines {
+                    let col = if l.starts_with('✗') { c("#ff8a8a") } else if l.starts_with('⚠') { c("#ffd166") } else { c(look::FG) };
+                    ui.add(egui::Label::new(egui::RichText::new(l).font(look::regular(11.5)).color(col)).wrap());
+                }
+            });
+        });
+    }
+
+    /// The PC's facts, as rows of a name and what it says, from `y` on.
+    fn pc_facts(&mut self, ui: &mut Ui, x: f32, y: &mut f32, w: f32) {
         match self.facts.clone() {
             None => {
-                self.look.para(ui, x, y, w, &self.t(if self.facts_busy { "checking" } else { "pcNotYet" }), look::regular(12.0), fade(c(look::FG), 0.7));
+                *y += self.look.para(ui, x, *y, w, &self.t(if self.facts_busy { "checking" } else { "pcNotYet" }), look::regular(12.0), fade(c(look::FG), 0.7)) + 8.0;
             }
             Some(f) => {
                 let mut rows: Vec<(String, String, Color32)> = vec![
@@ -2276,28 +2348,13 @@ impl App {
                 let protons = if self.protons.is_empty() { self.t("pcNoProton") } else { self.protons.iter().map(|p| p.0.clone()).collect::<Vec<_>>().join(", ") };
                 rows.push(("Proton".into(), protons, if self.protons.is_empty() { c("#ffd166") } else { c(look::FG) }));
                 for (k, v, col) in rows {
-                    ui.painter().text(pos2(x, y), Align2::LEFT_TOP, k, look::semibold(12.0), fade(c(look::FG), 0.8));
-                    y += self.look.para(ui, x + 150.0, y, w - 150.0, &v, look::regular(12.0), col) + 8.0;
+                    ui.painter().text(pos2(x, *y), Align2::LEFT_TOP, k, look::semibold(12.0), fade(c(look::FG), 0.8));
+                    *y += self.look.para(ui, x + 150.0, *y, w - 150.0, &v, look::regular(12.0), col) + 8.0;
                 }
-                y += 6.0;
-                self.look.para(ui, x, y, w, &self.t("pcSaysOnly"), look::regular(11.0), fade(c(look::FG), 0.6));
+                *y += 6.0;
+                *y += self.look.para(ui, x, *y, w, &self.t("pcSaysOnly"), look::regular(11.0), fade(c(look::FG), 0.6)) + 6.0;
             }
         }
-        let (x, w) = (right.left() + 18.0, right.width() - 36.0);
-        let mut y = right.top() + 14.0;
-        y += self.look.head(ui, x, y, &self.t("hPcStart"));
-        y += self.look.para(ui, x, y, w, &self.t("pcStartSay"), look::regular(11.5), fade(c(look::FG), 0.8)) + 8.0;
-        let lines = if self.checks.is_empty() { vec![self.t(if self.prog.is_none() { "pcNoFork" } else if self.checking { "checking" } else { "checkNotYet" })] } else { self.checks.clone() };
-        let lr = Rect::from_min_max(pos2(x, y), pos2(x + w, right.bottom() - 14.0));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(lr), |ui| {
-            egui::ScrollArea::vertical().id_salt("pcchecks").auto_shrink([false, false]).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                for l in &lines {
-                    let col = if l.starts_with('✗') { c("#ff8a8a") } else if l.starts_with('⚠') { c("#ffd166") } else { c(look::FG) };
-                    ui.add(egui::Label::new(egui::RichText::new(l).font(look::regular(11.5)).color(col)).wrap());
-                }
-            });
-        });
     }
 
     // ================= HISTORY =================
@@ -2319,7 +2376,8 @@ impl App {
                 if entries.is_empty() {
                     ui.add(egui::Label::new(egui::RichText::new(self.t("historyNone")).font(look::regular(12.0)).color(fade(c(look::FG), 0.7))));
                 }
-                for e in entries {
+                let count = entries.len();
+                for (k, e) in entries.into_iter().enumerate() {
                     let v = |i: usize| e.values.get(i).cloned().unwrap_or_default();
                     let (main, more, col) = if e.key == "histSession" {
                         let secs = v(1).parse::<f64>().unwrap_or(0.0);
@@ -2347,15 +2405,25 @@ impl App {
                         let refs: Vec<&str> = vals.iter().map(|s| s.as_str()).collect();
                         (self.tf(&e.key, &refs), String::new(), c(look::FG))
                     };
-                    ui.horizontal_top(|ui| {
-                        ui.add_sized([150.0, 16.0], egui::Label::new(egui::RichText::new(&e.at).font(look::regular(11.5)).color(fade(c(look::FG), 0.6))));
+                    let row = ui.horizontal_top(|ui| {
+                        ui.add_sized([150.0, 16.0], egui::Label::new(egui::RichText::new(&e.at).font(look::regular(11.5)).color(fade(c(look::FG), 0.6))).selectable(false));
                         ui.vertical(|ui| {
-                            ui.add(egui::Label::new(egui::RichText::new(&main).font(look::regular(12.5)).color(col)).wrap());
+                            ui.add(egui::Label::new(egui::RichText::new(&main).font(look::regular(12.5)).color(col)).wrap().selectable(false));
                             if !more.is_empty() {
-                                ui.add(egui::Label::new(egui::RichText::new(&more).font(look::regular(11.0)).color(fade(c(look::FG), 0.7))).wrap());
+                                ui.add(egui::Label::new(egui::RichText::new(&more).font(look::regular(11.0)).color(fade(c(look::FG), 0.7))).wrap().selectable(false));
                             }
                         });
                     });
+                    // (A session's row opens its summary.)
+                    if e.key == "histSession" {
+                        let resp = ui.interact(row.response.rect.expand(3.0), ui.id().with("hist-row").with(k), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(self.t("lsHistoryTip"));
+                        if resp.hovered() {
+                            ui.painter().rect_stroke(row.response.rect.expand(3.0), egui::CornerRadius::same(6), egui::Stroke::new(1.0, fade(c(look::PINK), 0.5)), egui::StrokeKind::Outside);
+                        }
+                        if resp.clicked() {
+                            self.summary_of = Some(count - 1 - k);
+                        }
+                    }
                     ui.add_space(6.0);
                 }
             });
@@ -2365,7 +2433,7 @@ impl App {
     // ================= FIRST STEPS =================
     pub fn guide_tab(&mut self, ui: &mut Ui, r: Rect) {
         let a = self.area(r);
-        let card = Rect::from_min_size(a.min, vec2(900.0, a.height()));
+        let card = Rect::from_min_size(a.min, vec2(740.0, a.height()));
         self.look.card(ui, card);
         let side = Rect::from_min_max(pos2(card.right() + 16.0, a.top()), a.max);
         self.look.card(ui, side);
@@ -2431,8 +2499,8 @@ impl App {
         let p = ui.painter().clone();
         p.rect_filled(r, egui::CornerRadius::ZERO, Color32::from_black_alpha(150));
         let card = Rect::from_center_size(r.center(), vec2(1000.0, 760.0));
-        p.rect_filled(card, egui::CornerRadius::same(14), c("#120a26"));
-        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#ff5ea8")), egui::StrokeKind::Inside);
+        p.rect_filled(card, egui::CornerRadius::same(14), c("#1b1224"));
+        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#fd8ab4")), egui::StrokeKind::Inside);
         let Some(read) = self.script_read() else {
             self.scripts_open = false;
             return;
@@ -2478,7 +2546,7 @@ impl App {
                         continue;
                     }
                     ui.add_space(8.0);
-                    ui.label(egui::RichText::new(format!("{} ({})", head, rows.len())).font(look::bold(11.0)).color(c("#ff8ac0")));
+                    ui.label(egui::RichText::new(format!("{} ({})", head, rows.len())).font(look::semicond(13.5)).color(c("#fd8ab4")));
                     for e in rows {
                         let mut t = format!("{} = {}", e.name, e.value);
                         if own.contains(&e.name) && n <= 1 {

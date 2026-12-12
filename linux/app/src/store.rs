@@ -197,6 +197,9 @@ pub struct Config {
     /// set any more; keys the launcher never wrote stay as they are).
     #[serde(rename = "startKeys")]
     pub start_keys: Vec<String>,
+    /// The folder the clean-up of the game's folder last moved its extra files to.
+    #[serde(rename = "cleanupDir")]
+    pub cleanup_dir: String,
 }
 
 impl Default for Config {
@@ -248,6 +251,7 @@ impl Default for Config {
             xess_dll: String::new(),
             start_taken: String::new(),
             start_keys: Vec::new(),
+            cleanup_dir: String::new(),
         }
     }
 }

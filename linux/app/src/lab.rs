@@ -34,8 +34,12 @@ pub struct Lab {
     pub data: Option<Data>,
 }
 
-/// `owner/name` of a repository named as an address or as it is, where it is a public GitHub one.
+/// `owner/name` of a repository named as an address or as it is, where it is a public GitHub one;
+/// a project on a Gitea, Forgejo or Codeberg host as its https address.
 pub fn repo_name(text: &str) -> Option<String> {
+    if let Some((host, owner, name)) = crate::net::forge(text) {
+        return Some(format!("https://{}/{}/{}", host, owner, name));
+    }
     let t = text.trim().trim_start_matches("https://github.com/").trim_end_matches(".git").trim_end_matches('/');
     let parts: Vec<&str> = t.split('/').collect();
     let ok = |s: &str| !s.is_empty() && !s.starts_with('-') && s != "." && s != ".." && !s.contains("..") && s.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
@@ -175,7 +179,10 @@ impl App {
     }
     /// A project of the lists taken into the list of forks (not downloaded: that is done from there).
     pub fn lab_add(&mut self, repo: &str, name: &str) {
-        let Some(repo) = repo_name(repo) else { return };
+        let Some(repo) = repo_name(repo) else {
+            let l = self.tf("labNoRepoAdd", &[name]);
+            return self.say(&l);
+        };
         if !self.cfg.forks.keys().any(|k| k.eq_ignore_ascii_case(&repo)) {
             let name = if name.is_empty() { repo.split('/').nth(1).unwrap_or("").to_string() } else { name.to_string() };
             self.cfg.forks.insert(repo.clone(), Fork { name, repo: repo.clone(), ..Default::default() });
@@ -248,7 +255,7 @@ impl App {
             egui::ScrollArea::vertical().id_salt("lablist").auto_shrink([false, false]).show(ui, |ui| {
                 for (head, rows, pre) in [(self.tf("labBuilds", &[&d.builds.len().to_string()]), &d.builds, "b"), (self.tf("labTracker", &[&d.tracker.len().to_string()]), &d.tracker, "t")] {
                     ui.add_space(6.0);
-                    ui.label(egui::RichText::new(head).font(look::bold(11.0)).color(c("#ff8ac0")));
+                    ui.label(egui::RichText::new(head).font(look::semicond(13.5)).color(c("#fd8ab4")));
                     for (i, e) in rows.iter().enumerate() {
                         let (rr, _) = ui.allocate_exact_size(vec2(ui.available_width() - 10.0, 44.0), egui::Sense::hover());
                         ui.painter().text(rr.min + vec2(2.0, 4.0), Align2::LEFT_TOP, crate::tabs::ellipsis(&e.name, 44), look::semibold(12.5), c(look::FG));
@@ -263,6 +270,13 @@ impl App {
                                 } else {
                                     add = Some((e.repo.clone(), e.name.clone()));
                                 }
+                            }
+                        } else {
+                            // (No public repository: the button says why it cannot be fetched.)
+                            let label = self.t("labWhyNot");
+                            let bw = self.look.quiet_width(ui, &label).max(96.0);
+                            if self.look.quiet(ui, Rect::from_min_size(pos2(rr.right() - bw, rr.top() + 6.0), vec2(bw, 28.0)), &format!("lab-{}-{}", pre, i), &label, true).clicked() {
+                                add = Some((String::new(), e.name.clone()));
                             }
                         }
                     }

@@ -244,8 +244,8 @@ impl App {
         let p = ui.painter().clone();
         p.rect_filled(r, egui::CornerRadius::ZERO, Color32::from_black_alpha(150));
         let card = Rect::from_center_size(r.center(), vec2(1120.0, 800.0));
-        p.rect_filled(card, egui::CornerRadius::same(14), c("#120a26"));
-        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#ff5ea8")), egui::StrokeKind::Inside);
+        p.rect_filled(card, egui::CornerRadius::same(14), c("#1b1224"));
+        p.rect_stroke(card, egui::CornerRadius::same(14), egui::Stroke::new(1.0, c("#fd8ab4")), egui::StrokeKind::Inside);
         let (x, w) = (card.left() + 24.0, card.width() - 48.0);
         let mut y = card.top() + 18.0;
         let undo_view = self.setup.as_ref().map(|v| v.undo.is_some()).unwrap_or(false);
@@ -267,14 +267,14 @@ impl App {
                         ui.label(egui::RichText::new(self.t("setupUndoNothing")).font(look::regular(12.0)).color(fade(c(look::FG), 0.8)));
                     }
                     if !files.is_empty() {
-                        ui.label(egui::RichText::new(self.tf("setupUndoFiles", &[&files.len().to_string()])).font(look::bold(11.0)).color(c("#ff8ac0")));
+                        ui.label(egui::RichText::new(self.tf("setupUndoFiles", &[&files.len().to_string()])).font(look::semicond(13.5)).color(c("#fd8ab4")));
                         for f in files {
                             ui.add(egui::Label::new(egui::RichText::new(format!("    {}", f)).font(look::mono(11.5)).color(c(look::FG))).wrap());
                         }
                         ui.add_space(10.0);
                     }
                     if !reverts.is_empty() {
-                        ui.label(egui::RichText::new(self.t("setupUndoSystem")).font(look::bold(11.0)).color(c("#ff8ac0")));
+                        ui.label(egui::RichText::new(self.t("setupUndoSystem")).font(look::semicond(13.5)).color(c("#fd8ab4")));
                         for r in reverts {
                             ui.add(egui::Label::new(egui::RichText::new(format!("    sudo {}", r)).font(look::mono(11.5)).color(c("#ffd166"))).wrap());
                         }
@@ -295,8 +295,8 @@ impl App {
                         let b = Rect::from_center_size(rect.center(), vec2(17.0, 17.0));
                         match s.state.as_str() {
                             "todo" => {
-                                ui.painter().rect_filled(b, egui::CornerRadius::same(4), if on { c("#ff3d9a") } else { c("#1e1338") });
-                                ui.painter().rect_stroke(b, egui::CornerRadius::same(4), egui::Stroke::new(1.0, if resp.hovered() { c("#ff8ac0") } else { c("#6a4a9a") }), egui::StrokeKind::Inside);
+                                ui.painter().rect_filled(b, egui::CornerRadius::same(4), if on { c("#fd8ab4") } else { c("#281a35") });
+                                ui.painter().rect_stroke(b, egui::CornerRadius::same(4), egui::Stroke::new(1.0, if resp.hovered() { c("#fd8ab4") } else { c("#6e4c78") }), egui::StrokeKind::Inside);
                                 if on {
                                     ui.painter().text(b.center(), Align2::CENTER_CENTER, "✓", look::bold(12.0), Color32::WHITE);
                                 }
@@ -347,11 +347,11 @@ impl App {
                                 None => format!("{} {}", self.t("setupRunsLine"), l),
                             },
                         };
-                        body(ui, shown, look::mono(11.0), c("#e6dcff"));
+                        body(ui, shown, look::mono(11.0), c("#dacfdf"));
                     }
                     for (u, size, sha, src) in &s.gets {
                         let from = if src == "github" { self.t("setupSumGithub") } else { src.clone() };
-                        body(ui, format!("{} {}", self.t("setupFetches"), u), look::mono(11.0), c("#e6dcff"));
+                        body(ui, format!("{} {}", self.t("setupFetches"), u), look::mono(11.0), c("#dacfdf"));
                         body(ui, format!("    {}, SHA-256 {} ({})", size_text(*size), sha, from), look::mono(10.5), fade(c(look::FG), 0.65));
                     }
                     for l in &s.writes {
