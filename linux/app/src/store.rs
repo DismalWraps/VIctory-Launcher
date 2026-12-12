@@ -451,6 +451,47 @@ pub fn folder_info(dir: &Path) -> (u64, u64, i64) {
     (n, bytes, last)
 }
 
+/// Of the data folders a runtime named `app` keeps in the launcher's prefixes
+/// (prefixes/<fork>/<runner>[/pfx]/drive_c/users/steamuser/AppData/Local/<app>/data), the one with
+/// the newest file in it: where it was played last. None where no such folder holds a file.
+pub fn newest_prefix_data(prefixes: &Path, app: &str) -> Option<PathBuf> {
+    let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
+    for fork in fs::read_dir(prefixes).ok()?.flatten() {
+        for runner in ["umu", "proton", "wine"] {
+            let mut p = fork.path().join(runner);
+            if p.join("pfx").is_dir() {
+                p = p.join("pfx");
+            }
+            let d = p.join("drive_c/users/steamuser/AppData/Local").join(app).join("data");
+            if let Some(t) = newest_file_time(&d, 6) {
+                if best.as_ref().map(|(b, _)| t > *b).unwrap_or(true) {
+                    best = Some((t, d));
+                }
+            }
+        }
+    }
+    best.map(|(_, d)| d)
+}
+
+/// The newest change time of a file in `dir`, `depth` folders down at most.
+fn newest_file_time(dir: &Path, depth: u32) -> Option<std::time::SystemTime> {
+    let mut newest = None;
+    for e in fs::read_dir(dir).ok()?.flatten() {
+        let Ok(ft) = e.file_type() else { continue };
+        let t = if ft.is_dir() && depth > 0 {
+            newest_file_time(&e.path(), depth - 1)
+        } else if ft.is_file() {
+            e.metadata().and_then(|m| m.modified()).ok()
+        } else {
+            None
+        };
+        if t > newest {
+            newest = t;
+        }
+    }
+    newest
+}
+
 /// A folder copied whole (files and folders); symbolic links are left out.
 pub fn copy_tree(from: &Path, to: &Path) -> std::io::Result<u64> {
     fs::create_dir_all(to)?;
@@ -467,4 +508,34 @@ pub fn copy_tree(from: &Path, to: &Path) -> std::io::Result<u64> {
         }
     }
     Ok(n)
+}
+
+#[cfg(test)]
+mod shared_data_tests {
+    use super::*;
+
+    #[test]
+    fn the_saves_played_last_are_the_ones_taken_over() {
+        let t = std::env::temp_dir().join(format!("vl-shared-data-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        let old = t.join("Palmline-2026.12.12.3-1a2b3c4d/proton/pfx/drive_c/users/steamuser/AppData/Local/palmline/data");
+        let new = t.join("Palmline-2026.12.12.4-5e6f7a8b/umu/drive_c/users/steamuser/AppData/Local/palmline/data");
+        let empty = t.join("Palmline-2026.12.12.5-9c0d1e2f/wine/drive_c/users/steamuser/AppData/Local/palmline/data");
+        let other = t.join("larp-0a0b0c0d/wine/drive_c/users/steamuser/AppData/Local/larp/data");
+        for d in [&old, &new, &empty, &other] {
+            fs::create_dir_all(d).unwrap();
+        }
+        fs::create_dir_all(old.join("7952987A/user")).unwrap();
+        fs::write(old.join("7952987A/user/slot0"), "older").unwrap();
+        fs::write(new.join("settings.ini"), "newer").unwrap();
+        fs::write(other.join("slot"), "newest, of another name").unwrap();
+        let back = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        fs::File::options().write(true).open(old.join("7952987A/user/slot0")).unwrap().set_modified(back).unwrap();
+        assert_eq!(newest_prefix_data(&t, "palmline"), Some(new.clone()));
+        fs::File::options().write(true).open(new.join("settings.ini")).unwrap().set_modified(back - std::time::Duration::from_secs(60)).unwrap();
+        assert_eq!(newest_prefix_data(&t, "palmline"), Some(old.clone()));
+        assert_eq!(newest_prefix_data(&t, "victory"), None);
+        assert_eq!(newest_prefix_data(&t.join("none"), "palmline"), None);
+        let _ = fs::remove_dir_all(&t);
+    }
 }

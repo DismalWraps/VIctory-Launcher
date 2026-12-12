@@ -249,7 +249,7 @@ $script:gitQuiet = @('-c', 'credential.helper=', '-c', 'core.askPass=', '-c', 'c
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.9.1'
+$launcherVersion = '1.9.2'
 
 # The edition: a file launcher-edition.txt beside the scripts whose first word is `palmline` makes
 # this the Palmline Launcher, which goes with a Palmline package (build.ps1 -Edition palmline
@@ -470,7 +470,7 @@ if ($config.frameGen -notin '2', '3', '4') { $config.frameGen = '' }
 if ($config.hostUpscaler -notin 'dlss', 'fsr', 'dittosr', 'xess') { $config.hostUpscaler = '' }
 $config.dlssDir = "$($config.dlssDir)".Trim(); $config.xessDir = "$($config.xessDir)".Trim()
 $config.frameGenerator = "$($config.frameGenerator)"; $config.reflex = "$($config.reflex)"; $config.dlssPreset = "$($config.dlssPreset)".ToUpperInvariant(); $config.startTaken = "$($config.startTaken)"
-if ($config.frameGenerator -notin 'dlss', 'fsr', 'mvfg', 'ditto') { $config.frameGenerator = '' }
+if ($config.frameGenerator -notin 'dlss', 'fsr', 'mvfg', 'ditto', 'xess') { $config.frameGenerator = '' }
 if ($config.reflex -notin 'off', 'on', 'boost') { $config.reflex = '' }
 if ($config.dlssPreset -cnotmatch '^[A-O]$') { $config.dlssPreset = '' }
 if ("$($config.threadPriority)" -notin 'on', 'off') { $config.threadPriority = '' }
@@ -943,7 +943,7 @@ $script:texts = @{
         prepFirstStopped = '„{0}“ wurde abgebrochen. Das Spiel wird nicht gestartet.'
         secs = '{0} s'; mins = '{0} min'; stepOf = '{0}  ({1}/{2})'
         'frameGenerator.title' = 'Erzeuger der Zwischenbilder'
-        'frameGenerator.text' = 'Was die Zwischenbilder rechnet (VICTORY_FRAME_GENERATOR): DLSS (nur NVIDIA), FSR (jede Karte), MVFG (der eigene der Laufzeit, jede Karte) oder DittoSR. „Wie die Laufzeit“: sie wählt selbst. Nur mit Frame Generation und einem Hochskalierer der Laufzeit.'
+        'frameGenerator.text' = 'Was die Zwischenbilder rechnet (VICTORY_FRAME_GENERATOR): DLSS (nur NVIDIA), FSR (jede Karte), MVFG (der eigene der Laufzeit, jede Karte), DittoSR oder XeSS (jede Karte, nur 2×; braucht libxess.dll, libxess_fg.dll und libxell.dll in einem Ordner, siehe „DLSS-/XeSS-DLL suchen“). „Wie die Laufzeit“: sie wählt selbst. Nur mit Frame Generation und einem Hochskalierer der Laufzeit.'
         'reflex.title' = 'NVIDIA Reflex'
         'reflex.text' = 'Weniger Verzögerung zwischen Eingabe und Bild (VICTORY_REFLEX). Boost hält die Karte zusätzlich auf ihrem höchsten Takt. Nur auf NVIDIA-Karten; „Wie die Laufzeit“ ist an.'
         'dlssPreset.title' = 'DLSS-Modell'
@@ -955,6 +955,7 @@ $script:texts = @{
         upNoNvidia = 'nur mit einer NVIDIA-Karte'; upNoDlss = 'nvngx_dlss.dll fehlt (darunter: „DLSS-/XeSS-DLL suchen“)'; upNoDlssg = 'nvngx_dlssg.dll fehlt (darunter: „DLSS-/XeSS-DLL suchen“)'
         upNoFsr = 'amd_fidelityfx_loader_dx12.dll fehlt (Ordner fsr\ neben {0})'; upNoDitto = 'amd_fidelityfx_dx12.dll fehlt (Ordner dittosr\ neben {0})'
         upNoXess = 'libxess.dll fehlt (darunter: „DLSS-/XeSS-DLL suchen“)'
+        upNoXessFg = 'libxess.dll, libxess_fg.dll und libxell.dll müssen in einem Ordner liegen (darunter: „DLSS-/XeSS-DLL suchen“)'
         upChosenNot = '⚠ {0}: {1}. Gestartet wird ohne.'; upFgNeedsHost = 'nur mit einem Hochskalierer der Laufzeit (oben)'; upPresetNeedsDlss = 'nur mit DLSS als Hochskalierer'
     }
     en = @{
@@ -1163,7 +1164,7 @@ $script:texts = @{
         prepFirstStopped = '"{0}" was cancelled. The game is not started.'
         secs = '{0} s'; mins = '{0} min'; stepOf = '{0}  ({1}/{2})'
         'frameGenerator.title' = 'Frame generator'
-        'frameGenerator.text' = 'What makes the frames in between (VICTORY_FRAME_GENERATOR): DLSS (NVIDIA only), FSR (any card), MVFG (the runtime''s own, any card) or DittoSR. "As the runtime does": it picks by itself. Only with frame generation and an upscaler of the runtime.'
+        'frameGenerator.text' = 'What makes the frames in between (VICTORY_FRAME_GENERATOR): DLSS (NVIDIA only), FSR (any card), MVFG (the runtime''s own, any card), DittoSR or XeSS (any card, 2× only; needs libxess.dll, libxess_fg.dll and libxell.dll in one folder, see "Find DLSS/XeSS DLL"). "As the runtime does": it picks by itself. Only with frame generation and an upscaler of the runtime.'
         'reflex.title' = 'NVIDIA Reflex'
         'reflex.text' = 'Less delay between input and picture (VICTORY_REFLEX). Boost also holds the card at its highest clock. NVIDIA cards only; "As the runtime does" is on.'
         'dlssPreset.title' = 'DLSS model'
@@ -1175,6 +1176,7 @@ $script:texts = @{
         upNoNvidia = 'NVIDIA cards only'; upNoDlss = 'nvngx_dlss.dll is missing (below: "Find DLSS/XeSS DLL")'; upNoDlssg = 'nvngx_dlssg.dll is missing (below: "Find DLSS/XeSS DLL")'
         upNoFsr = 'amd_fidelityfx_loader_dx12.dll is missing (folder fsr\ beside {0})'; upNoDitto = 'amd_fidelityfx_dx12.dll is missing (folder dittosr\ beside {0})'
         upNoXess = 'libxess.dll is missing (below: "Find DLSS/XeSS DLL")'
+        upNoXessFg = 'libxess.dll, libxess_fg.dll and libxell.dll must lie in one folder (below: "Find DLSS/XeSS DLL")'
         upChosenNot = '⚠ {0}: {1}. Started without it.'; upFgNeedsHost = 'only with an upscaler of the runtime (above)'; upPresetNeedsDlss = 'only with DLSS as the upscaler'
     }
 }
@@ -2897,7 +2899,7 @@ function Get-Label($key, $value) {
         'frameGen' { T 'times' @($value) }
         'frameInterval' { "$(Format-Decimal $value) ms" }
         'hostUpscaler' { $(@{ dlss = 'DLSS'; fsr = 'FSR'; dittosr = 'DittoSR'; xess = 'XeSS' }["$value"]) }
-        'frameGenerator' { $n = @{ dlss = 'DLSS'; fsr = 'FSR'; mvfg = 'MVFG'; ditto = 'DittoSR' }["$value"]; if ($n) { $n } else { "$value" } }
+        'frameGenerator' { $n = @{ dlss = 'DLSS'; fsr = 'FSR'; mvfg = 'MVFG'; ditto = 'DittoSR'; xess = 'XeSS' }["$value"]; if ($n) { $n } else { "$value" } }
         'dlssPreset' { "$value" }
         { $_ -in 'output', 'windowMax' } { $value.Replace('x', '×') }
         { $_ -in 'ambient', 'ambientAir' } { Format-Decimal ([double]::Parse($value, $inv).ToString('0.0', $inv)) }
@@ -2925,7 +2927,7 @@ Add-Choice 'RowDlss' 'hostUpscaler' @('', 'dlss', 'fsr', 'dittosr', 'xess')
 Add-Choice 'RowDlss' 'dlss' @('', 'dlaa', 'ultraquality', 'quality', 'balanced', 'performance', 'ultraperformance')
 Add-Choice 'RowDlss' 'dlssPreset' @('', 'J', 'K', 'L', 'M')
 Add-Choice 'RowFg' 'frameGen' @('', '2', '3', '4')
-Add-Choice 'RowFg' 'frameGenerator' @('', 'dlss', 'fsr', 'mvfg', 'ditto')
+Add-Choice 'RowFg' 'frameGenerator' @('', 'dlss', 'fsr', 'mvfg', 'ditto', 'xess')
 Add-Choice 'RowFg' 'reflex' @('', 'off', 'on', 'boost')
 Add-Choice 'RowPrio' 'threadPriority' @('', 'on', 'off')
 # A row of chips with more values than a line of the card holds, shown as a list in the window's
@@ -3178,7 +3180,7 @@ function Read-Form {
 # _FSR_PATH or _DITTOSR_PATH, else dlss\, fsr\ or dittosr\ beside its program, and for DLSS its
 # program's own folder). For any other runtime everything (nothing is checked).
 function Get-UpscaleHas {
-    $h = @{ nvidia = $null; dlss = $true; dlssg = $true; fsr = $true; ditto = $true }
+    $h = @{ nvidia = $null; dlss = $true; dlssg = $true; fsr = $true; ditto = $true; xess = $true; xessfg = $true }
     if (-not $script:victory -or -not $script:kin) { return $h }
     $name = if ("$($config.adapter)") { "$($config.adapter)" } else { "$card" }
     if ($name) { $h.nvidia = $name -match 'NVIDIA|GeForce|Quadro|TITAN|\bRTX\b' }
@@ -3190,13 +3192,16 @@ function Get-UpscaleHas {
         if ($sub -eq 'dlss' -and "$($config.dlssDir)") { $dirs += "$($config.dlssDir)" }
         if ($sub -eq 'xess' -and "$($config.xessDir)") { $dirs += "$($config.xessDir)" }
         $dirs += Join-Path $beside $sub; if ($sub -in 'dlss', 'xess') { $dirs += $beside }
-        [bool]@($dirs | Where-Object { Test-Path -LiteralPath (Join-Path $_ $file) -PathType Leaf }).Count
+        # (Several files: all of them in one of the folders.)
+        [bool]@($dirs | Where-Object { $d = $_; -not @(@($file) | Where-Object { -not (Test-Path -LiteralPath (Join-Path $d $_) -PathType Leaf) }).Count }).Count
     }
     $h.dlss = & $look 'DLSS_PATH' 'dlss' 'nvngx_dlss.dll'
     $h.dlssg = & $look 'DLSS_PATH' 'dlss' 'nvngx_dlssg.dll'
     $h.fsr = & $look 'FSR_PATH' 'fsr' 'amd_fidelityfx_loader_dx12.dll'
     $h.ditto = & $look 'DITTOSR_PATH' 'dittosr' 'amd_fidelityfx_dx12.dll'
     $h.xess = & $look 'XESS_PATH' 'xess' 'libxess.dll'
+    # (XeSS's frame generation: Intel's three files side by side, where XESS_PATH points.)
+    $h.xessfg = & $look 'XESS_PATH' 'xess' @('libxess.dll', 'libxess_fg.dll', 'libxell.dll')
     $h
 }
 # Whether the card the runtime draws with is Intel's: the one chosen (PALMLINE_D3D12_ADAPTER),
@@ -3224,6 +3229,7 @@ function Get-UpscaleWhy($has, $kind, $value) {
         'fg|dlss' { if ($nv) { 'upNoNvidia' } elseif (-not $has.dlssg) { 'upNoDlssg' } else { '' } }
         'fg|fsr' { if (-not $has.fsr) { 'upNoFsr' } else { '' } }
         'fg|ditto' { if (-not $has.ditto) { 'upNoDitto' } else { '' } }
+        'fg|xess' { if (-not $has.xessfg) { 'upNoXessFg' } else { '' } }
         { "$_" -like 'reflex|*' } { if ($nv -and "$value" -ne 'off') { 'upNoNvidia' } else { '' } }
         default { '' }
     }
@@ -3412,12 +3418,14 @@ function Get-StartSwitches {
     # (Of larp's family: what makes the frames in between, Reflex and the DLSS model, where chosen
     # and to be had: Get-Plan. Nothing chosen passes nothing: the runtime's own.)
     if ($script:kin -and -not $script) {
-        if ($plan.frameGen -and $plan.fgBy) { $more.VICTORY_FRAME_GENERATOR = $plan.fgBy }
+        # (XeSS's frame generation is a switch of its own, 2x only, in place of the runtime's own.)
+        if ($plan.frameGen -and $plan.fgBy -eq 'xess') { $more.VICTORY_XESS_FG = '2' }
+        elseif ($plan.frameGen -and $plan.fgBy) { $more.VICTORY_FRAME_GENERATOR = $plan.fgBy }
         if ($plan.reflex) { $more.VICTORY_REFLEX = $plan.reflex }
         if ($plan.preset) { $more.VICTORY_DLSS_PRESET = $plan.preset }
         if ($plan.prio) { $more.VICTORY_HELPER_PRIORITY = $plan.prio; $more.VICTORY_TITLE_PRIORITIES = $plan.prio }
     }
-    if ($plan.frameGen) {
+    if ($plan.frameGen -and -not ($script:kin -and -not $script -and $plan.fgBy -eq 'xess')) {
         if ($script -and (& $has 'FrameGen')) { $said += ' -FrameGen'; if (& $has 'FrameGenX') { $said += " -FrameGenX $($plan.frameGen)" } }
         else {
             $more.VICTORY_FRAMEGEN = '1'

@@ -30,7 +30,7 @@ fn options(key: &str) -> &'static [&'static str] {
         // (Palmline's own upscalers and frame generation: off unless chosen.)
         "hostUpscaler" => &["", "dlss", "fsr", "dittosr", "xess"],
         "upscaleMode" => &["", "dlaa", "ultraquality", "quality", "balanced", "performance", "ultraperformance"],
-        "frameGenerator" => &["", "dlss", "fsr", "mvfg", "ditto"],
+        "frameGenerator" => &["", "dlss", "fsr", "mvfg", "ditto", "xess"],
         "reflex" => &["", "off", "on", "boost"],
         "dlssPreset" => &["", "J", "K", "L", "M"],
         "threadPriorities" => &["", "on", "off"],
@@ -129,7 +129,7 @@ impl App {
             ("hostUpscaler", "dlss") | ("frameGenerator", "dlss") => "DLSS".into(),
             ("hostUpscaler", "fsr") | ("frameGenerator", "fsr") => "FSR".into(),
             ("hostUpscaler", "dittosr") | ("frameGenerator", "ditto") => "DittoSR".into(),
-            ("hostUpscaler", "xess") => "XeSS".into(),
+            ("hostUpscaler", "xess") | ("frameGenerator", "xess") => "XeSS".into(),
             ("frameGenerator", "mvfg") => "MVFG".into(),
             ("upscaleMode", "") | ("frameGenerator", "") | ("reflex", "") | ("dlssPreset", "") => self.t("palmOwn"),
             ("upscaleMode", m) => self.t(&format!("dlss_{}", m)),
@@ -177,8 +177,13 @@ impl App {
         let cur = self.get(key);
         let offered = self.offered(key);
         let items: Vec<(String, bool)> = offered.iter().map(|v| (self.chip_label(key, v), plan_same(&cur, v))).collect();
-        // (XeSS greyed out while no libxess.dll is found; it is offered on every card.)
-        let xess_there = key != "hostUpscaler" || cur == "xess" || self.host().xess.is_some();
+        // (XeSS greyed out while no libxess.dll is found, its frame generation while libxess_fg.dll and
+        // libxell.dll are not beside it; it is offered on every card.)
+        let xess_there = match key {
+            "hostUpscaler" => cur == "xess" || self.host().xess.is_some(),
+            "frameGenerator" => cur == "xess" || self.host().xess_fg,
+            _ => true,
+        };
         let each: Vec<bool> = offered.iter().map(|v| enabled && (v != "xess" || xess_there)).collect();
         let (clicked, ch) = self.look.chips_each(ui, x, y + h, w, key, &items, &each);
         if let Some(i) = clicked {
@@ -267,7 +272,7 @@ impl App {
                 return s.clone();
             }
         }
-        let dirs = if save.is_empty() { self.own_data() } else { vec![self.save_data(save)] };
+        let dirs = if save.is_empty() { self.fork_data() } else { vec![self.save_data(save)] };
         let s = dirs.iter().filter_map(|d| saves::newest_slot(d)).max_by_key(|s| s.time);
         self.slots.borrow_mut().insert(key, (std::time::Instant::now(), s.clone()));
         s
@@ -692,7 +697,7 @@ impl App {
             ("hostUpscaler", note_of(&["hostDlssNotNvidia", "hostNoDlssDll", "hostNoFsrDll", "hostNoDittoDll", "hostNoXessDll"]), true),
             ("upscaleMode", String::new(), !self.cfg.host_upscaler.is_empty()),
             ("frameGen", if self.cfg.frame_gen.is_empty() || up_on { String::new() } else { self.t("hostFgNoUpscaler") }, true),
-            ("frameGenerator", if self.cfg.frame_gen.is_empty() { String::new() } else { note_of(&["hostNoDlssgDll"]) }, !self.cfg.frame_gen.is_empty()),
+            ("frameGenerator", if self.cfg.frame_gen.is_empty() { String::new() } else { note_of(&["hostNoDlssgDll", "hostNoXessFgDll"]) }, !self.cfg.frame_gen.is_empty()),
             ("reflex", if nvidia { String::new() } else { self.t("onlyNvidia") }, nvidia),
             ("dlssPreset", String::new(), self.cfg.host_upscaler == "dlss" && nvidia),
         ];

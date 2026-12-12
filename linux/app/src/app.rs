@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
-pub const LAUNCHER_VERSION: &str = "1.9.1";
+pub const LAUNCHER_VERSION: &str = "1.9.2";
 pub const SELF_REPO: &str = "DismalWraps/VIctory-Launcher";
 
 /// The parts of PLAY, each a tab of its own: playing itself first, then the settings by kind.
@@ -626,6 +626,10 @@ impl App {
         if !self.cfg.save.is_empty() {
             a.push("--data".into());
             a.push(self.save_data(&self.cfg.save).display().to_string());
+        } else if let Some(d) = self.shared_data() {
+            let _ = std::fs::create_dir_all(&d);
+            a.push("--data".into());
+            a.push(d.display().to_string());
         }
         // (A runtime of a name of its own gets its folders by that name alone: not a mod menu's
         // RAXU_MENU_DATA_DIR, which the runtime points into its own data folder.)
@@ -1436,7 +1440,43 @@ impl App {
         if !self.cfg.save.is_empty() {
             return vec![self.save_data(&self.cfg.save)];
         }
+        if let Some(d) = self.shared_data() {
+            return vec![d];
+        }
         self.own_data()
+    }
+    /// The data folder of a runtime of a name of its own (Palmline, larp, ...): one for every build
+    /// of that name, wherever it was unpacked, as Windows keeps it in %LOCALAPPDATA%\<name>\data.
+    /// Each folder has a prefix of its own here, so without it a build unpacked anew started
+    /// without the saves of the one before.
+    pub fn shared_data(&self) -> Option<PathBuf> {
+        let kin = self.prog.as_ref().map(|p| p.kin.to_lowercase()).filter(|k| !k.is_empty())?;
+        Some(self.store.dir.join("runtime-data").join(store::safe_name(&kin)).join("data"))
+    }
+    /// Once, while the shared data folder is still empty: what the runtime kept in its prefixes
+    /// (the folder with the newest file, where it was played last) is copied into it. The prefixes
+    /// keep theirs; a copy that fails leaves nothing half done behind.
+    pub fn adopt_shared_data(&mut self) {
+        let Some(to) = self.shared_data() else { return };
+        if std::fs::read_dir(&to).map(|mut d| d.next().is_some()).unwrap_or(false) {
+            return;
+        }
+        let Some(kin) = self.prog.as_ref().map(|p| p.kin.to_lowercase()) else { return };
+        let Some(from) = store::newest_prefix_data(&self.store.dir.join("prefixes"), &kin) else { return };
+        let part = to.with_file_name("data.part");
+        let _ = std::fs::remove_dir_all(&part);
+        let done = store::copy_tree(&from, &part).and_then(|n| {
+            let _ = std::fs::remove_dir(&to);
+            std::fs::rename(&part, &to).map(|_| n)
+        });
+        let line = match done {
+            Ok(n) => self.tf("dataAdopted", &[&n.to_string(), &from.display().to_string(), &to.display().to_string()]),
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&part);
+                self.tf("dataAdoptFailed", &[&from.display().to_string(), &e.to_string()])
+            }
+        };
+        self.say(&line);
     }
     /// The data folders of the fork's own saves, in its prefixes.
     pub fn own_data(&self) -> Vec<PathBuf> {
@@ -1763,6 +1803,7 @@ impl App {
                 Msg::Scanned(p) => {
                     if self.prog.as_ref().map(|x| x.file == p.file).unwrap_or(false) {
                         self.prog = Some(p);
+                        self.adopt_shared_data();
                         if self.facts.is_some() {
                             self.apply_decisions();
                         }
@@ -1840,7 +1881,16 @@ impl App {
                     self.say(&line);
                     let line = if xess.is_empty() { self.t("xessSearchNone") } else { self.tf("xessSearchFound", &[&xess.len().to_string()]) };
                     self.say(&line);
-                    if self.cfg.xess_dll.is_empty() {
+                    // (A copy with XeSS's frame generation beside it first; one taken before
+                    // without it gives way to one with it.)
+                    let whole = xess.iter().find(|f| plan::xess_fg_beside(f)).cloned();
+                    let had = PathBuf::from(&self.cfg.xess_dll);
+                    let had_whole = !self.cfg.xess_dll.is_empty() && plan::xess_fg_beside(&(if had.is_dir() { had.join(plan::XESS_DLL) } else { had.clone() }));
+                    if let Some(f) = whole.filter(|_| !had_whole) {
+                        self.cfg.xess_dll = f.display().to_string();
+                        self.save_cfg();
+                        self.say(&self.tf("xessFgChosen", &[&f.display().to_string()]));
+                    } else if self.cfg.xess_dll.is_empty() {
                         if let Some(f) = xess.first() {
                             self.cfg.xess_dll = f.display().to_string();
                             self.save_cfg();

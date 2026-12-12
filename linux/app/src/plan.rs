@@ -718,11 +718,20 @@ pub struct Host {
     /// Intel's libxess.dll (not in Palmline's package): the player's own copy, chosen or found;
     /// its folder is passed as PALMLINE_XESS_PATH.
     pub xess: Option<PathBuf>,
+    /// Whether XeSS's frame generation can run: libxess_fg.dll and libxell.dll beside that
+    /// libxess.dll (Palmline looks for them where PALMLINE_XESS_PATH points).
+    pub xess_fg: bool,
 }
 /// The names of the DLLs the launcher looks for in the Steam libraries, only read: NVIDIA's DLSS
 /// and Intel's XeSS, neither of which Palmline's package may carry.
 pub const DLSS_DLL: &str = "nvngx_dlss.dll";
 pub const XESS_DLL: &str = "libxess.dll";
+/// What XeSS's frame generation needs beside libxess.dll: its own library and Intel's latency one.
+pub const XESS_FG_DLLS: [&str; 2] = ["libxess_fg.dll", "libxell.dll"];
+/// Whether a libxess.dll has XeSS's frame generation beside it.
+pub fn xess_fg_beside(xess: &Path) -> bool {
+    xess.parent().map(|d| XESS_FG_DLLS.iter().all(|n| d.join(n).is_file())).unwrap_or(false)
+}
 /// The NVIDIA driver's Wine folders (where it keeps nvngx_dlssg.dll and nvngx_dlssd.dll), as the
 /// distributions install them.
 pub const NVIDIA_WINE_DIRS: &[&str] = &["/run/opengl-driver/lib/nvidia/wine", "/usr/lib/nvidia/wine", "/usr/lib64/nvidia/wine", "/usr/lib/x86_64-linux-gnu/nvidia/wine", "/usr/lib/x86_64-linux-gnu/GL/default/lib/nvidia/wine"];
@@ -780,6 +789,7 @@ impl Host {
             links: linked,
             fsr: named("PALMLINE_FSR_PATH") || dir.as_ref().map(|d| d.join("fsr").join("amd_fidelityfx_loader_dx12.dll").is_file()).unwrap_or(false),
             ditto: named("PALMLINE_DITTOSR_PATH") || dir.as_ref().map(|d| d.join("dittosr").join("amd_fidelityfx_dx12.dll").is_file()).unwrap_or(false),
+            xess_fg: xess.as_deref().map(xess_fg_beside).unwrap_or(false),
             xess,
         }
     }
@@ -951,11 +961,19 @@ pub fn host_switches(c: &Config, h: &Host) -> (Vec<(String, String)>, Vec<(&'sta
         why.push(("hostFgNoUpscaler", String::new()));
     }
     let fg_on = fg_chosen && up != "off";
+    // (XeSS's frame generation is a switch of its own, 2x only, in place of Palmline's own.)
+    let by_xess = fg_on && c.frame_generator == "xess";
     out.push((
         "PALMLINE_FRAME_GENERATION".into(),
-        if fg_on { format!("{}x", c.frame_gen) } else { "off".into() },
+        if fg_on && !by_xess { format!("{}x", c.frame_gen) } else { "off".into() },
     ));
-    if fg_on {
+    if by_xess {
+        if h.xess_fg {
+            out.push(("PALMLINE_XESS_FG".into(), "2".into()));
+        } else {
+            why.push(("hostNoXessFgDll", String::new()));
+        }
+    } else if fg_on {
         let gen = match c.frame_generator.as_str() {
             "dlss" if !nvidia => {
                 why.push(("hostDlssNotNvidia", String::new()));
@@ -1696,6 +1714,22 @@ mod tests {
         let (s, why) = host_switches(&c, &Host { kind: "nvidia".into(), ..Default::default() });
         assert_eq!(get(&s, "PALMLINE_UPSCALER").as_deref(), Some("off"));
         assert!(get(&s, "PALMLINE_XESS_PATH").is_none() && why.iter().any(|w| w.0 == "hostNoXessDll"));
+        // (XeSS's frame generation: only with libxess_fg.dll and libxell.dll beside libxess.dll; then
+        // PALMLINE_XESS_FG=2 in place of Palmline's own frame generation.)
+        let c = Config { host_upscaler: "xess".into(), dlss: "quality".into(), frame_gen: "2".into(), frame_generator: "xess".into(), ..Default::default() };
+        let h = Host::find("amd", Some(&exe), "", &places, &[], &links, "", "", &[t.join("data/xess")]);
+        assert!(!h.xess_fg);
+        let (s, why) = host_switches(&c, &h);
+        assert!(get(&s, "PALMLINE_XESS_FG").is_none() && why.iter().any(|w| w.0 == "hostNoXessFgDll"));
+        assert_eq!(get(&s, "PALMLINE_FRAME_GENERATION").as_deref(), Some("off"));
+        std::fs::write(t.join("data/xess/libxess_fg.dll"), b"MZ").unwrap();
+        assert!(!Host::find("amd", Some(&exe), "", &places, &[], &links, "", "", &[t.join("data/xess")]).xess_fg);
+        std::fs::write(t.join("data/xess/libxell.dll"), b"MZ").unwrap();
+        let h = Host::find("amd", Some(&exe), "", &places, &[], &links, "", "", &[t.join("data/xess")]);
+        assert!(h.xess_fg);
+        let (s, why) = host_switches(&c, &h);
+        assert_eq!((get(&s, "PALMLINE_XESS_FG").as_deref(), get(&s, "PALMLINE_FRAME_GENERATION").as_deref()), (Some("2"), Some("off")));
+        assert!(get(&s, "PALMLINE_FRAME_GENERATOR").is_none() && why.is_empty());
         // (The Steam libraries: a game's copy and one in a prefix, found; Windows' own folders not read.)
         let steam = t.join("steam");
         let lib2 = t.join("lib2");

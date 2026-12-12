@@ -13,12 +13,13 @@
 # memory, what the runtime's own threads mostly do) to compare this processor with the one the
 # figures below were measured on.
 #
-# What it says is an estimate from one set of measurements, and says so: the fork this launcher
-# was made in, on a GeForce RTX 5090 (32 GB) with a Ryzen 7 9800X3D, 2026-11-28. There the
-# graphics card waited for the processor (2 to 6 ms of a frame's 40 to 70), so the frame rates
-# are scaled by the processor's measure and the profile is chosen by the card's memory. Another
-# fork runs differently; what a fork really ran at here is on the Forks tab and, once there are
-# readings, is said here in place of the estimate.
+# What it says is an estimate from one set of measurements, and says so: Palmline 2026.12.12.4 on a
+# GeForce RTX 5090 (32 GB) with a Ryzen 7 9800X3D, 2026-12-12 (house runs of 180 s). There the
+# graphics card waited for the processor, so the frame rates are scaled by the processor's measure;
+# the profile is chosen by the card's memory (Palmline took about 10 GB of it, with an upscaler up
+# to 11.6 GB) and ray tracing by whether the card has hardware for it. Another fork runs
+# differently; what a fork really ran at here is on the Forks tab and, once there are readings, is
+# said here in place of the estimate.
 
 foreach ($language in 'de', 'en') {
     $more = @{
@@ -30,24 +31,25 @@ foreach ($language in 'de', 'en') {
             okWindows = 'Windows 10 oder 11, 64 Bit'; badWindows = 'Die Laufzeit braucht Windows 10 oder 11 mit 64 Bit.'; noteWindows10 = 'Unter Windows 10 fehlen neuere Direct3D-12-Teile, die manche Forks nachladen müssen; Windows 11 ist der einfachere Weg.'
             okAvx2 = 'hat AVX2'; badAvx2 = 'Ohne AVX2 läuft der Code des Spiels nicht (er ist für den Prozessor der Konsole gebaut).'
             noteThreads = 'Die Laufzeit verteilt ihre Arbeit auf etwa 8 bis 12 Threads; mit weniger wird es enger.'
-            okRam = 'reicht'; tightRam = 'knapp: gemessen wurden rund 29 GB allein für die Laufzeit (Series X, 4K, Raytracing). Andere Programme schließen.'; badRam = 'zu wenig für das Series-X-Profil (gemessen: rund 29 GB allein für die Laufzeit).'
-            vram32 = 'reicht für Series X in 4K mit Raytracing (gemessen: 27 GB).'; vram24 = 'reicht für Series S (gemessen: 19 bis 20 GB), nicht für Series X in 4K (27 GB).'
-            vramLow = 'unter den 19 bis 20 GB, die dieser Fork als Series S belegt: was nicht passt, lagert der Treiber in den Arbeitsspeicher aus, und das wird sehr langsam. Forks mit Sparmodus für kleinere Karten stehen im Tab FORKS.'
+            okRam = 'reicht'; tightRam = 'knapp: Palmline belegte rund 13 GB im Arbeitsspeicher und ließ sich bis 27 GB zusagen (Series X, 4K, Raytracing). Andere Programme schließen; die Auslagerungsdatei muss wachsen dürfen.'; badRam = 'zu wenig: Palmline allein belegte rund 13 GB im Arbeitsspeicher, dazu kommt Windows.'
+            vram32 = 'reicht für Series X in 4K mit Raytracing (gemessen mit Palmline: rund 10 GB, mit einem Hochskalierer bis 11,6 GB).'; vram24 = 'reicht für Series S; Series X in 4K belegte rund 10 GB, mit Hochskalierer bis 11,6 GB. Auf Karten mit 8 bis 10 GB nimmt Palmline die Texturen von selbst eine Stufe gröber.'
+            vramLow = 'unter 8 GB: Palmline nimmt die Texturen dann von selbst gröber (bis zwei Stufen), eng bleibt es trotzdem. Was nicht passt, lagert der Treiber in den Arbeitsspeicher aus, und das wird sehr langsam. Forks mit Sparmodus für kleinere Karten stehen im Tab FORKS.'
             noteAmd = 'Die Messwerte stammen von einer NVIDIA-Karte. Für AMD- und Intel-Karten gibt es eigene Forks (Tab FORKS, Spalte „gemacht für“).'
             okDisk = 'reicht für Shader-Cache und einen gebauten Fork (zusammen rund 15 GB).'; badDisk = 'knapp: Shader-Cache und ein gebauter Fork brauchen zusammen rund 15 GB.'
             adviceProfile = 'Profil: {0}'; adviceRt = 'Raytracing: {0}'; adviceOn = 'an'; adviceOff = 'aus'
-            adviceFps = 'Zu erwarten, grob: {0} Bilder/s in Zwischensequenzen und Innenräumen, {1} beim Fahren durch die offene Welt.'
+            adviceFps = 'Zu erwarten, grob: {0} Bilder/s in Innenräumen, {1} draußen zu Fuß.'
             adviceFpsNote = 'Geschätzt aus den Messungen am Vergleichsrechner, umgerechnet mit dem Tempo deines Prozessors; die Grafikkarte war dort nicht die Bremse. Das Spiel selbst geht höchstens mit 30 Bildern/s.'
             adviceWhy4k = 'Deine Karte hat genug eigenen Speicher für das Bild der Konsole in voller Größe.'
-            adviceWhyS = 'Der eigene Speicher deiner Karte reicht für das Series-S-Profil, nicht für Series X in 4K.'
-            adviceWhyLow = 'Der eigene Speicher deiner Karte liegt unter dem, was dieser Fork braucht. Am ehesten geht Series S in kleinster Ausgabegröße ohne Raytracing – oder ein Fork mit Sparmodus (Tab FORKS).'
+            adviceWhyS = 'Deine Karte hat weniger als 12 GB eigenen Speicher: Series S rechnet ein kleineres Bild und lässt mehr Luft.'
+            adviceWhyLow = 'Deine Karte hat weniger als 8 GB eigenen Speicher. Am ehesten geht Series S in kleinster Ausgabegröße ohne Raytracing – oder ein Fork mit Sparmodus (Tab FORKS).'
+            adviceRtNoHw = 'Deine Karte hat keine Raytracing-Hardware: ohne Raytracing nimmt Palmline ein Ersatzlicht.'
             pCompact = 'Kompakt'
             adviceWhyAmd8 = 'Deine AMD-Karte hat {0} GB eigenen Speicher. Was nicht hineinpasst, lagert der Treiber in den Arbeitsspeicher aus; bei 8 GB geschieht das sofort, und das Spiel ruckelt stark oder die Karte geht verloren. Das kompakte Profil braucht am wenigsten Grafikspeicher: Series S, 1280×720, ohne Raytracing. „Empfehlung übernehmen“ setzt es, ohne Klick ändert sich nichts. Forks mit Sparmodus für kleine AMD-Karten stehen im Tab FORKS (Spalte „gemacht für“).'
-            adviceRtCost = 'Raytracing kostet etwa ein Drittel der Bildrate, beleuchtet Räume und Schatten aber erst richtig. Wird es zu langsam, zuerst das abschalten.'
+            adviceRtCost = 'Raytracing beleuchtet Räume und Schatten erst richtig. Am Vergleichsrechner kostete es kaum Bildrate (37,5 statt 38,6 Bilder/s), weil dort der Prozessor bremst; auf schwächeren Karten kostet es mehr. Wird es zu langsam, zuerst das abschalten.'
             adviceMine = 'Bei dir schon gemessen ({0}):'; adviceMineRun = 'Ø {0:n1} fps · {1} · {2}'; adviceMineBest = 'Am schnellsten lief bisher: {0}'
             adviceDlss = 'Der gewählte Fork hat DLSS und Frame Generation (Tab SPIELEN, Karte BILD): das macht das Bild flüssiger, als die Schätzung oben sagt.'
             adviceOther = 'Der gewählte Fork ist nicht der, an dem gemessen wurde: die Zahlen sind für ihn nur ein Anhalt. Was er hier wirklich schafft, steht nach der ersten Sitzung im Tab FORKS.'
-            pcBasis = 'Grundlage: Messungen mit dem Fork dieses Launchers auf GeForce RTX 5090 (32 GB) und Ryzen 7 9800X3D, 28.11.2026. Eine Schätzung, keine Zusage.'
+            pcBasis = 'Grundlage: Messungen mit Palmline 2026.12.12.4 auf GeForce RTX 5090 (32 GB) und Ryzen 7 9800X3D, 12.12.2026, je 180 s. Eine Schätzung, keine Zusage.'
             pcApplied = 'Empfehlung übernommen: {0}'
             fpsRange = '{0}–{1}'
             hOutside = 'ZWISCHENBILDER UND HOCHSKALIEREN VON AUSSEN'
@@ -146,24 +148,25 @@ foreach ($language in 'de', 'en') {
             okWindows = 'Windows 10 or 11, 64-bit'; badWindows = 'The runtime needs 64-bit Windows 10 or 11.'; noteWindows10 = 'Windows 10 lacks newer parts of Direct3D 12 that some forks have to fetch; Windows 11 is the easier way.'
             okAvx2 = 'has AVX2'; badAvx2 = 'Without AVX2 the game''s code does not run (it is built for the console''s processor).'
             noteThreads = 'The runtime spreads its work over about 8 to 12 threads; with fewer it gets tight.'
-            okRam = 'enough'; tightRam = 'tight: about 29 GB were measured for the runtime alone (Series X, 4K, ray tracing). Close other programs.'; badRam = 'too little for the Series X profile (measured: about 29 GB for the runtime alone).'
-            vram32 = 'enough for Series X at 4K with ray tracing (measured: 27 GB).'; vram24 = 'enough for Series S (measured: 19 to 20 GB), not for Series X at 4K (27 GB).'
-            vramLow = 'below the 19 to 20 GB this fork takes as Series S: what does not fit the driver moves to the PC''s memory, and that gets very slow. Forks with a saving mode for smaller cards are on the FORKS tab.'
+            okRam = 'enough'; tightRam = 'tight: Palmline held about 13 GB of the PC''s memory and had up to 27 GB committed (Series X, 4K, ray tracing). Close other programs; the page file must be allowed to grow.'; badRam = 'too little: Palmline alone held about 13 GB of the PC''s memory, and Windows needs its own.'
+            vram32 = 'enough for Series X at 4K with ray tracing (measured with Palmline: about 10 GB, with an upscaler up to 11.6 GB).'; vram24 = 'enough for Series S; Series X at 4K took about 10 GB, with an upscaler up to 11.6 GB. On cards with 8 to 10 GB Palmline makes the textures one step coarser by itself.'
+            vramLow = 'below 8 GB: Palmline then makes the textures coarser by itself (up to two steps), but it stays tight. What does not fit, the driver moves to the PC''s memory, and that gets very slow. Forks with a saving mode for smaller cards are on the FORKS tab.'
             noteAmd = 'The figures were measured on an NVIDIA card. There are forks of their own for AMD and Intel cards (FORKS tab, "made for").'
             okDisk = 'enough for the shader cache and one built fork (about 15 GB together).'; badDisk = 'tight: the shader cache and one built fork need about 15 GB together.'
             adviceProfile = 'Profile: {0}'; adviceRt = 'Ray tracing: {0}'; adviceOn = 'on'; adviceOff = 'off'
-            adviceFps = 'To expect, roughly: {0} frames a second in cut scenes and rooms, {1} driving through the open world.'
+            adviceFps = 'To expect, roughly: {0} frames a second indoors, {1} outdoors on foot.'
             adviceFpsNote = 'Estimated from the measurements on the reference computer, scaled by your processor''s speed; the graphics card was not what held it back there. The game itself goes at 30 frames a second at most.'
             adviceWhy4k = 'Your card has enough memory of its own for the console''s picture at full size.'
-            adviceWhyS = 'Your card''s own memory is enough for the Series S profile, not for Series X at 4K.'
-            adviceWhyLow = 'Your card''s own memory is below what this fork needs. Series S at the smallest output size without ray tracing is the most likely to work, or a fork with a saving mode (FORKS tab).'
+            adviceWhyS = 'Your card has less than 12 GB of its own memory: Series S renders a smaller picture and leaves more room.'
+            adviceWhyLow = 'Your card has less than 8 GB of its own memory. Series S at the smallest output size without ray tracing is the most likely to work, or a fork with a saving mode (FORKS tab).'
+            adviceRtNoHw = 'Your card has no ray-tracing hardware: without ray tracing Palmline uses a stand-in light.'
             pCompact = 'Compact'
             adviceWhyAmd8 = 'Your AMD card has {0} GB of its own memory. What does not fit, the driver moves to the PC''s memory; with 8 GB that happens at once, and the game stutters badly or the card is lost. The compact profile needs the least graphics memory: Series S, 1280×720, no ray tracing. "Apply the recommendation" sets it; nothing changes without the click. Forks with a saving mode for small AMD cards are on the FORKS tab (column "made for").'
-            adviceRtCost = 'Ray tracing costs about a third of the frame rate, but only it lights rooms and shadows as they should be. If it gets too slow, turn that off first.'
+            adviceRtCost = 'Only ray tracing lights rooms and shadows as they should be. On the reference computer it cost hardly any frame rate (37.5 instead of 38.6 frames a second), as the processor held it back there; on weaker cards it costs more. If it gets too slow, turn that off first.'
             adviceMine = 'Already measured on your PC ({0}):'; adviceMineRun = '{0:n1} fps avg · {1} · {2}'; adviceMineBest = 'The fastest so far: {0}'
             adviceDlss = 'The fork chosen has DLSS and frame generation (PLAY tab, PICTURE card): that makes the picture smoother than the estimate above says.'
             adviceOther = 'The fork chosen is not the one the measurements are of: for it the figures are only a hint. What it really manages here is on the FORKS tab after the first session.'
-            pcBasis = 'Basis: measurements with this launcher''s fork on a GeForce RTX 5090 (32 GB) and a Ryzen 7 9800X3D, 2026-11-28. An estimate, not a promise.'
+            pcBasis = 'Basis: measurements with Palmline 2026.12.12.4 on a GeForce RTX 5090 (32 GB) and a Ryzen 7 9800X3D, 2026-12-12, 180 s each. An estimate, not a promise.'
             pcApplied = 'Recommendation applied: {0}'
             fpsRange = '{0}–{1}'
             hOutside = 'FRAMES IN BETWEEN AND UPSCALING FROM OUTSIDE'
@@ -258,14 +261,28 @@ foreach ($language in 'de', 'en') {
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
 }
 
-# What was measured on the reference computer (docs\findings-nvidia.md of the fork this was made
-# in): frames a second in cut scenes and rooms, and driving through the open world; the card's
-# memory in GB; `speed`: what the measure below came to there.
+# What was measured on the reference computer with Palmline 2026.12.12.4 (runs pc2-*, 2026-12-12, 180 s
+# each): frames a second indoors (the house of the free-roam save) and outdoors on foot, each as the
+# slowest 5-s window and the mean without the first; the card's memory in GB; `speed`: what the
+# measure below came to there. `need`: the card memory in GB from which a profile is advised.
 $pcReference = @{
     speed = 10100.0
-    x4k = @{ scenes = 20, 24; world = 14, 20; memory = 27 }
-    s = @{ scenes = 27, 30; world = 15, 30; memory = 20 }
-    rtCost = 0.75   # without ray tracing: frame rates divided by this
+    x4k = @{ scenes = 20.6, 37.5; world = 19.0, 44.0; memory = 10; need = 12 }
+    s = @{ scenes = 33.7, 39.1; world = 19.0, 44.0; memory = 10; need = 8 }
+    rtCost = 0.97   # without ray tracing: frame rates divided by this (38.6 against 37.5)
+}
+# Whether a card has hardware for ray tracing, by its name: NVIDIA RTX, AMD Radeon RX 6000 and newer,
+# Intel Arc; $null where its name does not tell.
+function Test-RtCard($name) {
+    $n = "$name"
+    if (-not $n) { return $null }
+    if ($n -match '\bRTX\b') { return $true }
+    if ($n -match '\bGTX\b|\bGT\s?\d|\bMX\s?\d|Quadro (?!RTX)') { return $false }
+    if ($n -match 'Radeon.*\bRX\s*(\d)\d{3}') { return [int]$matches[1] -ge 6 }
+    if ($n -match 'Radeon.*(\bRX\s*[45]\d0\b|Vega|\bR[79]\b|\bHD\b)') { return $false }
+    if ($n -match '\bArc\b') { return $true }
+    if ($n -match 'UHD Graphics|Iris|HD Graphics') { return $false }
+    $null
 }
 $script:pc = $null; $script:pcAdvice = $null; $script:losslessAt = $null
 
@@ -366,9 +383,10 @@ $script:pcWork = {
 # What it comes to: the profile by the card's memory, the frame rates by the processor's measure.
 function Get-PcAdvice($pc) {
     $gb = if ($pc.card) { $pc.card.memory / 1GB } else { 0 }
-    $a = @{ profile = 'x4k'; rayTracing = $true; output = ''; why = 'adviceWhy4k'; memory = 'vram32' }
-    if ($gb -lt 30) { $a.profile = 's'; $a.why = 'adviceWhyS'; $a.memory = 'vram24' }
-    if ($gb -lt 22) { $a.rayTracing = $false; $a.output = '1280x720'; $a.why = 'adviceWhyLow'; $a.memory = 'vramLow' }
+    $a = @{ profile = 'x4k'; rayTracing = $true; output = ''; why = 'adviceWhy4k'; memory = 'vram32'; rtWhy = '' }
+    if ($gb -lt $pcReference.x4k.need) { $a.profile = 's'; $a.why = 'adviceWhyS'; $a.memory = 'vram24' }
+    if ($gb -lt $pcReference.s.need) { $a.rayTracing = $false; $a.output = '1280x720'; $a.why = 'adviceWhyLow'; $a.memory = 'vramLow' }
+    if ($pc.card -and (Test-RtCard $pc.card.name) -eq $false) { $a.rayTracing = $false; $a.rtWhy = 'adviceRtNoHw' }
     # (An AMD card with 8 GB or less: the same smallest settings, offered by that name and with why
     # in its own words. AMD by its PCI vendor number 1002 where Windows names it, else by its name.)
     $a.compact = $false
@@ -379,7 +397,7 @@ function Get-PcAdvice($pc) {
     $ref = $pcReference[$a.profile]
     $part = if ($pc.speed) { [math]::Max(0.3, [math]::Min(1.15, $pc.speed / $pcReference.speed)) } else { 1.0 }
     if (-not $a.rayTracing) { $part /= $pcReference.rtCost }
-    $range = { param($pair) T 'fpsRange' @([int][math]::Round([math]::Min(30, $pair[0] * $part)), [int][math]::Round([math]::Min(30, $pair[1] * $part))) }
+    $range = { param($pair) $lo = [int][math]::Round([math]::Min(30, $pair[0] * $part)); $hi = [int][math]::Round([math]::Min(30, $pair[1] * $part)); if ($lo -eq $hi) { "$hi" } else { T 'fpsRange' @($lo, $hi) } }
     $a.scenes = & $range $ref.scenes; $a.world = & $range $ref.world
     $a.label = "$(if ($a.compact) { (T 'pCompact') + ' · ' })$(if ($a.profile -eq 's') { T 'pS' } else { T 'p4k' })$(if ($a.output) { ' · ' + $a.output.Replace('x', '×') })"
     $a
@@ -799,7 +817,7 @@ function Show-Pc {
     & $fact (T 'pcCpu') "$($pc.cpu)  ·  $(T 'pcCores' @($pc.cores, $pc.threads))" $(if (-not $pc.avx2) { '✗' } elseif ($pc.threads -lt 8) { '!' } else { '✓' }) ($cpuNote -join ' ')
     & $fact (T 'pcSpeed') $(if ($pc.speed) { T 'pcSpeedSaid' @(100 * [double]$pc.speed / $pcReference.speed) } else { T 'pcMeasuring' }) $(if (-not $pc.speed) { '…' } elseif ($pc.speed / $pcReference.speed -lt 0.6) { '!' } else { '✓' }) ''
     $ram = $pc.ram / 1GB
-    & $fact (T 'pcRam') (T 'pcGb' @([math]::Round($ram))) $(if ($ram -ge 46) { '✓' } elseif ($ram -ge 30) { '!' } else { '✗' }) $(if ($ram -ge 46) { T 'okRam' } elseif ($ram -ge 30) { T 'tightRam' } else { T 'badRam' })
+    & $fact (T 'pcRam') (T 'pcGb' @([math]::Round($ram))) $(if ($ram -ge 31) { '✓' } elseif ($ram -ge 15) { '!' } else { '✗' }) $(if ($ram -ge 31) { T 'okRam' } elseif ($ram -ge 15) { T 'tightRam' } else { T 'badRam' })
     $a = Get-PcAdvice $pc; $script:pcAdvice = $a
     if ($pc.card) {
         $gb = $pc.card.memory / 1GB
@@ -933,6 +951,7 @@ function Show-Pc {
     $say = { param($text, $size = 12.5, $opacity = 0.95, $colour = $null, $below = 8, [switch]$Bold) $t = New-Text $text $size $opacity $colour -Wrap -Bold:$Bold; $t.Margin = New-Edge 0 0 0 $below; [void]$advice.Children.Add($t) }
     & $say (T 'adviceProfile' @($a.label)) 20 1 $null 2 -Bold
     & $say (T 'adviceRt' @($(if ($a.rayTracing) { T 'adviceOn' } else { T 'adviceOff' }))) 15 1 '#ffb27a' 10 -Bold
+    if ($a.rtWhy) { & $say (T $a.rtWhy) 12.5 0.95 }
     & $say (T $a.why @($(if ($a.compact) { [math]::Round($a.gb) } else { 0 }))) 12.5 $(if ($a.compact) { 1 } else { 0.95 }) $(if ($a.compact) { '#ffd166' })
     if ($pc.speed) { & $say (T 'adviceFps' @($a.scenes, $a.world)) 13.5 1 $null 4 -Bold; & $say (T 'adviceFpsNote') 11.5 0.7 }
     if ($a.rayTracing) { & $say (T 'adviceRtCost') 12 0.85 }
@@ -941,7 +960,9 @@ function Show-Pc {
     if ($script:edition -and (Get-Command Get-PcUpscaleAdvice -ErrorAction SilentlyContinue)) {
         foreach ($l in @(Get-PcUpscaleAdvice $pc)) { & $say $l.text 12 $(if ($l.colour) { 1 } else { 0.85 }) $l.colour 6 }
     }
-    if ($script:victory -and -not $script:ours) { & $say (T 'adviceOther') 12 1 '#ffd166' }
+    # (The figures are Palmline's: another runtime gets the note that they are only a hint for it; the
+    # Palmline Launcher its own note, that they are of one computer.)
+    if ($script:victory -and ($script:edition -or $script:kin -ne 'PALMLINE')) { & $say (T 'adviceOther') 12 1 '#ffd166' }
     # (Resizable BAR off, or not known: that it is needed and for what, then how it is turned on.)
     for ($i = 0; $i -lt @($bar.need).Count; $i++) { & $say $bar.need[$i] 12 1 '#ffd166' $(if ($i + 1 -lt @($bar.need).Count) { 4 } else { 8 }) }
     # What was really measured here goes before any estimate.

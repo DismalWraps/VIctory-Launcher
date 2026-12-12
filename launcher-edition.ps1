@@ -116,9 +116,9 @@ $script:editionTexts = @{
         netOpen = 'ⓘ Netzwerk: nicht blockiert.'
         keysUpstream = 'Die festen Tasten der Laufzeit, solange keine eigenen gesetzt sind. Sie gelten nur, solange kein Controller angeschlossen ist; die Maus tut dabei nichts.'
         adviceOther = 'Gemessen wurde mit Palmline, aber auf einem einzigen Rechner (Grundlage unten): auf anderen Karten und Prozessoren kann es anders laufen. Was es hier wirklich schafft, zeigt der Tab SPIELEN nach der ersten Sitzung (mittlere Bildrate).'
-        adviceWhyLow = 'Der eigene Speicher deiner Karte liegt unter dem, was die Laufzeit braucht. Am ehesten geht Series S in kleinster Ausgabegröße ohne Raytracing.'
+        adviceWhyLow = 'Deine Karte hat weniger als 8 GB eigenen Speicher. Am ehesten geht Series S in kleinster Ausgabegröße ohne Raytracing.'
         noteAmd = 'Die Messwerte stammen von einer NVIDIA-Karte. Auf AMD- und Intel-Karten können die Zahlen deutlich anders ausfallen; FSR läuft auf jeder Karte.'
-        vramLow = 'unter den 19 bis 20 GB, die die Laufzeit als Series S belegt: was nicht passt, lagert der Treiber in den Arbeitsspeicher aus, und das wird sehr langsam.'
+        vramLow = 'unter 8 GB: Palmline nimmt die Texturen dann von selbst gröber (bis zwei Stufen), eng bleibt es trotzdem. Was nicht passt, lagert der Treiber in den Arbeitsspeicher aus, und das wird sehr langsam.'
         barNeed = 'Es wird gebraucht: Laufzeiten, die den Speicher des Spiels im eigenen Speicher der Karte halten (der schnelle Weg, ohne ihn in jedem Bild hin und her zu kopieren), brauchen Resizable BAR. Ohne es nehmen sie den langsameren Weg, und eine, die keinen anderen hat, startet nicht.'
         # (pcBasis: made from $script:palmlineBasis below.)
         causeAgility = 'Wahrscheinlich fehlt das neuere Direct3D 12 von Microsoft (Agility SDK: D3D12Core.dll im Ordner D3D12\ neben palmline.exe), oder es passt nicht zur Laufzeit; sie braucht Shader Model 6.6, das Windows 10 nicht mitbringt. Fehlt die Datei, das Palmline-Paket neu entpacken; ist sie da, den Grafiktreiber aktualisieren.'
@@ -141,9 +141,9 @@ $script:editionTexts = @{
         netOpen = 'ⓘ Network: not blocked.'
         keysUpstream = 'The runtime''s fixed keys, as long as none of your own are set. They hold only while no controller is connected; the mouse does nothing then.'
         adviceOther = 'The measurements were made with Palmline, but on one computer only (basis below): on other cards and processors it may run differently. What it really manages here, the PLAY tab shows after the first session (average frame rate).'
-        adviceWhyLow = 'Your card''s own memory is below what the runtime needs. Series S at the smallest output size without ray tracing is the most likely to work.'
+        adviceWhyLow = 'Your card has less than 8 GB of its own memory. Series S at the smallest output size without ray tracing is the most likely to work.'
         noteAmd = 'The figures were measured on an NVIDIA card. On AMD and Intel cards they may come out quite differently; FSR runs on every card.'
-        vramLow = 'below the 19 to 20 GB the runtime takes as Series S: what does not fit the driver moves to the PC''s memory, and that gets very slow.'
+        vramLow = 'below 8 GB: Palmline then makes the textures coarser by itself (up to two steps), but it stays tight. What does not fit, the driver moves to the PC''s memory, and that gets very slow.'
         barNeed = 'It is needed: runtimes that keep the game''s memory in the card''s own memory (the fast way, without copying it back and forth every frame) need Resizable BAR. Without it they take the slower way, and one that has no other does not start.'
         # (pcBasis: made from $script:palmlineBasis below.)
         causeAgility = 'Probably Microsoft''s newer Direct3D 12 is missing (Agility SDK: D3D12Core.dll in the folder D3D12\ beside palmline.exe), or it does not fit the runtime, which needs shader model 6.6, and Windows 10 does not have that by itself. If the file is missing, unpack the Palmline package anew; if it is there, update the graphics driver.'
@@ -169,12 +169,15 @@ $script:editionTexts = @{
 $script:palmlineBasis = @{
     pc = @{ card = 'GeForce RTX 5090 (32 GB)'; cpu = 'Ryzen 7 9800X3D'; seconds = 180 }
     rows = @(
-        @{ what = 'native'; run = 'pc-native'; date = '2026-12-08'; fps = 39.2; first = 31.9 }
-        @{ what = 'dlss'; run = 'pc-dlss'; date = '2026-12-08'; fps = 40.7; first = 35.9 }
-        @{ what = 'dlssfg'; run = 'pc-dlssfg'; date = '2026-12-08'; fps = 43.3; first = 33.2 }
-        @{ what = 'fsr'; run = 'pc-fsr'; date = '2026-12-08'; fps = 43.5; first = 37.3 }
-        @{ what = 'fsrfg'; run = 'pc-fsrfg'; date = '2026-12-08'; fps = 43.0; first = 36.2 }
-        @{ what = 'xess'; run = 'pc-xess'; date = '2026-12-08'; fps = 41.2; first = 32.9 }
+        @{ what = 'native'; run = 'pc2-native'; date = '2026-12-12'; fps = 37.5; first = 20.6 }
+        @{ what = 'nort'; run = 'pc2-nort'; date = '2026-12-12'; fps = 38.6; first = 29.2 }
+        @{ what = 'seriess'; run = 'pc2-s'; date = '2026-12-12'; fps = 39.1; first = 33.7 }
+        @{ what = 'outside'; run = 'pc2-world'; date = '2026-12-12'; fps = 44.0; first = 19.0 }
+        @{ what = 'dlss'; run = 'pc2-dlss'; date = '2026-12-12'; fps = 37.0; first = 31.5 }
+        @{ what = 'dlssfg'; run = 'pc2-dlssfg'; date = '2026-12-12'; fps = 36.2; first = 26.5 }
+        @{ what = 'fsr'; run = 'pc2-fsr'; date = '2026-12-12'; fps = 42.4; first = 31.7 }
+        @{ what = 'fsrfg'; run = 'pc2-fsrfg'; date = '2026-12-12'; fps = 39.7; first = 17.5 }
+        @{ what = 'xess'; run = 'pc2-xess'; date = '2026-12-12'; fps = 39.8; first = 22.3 }
         @{ what = 'world'; run = ''; date = ''; fps = $null; first = $null }
     )
 }
@@ -182,6 +185,7 @@ $script:palmlineBasisWords = @{
     de = @{
         native = 'Bild wie Series X, mit Raytracing und dem eigenen Hochskalierer des Spiels, im Haus des Freie-Fahrt-Spielstands'
         dlss = 'mit DLSS (Qualität)'; dlssfg = 'mit DLSS (Qualität) und DLSS-Frame-Generation'; fsr = 'mit FSR (Qualität)'; fsrfg = 'mit FSR (Qualität) und FSR-Frame-Generation'; xess = 'mit XeSS (Qualität)'
+        nort = 'ohne Raytracing (Ersatzlicht)'; seriess = 'mit dem Bild der Series S'; outside = 'draußen zu Fuß, vor dem Haus'
         world = 'beim Fahren durch die offene Welt'
         basis = 'Grundlage: Palmline-Lauf {0} vom {1} auf {2} und {3}: {4}, {5} s. Gemessen ohne die 30er-Grenze des Spiels, damit die Reserve sichtbar wird: im Mittel {6} Bilder/s, im langsamsten 5-Sekunden-Fenster {7}. Ein einziger Rechner: eine Schätzung, keine Zusage.'
         measured = '{0}: {1} Bilder/s (Lauf {2}, {3}).'; notYet = 'Noch nicht gemessen: {0}.'; or = '; '
@@ -189,6 +193,7 @@ $script:palmlineBasisWords = @{
     en = @{
         native = 'the Series X picture with ray tracing and the title''s own upscaler, in the house of the free-roam save'
         dlss = 'with DLSS (quality)'; dlssfg = 'with DLSS (quality) and DLSS frame generation'; fsr = 'with FSR (quality)'; fsrfg = 'with FSR (quality) and FSR frame generation'; xess = 'with XeSS (quality)'
+        nort = 'without ray tracing (stand-in light)'; seriess = 'with the Series S picture'; outside = 'outdoors on foot, outside the house'
         world = 'driving through the open world'
         basis = 'Basis: Palmline run {0} of {1} on a {2} and a {3}: {4}, {5} s. Measured without the game''s 30 cap, to show the headroom: mean {6} frames a second, the slowest 5-second window {7}. One computer only: an estimate, not a promise.'
         measured = '{0}: {1} frames a second (run {2}, {3}).'; notYet = 'Not measured yet: {0}.'; or = '; '
@@ -217,9 +222,9 @@ foreach ($language in 'de', 'en') {
     $script:editionTexts[$language].pcBasis = Format-PalmlineBasis $language
     $more = @{
         de = @{
-            adviceFps = 'Zu erwarten, grob: {0} Bilder/s im Haus des Spielstands (Series X mit Raytracing). Beim Fahren durch die offene Welt: {1}.'
+            adviceFps = 'Zu erwarten, grob: {0} Bilder/s im Haus des Spielstands (Series X mit Raytracing), {1} draußen zu Fuß.'
             adviceFpsNote = 'Geschätzt aus dem Palmline-Lauf am Vergleichsrechner (Grundlage unten), umgerechnet mit dem Tempo deines Prozessors. Das Spiel selbst geht höchstens mit 30 Bildern/s; Zwischenbilder der Frame Generation zählen hier nicht mit.'
-            adviceRtCost = 'Raytracing beleuchtet Räume und Schatten erst richtig. Was es mit Palmline an Bildrate kostet, ist noch nicht gemessen; wird es zu langsam, zuerst das abschalten.'
+            adviceRtCost = 'Raytracing beleuchtet Räume und Schatten erst richtig. Am Vergleichsrechner kostete es kaum Bildrate (37,5 statt 38,6 Bilder/s), weil dort der Prozessor bremst; auf schwächeren Karten kostet es mehr. Wird es zu langsam, zuerst das abschalten.'
             pcNotYet = 'noch nicht gemessen'
             upAdviceRtxFg = 'Für deine Karte: DLSS (Qualität) als Hochskalierer und DLSS-Frame-Generation (Tab SPIELEN, Einstellungen, Karte BILDRATE UND HOCHSKALIERUNG). Die DLSS-Dateien bringt Palmline nicht mit: „DLSS-/XeSS-DLL suchen“ findet sie in deinen installierten Spielen.'
             upAdviceRtx = 'Für deine Karte: DLSS (Qualität) als Hochskalierer (Tab SPIELEN, Einstellungen, Karte BILDRATE UND HOCHSKALIERUNG); DLSS-Frame-Generation braucht eine RTX 40 oder neuer, darum FSR-Frame-Generation. Die DLSS-Dateien bringt Palmline nicht mit: „DLSS-/XeSS-DLL suchen“ findet sie in deinen installierten Spielen.'
@@ -229,9 +234,9 @@ foreach ($language in 'de', 'en') {
             upAdviceOff = 'Hochskalierer und Frame Generation sind aus, solange du sie nicht wählst.'
         }
         en = @{
-            adviceFps = 'To expect, roughly: {0} frames a second in the house of the save (Series X with ray tracing). Driving through the open world: {1}.'
+            adviceFps = 'To expect, roughly: {0} frames a second in the house of the save (Series X with ray tracing), {1} outdoors on foot.'
             adviceFpsNote = 'Estimated from the Palmline run on the reference computer (basis below), scaled by your processor''s speed. The game itself goes at 30 frames a second at most; frames made in between by frame generation do not count here.'
-            adviceRtCost = 'Only ray tracing lights rooms and shadows as they should be. What it costs in frame rate with Palmline is not measured yet; if it gets too slow, turn that off first.'
+            adviceRtCost = 'Only ray tracing lights rooms and shadows as they should be. On the reference computer it cost hardly any frame rate (37.5 instead of 38.6 frames a second), as the processor held it back there; on weaker cards it costs more. If it gets too slow, turn that off first.'
             pcNotYet = 'not measured yet'
             upAdviceRtxFg = 'For your card: DLSS (quality) as the upscaler and DLSS frame generation (PLAY tab, Settings, card FRAME RATE AND UPSCALING). Palmline does not bring the DLSS files: "Find DLSS/XeSS DLL" finds them in the games you have installed.'
             upAdviceRtx = 'For your card: DLSS (quality) as the upscaler (PLAY tab, Settings, card FRAME RATE AND UPSCALING); DLSS frame generation needs an RTX 40 or newer, so FSR frame generation. Palmline does not bring the DLSS files: "Find DLSS/XeSS DLL" finds them in the games you have installed.'
@@ -249,11 +254,13 @@ ${function:Get-PcAdviceBase} = ${function:Get-PcAdvice}
 function Get-PcAdvice($pc) {
     $a = Get-PcAdviceBase $pc
     if (-not $script:edition) { return $a }
-    $n = Get-PalmlineRow 'native'; $world = Get-PalmlineRow 'world'
+    $n = Get-PalmlineRow $(if ($a.profile -eq 's') { 'seriess' } else { 'native' }); $out = Get-PalmlineRow 'outside'
     $part = if ($pc.speed) { [math]::Max(0.3, [math]::Min(1.15, $pc.speed / $pcReference.speed)) } else { 1.0 }
+    if (-not $a.rayTracing) { $part /= $pcReference.rtCost }
     $round = { param($x) [int][math]::Round([math]::Min(30, $x * $part)) }
-    $a.scenes = T 'fpsRange' @((& $round $n.first), (& $round $n.fps))
-    $a.world = if ($null -ne $world.fps) { "$(& $round $world.fps)" } else { T 'pcNotYet' }
+    $span = { param($r) $lo = & $round $r.first; $hi = & $round $r.fps; if ($lo -eq $hi) { "$hi" } else { T 'fpsRange' @($lo, $hi) } }
+    $a.scenes = & $span $n
+    $a.world = if ($null -ne $out.fps) { & $span $out } else { T 'pcNotYet' }
     $a
 }
 # The lines of the advice on upscalers and frame generation, by the card: DLSS on NVIDIA RTX (its

@@ -31,7 +31,7 @@ foreach ($language in 'de', 'en') {
             dlssTimeUp = 'Die Suche wurde nach zwei Minuten beendet; genommen wird das Beste bis dahin.'; dlssFailed = 'Die Suche ging nicht: {0}'
             dlssGone = 'DLSS: der gemerkte Ordner hat keine nvngx_dlss.dll mehr ({0}).'
             xessNone = 'XeSS: keine libxess.dll. Palmline bringt sie nicht mit, viele Spiele schon; „DLSS-/XeSS-DLL suchen“ sucht sie dort (nur lesend).'
-            xessHave = 'XeSS: libxess.dll {0} aus {1}.'; xessHaveG = ' Frame Generation: libxess_fg.dll {0}.'
+            xessHave = 'XeSS: libxess.dll {0} aus {1}.'; xessHaveG = ' Frame Generation: libxess_fg.dll {0}, mit libxell.dll.'; xessNoG = ' Für XeSS Frame Generation fehlt dort libxess_fg.dll oder libxell.dll (Spiele mit XeSS 2 Frame Generation oder Intels XeSS SDK bringen alle drei).'
             xessFound = 'XeSS: genommen wird libxess.dll {0} aus {1} ({2} gefunden).'
             xessGone = 'XeSS: der gemerkte Ordner hat keine libxess.dll mehr ({0}).'
         }
@@ -48,7 +48,7 @@ foreach ($language in 'de', 'en') {
             dlssTimeUp = 'The search was stopped after two minutes; the best found until then is taken.'; dlssFailed = 'The search did not work: {0}'
             dlssGone = 'DLSS: the folder kept has no nvngx_dlss.dll any more ({0}).'
             xessNone = 'XeSS: no libxess.dll. Palmline does not bring it, many games do; "Find DLSS/XeSS DLL" looks for it there (only reading).'
-            xessHave = 'XeSS: libxess.dll {0} from {1}.'; xessHaveG = ' Frame generation: libxess_fg.dll {0}.'
+            xessHave = 'XeSS: libxess.dll {0} from {1}.'; xessHaveG = ' Frame generation: libxess_fg.dll {0}, with libxell.dll.'; xessNoG = ' For XeSS frame generation libxess_fg.dll or libxell.dll is missing there (games with XeSS 2 frame generation, or Intel''s XeSS SDK, bring all three).'
             xessFound = 'XeSS: libxess.dll {0} from {1} is taken ({2} found).'
             xessGone = 'XeSS: the folder kept has no libxess.dll any more ({0}).'
         }
@@ -60,7 +60,7 @@ foreach ($language in 'de', 'en') {
 # in, its folder beside the runtime's program, and the runtime's switch for it.
 $script:dllKinds = [ordered]@{
     dlss = @{ file = 'nvngx_dlss.dll'; g = 'nvngx_dlssg.dll'; setting = 'dlssDir'; sub = 'dlss'; switch = 'DLSS_PATH' }
-    xess = @{ file = 'libxess.dll'; g = 'libxess_fg.dll'; setting = 'xessDir'; sub = 'xess'; switch = 'XESS_PATH' }
+    xess = @{ file = 'libxess.dll'; g = 'libxess_fg.dll'; also = 'libxell.dll'; setting = 'xessDir'; sub = 'xess'; switch = 'XESS_PATH' }
 }
 $script:dlssWork = $null
 # A file's version as Windows reads it (a [version], $null where it has none).
@@ -120,7 +120,9 @@ $script:dlssSearch = {
                     $dll = [IO.Path]::Combine($dir, $kinds[$kind].file)
                     if ([IO.File]::Exists($dll)) {
                         $g = [IO.Path]::Combine($dir, $kinds[$kind].g)
-                        [void]$found.Add(@{ kind = $kind; dir = $dir; version = (& $ver $dll); g = $(if ([IO.File]::Exists($g)) { & $ver $g } else { $null }) })
+                        # (XeSS's frame generation needs Intel's latency library beside it too: without it, none.)
+                        $whole = [IO.File]::Exists($g) -and (-not $kinds[$kind].also -or [IO.File]::Exists([IO.Path]::Combine($dir, $kinds[$kind].also)))
+                        [void]$found.Add(@{ kind = $kind; dir = $dir; version = (& $ver $dll); g = $(if ($whole) { & $ver $g } else { $null }) })
                     }
                 }
                 if ($depth -ge 10) { continue }
@@ -133,17 +135,19 @@ $script:dlssSearch = {
     , $found.ToArray()
 }
 # The best of what was found of one kind: the newest file, of two equally new the one with its frame
-# generation's file beside it, then the one whose frame generation's file is newer.
+# generation's file beside it, then the one whose frame generation's file is newer. XeSS: a folder with
+# its frame generation whole (libxess_fg.dll and libxell.dll) first, then the newest.
 function Select-DlssBest($found, $kind = 'dlss') {
     $zero = New-Object Version 0, 0, 0, 0
-    @($found | Where-Object { "$($_.kind)" -eq $kind -or (-not $_.kind -and $kind -eq 'dlss') } | Sort-Object @{ Expression = { if ($_.version) { $_.version } else { $zero } }; Descending = $true }, @{ Expression = { [bool]$_.g }; Descending = $true }, @{ Expression = { if ($_.g) { $_.g } else { $zero } }; Descending = $true }) | Select-Object -First 1
+    $whole = @{ Expression = { if ($kind -eq 'xess') { [bool]$_.g } else { $true } }; Descending = $true }
+    @($found | Where-Object { "$($_.kind)" -eq $kind -or (-not $_.kind -and $kind -eq 'dlss') } | Sort-Object $whole, @{ Expression = { if ($_.version) { $_.version } else { $zero } }; Descending = $true }, @{ Expression = { [bool]$_.g }; Descending = $true }, @{ Expression = { if ($_.g) { $_.g } else { $zero } }; Descending = $true }) | Select-Object -First 1
 }
 function Start-DlssSearch($roots) {
     if ($script:dlssWork) { return }
     $roots = @($roots | Where-Object { $_ })
     if (-not $roots.Count) { Say (T 'dlssNoPlaces'); return }
     $say = [hashtable]::Synchronized(@{ seen = 0; stop = $false })
-    $kinds = @{}; foreach ($k in $script:dllKinds.Keys) { $kinds[$k] = @{ file = $script:dllKinds[$k].file; g = $script:dllKinds[$k].g } }
+    $kinds = @{}; foreach ($k in $script:dllKinds.Keys) { $kinds[$k] = @{ file = $script:dllKinds[$k].file; g = $script:dllKinds[$k].g; also = $script:dllKinds[$k].also } }
     $shell = [PowerShell]::Create()
     [void]$shell.AddScript($script:dlssSearch).AddArgument($roots).AddArgument($say).AddArgument($kinds)
     $script:dlssWork = @{ shell = $shell; handle = $shell.BeginInvoke(); say = $say; began = $script:clock.Elapsed.TotalSeconds; timeUp = $false }
@@ -182,7 +186,11 @@ function Get-DlssNow($kind = 'dlss') {
     $beside = Split-Path "$($script:victory)"
     foreach ($d in @("$($config[$k.setting])", (Join-Path $beside $k.sub), $beside) | Where-Object { $_ }) {
         $f = Join-Path $d $k.file
-        if (Test-Path -LiteralPath $f -PathType Leaf) { $g = Join-Path $d $k.g; return @{ dir = $d; version = (Get-DlssVersion $f); g = $(if (Test-Path -LiteralPath $g -PathType Leaf) { Get-DlssVersion $g } else { $null }) } }
+        if (Test-Path -LiteralPath $f -PathType Leaf) {
+            $g = Join-Path $d $k.g
+            $whole = (Test-Path -LiteralPath $g -PathType Leaf) -and (-not $k.also -or (Test-Path -LiteralPath (Join-Path $d $k.also) -PathType Leaf))
+            return @{ dir = $d; version = (Get-DlssVersion $f); g = $(if ($whole) { Get-DlssVersion $g } else { $null }) }
+        }
     }
     $null
 }
@@ -207,7 +215,7 @@ function Show-Dlss {
     }
     $now = Get-DlssNow 'xess'; $kept = "$($config.xessDir)"
     $lines += if ($now) {
-        (T 'xessHave' @("$(if ($now.version) { $now.version } else { '?' })", $now.dir)) + $(if ($now.g) { T 'xessHaveG' @("$($now.g)") } else { '' })
+        (T 'xessHave' @("$(if ($now.version) { $now.version } else { '?' })", $now.dir)) + $(if ($now.g) { T 'xessHaveG' @("$($now.g)") } else { T 'xessNoG' })
     } elseif ($kept) { (T 'xessGone' @($kept)) + ' ' + (T 'xessNone') } else { T 'xessNone' }
     $ui.DlssSay.Text = $lines -join "`n"
 }
