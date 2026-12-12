@@ -44,6 +44,8 @@ Es muss nichts installiert sein: Der Launcher ist ein Skript für die Windows Po
 - Deutsch und Englisch, unten links umschaltbar.
 - **Suche** (Strg+K oder Strg+F, oder der Knopf unten links): findet eine Einstellung, einen Schalter, einen Knopf oder eine Überschrift an ihren Wörtern, sagt, in welchem Reiter und Teil sie steht, und geht mit Enter dorthin und lässt sie aufleuchten. Sie findet, was das Fenster enthält: Ein Reiter, der sich beim Öffnen erst füllt (etwa der PC-Check), wird gefunden, sobald er einmal offen war.
 
+![Suche (Strg+K)](docs/screenshots/search.de.png)
+
 **Forks**: mehrere Forks nebeneinander.
 
 ![Der Tab „Forks“](docs/screenshots/forks.de.png)
@@ -88,6 +90,8 @@ Es muss nichts installiert sein: Der Launcher ist ein Skript für die Windows Po
 - **Lange Pfade**: Spielstand-Ordner und Platz-Dateien tiefer als Windows' alte Grenze von 260 Zeichen werden ebenfalls gelesen und geschrieben.
 
 **Mods**: die Mods eines Palmline-Pakets (was `palmline.exe mods list --json` sagt), jede mit Zustand und Grund: bereit, einem Host überlassen, braucht Bestätigung, zurückgehalten, abgelehnt, Konflikt, Ladeschleife, fehlende Voraussetzung, in Quarantäne, doppelt, aus.
+
+![Der Tab „Mods“](docs/screenshots/mods.de.png)
 
 - Eine Mod ein- oder ausschalten (sie wird nach `mods\.disabled` verschoben und zurück). Eine einfache `.dll`/`.asi` lädt erst, wenn du sie einmal bestätigst; die Bestätigung gilt ihrer SHA-256, eine geänderte Datei fragt also neu. Eine Mod in Quarantäne kommt nach einer Frage wieder heraus.
 - **Zip installieren**, **Ordner installieren** oder eine einzelne `.dll`/`.asi`: Sie wird nach `mods\.install` entpackt, mit `mods check` geprüft, und was wohin geschrieben wird, steht da, bevor etwas geschrieben wird. Zip-Einträge mit `..`, einem absoluten Pfad oder einem Laufwerksbuchstaben werden abgelehnt. Eine vorhandene Mod wird nie ohne Frage überschrieben; die alte kommt nach `.disabled`, gelöscht wird sie nicht.

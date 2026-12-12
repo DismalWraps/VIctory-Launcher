@@ -43,6 +43,8 @@ It needs nothing installed to run: it is a script for the Windows PowerShell tha
 - German and English, switchable at the bottom left.
 - **Search** (Ctrl+K or Ctrl+F, or the button at the bottom left): finds a setting, a switch, a button or a heading by its words, says in which tab and part it is, and with Enter goes there and lights it up. It finds what the window holds: a tab that fills itself when it is opened (the PC check, for instance) is found once it has been open.
 
+![Search (Ctrl+K)](docs/screenshots/search.png)
+
 **Forks**: several forks side by side.
 
 ![The Forks tab](docs/screenshots/forks.png)
@@ -87,6 +89,8 @@ It needs nothing installed to run: it is a script for the Windows PowerShell tha
 - **Long paths**: save folders and slot files deeper than Windows' old limit of 260 characters are read and written too.
 
 **Mods**: the mods of a Palmline package (what `palmline.exe mods list --json` says), each with its state and the reason: ready, left to a host, needs confirmation, held back, refused, conflict, load cycle, missing requirement, quarantined, duplicate, off.
+
+![The Mods tab](docs/screenshots/mods.png)
 
 - Switch a mod on or off (it is moved into `mods\.disabled` and back). A plain `.dll`/`.asi` loads only after you confirm it once; the confirmation is kept with its SHA-256, so a changed file asks again. A quarantined mod is let out after a question.
 - **Install zip**, **Install folder**, or a single `.dll`/`.asi`: it is unpacked into `mods\.install`, checked with `mods check`, and what will be written where is shown before anything is. Zip entries with `..`, an absolute path or a drive letter are refused. A mod that is there already is never overwritten without a question; the old one is moved to `.disabled`, not deleted.
