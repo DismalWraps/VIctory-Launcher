@@ -34,6 +34,7 @@ foreach ($language in 'de', 'en') {
             modsSubList = 'Mods'; modsSubKeys = 'Tastenkürzel'
             modsInstallZip = 'Zip installieren …'; modsInstallDir = 'Ordner installieren …'; modsRefresh = 'Neu lesen'
             modsOpen = 'Mods-Ordner'; modsSdk = 'Mod-SDK'
+            modsOnce = 'Nächster Start ohne Mods'; modsOnceTag = 'Nur für einen Start: Die Laufzeit lädt dann keinen Mod (PALMLINE_NO_MODS=1), danach ist der Schalter wieder aus. So lässt sich sehen, ob ein Problem von einem Mod kommt.'
             modsInstallZipTip = 'Installiert einen Mod aus einer .zip-Datei in den Mods-Ordner des Pakets. Vorher wird geprüft und gezeigt, was wohin geschrieben wird.'
             modsInstallDirTip = 'Installiert einen Mod aus einem Ordner (mit mod.toml) oder eine einzelne .dll/.asi in den Mods-Ordner des Pakets.'
             modsOpenTip = 'Öffnet den Mods-Ordner des Pakets im Explorer.'
@@ -159,6 +160,7 @@ foreach ($language in 'de', 'en') {
             modsSubList = 'Mods'; modsSubKeys = 'Hotkeys'
             modsInstallZip = 'Install zip …'; modsInstallDir = 'Install folder …'; modsRefresh = 'Read again'
             modsOpen = 'Mods folder'; modsSdk = 'Mod SDK'
+            modsOnce = 'Next start without mods'; modsOnceTag = 'For one start only: the runtime then loads no mod (PALMLINE_NO_MODS=1), and the switch is off again afterwards. A way to see whether a problem comes from a mod.'
             modsInstallZipTip = 'Installs a mod from a .zip file into the package''s mods folder. What is written where is checked and shown first.'
             modsInstallDirTip = 'Installs a mod from a folder (with mod.toml), or a single .dll/.asi, into the package''s mods folder.'
             modsOpenTip = 'Opens the package''s mods folder in Explorer.'
@@ -804,14 +806,14 @@ $script:modsLoading = $false
 $script:modsKeyRows = @{}
 $script:modsLast = $null
 function Get-ModsTarget { Get-ModsTargetOf $script:victory }
-function Set-ModsSay($text, $colour = '#d8caf5') {
+function Set-ModsSay($text, $colour = '#dacfdf') {
     if (-not $ui.ModsSay) { return }
     $ui.ModsSay.Text = "$text"; $ui.ModsSay.Foreground = Get-Brush $colour
     $ui.ModsSay.Visibility = $(if ("$text") { 'Visible' } else { 'Collapsed' })
 }
 function Get-ModsStateColour($state) {
     switch ($state) {
-        'ready' { '#7ee0a0' } 'left-to-host' { '#7ee0a0' } 'disabled' { '#a99bd0' } 'duplicate' { '#a99bd0' }
+        'ready' { '#7ee0a0' } 'left-to-host' { '#7ee0a0' } 'disabled' { '#a89cae' } 'duplicate' { '#a89cae' }
         'needs-confirmation' { '#ffd166' } 'held-back' { '#ffd166' } 'quarantined' { '#ffb27a' }
         default { '#ff7a8a' }
     }
@@ -833,7 +835,7 @@ function Get-ModsWhy($m, $data, $mods) {
     $covered = @('legacy-not-confirmed', 'legacy-host-held', 'duplicate-id', 'load-cycle', 'conflict', 'missing-requirement', 'quarantined')
     foreach ($p in @($m.problems)) {
         if ($covered -contains "$($p.code)") { continue }
-        $lines += @{ text = ('  · ' + (Get-ModsProblemText $p)); colour = $(if ("$($p.severity)" -eq 'error') { '#ffb0b8' } else { '#c9bce8' }) }
+        $lines += @{ text = ('  · ' + (Get-ModsProblemText $p)); colour = $(if ("$($p.severity)" -eq 'error') { '#ffb0b8' } else { '#cbbdd0' }) }
     }
     if ($state -eq 'quarantined' -and $mods) {
         $why = Get-ModsQuarantineReason $mods "$($m.id)"
@@ -851,7 +853,7 @@ function New-ModsButton($text, $tip, $verb, $m) {
 }
 function New-ModsRow($m, $data, $mods, [bool]$running) {
     $row = New-Object Windows.Controls.Border
-    $row.CornerRadius = 8; $row.Padding = New-Edge 12 8 12 9; $row.Margin = New-Edge 0 0 0 5; $row.Background = Get-Brush '#1e1338'; $row.BorderBrush = Get-Brush '#352256'; $row.BorderThickness = 1
+    $row.CornerRadius = 8; $row.Padding = New-Edge 12 8 12 9; $row.Margin = New-Edge 0 0 0 5; $row.Background = Get-Brush '#281a35'; $row.BorderBrush = Get-Brush '#3a2a44'; $row.BorderThickness = 1
     $g = New-Object Windows.Controls.Grid
     foreach ($w in 0, 1) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = if ($w) { [Windows.GridLength]::Auto } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $g.ColumnDefinitions.Add($c) }
     $text = New-Object Windows.Controls.StackPanel
@@ -863,7 +865,7 @@ function New-ModsRow($m, $data, $mods, [bool]$running) {
     $stateText = $(if ($script:texts.de.ContainsKey((Get-ModsKey 'modState' $state))) { T (Get-ModsKey 'modState' $state) } else { $state })
     [void]$head.Children.Add((New-ModsTag $stateText (Get-ModsStateColour $state)))
     $kindText = $(if ($script:texts.de.ContainsKey((Get-ModsKey 'modKind' $m.kind))) { T (Get-ModsKey 'modKind' $m.kind) } else { "$($m.kind)" })
-    [void]$head.Children.Add((New-ModsTag $kindText '#9d8ac7'))
+    [void]$head.Children.Add((New-ModsTag $kindText '#9a8aa2'))
     $roleText = $(if ($script:texts.de.ContainsKey("modRole_$($m.folder_role)")) { T "modRole_$($m.folder_role)" } else { "$($m.folder_role)" })
     if ($m.managed -and "$($m.folder_role)" -eq 'package') { } else { [void]$head.Children.Add((New-ModsTag $roleText '#7fb5ff' (New-Tip (T 'modsOutsideTip')))) }
     if (-not $m.source_known) { [void]$head.Children.Add((New-ModsTag (T 'modNoSource') '#ffd166')) }
@@ -889,7 +891,7 @@ function New-ModsRow($m, $data, $mods, [bool]$running) {
     $row.Child = $g
     $row
 }
-function Show-ModsNote($key, $values = @(), $colour = '#d8caf5') {
+function Show-ModsNote($key, $values = @(), $colour = '#dacfdf') {
     $n = New-Text (T $key $values) 12.5 0.85 $colour -Wrap; $n.Margin = New-Edge 0 4 0 8
     [void]$ui.ModsList.Children.Add($n)
 }
@@ -903,13 +905,14 @@ function Show-Mods {
     $ui.ModsListHost.Visibility = $(if ($script:modsSub -eq 'list' -or -not $t) { 'Visible' } else { 'Collapsed' })
     $ui.ModsKeysHost.Visibility = $(if ($script:modsSub -eq 'keys' -and $t) { 'Visible' } else { 'Collapsed' })
     $ui.ModsListPick.IsChecked = ($script:modsSub -eq 'list'); $ui.ModsKeysPick.IsChecked = ($script:modsSub -eq 'keys')
-    foreach ($n in 'ModsInstallZip', 'ModsInstallDir', 'ModsOpen', 'ModsSdk', 'ModsRefresh', 'ModsListPick', 'ModsKeysPick') { $ui[$n].IsEnabled = $false }
+    foreach ($n in 'ModsInstallZip', 'ModsInstallDir', 'ModsOpen', 'ModsSdk', 'ModsRefresh', 'ModsListPick', 'ModsKeysPick', 'ModsOnce') { $ui[$n].IsEnabled = $false }
+    $ui.ModsOnce.IsChecked = [bool]$script:modsOnce
     $ui.ModsPkg.Text = ''
     Set-ModsSay ''
     if (-not $script:victory) { Show-ModsNote 'modsNoRuntime'; return }
     if (-not $t -or -not (Test-ModsSupport $t.exe)) { Show-ModsNote 'modsNotSupported' @((Split-Path "$($script:victory)" -Leaf)) '#ffd166'; return }
     $ui.ModsPkg.Text = T 'modsPkg' @($t.pkg, $t.mods)
-    foreach ($n in 'ModsInstallZip', 'ModsInstallDir', 'ModsRefresh', 'ModsListPick', 'ModsKeysPick') { $ui[$n].IsEnabled = $true }
+    foreach ($n in 'ModsInstallZip', 'ModsInstallDir', 'ModsRefresh', 'ModsListPick', 'ModsKeysPick', 'ModsOnce') { $ui[$n].IsEnabled = $true }
     $ui.ModsOpen.IsEnabled = (Test-Path -LiteralPath $t.mods -PathType Container)
     $ui.ModsSdk.IsEnabled = (Test-Path -LiteralPath (Join-Path $t.pkg 'sdk') -PathType Container)
     $window.Cursor = [Windows.Input.Cursors]::Wait
@@ -919,7 +922,7 @@ function Show-Mods {
     if ($script:modsSub -eq 'keys') { Show-ModsKeys $t $got; return }
     $running = [bool](Test-Running)
     if ($got.data.no_mods) { Show-ModsNote 'modsNoModsEnv' @() '#ffd166' }
-    if (-not $got.data.sdk_mods_run) { Show-ModsNote 'modsNoRun' @() '#c9bce8' }
+    if (-not $got.data.sdk_mods_run) { Show-ModsNote 'modsNoRun' @() '#cbbdd0' }
     if ($running) { Show-ModsNote 'modsRunning' @() '#ffd166' }
     if (-not @($got.mods).Count -and -not @($got.outside).Count) { Show-ModsNote 'modsNoMods' }
     foreach ($m in @($got.mods)) { [void]$ui.ModsList.Children.Add((New-ModsRow $m $got.data $t.mods $running)) }
@@ -1004,7 +1007,7 @@ function Start-ModsInstall($source, [switch]$Yes) {
             if (-not $Yes) { $null = Show-Ask (T 'askInstallModNone') (T 'askInstallMod' @($source, "`n", $body, (T 'modPlanNothing'))) (T 'modsOk') (T 'askNo') }
             Set-ModsSay (T 'modsRes_installNone') '#ffb27a'; return 'nothing'
         }
-        if (-not $Yes -and -not (Show-Ask (T 'askInstallModTitle') (T 'askInstallMod' @($source, "`n", $body, (T 'modPlanTail'))) (T 'askInstallModYes') (T 'askNo'))) { Set-ModsSay (T 'modsRes_installNone') '#d8caf5'; return 'declined' }
+        if (-not $Yes -and -not (Show-Ask (T 'askInstallModTitle') (T 'askInstallMod' @($source, "`n", $body, (T 'modPlanTail'))) (T 'askInstallModYes') (T 'askNo'))) { Set-ModsSay (T 'modsRes_installNone') '#dacfdf'; return 'declined' }
         $done = Complete-ModsPlan $t $plan
         $parts = @()
         if ($done.done.Count) { $parts += (T 'modsRes_installed' @(($done.done -join ', '))) }
@@ -1058,19 +1061,19 @@ function Show-ModsKeys($t, $got) {
             foreach ($a in @($m.manifest.actions)) { $actions += @{ value = "$($m.id):$($a.id)"; text = "$mname`: $($a.label)" } }
         }
         $say = New-Text (T 'keysSay') 12 0.8 $null -Wrap; $say.Margin = New-Edge 0 0 0 8; [void]$panel.Children.Add($say)
-        if (-not $got.data.sdk_mods_run) { $n = New-Text (T 'modsNoRun') 11.5 0.7 '#c9bce8' -Wrap; $n.Margin = New-Edge 0 0 0 8; [void]$panel.Children.Add($n) }
+        if (-not $got.data.sdk_mods_run) { $n = New-Text (T 'modsNoRun') 11.5 0.7 '#cbbdd0' -Wrap; $n.Margin = New-Edge 0 0 0 8; [void]$panel.Children.Add($n) }
         if (-not $actions.Count) { $n = New-Text (T 'keysNoActions') 11.5 0.8 '#ffd166' -Wrap; $n.Margin = New-Edge 0 0 0 8; [void]$panel.Children.Add($n) }
         if ($got.first -and (Get-ModsFull $got.first) -ne (Get-ModsFull $t.mods)) { $n = New-Text (T 'keysHome' @($got.first)) 11.5 0.85 '#ffd166' -Wrap; $n.Margin = New-Edge 0 0 0 8; [void]$panel.Children.Add($n) }
         foreach ($n in 1..9) {
             $row = New-Object Windows.Controls.Border
-            $row.CornerRadius = 8; $row.Padding = New-Edge 12 7 12 7; $row.Margin = New-Edge 0 0 0 5; $row.Background = Get-Brush '#1e1338'; $row.BorderBrush = Get-Brush '#352256'; $row.BorderThickness = 1
+            $row.CornerRadius = 8; $row.Padding = New-Edge 12 7 12 7; $row.Margin = New-Edge 0 0 0 5; $row.Background = Get-Brush '#281a35'; $row.BorderBrush = Get-Brush '#3a2a44'; $row.BorderThickness = 1
             $stack = New-Object Windows.Controls.StackPanel
             $g = New-Object Windows.Controls.Grid
             foreach ($w in 90, 170, 0, 96) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = if ($w) { New-Object Windows.GridLength $w } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $g.ColumnDefinitions.Add($c) }
             Add-Cell $g 0 (New-Text (T 'keysSlot' @($n)) 12.5 1 $null -Bold)
             $box = New-Object Windows.Controls.TextBox
             $box.Text = Get-ModsKeyOf $h $n; $box.Tag = $n; $box.FontSize = 12.5; $box.Padding = New-Edge 8 4 8 4; $box.Margin = New-Edge 0 0 10 0; $box.VerticalAlignment = 'Center'
-            $box.Background = Get-Brush '#1a1030'; $box.Foreground = Get-Brush '#f2eaff'; $box.BorderBrush = Get-Brush '#4a2f7a'; $box.ToolTip = New-Tip (T 'keysKeyTip')
+            $box.Background = Get-Brush '#1a1121'; $box.Foreground = Get-Brush '#f5eef7'; $box.BorderBrush = Get-Brush '#3d2c48'; $box.ToolTip = New-Tip (T 'keysKeyTip')
             $box.Add_KeyDown({ param($from, $e) if ($e.Key -eq 'Return') { Save-ModsSlotKey ([int]$from.Tag) $null $from.Text } })
             $box.Add_LostFocus({ param($from, $e) if (-not $script:modsLoading) { Save-ModsSlotKey ([int]$from.Tag) $null $from.Text } })
             Add-Cell $g 1 $box
@@ -1106,6 +1109,7 @@ function Set-ModsTexts {
     if (-not $ui.TabMods) { return }
     $ui.TabModsPick.Content = T 'tabMods'; $ui.HMods.Text = T 'hMods'
     $ui.ModsListPick.Content = T 'modsSubList'; $ui.ModsKeysPick.Content = T 'modsSubKeys'
+    $ui.ModsOnce.Content = T 'modsOnce'; $ui.ModsOnce.Tag = T 'modsOnceTag'
     foreach ($p in @(@('ModsInstallZip', 'modsInstallZip'), @('ModsInstallDir', 'modsInstallDir'), @('ModsRefresh', 'modsRefresh'), @('ModsOpen', 'modsOpen'), @('ModsSdk', 'modsSdk'))) {
         $ui[$p[0]].Content = T $p[1]; if ($script:texts.de.ContainsKey("$($p[1])Tip")) { $ui[$p[0]].ToolTip = New-Tip (T "$($p[1])Tip") }
     }
@@ -1114,6 +1118,13 @@ function Set-ModsTexts {
 $ui.ModsListPick.Add_Click({ $script:modsSub = 'list'; Show-Mods })
 $ui.ModsKeysPick.Add_Click({ $script:modsSub = 'keys'; Show-Mods })
 $ui.ModsRefresh.Add_Click({ Show-Mods })
+# The next start without mods: on until a start, then off (launcher.ps1 passes PALMLINE_NO_MODS=1 meanwhile).
+function Set-ModsOnce([bool]$on) {
+    $script:modsOnce = $on
+    if ($ui.ModsOnce) { $ui.ModsOnce.IsChecked = $on }
+    if (Get-Command Update-Form -ErrorAction SilentlyContinue) { Update-Form }
+}
+$ui.ModsOnce.Add_Click({ param($from, $e) Set-ModsOnce ([bool]$from.IsChecked) })
 $ui.ModsInstallZip.Add_Click({
     $d = New-Object System.Windows.Forms.OpenFileDialog
     $d.Filter = 'Zip (*.zip)|*.zip'; $d.Title = T 'modsInstallZip'

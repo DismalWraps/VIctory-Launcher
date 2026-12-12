@@ -247,7 +247,7 @@ $script:gitQuiet = @('-c', 'credential.helper=', '-c', 'core.askPass=', '-c', 'c
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.7.1'
+$launcherVersion = '1.8.0'
 
 # The edition: a file launcher-edition.txt beside the scripts whose first word is `palmline` makes
 # this the Palmline Launcher, which goes with a Palmline package (build.ps1 -Edition palmline
@@ -814,6 +814,10 @@ $script:texts = @{
         stepNothing = 'Für diesen Schritt gibt es hier nichts zu tun (kein Programm oder kein Projekt, das sich bauen lässt).'
         stepClear = 'Treiber-Cache der Laufzeit leeren'; stepShaders = 'Shader übersetzen'; stepWarm = 'Pipelines vorwärmen'
         pickExeFilter = 'Programme (*.exe)|*.exe'; pickExe = 'Die ausführbare Datei deines eigenen Exemplars'
+        findGameTip = 'Auf allen Laufwerken nach dem Spiel suchen: Ordner mit einer MicrosoftGame.config, deren ausführbare Datei daneben liegt (bis drei Ordnerebenen tief).'
+        findGameNone = 'Kein Spiel gefunden (keine MicrosoftGame.config mit ihrer ausführbaren Datei, bis drei Ordnerebenen tief). Bitte mit „…“ selbst wählen.'
+        findGameTitle = 'Gefunden ({0} von {1})'; findGameYes = 'Übernehmen'; findGameNext = 'Nächstes'; findGameSaid = 'Spiel gewählt: {0}'
+        findGameAsk = '{0}{1}{2}'; findGameSlow = 'Die Suche hat nach {0} Sekunden aufgehört; was bis dahin gefunden war, wird gezeigt.'
         pickPictureFilter = 'Bilder (*.jpg;*.jpeg;*.png;*.bmp)|*.jpg;*.jpeg;*.png;*.bmp'; pickPicture = 'Ein eigenes Bild als Hintergrund (zum Beispiel ein eigener Screenshot)'
         winMin = 'Minimieren'; winClose = 'Schließen'
         verify = 'Spieldateien prüfen'; accept = 'Als neuen Stand übernehmen'
@@ -1021,6 +1025,10 @@ $script:texts = @{
         stepNothing = 'There is nothing to do for this step here (no program, or no project that can be built).'
         stepClear = 'Clear the runtime''s driver cache'; stepShaders = 'Translate shaders'; stepWarm = 'Warm up pipelines'
         pickExeFilter = 'Programs (*.exe)|*.exe'; pickExe = 'The executable of your own copy'
+        findGameTip = 'Look for the game on every drive: folders with a MicrosoftGame.config whose executable lies beside it (up to three folder levels deep).'
+        findGameNone = 'No game found (no MicrosoftGame.config with its executable, up to three folder levels deep). Please choose it yourself with "…".'
+        findGameTitle = 'Found ({0} of {1})'; findGameYes = 'Take it'; findGameNext = 'Next'; findGameSaid = 'Game chosen: {0}'
+        findGameAsk = '{0}{1}{2}'; findGameSlow = 'The search stopped after {0} seconds; what was found until then is shown.'
         pickPictureFilter = 'Pictures (*.jpg;*.jpeg;*.png;*.bmp)|*.jpg;*.jpeg;*.png;*.bmp'; pickPicture = 'A picture of your own as the background (a screenshot of yours, for instance)'
         winMin = 'Minimize'; winClose = 'Close'
         verify = 'Verify game files'; accept = 'Accept as the new state'
@@ -1675,13 +1683,14 @@ try {
 [xml]$xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="VIctory" SizeToContent="WidthAndHeight" ResizeMode="CanMinimize" WindowStartupLocation="Manual"
-        WindowStyle="None" AllowsTransparency="True" Background="Transparent" FontFamily="Segoe UI" Foreground="#f2eaff" UseLayoutRounding="True">
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="#f5eef7" UseLayoutRounding="True">
   <Window.Resources>
     <LinearGradientBrush x:Key="Glow" StartPoint="0,0" EndPoint="1,0">
-      <GradientStop Color="#ff3d9a" Offset="0"/><GradientStop Color="#ff8a3d" Offset="1"/>
+      <GradientStop Color="#fd8ab4" Offset="0"/><GradientStop Color="#ffb38a" Offset="1"/>
     </LinearGradientBrush>
+    <SolidColorBrush x:Key="Sel" Color="#613d68"/>
     <Style x:Key="BarThumb" TargetType="Thumb">
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border CornerRadius="4" Background="#6a4aa6" Margin="2"/></ControlTemplate></Setter.Value></Setter>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb"><Border CornerRadius="4" Background="#6e4c78" Margin="2"/></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="BarPage" TargetType="RepeatButton">
       <Setter Property="Focusable" Value="False"/>
@@ -1710,134 +1719,146 @@ try {
       </Style.Triggers>
     </Style>
     <Style x:Key="Card" TargetType="Border">
-      <Setter Property="CornerRadius" Value="14"/><Setter Property="Background" Value="#e6120a26"/>
-      <Setter Property="BorderBrush" Value="#44c9a6ff"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="18,14,18,12"/>
+      <Setter Property="CornerRadius" Value="16"/><Setter Property="Background" Value="#f01e1428"/>
+      <Setter Property="BorderBrush" Value="#1affffff"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="18,14,18,12"/>
     </Style>
     <Style x:Key="Head" TargetType="TextBlock">
-      <Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Foreground" Value="#ff8ac0"/><Setter Property="Margin" Value="0,0,0,6"/>
+      <Setter Property="FontFamily" Value="Bahnschrift"/><Setter Property="FontStretch" Value="SemiCondensed"/>
+      <Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#fd8ab4"/><Setter Property="Margin" Value="0,0,0,6"/>
     </Style>
     <Style x:Key="Pill" TargetType="RadioButton">
-      <Setter Property="Foreground" Value="#cdbdf0"/><Setter Property="Margin" Value="0,0,8,8"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#cbbcd0"/><Setter Property="Margin" Value="0,0,8,8"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-        <Border x:Name="b" CornerRadius="10" Background="#1e1338" BorderBrush="#4a2f7a" BorderThickness="1" Padding="13,8">
+        <Border x:Name="b" CornerRadius="10" Background="#281a35" BorderBrush="#3d2c48" BorderThickness="1" Padding="13,8">
           <StackPanel><TextBlock x:Name="t" Text="{TemplateBinding Content}" FontWeight="SemiBold" FontSize="13.5"/>
             <TextBlock Text="{TemplateBinding Tag}" FontSize="11" Opacity="0.75" Margin="0,2,0,0"/></StackPanel>
         </Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#ff5ea8"/></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Glow}"/>
-            <Setter TargetName="b" Property="BorderBrush" Value="#ffb27a"/><Setter Property="Foreground" Value="#ffffff"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#fd8ab4"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Sel}"/>
+            <Setter TargetName="b" Property="BorderBrush" Value="#fd8ab4"/><Setter Property="Foreground" Value="#ffffff"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Chip" TargetType="RadioButton">
-      <Setter Property="Foreground" Value="#d8caf5"/><Setter Property="Margin" Value="0,0,6,6"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="#dacfdf"/><Setter Property="Margin" Value="0,0,6,6"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-        <Border x:Name="b" CornerRadius="8" Background="#241643" BorderBrush="#4a2f7a" BorderThickness="1" Padding="8,4,8,5">
+        <Border x:Name="b" CornerRadius="8" Background="#281a35" BorderBrush="#3d2c48" BorderThickness="1" Padding="8,4,8,5">
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#ff5ea8"/></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Glow}"/>
-            <Setter TargetName="b" Property="BorderBrush" Value="#ffb27a"/><Setter Property="Foreground" Value="#ffffff"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#fd8ab4"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Sel}"/>
+            <Setter TargetName="b" Property="BorderBrush" Value="#fd8ab4"/><Setter Property="Foreground" Value="#ffffff"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Switch" TargetType="CheckBox">
-      <Setter Property="Foreground" Value="#f2eaff"/><Setter Property="Margin" Value="0,0,0,10"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#f5eef7"/><Setter Property="Margin" Value="0,0,0,10"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <Border x:Name="track" Width="42" Height="22" CornerRadius="11" Background="#2a1b4d" BorderBrush="#4a2f7a" BorderThickness="1" VerticalAlignment="Top" Margin="0,2,12,0">
-            <Ellipse x:Name="thumb" Width="14" Height="14" Fill="#9d8ac7" HorizontalAlignment="Left" Margin="3,0,3,0"/></Border>
+          <Border x:Name="track" Width="42" Height="22" CornerRadius="11" Background="#2e2038" BorderBrush="#3d2c48" BorderThickness="1" VerticalAlignment="Top" Margin="0,2,12,0">
+            <Ellipse x:Name="thumb" Width="14" Height="14" Fill="#9a8aa2" HorizontalAlignment="Left" Margin="3,0,3,0"/></Border>
           <StackPanel Grid.Column="1"><TextBlock Text="{TemplateBinding Content}" FontSize="13.5" FontWeight="SemiBold"/>
             <TextBlock Text="{TemplateBinding Tag}" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel></Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="track" Property="Background" Value="{StaticResource Glow}"/>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="track" Property="Background" Value="#fd8ab4"/>
             <Setter TargetName="thumb" Property="HorizontalAlignment" Value="Right"/><Setter TargetName="thumb" Property="Fill" Value="#ffffff"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Tab" TargetType="RadioButton">
-      <Setter Property="Foreground" Value="#e6dcff"/><Setter Property="Margin" Value="0,0,8,0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="13"/><Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Foreground" Value="#b9aabf"/><Setter Property="Margin" Value="0,0,0,4"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FontFamily" Value="Bahnschrift"/><Setter Property="FontStretch" Value="SemiCondensed"/><Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-        <Border x:Name="b" CornerRadius="10" Background="#c00c0719" BorderBrush="#55ffffff" BorderThickness="1" Padding="20,8">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+        <Grid>
+          <Border x:Name="b" CornerRadius="10" Background="Transparent" Padding="14,0" Height="44">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Path x:Name="i" Width="19" Height="19" Stretch="Uniform" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Stroke="#8f7f96" StrokeThickness="1.7"
+                    StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,14,0" VerticalAlignment="Center"/>
+              <ContentPresenter VerticalAlignment="Center"/>
+            </StackPanel>
+          </Border>
+          <Rectangle x:Name="tick" Width="3" Height="20" RadiusX="1.5" RadiusY="1.5" HorizontalAlignment="Left" Fill="#fd8ab4" Visibility="Hidden"/>
+        </Grid>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#ff8ac0"/></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Glow}"/>
-            <Setter TargetName="b" Property="BorderBrush" Value="#ffb27a"/><Setter Property="Foreground" Value="#ffffff"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="#12ffffff"/><Setter Property="Foreground" Value="#f5eef7"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="#a6613d68"/><Setter Property="Foreground" Value="#ffffff"/>
+            <Setter TargetName="tick" Property="Visibility" Value="Visible"/><Setter TargetName="i" Property="Stroke" Value="#fd8ab4"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Quiet" TargetType="Button">
-      <Setter Property="Foreground" Value="#f2eaff"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,6,6"/><Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="#f5eef7"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,6,6"/><Setter Property="FontSize" Value="12"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="b" CornerRadius="9" Background="#1e1338" BorderBrush="#4a2f7a" BorderThickness="1" Padding="11,7">
+        <Border x:Name="b" CornerRadius="9" Background="#281a35" BorderBrush="#3d2c48" BorderThickness="1" Padding="11,7">
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#ff5ea8"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#fd8ab4"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Ghost" TargetType="Button">
-      <Setter Property="Foreground" Value="#f6e9ff"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="6,0,0,0"/><Setter Property="FontSize" Value="11.5"/>
+      <Setter Property="Foreground" Value="#f6eef8"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="6,0,0,0"/><Setter Property="FontSize" Value="11.5"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="b" CornerRadius="8" Background="#990c0719" BorderBrush="#55ffffff" BorderThickness="1" Padding="10,5">
+        <Border x:Name="b" CornerRadius="8" Background="#99150d1c" BorderBrush="#55ffffff" BorderThickness="1" Padding="10,5">
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#ff8ac0"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#fd8ab4"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Go" TargetType="Button">
-      <Setter Property="Foreground" Value="#ffffff"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="17"/><Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="Foreground" Value="#ffffff"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="19"/><Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="FontFamily" Value="Bahnschrift"/><Setter Property="FontStretch" Value="SemiCondensed"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="b" CornerRadius="12" Background="{StaticResource Glow}" Padding="34,13">
+        <Border x:Name="b" CornerRadius="28" Background="{StaticResource Glow}" Padding="42,14">
+          <Border.Effect><DropShadowEffect Color="#fd8ab4" BlurRadius="24" ShadowDepth="0" Opacity="0.45"/></Border.Effect>
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.88"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.9"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <!-- The parts of the first tab, picked as the tabs are, a size smaller (Set-PlayTab). -->
     <Style x:Key="SubTab" TargetType="RadioButton">
-      <Setter Property="Foreground" Value="#d8caf5"/><Setter Property="Margin" Value="0,0,6,0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="#dacfdf"/><Setter Property="Margin" Value="0,0,6,0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FontSize" Value="12.5"/><Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
-        <Border x:Name="b" CornerRadius="9" Background="#cc0c0719" BorderBrush="#4a2f7a" BorderThickness="1" Padding="15,6,15,7">
+        <Border x:Name="b" CornerRadius="9" Background="#1e1428" BorderBrush="#3d2c48" BorderThickness="1" Padding="15,6,15,7">
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#ff5ea8"/></Trigger>
-          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="#4a2470"/>
-            <Setter TargetName="b" Property="BorderBrush" Value="#ffb27a"/><Setter Property="Foreground" Value="#ffffff"/></Trigger>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#fd8ab4"/></Trigger>
+          <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="#613d68"/>
+            <Setter TargetName="b" Property="BorderBrush" Value="#fd8ab4"/><Setter Property="Foreground" Value="#ffffff"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <!-- A list to choose from, in the window's own colours (a choice with more values than a row of chips holds). -->
     <Style x:Key="DropItem" TargetType="ComboBoxItem">
-      <Setter Property="Foreground" Value="#d8caf5"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Foreground" Value="#dacfdf"/><Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
         <Border x:Name="b" CornerRadius="6" Background="Transparent" Padding="10,5,10,6" Margin="0,1">
           <ContentPresenter/></Border>
         <ControlTemplate.Triggers>
-          <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="#3a2566"/></Trigger>
-          <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Glow}"/><Setter Property="Foreground" Value="#ffffff"/></Trigger>
+          <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="#3a2844"/></Trigger>
+          <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Sel}"/><Setter Property="Foreground" Value="#ffffff"/></Trigger>
           <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style x:Key="Drop" TargetType="ComboBox">
-      <Setter Property="Foreground" Value="#f2eaff"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,0,8"/>
+      <Setter Property="Foreground" Value="#f5eef7"/><Setter Property="FontSize" Value="12.5"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,0,0,8"/>
       <Setter Property="MaxDropDownHeight" Value="340"/><Setter Property="ItemContainerStyle" Value="{StaticResource DropItem}"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
         <Grid>
           <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
             <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
-              <Border x:Name="b" CornerRadius="8" Background="#241643" BorderBrush="#4a2f7a" BorderThickness="1">
-                <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Data="M0,0 L4.5,4.5 L9,0" Stroke="#cdbdf0" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Border>
+              <Border x:Name="b" CornerRadius="8" Background="#281a35" BorderBrush="#3d2c48" BorderThickness="1">
+                <Path HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Data="M0,0 L4.5,4.5 L9,0" Stroke="#cbbcd0" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Border>
               <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#ff5ea8"/></Trigger>
-                <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#ffb27a"/></Trigger>
+                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#fd8ab4"/></Trigger>
+                <Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="BorderBrush" Value="#fd8ab4"/></Trigger>
               </ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
           </ToggleButton>
           <ContentPresenter IsHitTestVisible="False" Margin="11,6,34,7" VerticalAlignment="Center" HorizontalAlignment="Left"
                             Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
           <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True" Focusable="False" PopupAnimation="Fade"
                  IsOpen="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
-            <Border CornerRadius="8" Background="#fa140b2a" BorderBrush="#7a55b8" BorderThickness="1" Padding="3" Margin="0,3,0,0"
+            <Border CornerRadius="8" Background="#fa1b1224" BorderBrush="#7a5a84" BorderThickness="1" Padding="3" Margin="0,3,0,0"
                     MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer>
             </Border>
@@ -1856,62 +1877,86 @@ try {
       <Setter Property="Width" Value="38"/><Setter Property="Height" Value="28"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Focusable" Value="False"/>
       <Setter Property="Tag" Value="#33ffffff"/>
       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="b" CornerRadius="8" Background="#660c0719">
+        <Border x:Name="b" CornerRadius="8" Background="#66150d1c">
           <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
         <ControlTemplate.Triggers>
           <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"/></Trigger>
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
   </Window.Resources>
-  <Grid x:Name="Root" Width="1440" Height="960" Background="#0c0719" ClipToBounds="True">
+  <Grid x:Name="Root" Width="1440" Height="960" Background="#150d1c" ClipToBounds="True">
     <Grid.RowDefinitions><RowDefinition Height="222"/><RowDefinition Height="*"/><RowDefinition Height="96"/></Grid.RowDefinitions>
-    <!-- The backdrop: the drawn one (filled in below), or a picture of the owner's own. -->
-    <Viewbox x:Name="SceneBox" Grid.RowSpan="3" Stretch="UniformToFill" VerticalAlignment="Top">
-      <Canvas x:Name="Scene" Width="1440" Height="920" ClipToBounds="True"/>
-    </Viewbox>
-    <Image x:Name="Photo" Grid.RowSpan="3" Stretch="UniformToFill" Visibility="Collapsed"/>
-    <Rectangle x:Name="PhotoShade" Visibility="Collapsed">
-      <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-        <GradientStop Color="#b00b0726" Offset="0"/><GradientStop Color="#500b0726" Offset="0.3"/><GradientStop Color="#000b0726" Offset="0.55"/>
-      </LinearGradientBrush></Rectangle.Fill>
+    <!-- The ground: plum, with a faint light from the top right. -->
+    <Rectangle Grid.RowSpan="3" IsHitTestVisible="False">
+      <Rectangle.Fill><RadialGradientBrush Center="0.9,0.05" GradientOrigin="0.9,0.05" RadiusX="0.85" RadiusY="0.95">
+        <GradientStop Color="#33613d68" Offset="0"/><GradientStop Color="#00150d1c" Offset="1"/></RadialGradientBrush></Rectangle.Fill>
     </Rectangle>
-    <!-- What is under the controls is dimmed, so that they read. -->
-    <Rectangle x:Name="Dim" Grid.Row="1" Grid.RowSpan="2">
-      <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#000c0719" Offset="0"/><GradientStop Color="#990c0719" Offset="0.1"/><GradientStop Color="#d00c0719" Offset="0.5"/><GradientStop Color="#f00c0719" Offset="1"/>
-      </LinearGradientBrush></Rectangle.Fill>
-    </Rectangle>
-    <Grid>
-      <TextBlock x:Name="Brand" Margin="40,34,0,0" Text="VIctory" FontSize="58" FontWeight="Black" Foreground="#ffffff" HorizontalAlignment="Left" VerticalAlignment="Top">
-        <TextBlock.Effect><DropShadowEffect Color="#ff3d9a" BlurRadius="26" ShadowDepth="0" Opacity="0.9"/></TextBlock.Effect></TextBlock>
-      <TextBlock x:Name="Sub" Margin="44,110,0,0" FontSize="14" Foreground="#f6d7ff" HorizontalAlignment="Left" VerticalAlignment="Top">
-        <TextBlock.Effect><DropShadowEffect Color="#0b0726" BlurRadius="6" ShadowDepth="0" Opacity="0.9"/></TextBlock.Effect></TextBlock>
-      <!-- The two tabs: the title's settings and start, and the forks side by side. -->
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="42,0,0,12">
-        <RadioButton x:Name="TabGuidePick" GroupName="tab" Style="{StaticResource Tab}"/>
-        <RadioButton x:Name="TabPlayPick" GroupName="tab" Style="{StaticResource Tab}" IsChecked="True"/>
-        <RadioButton x:Name="TabForksPick" GroupName="tab" Style="{StaticResource Tab}"/>
-        <RadioButton x:Name="TabSavesPick" GroupName="tab" Style="{StaticResource Tab}"/>
-        <RadioButton x:Name="TabModsPick" GroupName="tab" Style="{StaticResource Tab}"/>
-        <RadioButton x:Name="TabPcPick" GroupName="tab" Style="{StaticResource Tab}"/>
-        <RadioButton x:Name="TabHistoryPick" GroupName="tab" Style="{StaticResource Tab}"/>
-      </StackPanel>
-      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,14,0">
-        <Button x:Name="SelfUpdate" Style="{StaticResource Ghost}" Visibility="Collapsed" Foreground="#ffd166" FontWeight="Bold" Margin="0,0,14,0"/>
-        <Button x:Name="LangDe" Style="{StaticResource Ghost}" Content="Deutsch"/>
-        <Button x:Name="LangEn" Style="{StaticResource Ghost}" Content="English" Margin="6,0,14,0"/>
-        <Button x:Name="BgPick" Style="{StaticResource Ghost}"/>
-        <Button x:Name="BgReset" Style="{StaticResource Ghost}"/>
-        <Button x:Name="WinMin" Style="{StaticResource Frame}" Margin="18,0,0,0">
-          <Path Data="M0,0 H12" Stroke="#f6e9ff" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,8,0,0"/></Button>
-        <Button x:Name="WinClose" Style="{StaticResource Frame}" Tag="#f0ff3d6a" Margin="4,0,0,0">
-          <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="#f6e9ff" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Button>
+    <!-- (Under the controls once; kept for whoever looks for it.) -->
+    <Rectangle x:Name="Dim" Visibility="Collapsed"/>
+    <!-- The sidebar's ground. -->
+    <Border Grid.RowSpan="3" Width="232" HorizontalAlignment="Left" Background="#100a16" BorderBrush="#14ffffff" BorderThickness="0,0,1,0"/>
+    <!-- The hero card: the backdrop (the drawn one, or a picture of the owner's own) with the tab's name over it. -->
+    <Grid x:Name="Hero" Margin="256,18,24,10">
+      <Viewbox x:Name="SceneBox" Stretch="UniformToFill" VerticalAlignment="Top">
+        <Canvas x:Name="Scene" Width="1440" Height="920" ClipToBounds="True"/>
+      </Viewbox>
+      <Image x:Name="Photo" Stretch="UniformToFill" Visibility="Collapsed"/>
+      <Rectangle x:Name="PhotoShade" Visibility="Collapsed">
+        <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+          <GradientStop Color="#b0120a16" Offset="0"/><GradientStop Color="#50120a16" Offset="0.3"/><GradientStop Color="#00120a16" Offset="0.55"/>
+        </LinearGradientBrush></Rectangle.Fill>
+      </Rectangle>
+      <Rectangle IsHitTestVisible="False">
+        <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+          <GradientStop Color="#e0120a16" Offset="0"/><GradientStop Color="#80120a16" Offset="0.38"/><GradientStop Color="#00120a16" Offset="0.62"/>
+        </LinearGradientBrush></Rectangle.Fill>
+      </Rectangle>
+      <Border CornerRadius="16" BorderBrush="#1fffffff" BorderThickness="1" IsHitTestVisible="False"/>
+      <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Left" Margin="30,0,0,22" IsHitTestVisible="False">
+        <TextBlock x:Name="HeroTitle" FontFamily="Bahnschrift" FontStretch="Condensed" FontWeight="Bold" FontSize="48" Foreground="#ffffff">
+          <TextBlock.Effect><DropShadowEffect Color="#120a16" BlurRadius="14" ShadowDepth="0" Opacity="0.8"/></TextBlock.Effect></TextBlock>
+        <TextBlock x:Name="Sub" FontSize="14" Foreground="#f3dff0" Margin="2,0,0,0">
+          <TextBlock.Effect><DropShadowEffect Color="#120a16" BlurRadius="6" ShadowDepth="0" Opacity="0.9"/></TextBlock.Effect></TextBlock>
       </StackPanel>
     </Grid>
+    <!-- The sidebar: the name, the tabs, and at its foot the language and the backdrop. -->
+    <DockPanel Grid.RowSpan="3" Width="232" HorizontalAlignment="Left">
+      <StackPanel DockPanel.Dock="Top" Margin="26,30,16,0">
+        <TextBlock x:Name="Brand" Text="VIctory" FontFamily="Bahnschrift" FontStretch="Condensed" FontWeight="Bold" FontSize="40" Foreground="#ffffff" TextWrapping="Wrap" Width="190" HorizontalAlignment="Left" LineStackingStrategy="BlockLineHeight" LineHeight="40">
+          <TextBlock.Effect><DropShadowEffect Color="#fd8ab4" BlurRadius="18" ShadowDepth="0" Opacity="0.55"/></TextBlock.Effect></TextBlock>
+        <Rectangle Height="3" Width="38" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource Glow}" HorizontalAlignment="Left" Margin="2,6,0,0"/>
+      </StackPanel>
+      <StackPanel DockPanel.Dock="Bottom" Margin="16,0,16,20">
+        <Button x:Name="SelfUpdate" Style="{StaticResource Ghost}" Visibility="Collapsed" Foreground="#ffd166" FontWeight="Bold" Margin="0,0,0,10"/>
+        <Button x:Name="FindOpen" Style="{StaticResource Ghost}" Visibility="Collapsed" Margin="0,0,0,10"/>
+        <UniformGrid Columns="2" Margin="0,0,0,6">
+          <Button x:Name="LangDe" Style="{StaticResource Ghost}" Content="Deutsch" Margin="0,0,3,0"/>
+          <Button x:Name="LangEn" Style="{StaticResource Ghost}" Content="English" Margin="3,0,0,0"/>
+        </UniformGrid>
+        <Button x:Name="BgPick" Style="{StaticResource Ghost}" Margin="0,0,0,6"/>
+        <Button x:Name="BgReset" Style="{StaticResource Ghost}" Margin="0"/>
+      </StackPanel>
+      <StackPanel Margin="12,40,12,0">
+        <RadioButton x:Name="TabGuidePick" GroupName="tab" Style="{StaticResource Tab}" Tag="M5,21 V4 M5,4.5 H17 L14.5,8.5 L17,12.5 H5"/>
+        <RadioButton x:Name="TabPlayPick" GroupName="tab" Style="{StaticResource Tab}" Tag="M8,5 L19,12 L8,19 Z" IsChecked="True"/>
+        <RadioButton x:Name="TabForksPick" GroupName="tab" Style="{StaticResource Tab}" Tag="M7,3 V21 M7,15 C7,10 17,12.5 17,7 M17,3 V7"/>
+        <RadioButton x:Name="TabSavesPick" GroupName="tab" Style="{StaticResource Tab}" Tag="M4,6 H10 L12,8 H20 V19 H4 Z"/>
+        <RadioButton x:Name="TabModsPick" GroupName="tab" Style="{StaticResource Tab}" Tag="M12,3 L20,7.5 V16.5 L12,21 L4,16.5 V7.5 Z M4,7.5 L12,12 L20,7.5 M12,12 V21"/>
+        <RadioButton x:Name="TabPcPick" GroupName="tab" Style="{StaticResource Tab}" Tag="M3,5 H21 V16 H3 Z M9,20 H15 M12,16 V20"/>
+        <RadioButton x:Name="TabHistoryPick" GroupName="tab" Style="{StaticResource Tab}" Tag="M12,3 A9,9 0 1 1 3,12 M3,12 A9,9 0 0 1 12,3 M12,7.5 V12 L15.5,14"/>
+      </StackPanel>
+    </DockPanel>
+    <!-- The window's own two buttons (it has no frame of Windows'), on the hero card. -->
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,30,38,0">
+        <Button x:Name="WinMin" Style="{StaticResource Frame}">
+          <Path Data="M0,0 H12" Stroke="#f6eef8" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,8,0,0"/></Button>
+        <Button x:Name="WinClose" Style="{StaticResource Frame}" Tag="#f0ff3d6a" Margin="4,0,0,0">
+          <Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="#f6eef8" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/></Button>
+    </StackPanel>
     <!-- The first tab: its parts side by side as tabs of their own (Set-PlayTab), the first about
          playing and each other one a group of settings. (No bar of its own: each part is as high
          as the room it has, and the boxes of lines take what the rest leaves.) -->
-    <Grid x:Name="TabPlay" Grid.Row="1" Margin="24,0,24,4">
+    <Grid x:Name="TabPlay" Grid.Row="1" Margin="256,0,24,4">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <StackPanel Orientation="Horizontal" Margin="4,0,0,8">
         <RadioButton x:Name="PlayMainPick" GroupName="playTab" Style="{StaticResource SubTab}" Tag="main" IsChecked="True"/>
@@ -1936,19 +1981,19 @@ try {
             <WrapPanel x:Name="Saves" Visibility="Collapsed"/>
             <TextBlock x:Name="HProgress" Style="{StaticResource Head}" Margin="0,24,0,8"/>
             <TextBlock x:Name="PlayProgSay" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,0,0,8"/>
-            <Border Height="18" CornerRadius="9" Background="#1a1030" BorderBrush="#4a2f7a" BorderThickness="1" ClipToBounds="True">
+            <Border Height="18" CornerRadius="9" Background="#1a1121" BorderBrush="#3d2c48" BorderThickness="1" ClipToBounds="True">
               <Grid><Grid.ColumnDefinitions><ColumnDefinition x:Name="PlayProgDone" Width="0*"/><ColumnDefinition x:Name="PlayProgLeft" Width="100*"/></Grid.ColumnDefinitions>
                 <Border CornerRadius="8" Background="{StaticResource Glow}"/></Grid>
             </Border>
             <TextBlock x:Name="PlayProgNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="2,6,0,0"/>
             <Grid Margin="0,26,0,0">
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-              <Border CornerRadius="12" Background="#cc1e1338" BorderBrush="#4a2f7a" BorderThickness="1" Padding="18,12,18,14">
+              <Border CornerRadius="12" Background="#cc281a35" BorderBrush="#3d2c48" BorderThickness="1" Padding="18,12,18,14">
                 <StackPanel><TextBlock x:Name="HPlayTime" Style="{StaticResource Head}" Margin="0,0,0,2"/>
                   <TextBlock x:Name="PlayTime" FontSize="30" FontWeight="Bold" Foreground="#ffffff"/>
                   <TextBlock x:Name="PlayTimeNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
               </Border>
-              <Border Grid.Column="2" CornerRadius="12" Background="#cc1e1338" BorderBrush="#4a2f7a" BorderThickness="1" Padding="18,12,18,14">
+              <Border Grid.Column="2" CornerRadius="12" Background="#cc281a35" BorderBrush="#3d2c48" BorderThickness="1" Padding="18,12,18,14">
                 <StackPanel><TextBlock x:Name="HPlayFps" Style="{StaticResource Head}" Margin="0,0,0,2"/>
                   <TextBlock x:Name="PlayFps" FontSize="30" FontWeight="Bold" Foreground="#ffffff"/>
                   <TextBlock x:Name="PlayFpsNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap" Margin="0,2,0,0"/></StackPanel>
@@ -1960,14 +2005,14 @@ try {
           <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
             <TextBlock x:Name="HPlayReady" Style="{StaticResource Head}"/>
-            <TextBlock x:Name="PlayPrepOpen" HorizontalAlignment="Right" VerticalAlignment="Top" FontSize="11" Foreground="#c9a6ff" Cursor="Hand"/>
+            <TextBlock x:Name="PlayPrepOpen" HorizontalAlignment="Right" VerticalAlignment="Top" FontSize="11" Foreground="#e2cce8" Cursor="Hand"/>
             <TextBlock x:Name="PlayReady" Grid.Row="1" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Opacity="0.92"/>
             <StackPanel x:Name="Prog3" Grid.Row="2" Margin="0,0,0,8" Visibility="Collapsed">
               <DockPanel Margin="0,0,0,5">
                 <TextBlock x:Name="ProgNote3" DockPanel.Dock="Right" FontSize="11.5" Foreground="#ffb27a" Margin="10,0,0,0"/>
                 <TextBlock x:Name="ProgText3" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
               </DockPanel>
-              <Border Height="12" CornerRadius="6" Background="#1a1030" BorderBrush="#4a2f7a" BorderThickness="1" ClipToBounds="True">
+              <Border Height="12" CornerRadius="6" Background="#1a1121" BorderBrush="#3d2c48" BorderThickness="1" ClipToBounds="True">
                 <Grid x:Name="ProgTrack3" ClipToBounds="True">
                   <Border x:Name="ProgFill3" HorizontalAlignment="Left" Width="0" CornerRadius="5" Background="{StaticResource Glow}">
                     <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
@@ -1976,10 +2021,10 @@ try {
               </Border>
             </StackPanel>
             <TextBlock x:Name="HPlayLines" Grid.Row="3" Style="{StaticResource Head}" Margin="0,4,0,6"/>
-            <Border Grid.Row="4" CornerRadius="10" Background="#0c0719" BorderBrush="#2f1f52" BorderThickness="1">
+            <Border Grid.Row="4" CornerRadius="10" Background="#150d1c" BorderBrush="#2c2034" BorderThickness="1">
               <Canvas x:Name="OutRoom3" MinHeight="40" ClipToBounds="True">
                 <TextBox x:Name="Out3" Width="{Binding ActualWidth, ElementName=OutRoom3}" Height="{Binding ActualHeight, ElementName=OutRoom3}"
-                         Background="Transparent" Foreground="#bfb0e6" BorderThickness="0" FontFamily="Consolas" FontSize="11.5" IsReadOnly="True"
+                         Background="Transparent" Foreground="#bfb2c6" BorderThickness="0" FontFamily="Consolas" FontSize="11.5" IsReadOnly="True"
                          TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="10">
                   <TextBox.Resources><SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="Transparent"/></TextBox.Resources>
                 </TextBox></Canvas></Border>
@@ -2026,14 +2071,14 @@ try {
               <StackPanel x:Name="RowDlss"/>
               <StackPanel x:Name="RowFg"/>
               <TextBlock x:Name="NoDlss" FontSize="11" Opacity="0.6" TextWrapping="Wrap" Margin="0,2,0,0"/>
-              <Border Height="1" Background="#4a2f7a" Margin="0,16,0,16"/>
+              <Border Height="1" Background="#3d2c48" Margin="0,16,0,16"/>
               <TextBlock x:Name="HCard" Style="{StaticResource Head}"/>
               <TextBlock x:Name="PlayCardSay" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,6"/>
               <ComboBox x:Name="PlayCard" Style="{StaticResource Drop}"/>
               <TextBlock x:Name="PlayCardNote" FontSize="11" Opacity="0.7" TextWrapping="Wrap"/>
               <Button x:Name="PlayCardPc" Style="{StaticResource Quiet}" HorizontalAlignment="Left" FontSize="11.5" Margin="0,10,0,0"/>
               <StackPanel x:Name="RowPrio" Margin="0,14,0,0"/>
-              <Border Height="1" Background="#4a2f7a" Margin="0,16,0,16"/>
+              <Border Height="1" Background="#3d2c48" Margin="0,16,0,16"/>
               <!-- The game's start: the intro films, and the package's save after the prologue (Show-Startup). -->
               <TextBlock x:Name="HStartup" Style="{StaticResource Head}" Margin="0,0,0,8"/>
               <CheckBox x:Name="SkipIntro" Style="{StaticResource Switch}"/>
@@ -2048,7 +2093,7 @@ try {
               <CheckBox x:Name="Lit" Style="{StaticResource Switch}" IsEnabled="False" Cursor="Arrow"/>
               <StackPanel x:Name="RowAmbient"/>
               <StackPanel x:Name="RowAir"/>
-              <Border Height="1" Background="#4a2f7a" Margin="0,16,0,16"/>
+              <Border Height="1" Background="#3d2c48" Margin="0,16,0,16"/>
               <TextBlock x:Name="HSession" Style="{StaticResource Head}" Margin="0,0,0,8"/>
               <CheckBox x:Name="Panel" Style="{StaticResource Switch}"/>
               <CheckBox x:Name="Log" Style="{StaticResource Switch}"/>
@@ -2070,15 +2115,16 @@ try {
         <Border Style="{StaticResource Card}">
           <StackPanel>
             <TextBlock x:Name="HGame" Style="{StaticResource Head}"/>
-            <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBox x:Name="Exe" Background="#1a1030" Foreground="#f2eaff" BorderBrush="#4a2f7a" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
-              <Button x:Name="Browse" Grid.Column="1" Style="{StaticResource Quiet}" Content="…" Margin="8,0,0,0" Width="44"/></Grid>
+            <Grid Margin="0,0,0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="Exe" Background="#1a1121" Foreground="#f5eef7" BorderBrush="#3d2c48" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
+              <Button x:Name="FindGame" Grid.Column="1" Style="{StaticResource Quiet}" Margin="8,0,0,0" Width="44"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" FontSize="13"/></Button>
+              <Button x:Name="Browse" Grid.Column="2" Style="{StaticResource Quiet}" Content="…" Margin="6,0,0,0" Width="44"/></Grid>
             <!-- What MicrosoftGame.config beside the executable says of the title, and the time played of it (Show-Game). -->
             <TextBlock x:Name="GameSay" FontSize="11" Opacity="0.75" TextTrimming="CharacterEllipsis" Margin="0,-4,0,8" Visibility="Collapsed"/>
             <TextBlock x:Name="GameWarn" FontSize="11" Foreground="#ffd166" TextWrapping="Wrap" Margin="0,-4,0,8" Visibility="Collapsed"/>
             <TextBlock x:Name="HRuntime" Style="{StaticResource Head}"/>
             <Grid Margin="0,0,0,14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <TextBox x:Name="Runtime" Background="#1a1030" Foreground="#f2eaff" BorderBrush="#4a2f7a" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
+              <TextBox x:Name="Runtime" Background="#1a1121" Foreground="#f5eef7" BorderBrush="#3d2c48" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
               <Button x:Name="BrowseRuntime" Grid.Column="1" Style="{StaticResource Quiet}" Content="…" Margin="8,0,0,0" Width="44"/></Grid>
             <!-- The Palmline Launcher's package: its version, and its update when asked (launcher-edition.ps1). -->
             <StackPanel x:Name="PkgBox" Margin="0,-6,0,12" Visibility="Collapsed">
@@ -2092,7 +2138,7 @@ try {
             </StackPanel>
             <Grid>
               <TextBlock x:Name="HPrep" Style="{StaticResource Head}"/>
-              <TextBlock x:Name="ReadyMore" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="#c9a6ff" Cursor="Hand"/>
+              <TextBlock x:Name="ReadyMore" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="#e2cce8" Cursor="Hand"/>
             </Grid>
             <TextBlock x:Name="Ready" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" Opacity="0.92"/>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
@@ -2124,7 +2170,7 @@ try {
                 <TextBlock x:Name="ProgNote" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold" Foreground="#ffb27a" Margin="10,0,0,0" VerticalAlignment="Bottom"/>
                 <TextBlock x:Name="ProgText" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
               </DockPanel>
-              <Border Height="18" CornerRadius="9" Background="#1a1030" BorderBrush="#4a2f7a" BorderThickness="1" ClipToBounds="True">
+              <Border Height="18" CornerRadius="9" Background="#1a1121" BorderBrush="#3d2c48" BorderThickness="1" ClipToBounds="True">
                 <Grid x:Name="ProgTrack" ClipToBounds="True">
                   <Border x:Name="ProgFill" HorizontalAlignment="Left" Width="0" CornerRadius="8" Background="{StaticResource Glow}">
                     <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
@@ -2135,10 +2181,10 @@ try {
             <!-- The lines of the steps. They take the room that is left and never ask for more (a
                  canvas asks for none, the box is as large as the canvas): however many lines there
                  are, only the box scrolls, not the settings around it. -->
-            <Border Grid.Row="2" CornerRadius="10" Background="#0c0719" BorderBrush="#2f1f52" BorderThickness="1">
+            <Border Grid.Row="2" CornerRadius="10" Background="#150d1c" BorderBrush="#2c2034" BorderThickness="1">
               <Canvas x:Name="OutRoom" MinHeight="40" ClipToBounds="True">
                 <TextBox x:Name="Out" Width="{Binding ActualWidth, ElementName=OutRoom}" Height="{Binding ActualHeight, ElementName=OutRoom}"
-                         Background="Transparent" Foreground="#bfb0e6" BorderThickness="0" FontFamily="Consolas" FontSize="11.5" IsReadOnly="True"
+                         Background="Transparent" Foreground="#bfb2c6" BorderThickness="0" FontFamily="Consolas" FontSize="11.5" IsReadOnly="True"
                          TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="10">
                   <!-- (The corner between its two bars is not Windows' grey.) -->
                   <TextBox.Resources><SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="Transparent"/></TextBox.Resources>
@@ -2152,7 +2198,7 @@ try {
       </ScrollViewer>
     </Grid>
     <!-- The saves: the fork's own and those the launcher keeps (launcher-saves.ps1 fills it). -->
-    <Grid x:Name="TabSaves" Grid.Row="1" Margin="24,6,24,4" Visibility="Collapsed">
+    <Grid x:Name="TabSaves" Grid.Row="1" Margin="256,6,24,4" Visibility="Collapsed">
       <Grid.ColumnDefinitions><ColumnDefinition Width="740*" MinWidth="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="636*" MinWidth="340"/></Grid.ColumnDefinitions>
       <Border Style="{StaticResource Card}">
         <DockPanel>
@@ -2177,8 +2223,8 @@ try {
       </Border>
     </Grid>
     <!-- What was done, newest first (launcher-history.ps1 fills it). -->
-    <Grid x:Name="TabHistory" Grid.Row="1" Margin="24,6,24,4" Visibility="Collapsed">
-      <Border Style="{StaticResource Card}" MaxWidth="1120">
+    <Grid x:Name="TabHistory" Grid.Row="1" Margin="256,6,24,4" Visibility="Collapsed">
+      <Border Style="{StaticResource Card}">
         <DockPanel>
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
             <Button x:Name="HClear" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Margin="6,0,0,0"/>
@@ -2192,8 +2238,8 @@ try {
       </Border>
     </Grid>
     <!-- The mods of a Palmline package and the hotkey slots of its mod menu (launcher-mods.ps1 fills it). -->
-    <Grid x:Name="TabMods" Grid.Row="1" Margin="24,6,24,4" Visibility="Collapsed">
-      <Border Style="{StaticResource Card}" MaxWidth="1120">
+    <Grid x:Name="TabMods" Grid.Row="1" Margin="256,6,24,4" Visibility="Collapsed">
+      <Border Style="{StaticResource Card}">
         <DockPanel>
           <TextBlock x:Name="HMods" DockPanel.Dock="Top" Style="{StaticResource Head}"/>
           <TextBlock x:Name="ModsPkg" DockPanel.Dock="Top" FontSize="11.5" Opacity="0.65" TextWrapping="Wrap" Margin="0,0,0,8"/>
@@ -2210,6 +2256,7 @@ try {
               <RadioButton x:Name="ModsKeysPick" GroupName="modsTab" Style="{StaticResource SubTab}"/>
             </StackPanel>
           </DockPanel>
+          <CheckBox x:Name="ModsOnce" DockPanel.Dock="Top" Style="{StaticResource Switch}" Margin="0,0,0,8"/>
           <TextBlock x:Name="ModsSay" DockPanel.Dock="Bottom" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"/>
           <Grid>
             <ScrollViewer x:Name="ModsListHost" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
@@ -2223,8 +2270,8 @@ try {
       </Border>
     </Grid>
     <!-- For someone new: the steps to the running game, in order (launcher-guide.ps1 fills it). -->
-    <Grid x:Name="TabGuide" Grid.Row="1" Margin="24,6,24,4" Visibility="Collapsed">
-      <Border Style="{StaticResource Card}" MaxWidth="1000" Padding="28,20,28,18">
+    <Grid x:Name="TabGuide" Grid.Row="1" Margin="256,6,24,4" Visibility="Collapsed">
+      <Border Style="{StaticResource Card}" HorizontalAlignment="Left" MaxWidth="1000" Padding="28,20,28,18">
         <DockPanel>
           <TextBlock x:Name="HGuide" DockPanel.Dock="Top" Style="{StaticResource Head}"/>
           <TextBlock x:Name="GuideIntro" DockPanel.Dock="Top" FontSize="13" TextWrapping="Wrap" Opacity="0.9" Margin="0,0,0,16"/>
@@ -2234,7 +2281,7 @@ try {
       </Border>
     </Grid>
     <!-- The third tab: what this computer has and what it is likely to manage (launcher-pc.ps1 fills it). -->
-    <Grid x:Name="TabPc" Grid.Row="1" Margin="24,6,24,4" Visibility="Collapsed">
+    <Grid x:Name="TabPc" Grid.Row="1" Margin="256,6,24,4" Visibility="Collapsed">
       <Grid.ColumnDefinitions><ColumnDefinition Width="640*" MinWidth="360"/><ColumnDefinition Width="16"/><ColumnDefinition Width="736*" MinWidth="380"/></Grid.ColumnDefinitions>
       <Border Style="{StaticResource Card}">
         <DockPanel>
@@ -2258,7 +2305,7 @@ try {
       </Border>
     </Grid>
     <!-- The second tab: the forks (launcher-forks.ps1 fills it). -->
-    <Grid x:Name="TabForks" Grid.Row="1" Margin="24,6,24,4" Visibility="Collapsed">
+    <Grid x:Name="TabForks" Grid.Row="1" Margin="256,6,24,4" Visibility="Collapsed">
       <Grid.ColumnDefinitions><ColumnDefinition Width="800*" MinWidth="400"/><ColumnDefinition Width="16"/><ColumnDefinition Width="576*" MinWidth="320"/></Grid.ColumnDefinitions>
       <Border Style="{StaticResource Card}">
         <Grid>
@@ -2273,7 +2320,7 @@ try {
             <TextBlock x:Name="HForks" Style="{StaticResource Head}" VerticalAlignment="Center"/>
           </DockPanel>
           <Grid Grid.Row="1" Margin="0,0,0,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBox x:Name="FLink" Background="#1a1030" Foreground="#f2eaff" BorderBrush="#4a2f7a" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
+            <TextBox x:Name="FLink" Background="#1a1121" Foreground="#f5eef7" BorderBrush="#3d2c48" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
             <TextBlock x:Name="FLinkHint" IsHitTestVisible="False" Margin="11,0,0,0" VerticalAlignment="Center" FontSize="12" Opacity="0.45"/>
             <Button x:Name="FAdd" Grid.Column="1" Style="{StaticResource Quiet}" Margin="8,0,0,0"/>
             <Button x:Name="FAddFolder" Grid.Column="2" Style="{StaticResource Quiet}" Margin="6,0,0,0"/>
@@ -2291,7 +2338,7 @@ try {
           <DockPanel Grid.Row="6">
             <TextBlock x:Name="HInstall" Style="{StaticResource Head}" VerticalAlignment="Center" Margin="0,0,12,0" MinWidth="150"/>
             <Button x:Name="FDirPick" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Content="…" Margin="8,0,0,0" Width="44"/>
-            <TextBox x:Name="FDir" Background="#1a1030" Foreground="#f2eaff" BorderBrush="#4a2f7a" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
+            <TextBox x:Name="FDir" Background="#1a1121" Foreground="#f5eef7" BorderBrush="#3d2c48" Padding="8,6" FontSize="12" VerticalContentAlignment="Center"/>
           </DockPanel>
           <!-- Whether the launcher looks for its own update when the window opens (launcher-update.ps1). -->
           <DockPanel Grid.Row="7" Margin="0,10,0,0">
@@ -2322,7 +2369,7 @@ try {
                 <TextBlock x:Name="ProgNote2" DockPanel.Dock="Right" FontSize="11.5" Foreground="#ffb27a" Margin="10,0,0,0"/>
                 <TextBlock x:Name="ProgText2" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
               </DockPanel>
-              <Border Height="10" CornerRadius="5" Background="#1a1030" BorderBrush="#4a2f7a" BorderThickness="1" ClipToBounds="True">
+              <Border Height="10" CornerRadius="5" Background="#1a1121" BorderBrush="#3d2c48" BorderThickness="1" ClipToBounds="True">
                 <Grid x:Name="ProgTrack2" ClipToBounds="True">
                   <Border x:Name="ProgFill2" HorizontalAlignment="Left" Width="0" CornerRadius="4" Background="{StaticResource Glow}">
                     <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
@@ -2332,8 +2379,8 @@ try {
             </StackPanel>
             <DockPanel>
               <Button x:Name="Stop2" DockPanel.Dock="Right" Style="{StaticResource Quiet}" VerticalAlignment="Top" Margin="8,0,0,0" IsEnabled="False"/>
-              <Border CornerRadius="10" Background="#0c0719" BorderBrush="#2f1f52" BorderThickness="1" Height="112">
-                <TextBox x:Name="Out2" Background="Transparent" Foreground="#bfb0e6" BorderThickness="0" FontFamily="Consolas" FontSize="11.5" IsReadOnly="True"
+              <Border CornerRadius="10" Background="#150d1c" BorderBrush="#2c2034" BorderThickness="1" Height="112">
+                <TextBox x:Name="Out2" Background="Transparent" Foreground="#bfb2c6" BorderThickness="0" FontFamily="Consolas" FontSize="11.5" IsReadOnly="True"
                          TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="10">
                   <TextBox.Resources><SolidColorBrush x:Key="{x:Static SystemColors.ControlBrushKey}" Color="Transparent"/></TextBox.Resources>
                 </TextBox></Border>
@@ -2342,11 +2389,11 @@ try {
         </Border>
       </Grid>
     </Grid>
-    <Grid Grid.Row="2" Margin="28,6,28,14">
+    <Grid Grid.Row="2" Margin="256,6,28,14">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <StackPanel VerticalAlignment="Center" Margin="0,0,24,0">
         <TextBlock x:Name="Summary" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-        <TextBlock x:Name="Cmd" FontFamily="Consolas" FontSize="11" Foreground="#cdbdf0" TextWrapping="Wrap" MaxHeight="28" TextTrimming="CharacterEllipsis" Margin="0,3,0,3"/>
+        <TextBlock x:Name="Cmd" FontFamily="Consolas" FontSize="11" Foreground="#cbbcd0" TextWrapping="Wrap" MaxHeight="28" TextTrimming="CharacterEllipsis" Margin="0,3,0,3"/>
         <!-- (At its end, while a session runs: the two readings of the memory guard.) -->
         <DockPanel>
           <TextBlock x:Name="FootMemory" DockPanel.Dock="Right" FontSize="11" Opacity="0.75" Foreground="#ffb27a" Margin="16,0,0,0"/>
@@ -2357,23 +2404,23 @@ try {
         <Button x:Name="Start" Style="{StaticResource Go}"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
           <TextBlock x:Name="Running" FontSize="11" Opacity="0.75" VerticalAlignment="Center" Visibility="Collapsed"/>
-          <TextBlock x:Name="EndRuntime" FontSize="11" Foreground="#ff8ac0" Cursor="Hand" TextDecorations="Underline" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed"/>
+          <TextBlock x:Name="EndRuntime" FontSize="11" Foreground="#fd8ab4" Cursor="Hand" TextDecorations="Underline" VerticalAlignment="Center" Margin="8,0,0,0" Visibility="Collapsed"/>
         </StackPanel>
       </StackPanel>
     </Grid>
     <!-- Over everything while a question is asked (Show-Ask). -->
-    <Rectangle x:Name="Shade" Grid.RowSpan="3" Fill="#b8080412" Visibility="Collapsed"/>
+    <Rectangle x:Name="Shade" Grid.RowSpan="3" Fill="#b80c0710" Visibility="Collapsed"/>
     <!-- The window's edge. -->
-    <Border Grid.RowSpan="3" CornerRadius="16" BorderBrush="#66c9a6ff" BorderThickness="1" IsHitTestVisible="False"/>
+    <Border Grid.RowSpan="3" CornerRadius="16" BorderBrush="#2affffff" BorderThickness="1" IsHitTestVisible="False"/>
   </Grid>
 </Window>
 '@
 $window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
 $ui = @{}
-foreach ($n in 'TabModsPick', 'TabMods', 'HMods', 'ModsPkg', 'ModsListPick', 'ModsKeysPick', 'ModsInstallZip', 'ModsInstallDir', 'ModsRefresh', 'ModsOpen', 'ModsSdk', 'ModsSay', 'ModsListHost', 'ModsKeysHost', 'ModsList', 'ModsKeys') { $ui[$n] = $window.FindName($n) }
+foreach ($n in 'TabModsPick', 'TabMods', 'HMods', 'ModsPkg', 'ModsListPick', 'ModsKeysPick', 'ModsInstallZip', 'ModsInstallDir', 'ModsRefresh', 'ModsOpen', 'ModsSdk', 'ModsSay', 'ModsListHost', 'ModsKeysHost', 'ModsList', 'ModsKeys', 'ModsOnce') { $ui[$n] = $window.FindName($n) }
 foreach ($n in 'TabSavesPick', 'TabSaves', 'HSaves', 'SNew', 'SImport', 'SFolder','SavesSay', 'SList', 'SDetail', 'TabHistoryPick', 'TabHistory', 'HHistory', 'HClear', 'HPack', 'HList', 'Shade', 'GuardSay', 'GuardWarn', 'GuardAsk', 'GuardEnd', 'FootMemory', 'TabGuidePick', 'TabGuide', 'HGuide', 'GuideIntro', 'GuideNote', 'GuideSteps', 'TabPcPick', 'TabPc', 'HPc', 'PcAgain', 'PcFacts', 'HAdvice', 'PcBasis', 'PcApply', 'PcAdvice', 'RowDlss', 'RowFg', 'RowPrio','TabPlayPick', 'TabForksPick', 'TabPlay', 'TabForks', 'HSave', 'Saves', 'SaveNote', 'FLab', 'PLab', 'FReload', 'FCheck', 'HForks', 'FLink', 'FLinkHint', 'FAdd', 'FAddFolder', 'FHead', 'FScroll', 'FList', 'FSource',
     'HTools', 'FTools', 'FToolsText', 'HInstall', 'FDirPick', 'FDir', 'HUpdates', 'UpdateCheck', 'FDetail', 'Prog2', 'ProgNote2', 'ProgText2', 'ProgTrack2', 'ProgFill2', 'Stop2', 'Out2',
-    'HRuntime', 'Runtime', 'BrowseRuntime', 'Verify', 'Accept', 'WinMin', 'WinClose', 'Prog', 'ProgNote', 'ProgText', 'ProgTrack', 'ProgFill', 'LangDe', 'LangEn', 'HGame', 'HProfile', 'HPrep', 'HPicture', 'HLight', 'HSession', 'NoDlss', 'Root', 'SceneBox', 'Scene', 'Photo', 'PhotoShade', 'Sub', 'BgPick', 'BgReset', 'Exe', 'Browse', 'P4k', 'PSmall', 'PS', 'PCustom', 'Ready', 'All', 'Shaders', 'Warm', 'Clear', 'Stop', 'Out',
+    'HRuntime', 'Runtime', 'BrowseRuntime', 'Verify', 'Accept', 'WinMin', 'WinClose', 'Prog', 'ProgNote', 'ProgText', 'ProgTrack', 'ProgFill', 'LangDe', 'LangEn', 'HGame', 'HProfile', 'HPrep', 'HPicture', 'HLight', 'HSession', 'NoDlss', 'Root', 'SceneBox', 'Scene', 'Photo', 'PhotoShade', 'Sub', 'BgPick', 'BgReset', 'FindOpen', 'Exe', 'Browse', 'FindGame', 'P4k', 'PSmall', 'PS', 'PCustom', 'Ready', 'All', 'Shaders', 'Warm', 'Clear', 'Stop', 'Out',
     'RowOutput', 'RowScale', 'RowUpscaler', 'RowRate', 'RowWindow', 'Rt', 'Lit', 'RowAmbient', 'RowAir', 'Panel', 'Log', 'Safe', 'Summary', 'Cmd', 'Foot', 'Start', 'Running', 'GameSay', 'GameWarn') { $ui[$n] = $window.FindName($n) }
 # (The parts of the first tab, and what its part "Play" and the third box of lines have.)
 foreach ($n in 'PlayMainPick', 'PlayPicturePick', 'PlaySettingsPick', 'PlayPrepPick', 'PlayControlsPick', 'PlayMain', 'PlayPicture', 'PlaySettings', 'PlayPrep', 'PlayControls', 'ControlsHost',
@@ -2383,7 +2430,7 @@ foreach ($n in 'PlayMainPick', 'PlayPicturePick', 'PlaySettingsPick', 'PlayPrepP
 # (The Palmline Launcher: its own name, no Forks tab, and the runtime is the package's: shown, not chosen.)
 if ($script:edition) {
     $window.Title = $script:appName
-    $ui.Brand = $window.FindName('Brand'); $ui.Brand.Text = $script:appName; $ui.Brand.FontSize = 50
+    $ui.Brand = $window.FindName('Brand'); $ui.Brand.Text = $script:appName; $ui.Brand.FontSize = 40
     $ui.TabForksPick.Visibility = 'Collapsed'
     $ui.BrowseRuntime.Visibility = 'Collapsed'; $ui.Runtime.IsReadOnly = $true; $ui.Runtime.Opacity = 0.8
 }
@@ -2402,6 +2449,19 @@ $window.Top = $area.Top + [math]::Max(0, [math]::Floor(($area.Height - $ui.Root.
 # Its own frame: round corners, moved by the part above the cards, its two buttons; the symbol of
 # the program that runs it, if that was built (build.ps1).
 $ui.Root.Clip = New-Object Windows.Media.RectangleGeometry (New-Object Windows.Rect 0, 0, $ui.Root.Width, $ui.Root.Height), 16, 16
+# The hero card's round corners, and its title: the name of the tab shown.
+$ui.Hero = $window.FindName('Hero'); $ui.HeroTitle = $window.FindName('HeroTitle')
+$ui.Hero.Clip = New-Object Windows.Media.RectangleGeometry (New-Object Windows.Rect 0, 0, ($ui.Root.Width - 256 - 24), (222 - 18 - 10)), 16, 16
+function Update-HeroTitle {
+    foreach ($n in 'TabGuidePick', 'TabPlayPick', 'TabForksPick', 'TabSavesPick', 'TabModsPick', 'TabPcPick', 'TabHistoryPick') {
+        $b = $window.FindName($n)
+        if ($b -and $b.IsChecked -and $b.Visibility -eq 'Visible') { $ui.HeroTitle.Text = "$($b.Content)".ToUpper(); return }
+    }
+}
+foreach ($n in 'TabGuidePick', 'TabPlayPick', 'TabForksPick', 'TabSavesPick', 'TabModsPick', 'TabPcPick', 'TabHistoryPick') {
+    $b = $window.FindName($n); if ($b) { $b.Add_Checked({ Update-HeroTitle }) }
+}
+$window.Add_Loaded({ Update-HeroTitle })
 $ui.Root.Add_MouseLeftButtonDown({ param($from, $e) if ($e.GetPosition($ui.Root).Y -lt 222) { try { $window.DragMove() } catch { } } })
 # (An error in what the window calls, a click or the timer, is written to its lines: run by the
 # program and not by PowerShell's own window, it would end the program otherwise.)
@@ -2839,6 +2899,7 @@ function Show-Rows {
 function Set-Texts {
     $ui.Sub.Text = T 'sub' @($card)
     $ui.BgPick.Content = T 'bgPick'; $ui.BgPick.ToolTip = T 'bgPickTip'; $ui.BgReset.Content = T 'bgReset'; $ui.BgReset.ToolTip = T 'bgResetTip'
+    if ($ui.FindGame) { $ui.FindGame.ToolTip = T 'findGameTip' }
     foreach ($n in 'HGame', 'HRuntime', 'HProfile', 'HPrep', 'HPicture', 'HLight', 'HSession', 'HSave', 'NoDlss', 'Running') { $ui[$n].Text = T ($n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)) }
     # (The link "end it" beside the line that says a runtime runs: in the language chosen, too.)
     $end = $window.FindName('EndRuntime'); if ($end) { $end.Text = T 'endRuntime' }
@@ -2870,6 +2931,8 @@ function Set-Texts {
     Set-SaveTexts
     Set-HistoryTexts
     if (Get-Command Set-ModsTexts -ErrorAction SilentlyContinue) { Set-ModsTexts }
+    if (Get-Command Set-FindTexts -ErrorAction SilentlyContinue) { Set-FindTexts }
+    if (Get-Command Set-CleanTexts -ErrorAction SilentlyContinue) { Set-CleanTexts }
 }
 # The saves: the fork's own, and those the launcher keeps (folders under saves\, each what the
 # runtime is told to keep its data in).
@@ -3281,6 +3344,8 @@ function Get-StartCommand {
     # (And the file of the start settings shared with Palmline's in-game menu, as a folder is: by
     # its variable, whichever way the switches go. launcher-startfile.ps1.)
     if (Get-Command Get-StartFile -ErrorAction SilentlyContinue) { $shared = Get-StartFile; if ($shared) { $paths['PALMLINE_START_SETTINGS'] = $shared } }
+    # (One start without mods, where that switch on the Mods tab is on: launcher-mods.ps1, Set-ModsOnce.)
+    if ($script:modsOnce -and (Get-Command Get-ModsTarget -ErrorAction SilentlyContinue) -and (Get-ModsTarget)) { $paths['PALMLINE_NO_MODS'] = '1' }
     $a = (@($paths.Keys | ForEach-Object { "`$env:$_ = $(Get-Quoted $paths[$_])" }) -join '; ')
     if ($a) { $a += '; ' }
     $a += $sw.pre
@@ -3892,6 +3957,8 @@ function Show-Ready {
         if ($script:can.warm) { $lines += $(if ((Test-PipelineBook) -eq $false) { T 'warmNothing' } elseif ($fits -and "$($script:fork.warmed)" -eq $script:version) { T 'warmDone' } else { T 'warmOpen' }) }
         $files = Get-DriverFiles
         if ($files.Count) { $lines += T 'cacheSize' @(($files | Measure-Object Length -Sum).Sum / 1GB) }
+        # (A cache that is very full: said here too, launcher-caches.ps1.)
+        if (Get-Command Get-CacheWarnings -ErrorAction SilentlyContinue) { $lines += @(Get-CacheWarnings) }
         $what = "$($script:procName).exe $($script:verb)".Trim()
         if ($script:research) { }
         elseif ($script:starter -ne 'direct') { $lines += T 'startVia' @((Get-StarterName)) }
@@ -4596,6 +4663,7 @@ function Start-Title {
     # (Into its job at once, before it has started anything: what it starts is then in the job too.)
     $job = Join-Session $process
     $set = Get-RunSet
+    if ($script:modsOnce -and (Get-Command Set-ModsOnce -ErrorAction SilentlyContinue)) { Set-ModsOnce $false }
     $script:session = @{ process = $process; fork = $script:fork; name = $(if ($script:fork.name) { $script:fork.name } else { 'victory' }); set = $set; run = Get-RunKey $set
         # (Its own processes, for ending them and no others. And the title it plays, for the time played of it.)
         job = $job; stopping = $null; title = "$((Get-GameTitle).id)"
@@ -5070,14 +5138,14 @@ function Show-Ask($title, $text, $yes, $no, $shot = '', $other = '') {
     [xml]$form = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="VIctory" SizeToContent="WidthAndHeight" ResizeMode="NoResize" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        WindowStyle="None" AllowsTransparency="True" Background="Transparent" FontFamily="Segoe UI" Foreground="#f2eaff" UseLayoutRounding="True">
-  <Border x:Name="Card" Margin="30" CornerRadius="16" Background="#fb140b2a" BorderBrush="#99c9a6ff" BorderThickness="1" Padding="26,22,26,20" Width="560">
-    <Border.Effect><DropShadowEffect Color="#ff3d9a" BlurRadius="36" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="#f5eef7" UseLayoutRounding="True">
+  <Border x:Name="Card" Margin="30" CornerRadius="16" Background="#fb1b1224" BorderBrush="#99e2cce8" BorderThickness="1" Padding="26,22,26,20" Width="560">
+    <Border.Effect><DropShadowEffect Color="#fd8ab4" BlurRadius="36" ShadowDepth="0" Opacity="0.4"/></Border.Effect>
     <StackPanel>
       <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <Border Width="38" Height="38" CornerRadius="19" VerticalAlignment="Top" Margin="0,2,16,0">
-          <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#ff3d9a" Offset="0"/><GradientStop Color="#ff8a3d" Offset="1"/></LinearGradientBrush></Border.Background>
+          <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#fd8ab4" Offset="0"/><GradientStop Color="#ffb38a" Offset="1"/></LinearGradientBrush></Border.Background>
           <TextBlock Text="!" FontSize="22" FontWeight="Black" Foreground="#ffffff" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>
         <StackPanel Grid.Column="1">
@@ -5506,6 +5574,51 @@ $ui.Browse.Add_Click({
     $d.Filter = T 'pickExeFilter'; $d.Title = T 'pickExe'
     if ($d.ShowDialog() -eq 'OK') { $ui.Exe.Text = $d.FileName; Update-Form; Save-Config }
 })
+# The game looked for on every fixed drive: folders up to three levels below a drive's root with a
+# MicrosoftGame.config whose executable (Read-GameConfig) lies beside it (an Xbox app's Content folder
+# is the third). Folders of Windows and of
+# programs are passed over; the search stops after 40 seconds and offers what it found by then.
+function Find-GameCopies {
+    $skip = '^(windows|program files.*|programdata|\$recycle\.bin|system volume information|recovery|appdata|node_modules|\.git|target|\$windows\..*|msocache|perflogs)$'
+    $found = New-Object Collections.Generic.List[string]
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $script:findSlow = $false
+    foreach ($drive in @([IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady })) {
+        $level = @($drive.RootDirectory.FullName)
+        for ($depth = 0; $depth -le 3 -and $level.Count; $depth++) {
+            $next = New-Object Collections.Generic.List[string]
+            foreach ($dir in $level) {
+                if ($watch.Elapsed.TotalSeconds -gt 40) { $script:findSlow = $true; return @($found) }
+                if ([IO.File]::Exists((Join-Path $dir 'MicrosoftGame.config'))) {
+                    $read = Read-GameConfig $dir
+                    foreach ($name in @($read.executables)) {
+                        $exe = Join-Path $dir $name
+                        if ([IO.File]::Exists($exe) -and -not $found.Contains($exe)) { $found.Add($exe) }
+                    }
+                }
+                if ($depth -lt 3) {
+                    try { foreach ($sub in [IO.Directory]::EnumerateDirectories($dir)) { if ((Split-Path -Leaf $sub) -notmatch $skip) { $next.Add($sub) } } } catch { }
+                }
+            }
+            $level = @($next)
+        }
+    }
+    @($found)
+}
+$ui.FindGame.Add_Click({
+    $window.Cursor = [Windows.Input.Cursors]::Wait
+    try { $all = @(Find-GameCopies) } finally { $window.Cursor = $null }
+    if ($script:findSlow) { Say (T 'findGameSlow' @(40)) }
+    if (-not $all.Count) { Say (T 'findGameNone'); return }
+    for ($i = 0; $i -lt $all.Count; $i++) {
+        $read = Read-GameConfig (Split-Path -LiteralPath $all[$i])
+        $said = (@("$($read.name)", "$($read.version)") | Where-Object { $_ }) -join '  ·  '
+        $answer = Show-Ask (T 'findGameTitle' @(($i + 1), $all.Count)) (T 'findGameAsk' @($said, "`n`n", $all[$i])) (T 'findGameYes') (T 'askNo') '' $(if ($i + 1 -lt $all.Count) { T 'findGameNext' } else { '' })
+        if ("$answer" -eq 'other') { continue }
+        if ($answer -eq $true) { $ui.Exe.Text = $all[$i]; Update-Form; Save-Config; Say (T 'findGameSaid' @($all[$i])) }
+        return
+    }
+})
 # Another fork: what it has is looked up anew.
 function Use-Runtime {
     # (The Palmline Launcher takes no other folder: its package's palmline.exe is looked for anew.)
@@ -5643,6 +5756,12 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-dlss.ps1')) { . (J
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-lab.ps1')) { . (Join-Path $PSScriptRoot 'launcher-lab.ps1') }
 # The mods of a Palmline package, when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-mods.ps1')) { . (Join-Path $PSScriptRoot 'launcher-mods.ps1') }
+# The runtimes' own caches: their sizes in the PC check, and clearing them, when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-caches.ps1')) { . (Join-Path $PSScriptRoot 'launcher-caches.ps1') }
+# Cleaning up the game's folder, when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-cleanup.ps1')) { . (Join-Path $PSScriptRoot 'launcher-cleanup.ps1') }
+# The window's search (Ctrl+K), when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-find.ps1')) { . (Join-Path $PSScriptRoot 'launcher-find.ps1') }
 # (In the Palmline Launcher every text is said in its words: once all the tables are read.)
 if ($script:edition) { Use-EditionTexts }
 
@@ -5716,6 +5835,12 @@ if ($Poke) {
             exit 0
         }
         if ($key -eq 'pick') { Select-Fork $value; continue }
+        # (rtcache=look: the runtimes' caches measured and said in the lines, launcher-caches.ps1.)
+        if ($key -eq 'rtcache' -and (Get-Command Invoke-RuntimeCachePoke -ErrorAction SilentlyContinue)) { Invoke-RuntimeCachePoke $value; continue }
+        # (clean=look, ask, move:<folder>, delete: the game folder's clean-up, launcher-cleanup.ps1, Invoke-CleanPoke.)
+        if ($key -eq 'clean' -and (Get-Command Invoke-CleanPoke -ErrorAction SilentlyContinue)) { Invoke-CleanPoke $value; continue }
+        # (find=<words>, findbox=<words>: the window's search, launcher-find.ps1, Invoke-FindPoke.)
+        if (($key -eq 'find' -or $key -eq 'findbox') -and (Get-Command Invoke-FindPoke -ErrorAction SilentlyContinue)) { Invoke-FindPoke $key $value; continue }
         # (mods=disable:<id>, enable:, confirm:, release:, install:<path>, sub:keys, slot:<n>=<id:action>, key:<n>=<key>: launcher-mods.ps1, Invoke-ModsPoke.)
         if ($key -eq 'mods' -and (Get-Command Invoke-ModsPoke -ErrorAction SilentlyContinue)) { Invoke-ModsPoke $value; continue }
         # (lab=view, lab=files:<folder>, lab=search:<words>, lab=preset: launcher-lab.ps1, Invoke-LabPoke.)
@@ -5835,6 +5960,7 @@ if ($PrintBuild) {
 }
 if ($Shot) {
     # A picture of the window for whoever changes its look: laid out and rendered, never shown.
+    Update-HeroTitle
     $size = New-Object Windows.Size $ui.Root.Width, $ui.Root.Height
     $ui.Root.Measure($size); $ui.Root.Arrange((New-Object Windows.Rect $size)); $ui.Root.UpdateLayout()
     # (What is bound to a size that the layout made is set only now: once more.)

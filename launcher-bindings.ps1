@@ -724,7 +724,7 @@ function New-BindDrawing($w, $h, [object[]]$parts, $size) {
 }
 # A pad's button as its pad shows it (`$style`: 'ps' or 'xbox').
 function New-BindPadGlyph($id, $style, $size = 22) {
-    $ps = $style -eq 'ps'; $line = '#cdbdf0'; $body = '#241643'
+    $ps = $style -eq 'ps'; $line = '#cbbcd0'; $body = '#281a35'
     if ($id -in 'a', 'b', 'x', 'y') {
         $colour = if ($ps) { @{ a = '#86a9ff'; b = '#ff6f7d'; x = '#ef8fd0'; y = '#41d6a5' }[$id] } else { @{ a = '#6cc04a'; b = '#ea4a50'; x = '#4a90e8'; y = '#f2c230' }[$id] }
         $parts = @(New-BindRing 22 $colour $body 1.4)
@@ -739,16 +739,16 @@ function New-BindPadGlyph($id, $style, $size = 22) {
         }
         return New-BindDrawing 24 24 $parts $size
     }
-    if ($id -in 'lb', 'rb') { return New-BindDrawing 34 22 @((New-BindPath 'M3,20 V9 Q3,3 11,3 H23 Q31,3 31,9 V20 Z' $line $body 1.3), (New-BindLetter $(if ($ps) { @{ lb = 'L1'; rb = 'R1' }[$id] } else { $id.ToUpperInvariant() }) 9.5 '#f2eaff' 2)) $size }
-    if ($id -in 'lt', 'rt') { return New-BindDrawing 28 26 @((New-BindPath 'M4,25 V11 Q4,2 14,2 Q24,2 24,11 V25 Z' $line $body 1.3), (New-BindLetter $(if ($ps) { @{ lt = 'L2'; rt = 'R2' }[$id] } else { $id.ToUpperInvariant() }) 9.5 '#f2eaff' 5)) $size }
-    if ($id -in 'ls', 'rs') { return New-BindDrawing 24 24 @((New-BindRing 22 $line $body 1.3), (New-BindRing 15 '#6a4aa6' '' 1), (New-BindLetter $(if ($ps) { @{ ls = 'L3'; rs = 'R3' }[$id] } else { $id.ToUpperInvariant() }) 8 '#f2eaff')) $size }
+    if ($id -in 'lb', 'rb') { return New-BindDrawing 34 22 @((New-BindPath 'M3,20 V9 Q3,3 11,3 H23 Q31,3 31,9 V20 Z' $line $body 1.3), (New-BindLetter $(if ($ps) { @{ lb = 'L1'; rb = 'R1' }[$id] } else { $id.ToUpperInvariant() }) 9.5 '#f5eef7' 2)) $size }
+    if ($id -in 'lt', 'rt') { return New-BindDrawing 28 26 @((New-BindPath 'M4,25 V11 Q4,2 14,2 Q24,2 24,11 V25 Z' $line $body 1.3), (New-BindLetter $(if ($ps) { @{ lt = 'L2'; rt = 'R2' }[$id] } else { $id.ToUpperInvariant() }) 9.5 '#f5eef7' 5)) $size }
+    if ($id -in 'ls', 'rs') { return New-BindDrawing 24 24 @((New-BindRing 22 $line $body 1.3), (New-BindRing 15 '#6e4c78' '' 1), (New-BindLetter $(if ($ps) { @{ ls = 'L3'; rs = 'R3' }[$id] } else { $id.ToUpperInvariant() }) 8 '#f5eef7')) $size }
     if ($id -eq 'view') {
-        if ($ps) { return New-BindDrawing 30 20 @((New-BindPath 'M9,3 H21 A7,7 0 0 1 21,17 H9 A7,7 0 0 1 9,3 Z' $line $body 1.3), (New-BindPath 'M15,13.5 V6.5 M12,9 L15,6 L18,9' '#f2eaff' '' 1.4)) $size }
-        return New-BindDrawing 24 24 @((New-BindRing 22 $line $body 1.3), (New-BindPath 'M7,10 H13 V16 H7 Z M10,10 V8 H16 V14 H13' '#f2eaff' '' 1.3)) $size
+        if ($ps) { return New-BindDrawing 30 20 @((New-BindPath 'M9,3 H21 A7,7 0 0 1 21,17 H9 A7,7 0 0 1 9,3 Z' $line $body 1.3), (New-BindPath 'M15,13.5 V6.5 M12,9 L15,6 L18,9' '#f5eef7' '' 1.4)) $size }
+        return New-BindDrawing 24 24 @((New-BindRing 22 $line $body 1.3), (New-BindPath 'M7,10 H13 V16 H7 Z M10,10 V8 H16 V14 H13' '#f5eef7' '' 1.3)) $size
     }
     if ($id -eq 'menu') {
-        if ($ps) { return New-BindDrawing 30 20 @((New-BindPath 'M9,3 H21 A7,7 0 0 1 21,17 H9 A7,7 0 0 1 9,3 Z' $line $body 1.3), (New-BindPath 'M11,7 H19 M11,10 H19 M11,13 H19' '#f2eaff' '' 1.4)) $size }
-        return New-BindDrawing 24 24 @((New-BindRing 22 $line $body 1.3), (New-BindPath 'M7.5,8.5 H16.5 M7.5,12 H16.5 M7.5,15.5 H16.5' '#f2eaff' '' 1.4)) $size
+        if ($ps) { return New-BindDrawing 30 20 @((New-BindPath 'M9,3 H21 A7,7 0 0 1 21,17 H9 A7,7 0 0 1 9,3 Z' $line $body 1.3), (New-BindPath 'M11,7 H19 M11,10 H19 M11,13 H19' '#f5eef7' '' 1.4)) $size }
+        return New-BindDrawing 24 24 @((New-BindRing 22 $line $body 1.3), (New-BindPath 'M7.5,8.5 H16.5 M7.5,12 H16.5 M7.5,15.5 H16.5' '#f5eef7' '' 1.4)) $size
     }
     if ("$id" -like 'dpad_*') {
         $arm = @{ dpad_up = 'M9,2 H15 V9 H9 Z'; dpad_down = 'M9,15 H15 V22 H9 Z'; dpad_left = 'M2,9 H9 V15 H2 Z'; dpad_right = 'M15,9 H22 V15 H15 Z' }["$id"]
@@ -756,12 +756,12 @@ function New-BindPadGlyph($id, $style, $size = 22) {
         if ($arm) { $parts += New-BindPath $arm '' '#ffb27a' }
         return New-BindDrawing 24 24 $parts $size
     }
-    New-BindDrawing 24 24 @((New-BindRing 22 $line $body 1.3), (New-BindLetter "$id" 8 '#f2eaff')) $size
+    New-BindDrawing 24 24 @((New-BindRing 22 $line $body 1.3), (New-BindLetter "$id" 8 '#f5eef7')) $size
 }
 # The mouse, with the button `$name` (Mouse1 ... Mouse5) lit.
 function New-BindMouseGlyph($name, $size = 16) {
     $lit = '#ffb27a'
-    $parts = @((New-BindPath 'M8,1 C12.5,1 15,4 15,8.5 V14 C15,18.5 12.5,21 8,21 C3.5,21 1,18.5 1,14 V8.5 C1,4 3.5,1 8,1 Z' '#cdbdf0' '#241643' 1.3))
+    $parts = @((New-BindPath 'M8,1 C12.5,1 15,4 15,8.5 V14 C15,18.5 12.5,21 8,21 C3.5,21 1,18.5 1,14 V8.5 C1,4 3.5,1 8,1 Z' '#cbbcd0' '#281a35' 1.3))
     switch ("$name") {
         'Mouse1' { $parts += New-BindPath 'M8,1 C3.5,1 1,4 1,8.5 V9 H8 Z' '' $lit }
         'Mouse2' { $parts += New-BindPath 'M8,1 C12.5,1 15,4 15,8.5 V9 H8 Z' '' $lit }
@@ -769,14 +769,14 @@ function New-BindMouseGlyph($name, $size = 16) {
         'Mouse4' { $parts += New-BindPath 'M1,11 H4.5 V13.6 H1 Z' '' $lit }
         'Mouse5' { $parts += New-BindPath 'M1,14.6 H4.5 V17.2 H1 Z' '' $lit }
     }
-    $parts += New-BindPath 'M1,9 H15 M8,1 V9' '#cdbdf0' '' 1.1
+    $parts += New-BindPath 'M1,9 H15 M8,1 V9' '#cbbcd0' '' 1.1
     New-BindDrawing 16 22 $parts $size
 }
 # A cap at the right of a row: a key's name, or what is put in (a drawing).
 function New-BindCap($content, [bool]$changed, [bool]$dim = $false) {
     $b = New-Object Windows.Controls.Border
     $b.CornerRadius = New-Object Windows.CornerRadius 5; $b.BorderThickness = New-Object Windows.Thickness 1, 1, 1, 2.5
-    $b.Background = Get-Brush '#241643'; $b.BorderBrush = Get-Brush $(if ($changed) { '#ffb27a' } else { '#6a4aa6' })
+    $b.Background = Get-Brush '#281a35'; $b.BorderBrush = Get-Brush $(if ($changed) { '#ffb27a' } else { '#6e4c78' })
     $b.Padding = New-Edge 8 1 8 1; $b.MinWidth = 30; $b.Height = 25; $b.Margin = New-Edge 5 0 0 0; $b.VerticalAlignment = 'Center'
     if ($content -is [string]) { $t = New-Text $content 12 $(if ($dim) { 0.55 } else { 1 }) $null -Bold; $t.HorizontalAlignment = 'Center'; $b.Child = $t } else { $b.Child = $content }
     $b
@@ -819,13 +819,13 @@ function New-BindRow($tag, [bool]$changed, $left, $caps, $tip) {
     Add-Cell $g 0 $mark
     $left.Margin = New-Edge 9 0 8 0; $left.VerticalAlignment = 'Center'; Add-Cell $g 1 $left
     if ($changed) {
-        $r = New-Text (T 'bindReset') 11 0.9 '#c9a6ff'; $r.Cursor = 'Hand'; $r.Margin = New-Edge 0 0 10 0; $r.Tag = $tag; $r.TextDecorations = [Windows.TextDecorations]::Underline
+        $r = New-Text (T 'bindReset') 11 0.9 '#e2cce8'; $r.Cursor = 'Hand'; $r.Margin = New-Edge 0 0 10 0; $r.Tag = $tag; $r.TextDecorations = [Windows.TextDecorations]::Underline
         $r.Add_MouseLeftButtonUp({ param($from, $x) $x.Handled = $true; Invoke-BindReset "$($from.Tag)" })
         Add-Cell $g 2 $r
     }
     $caps.HorizontalAlignment = 'Right'; $caps.VerticalAlignment = 'Center'; Add-Cell $g 3 $caps
     $row.Child = $g
-    $row.Add_MouseEnter({ param($from, $x) $from.Background = Get-Brush '#22c9a6ff' })
+    $row.Add_MouseEnter({ param($from, $x) $from.Background = Get-Brush '#22e2cce8' })
     $row.Add_MouseLeave({ param($from, $x) $from.Background = Get-Brush '#00000000' })
     $row.Add_MouseLeftButtonUp({ param($from, $x) Open-BindCatch "$($from.Tag)" })
     $row
@@ -987,13 +987,13 @@ function Invoke-BindReset($id) {
 # The card over the window, made once; filled for the row that waits (Show-BindCatch).
 function New-BindOverlay {
     $layer = New-Object Windows.Controls.Grid
-    $layer.Background = Get-Brush '#c8080412'; $layer.Visibility = 'Collapsed'
+    $layer.Background = Get-Brush '#c80c0710'; $layer.Visibility = 'Collapsed'
     [Windows.Controls.Grid]::SetRowSpan($layer, 3); [Windows.Controls.Panel]::SetZIndex($layer, 40)
     $card = New-Object Windows.Controls.Border
     $card.Width = 600; $card.HorizontalAlignment = 'Center'; $card.VerticalAlignment = 'Center'
-    $card.CornerRadius = New-Object Windows.CornerRadius 16; $card.Background = Get-Brush '#fb140b2a'; $card.BorderBrush = Get-Brush '#99c9a6ff'; $card.BorderThickness = New-Object Windows.Thickness 1
+    $card.CornerRadius = New-Object Windows.CornerRadius 16; $card.Background = Get-Brush '#fb1b1224'; $card.BorderBrush = Get-Brush '#99e2cce8'; $card.BorderThickness = New-Object Windows.Thickness 1
     $card.Padding = New-Edge 26 22 26 20
-    $glow = New-Object Windows.Media.Effects.DropShadowEffect; $glow.Color = [Windows.Media.ColorConverter]::ConvertFromString('#ff3d9a'); $glow.BlurRadius = 36; $glow.ShadowDepth = 0; $glow.Opacity = 0.4
+    $glow = New-Object Windows.Media.Effects.DropShadowEffect; $glow.Color = [Windows.Media.ColorConverter]::ConvertFromString('#fd8ab4'); $glow.BlurRadius = 36; $glow.ShadowDepth = 0; $glow.Opacity = 0.4
     $card.Effect = $glow
     [void]$layer.Children.Add($card)
     $layer.Add_PreviewMouseDown({ param($from, $x) Receive-BindMouse $x })

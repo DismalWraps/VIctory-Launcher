@@ -803,7 +803,7 @@ function New-Field($label, $value, $name) {
     [void]$p.Children.Add((New-Text $label 11 0.7))
     $box = New-Object Windows.Controls.TextBox
     $box.Text = "$value"; $box.Tag = $name; $box.FontSize = 12; $box.Padding = New-Edge 8 5 8 5; $box.Margin = New-Edge 0 3 0 0
-    $box.Background = Get-Brush '#1a1030'; $box.Foreground = Get-Brush '#f2eaff'; $box.BorderBrush = Get-Brush '#4a2f7a'
+    $box.Background = Get-Brush '#1a1121'; $box.Foreground = Get-Brush '#f5eef7'; $box.BorderBrush = Get-Brush '#3d2c48'
     $box.Add_LostFocus({ param($from, $e) Set-ForkField ([string]$from.Tag) $from.Text })
     [void]$p.Children.Add($box)
     $script:forkParts[$name] = $box
@@ -919,7 +919,7 @@ function Get-State($e) {
     if ($r.newer) { return 'Update' }
     if ($r.local) { 'Local' } else { 'Installed' }
 }
-$stateColour = @{ Available = '#9d8ac7'; Used = '#ff8ac0'; NotBuilt = '#ffb27a'; Prep = '#ffd166'; Update = '#ffd166'; Local = '#7ef0b0'; Installed = '#7ef0b0' }
+$stateColour = @{ Available = '#9a8aa2'; Used = '#fd8ab4'; NotBuilt = '#ffb27a'; Prep = '#ffd166'; Update = '#ffd166'; Local = '#7ef0b0'; Installed = '#7ef0b0' }
 
 function Show-Forks {
     if ($script:tab -ne 'forks') { return }
@@ -958,7 +958,7 @@ function Show-Forks {
 function Show-Picked {
     foreach ($row in $ui.FList.Children) {
         $on = [string]$row.Tag -eq $script:pick
-        $row.Background = Get-Brush $(if ($on) { '#3a2466' } else { '#1e1338' }); $row.BorderBrush = Get-Brush $(if ($on) { '#ff5ea8' } else { '#352256' })
+        $row.Background = Get-Brush $(if ($on) { '#4a3054' } else { '#281a35' }); $row.BorderBrush = Get-Brush $(if ($on) { '#fd8ab4' } else { '#3a2a44' })
     }
 }
 function Select-Fork($key) { $script:pick = $key; $script:labView = $false; Show-Picked; Show-Fork }
@@ -1023,7 +1023,7 @@ function Show-Fork {
         # How far PortWatch says it is.
         if ($e.own -or -not $e.scores) { & $add (New-Text (T $(if ($e.knownOnly) { 'ovKnown' } else { 'ovNone' })) 12 0.7 $null -Wrap) 8; & $sayMarks; return }
         $badges = @($(if ($e.verified) { T 'dVerified' } else { T 'dSelf' })) + @($(if ($e.gpu.Count) { T 'dGpu' @($e.gpu -join ', ') })) + @($e.approach) | Where-Object { $_ }
-        & $add (New-Text ($badges -join '  ·  ') 11.5 1 '#ff8ac0' -Wrap)
+        & $add (New-Text ($badges -join '  ·  ') 11.5 1 '#fd8ab4' -Wrap)
         if ($e.summary) { & $add (New-Text $e.summary 12.5 0.95 $null -Wrap) 6 }
         & $head 'ovHow'
         $number = { param($v) if ($v -is [ValueType] -and $v -isnot [bool]) { [double]$v } else { $null } }
@@ -1035,8 +1035,8 @@ function Show-Fork {
             $box = New-Object Windows.Controls.Border
             $box.CornerRadius = New-Object Windows.CornerRadius 9; $box.Padding = New-Edge 10 4 10 5; $box.Margin = New-Edge 0 0 6 6; $box.BorderThickness = New-Object Windows.Thickness 1
             $done = $null -ne $v -and $v -ge 1; $part = $null -ne $v -and $v -gt 0 -and $v -lt 1
-            $box.Background = Get-Brush $(if ($done) { '#173d2c' } elseif ($part) { '#3d3317' } else { '#1e1338' })
-            $box.BorderBrush = Get-Brush $(if ($done) { '#3f9f74' } elseif ($part) { '#a8893a' } else { '#352256' })
+            $box.Background = Get-Brush $(if ($done) { '#173d2c' } elseif ($part) { '#3d3317' } else { '#281a35' })
+            $box.BorderBrush = Get-Brush $(if ($done) { '#3f9f74' } elseif ($part) { '#a8893a' } else { '#3a2a44' })
             $box.Child = New-Text "$(if ($done) { '✓' } elseif ($part) { '◐' } else { '○' })  $($names[$i])" 11.5 $(if ($done -or $part) { 1 } else { 0.6 }) $(if ($done) { '#9df0c0' } elseif ($part) { '#ffd166' } else { $null })
             [void]$steps.Children.Add($box); $i++
         }
@@ -1050,7 +1050,7 @@ function Show-Fork {
             foreach ($w in 128, 0, 86) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = if ($w) { New-Object Windows.GridLength $w } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $g.ColumnDefinitions.Add($c) }
             $name = New-Text $label 11.5 0.8; $name.VerticalAlignment = 'Center'
             $track = New-Object Windows.Controls.Grid; $track.Height = 8; $track.VerticalAlignment = 'Center'
-            $back = New-Object Windows.Controls.Border; $back.CornerRadius = New-Object Windows.CornerRadius 4; $back.Background = Get-Brush '#2a1b4a'
+            $back = New-Object Windows.Controls.Border; $back.CornerRadius = New-Object Windows.CornerRadius 4; $back.Background = Get-Brush '#2e2038'
             [void]$track.Children.Add($back)
             $inner = New-Object Windows.Controls.Grid
             foreach ($w in $part, (1.0 - $part)) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = New-Object Windows.GridLength ([math]::Max(0.0001, $w)), ([Windows.GridUnitType]::Star); $inner.ColumnDefinitions.Add($c) }
@@ -3043,7 +3043,7 @@ function Show-Controls($panel, $r) {
         [void]$p.Children.Add((New-Text (T $pair[1]) 11 0.7))
         $box = New-Object Windows.Controls.TextBox
         $box.Text = Format-ControlNumber $pair[2]; $box.Tag = $pair[0]; $box.FontSize = 12; $box.Padding = New-Edge 8 5 8 5; $box.Margin = New-Edge 0 3 0 0
-        $box.Background = Get-Brush '#1a1030'; $box.Foreground = Get-Brush '#f2eaff'; $box.BorderBrush = Get-Brush '#4a2f7a'; $box.ToolTip = New-Tip (T "$($pair[1])Tip")
+        $box.Background = Get-Brush '#1a1121'; $box.Foreground = Get-Brush '#f5eef7'; $box.BorderBrush = Get-Brush '#3d2c48'; $box.ToolTip = New-Tip (T "$($pair[1])Tip")
         $box.Resources['file'] = $file
         $box.Add_LostFocus({ param($from, $x) $from.Text = Set-ControlValue ([string]$from.Tag) $from.Text "$($from.Resources['file'])" })
         $box.Add_KeyDown({ param($from, $x) if ($x.Key -eq 'Return') { $from.Text = Set-ControlValue ([string]$from.Tag) $from.Text "$($from.Resources['file'])" } })
@@ -3103,8 +3103,8 @@ function New-KeyCap($fn, $slot, [int]$vk, $others) {
     $on = $script:keyCatch -and $script:keyCatch.fn -eq $fn -and $script:keyCatch.slot -eq $slot
     $b = New-Object Windows.Controls.Border
     $b.CornerRadius = New-Object Windows.CornerRadius 7; $b.Padding = New-Edge 8 4 8 5; $b.BorderThickness = New-Object Windows.Thickness 1; $b.Cursor = 'Hand'; $b.Tag = "$fn|$slot"
-    $b.Background = if ($on) { $window.FindResource('Glow') } else { Get-Brush '#1e1338' }
-    $b.BorderBrush = Get-Brush $(if ($on) { '#ffb27a' } elseif ($others) { '#ffd166' } else { '#4a2f7a' })
+    $b.Background = if ($on) { $window.FindResource('Glow') } else { Get-Brush '#281a35' }
+    $b.BorderBrush = Get-Brush $(if ($on) { '#ffb27a' } elseif ($others) { '#ffd166' } else { '#3d2c48' })
     $t = New-Text $(if ($on) { T 'keysWaiting' } else { Get-KeyName $vk }) 12 $(if ($vk -or $on) { 1 } else { 0.5 }) $(if ($others -and -not $on) { '#ffd166' }); $t.HorizontalAlignment = 'Center'
     $b.Child = $t
     $b.ToolTip = New-Tip ((T 'keysCapTip' @('{0:X2}' -f $vk)) + $(if ($others) { ' ' + (T 'keysTwice' @($others)) } else { '' }))

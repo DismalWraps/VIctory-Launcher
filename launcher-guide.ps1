@@ -82,8 +82,8 @@ function Show-Guide {
         $here = $s.key -eq $next
         $mark = New-Object Windows.Controls.Border
         $mark.Width = 30; $mark.Height = 30; $mark.CornerRadius = 15; $mark.VerticalAlignment = 'Top'; $mark.HorizontalAlignment = 'Left'; $mark.BorderThickness = 1
-        $mark.Background = Get-Brush $(if ($s.done -and $s.key -ne 'Start') { '#1f6b47' } elseif ($here) { '#ff3d9a' } else { '#1e1338' })
-        $mark.BorderBrush = Get-Brush $(if ($s.done -and $s.key -ne 'Start') { '#7ef0b0' } elseif ($here) { '#ffb27a' } else { '#4a2f7a' })
+        $mark.Background = Get-Brush $(if ($s.done -and $s.key -ne 'Start') { '#1f6b47' } elseif ($here) { '#fd8ab4' } else { '#281a35' })
+        $mark.BorderBrush = Get-Brush $(if ($s.done -and $s.key -ne 'Start') { '#7ef0b0' } elseif ($here) { '#ffb27a' } else { '#3d2c48' })
         $sign = New-Text $(if ($s.done -and $s.key -ne 'Start') { '✓' } else { "$number" }) 13.5 1 '#ffffff' -Bold; $sign.HorizontalAlignment = 'Center'
         $mark.Child = $sign
         $text = New-Object Windows.Controls.StackPanel; $text.Margin = New-Edge 0 0 16 0; $text.VerticalAlignment = 'Center'

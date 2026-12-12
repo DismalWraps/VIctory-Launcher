@@ -69,7 +69,7 @@ foreach ($language in 'de', 'en') {
             causeAgility = 'Wahrscheinlich fehlt das neuere Direct3D 12 von Microsoft (Agility SDK: D3D12Core.dll in einem Ordner neben dem Programm der Laufzeit), oder es passt nicht zu ihr; die Laufzeit braucht Shader Model 6.6, das Windows 10 nicht mitbringt. Beim Fork im Tab FORKS steht, ob die Datei da ist; ist sie da, den Grafiktreiber aktualisieren.'
             causeCommit = 'Windows konnte der Laufzeit keinen Speicher mehr zusagen: Arbeitsspeicher und Auslagerungsdatei zusammen (Commit) waren aufgebraucht. Andere Programme schließen und Windows die Größe der Auslagerungsdatei verwalten lassen; das Profil „Series S“ braucht weniger Speicher.'
             causeMemory = 'Wahrscheinlich ist der Laufzeit der Speicher ausgegangen: der Grafikspeicher der Karte oder der Arbeitsspeicher. Andere Programme schließen, ein kleineres Profil wählen („Series S“ braucht am wenigsten) und „Raytracing“ ausschalten.'
-            causeDevice = 'Wahrscheinlich hat der Grafiktreiber die Karte zurückgesetzt, oder sie hat nicht mehr geantwortet (device removed). Den Grafiktreiber aktualisieren, eine Übertaktung zurücknehmen und es mit „Sicherer Modus“ oder ohne „Raytracing“ versuchen.'
+            causeDevice = 'Wahrscheinlich hat der Grafiktreiber die Karte zurückgesetzt, oder sie hat nicht mehr geantwortet (device removed). Den Grafiktreiber aktualisieren, eine Übertaktung zurücknehmen und es mit „Sicherer Modus“ oder ohne „Raytracing“ versuchen. Auf Karten von NVIDIA: im Tab PC-CHECK den Shader-Heap auf 2048 MiB setzen.'
             causeGameFile = 'Der Laufzeit fehlt eine Datei des Spiels, oder im gewählten Ordner liegt nicht das ganze Spiel. Im Tab SPIELEN nachsehen, ob oben die ausführbare Datei des eigenen Spiels gewählt ist; „Spieldateien prüfen“ zeigt, welche Dateien fehlen.'
             causeVersion = 'Die ausführbare Datei des Spiels ist nicht die, die diese Laufzeit erwartet: wahrscheinlich eine andere Version, nachträglich verändert (etwa durch einen FPS-Patch) oder beschädigt. „Spieldateien prüfen“ zeigt, ob sie verändert ist; dann die unveränderte Datei zurückkopieren.'
             causeAccess = 'Windows hat den Zugriff auf eine Datei oder einen Ordner verweigert, wahrscheinlich auf den Daten- oder Cache-Ordner der Laufzeit. Nachsehen, ob ein Schutzprogramm den Ordner sperrt (etwa der überwachte Ordnerzugriff von Windows) und ob der Ordner des Spielstands schreibgeschützt ist.'
@@ -110,7 +110,7 @@ foreach ($language in 'de', 'en') {
             causeAgility = 'Probably Microsoft''s newer Direct3D 12 is missing (Agility SDK: D3D12Core.dll in a folder beside the runtime''s program), or it does not fit the runtime, which needs shader model 6.6, and Windows 10 does not have that by itself. The fork on the FORKS tab says whether the file is there; if it is, update the graphics driver.'
             causeCommit = 'Windows could not promise the runtime any more memory: memory and page file together (commit) were used up. Close other programs and let Windows manage the size of the page file; the profile "Series S" needs less memory.'
             causeMemory = 'Probably the runtime ran out of memory: the graphics card''s or the computer''s. Close other programs, choose a smaller profile ("Series S" needs least) and turn off "Ray tracing".'
-            causeDevice = 'Probably the graphics driver reset the card, or the card stopped answering (device removed). Update the graphics driver, take back any overclocking and try "Safe mode" or no "Ray tracing".'
+            causeDevice = 'Probably the graphics driver reset the card, or the card stopped answering (device removed). Update the graphics driver, take back any overclocking and try "Safe mode" or no "Ray tracing". On cards of NVIDIA: set the shader heap to 2048 MiB on the PC CHECK tab.'
             causeGameFile = 'A file of the game is missing for the runtime, or the folder chosen does not hold the whole game. Look on the PLAY tab whether the executable of your own game is chosen at the top; "Verify game files" shows which files are missing.'
             causeVersion = 'The game''s executable is not the one this runtime expects: probably another version, changed afterwards (by an FPS patch, say) or damaged. "Verify game files" shows whether it is changed; then copy the unchanged file back.'
             causeAccess = 'Windows denied access to a file or a folder, probably the runtime''s data or cache folder. Look whether a virus scanner locks the folder (Windows'' controlled folder access, for one) and whether the save''s folder is read-only.'
@@ -121,7 +121,7 @@ foreach ($language in 'de', 'en') {
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
 }
-$historyColour = @{ session = '#ff8ac0'; step = '#ffb27a'; check = '#7ef0b0'; fork = '#8aecff'; save = '#c9a6ff'; pc = '#ffd166' }
+$historyColour = @{ session = '#fd8ab4'; step = '#ffb27a'; check = '#7ef0b0'; fork = '#8aecff'; save = '#e2cce8'; pc = '#ffd166' }
 
 # ---- What the first tab says of playing: the time and the frame rate in the save chosen ----
 # Of the sessions the history holds (each kept with its fork's name, the first value, and the
@@ -392,11 +392,11 @@ function Show-History {
         }
         $said = Get-HistoryText $h
         $row = New-Object Windows.Controls.Border
-        $row.CornerRadius = 8; $row.Padding = New-Edge 12 7 12 8; $row.Margin = New-Edge 0 0 0 4; $row.Background = Get-Brush '#1e1338'; $row.BorderBrush = Get-Brush '#352256'; $row.BorderThickness = 1
+        $row.CornerRadius = 8; $row.Padding = New-Edge 12 7 12 8; $row.Margin = New-Edge 0 0 0 4; $row.Background = Get-Brush '#281a35'; $row.BorderBrush = Get-Brush '#3a2a44'; $row.BorderThickness = 1
         $g = New-Object Windows.Controls.Grid
         foreach ($w in 56, 20, 0) { $c = New-Object Windows.Controls.ColumnDefinition; $c.Width = if ($w) { New-Object Windows.GridLength $w } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $g.ColumnDefinitions.Add($c) }
         $time = New-Text $(if ($when) { $when.ToString('HH:mm') } else { '' }) 12 0.6; $time.VerticalAlignment = 'Top'; $time.Margin = New-Edge 0 1 0 0
-        $dot = New-Object Windows.Shapes.Ellipse; $dot.Width = 9; $dot.Height = 9; $dot.Fill = Get-Brush $(if ($historyColour["$($h.kind)"]) { $historyColour["$($h.kind)"] } else { '#9d8ac7' }); $dot.VerticalAlignment = 'Top'; $dot.HorizontalAlignment = 'Left'; $dot.Margin = New-Edge 0 5 0 0
+        $dot = New-Object Windows.Shapes.Ellipse; $dot.Width = 9; $dot.Height = 9; $dot.Fill = Get-Brush $(if ($historyColour["$($h.kind)"]) { $historyColour["$($h.kind)"] } else { '#9a8aa2' }); $dot.VerticalAlignment = 'Top'; $dot.HorizontalAlignment = 'Left'; $dot.Margin = New-Edge 0 5 0 0
         $text = New-Object Windows.Controls.StackPanel
         [void]$text.Children.Add((New-Text $said.text 13 1 $null -Bold -Wrap))
         # (A session's figures: one line, and two more where it kept them. Whoever points at one reads how each is counted.)

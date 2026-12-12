@@ -69,6 +69,31 @@ foreach ($language in 'de', 'en') {
             noteD3d = 'Die Mesh-Shader, die die Laufzeit auch braucht, prüft das nicht.'
             hintD3d = 'Grafiktreiber und Windows aktualisieren. Die Laufzeit braucht eine Karte, die Direct3D 12 mit Mesh-Shadern kann.'
             d3dOpen = '✗ Direct3D 12 war beim PC-Check nicht verfügbar: Grafiktreiber und Windows aktualisieren, dann im Tab PC-CHECK neu prüfen.'
+            pcCache = 'Shader-Cache'; cacheSaid = '{0}: {1:n1} GB'
+            cacheOld = 'Der Treiber legt für jeden Programmpfad eigene Dateien an, jeder neue Paketordner kommt dazu. {0:n1} GB davon sind seit 14 Tagen nicht geschrieben worden und gehören nicht zum gewählten Fork.'
+            cacheBig = 'Groß, aber alles davon wurde in den letzten 14 Tagen benutzt oder gehört zum gewählten Fork.'
+            cacheWindows = 'Begrenzt Windows selbst; leeren über die Datenträgerbereinigung („DirectX-Shadercache“).'
+            cacheClean = 'Unbenutzte entfernen …'
+            cacheAskTitle = 'Unbenutzte Shader-Cache-Dateien entfernen?'
+            cacheAsk = '{0:n0} Dateien mit {1:n1} GB in {2} werden gelöscht: seit 14 Tagen nicht geschrieben und nicht vom gewählten Fork.{3}Der Treiber legt sie bei Bedarf neu an; ein Spiel, dessen Dateien fehlen, braucht beim nächsten Start etwas länger, bis es ruckelfrei läuft.'
+            cacheYes = 'Löschen'
+            cacheDone = 'Shader-Cache: {0:n0} Dateien mit {1:n1} GB gelöscht; {2:n0} in Benutzung stehen gelassen.'
+            cacheFull = 'Sehr voll – leeren empfohlen. Bei uns ging ein so voller NVIDIA-Cache mit Abstürzen nach zwei bis vier Minuten einher (0x887A0005, „device removed“); nach dem Leeren liefen dieselben Tests durch. Der Treiber legt die Dateien neu an, die ersten Minuten danach können etwas ruckeln.'
+            cacheCleanAll = 'Ganz leeren …'
+            cacheAllTitle = 'NVIDIA-Shader-Cache ganz leeren?'
+            cacheAll = '{0:n0} Dateien mit {1:n1} GB in {2} werden gelöscht, von allen Programmen. Was gerade benutzt wird, bleibt stehen.{3}Der Treiber legt sie bei Bedarf neu an; jedes Spiel braucht beim nächsten Start etwas länger, bis es ruckelfrei läuft.'
+            pcNvHeap = 'Shader-Heap (NVIDIA)'; nvHeapDefault = '512 MiB, der Standard des Treibers'; nvHeapSet = '{0:n0} MiB'
+            nvHeapLow = 'Mit dem Standard von 512 MiB kann die Karte nach einigen Minuten verloren gehen (Absturz 0x887A0005, „device removed“); die Laufzeit selbst rät zu 2048 MiB. Einmal setzen genügt: {0} trägt sich dafür in ein Profil des NVIDIA-Treibers ein, Windows fragt nach Administratorrechten.'
+            nvHeapOk = 'Größer als der Standard des Treibers, wie die Laufzeit es empfiehlt. Gilt für {0}.'
+            nvHeapPath = 'Der Treiber nimmt für diesen Pfad ein anderes Profil (oft eines der NVIDIA App), in dem der Wert noch fehlt: einmal neu setzen, dann gilt er auch dort.'
+            nvHeapButton = 'Auf 2048 MiB setzen …'; nvHeapUndo = 'Zurücknehmen …'
+            nvHeapTitle = 'Shader-Heap auf 2048 MiB setzen?'
+            nvHeapAsk = 'Die Laufzeit ({0}) trägt sich in ein eigenes Profil des NVIDIA-Treibers ein und setzt dort den Shader-Heap auf 2048 MiB. Steht {0} schon in einem anderen Profil (etwa einem der NVIDIA App), wird der Wert dort gesetzt.{1}Windows fragt dafür nach Administratorrechten. Es gilt ab dem nächsten Spielstart; „Zurücknehmen“ entfernt das eigene Profil wieder.'
+            nvHeapYes = 'Setzen'
+            nvHeapUndoTitle = 'Profil des Shader-Heaps entfernen?'
+            nvHeapUndoAsk = 'Die Laufzeit ({0}) entfernt ihr eigenes Profil aus dem NVIDIA-Treiber; danach gilt wieder der Standard von 512 MiB.{1}Einen Wert, den sie in einem anderen Profil gesetzt hat (etwa einem der NVIDIA App), lässt das stehen. Windows fragt nach Administratorrechten.'
+            nvHeapUndoYes = 'Entfernen'
+            nvHeapDone = 'Shader-Heap: geändert. Gilt ab dem nächsten Spielstart.'; nvHeapFailed = '! Shader-Heap nicht geändert: {0}'
             pcBar = 'Resizable BAR'; pcAt_bar = 'Resizable BAR'; barSaid = '{0}  ·  Kartenspeicher direkt nutzbar (Direct3D): {1}'
             barOn = 'an'; barOff = 'aus'; barPart = 'an, aber kleiner als der Speicher der Karte'; barUnknown = 'nicht bekannt'; barYes = 'ja'; barNo = 'nein'; barOwn = 'Speicher des Rechners'
             barNone = 'Die Frage stellt sich hier nicht'; barNoneNote = 'Der Speicher dieser Karte ist der des Rechners selbst: Der Prozessor erreicht ihn ohnehin ganz.'
@@ -142,6 +167,31 @@ foreach ($language in 'de', 'en') {
             noteD3d = 'The mesh shaders the runtime needs as well are not checked by this.'
             hintD3d = 'Update the graphics driver and Windows. The runtime needs a card that can do Direct3D 12 with mesh shaders.'
             d3dOpen = '✗ Direct3D 12 was not available in the PC check: update the graphics driver and Windows, then check again on the PC CHECK tab.'
+            pcCache = 'Shader cache'; cacheSaid = '{0}: {1:n1} GB'
+            cacheOld = 'The driver makes files of its own for every program path, and every new package folder adds some. {0:n1} GB of it have not been written for 14 days and are not the chosen fork''s.'
+            cacheBig = 'Large, but all of it was used in the last 14 days or is the chosen fork''s.'
+            cacheWindows = 'Windows limits it itself; cleared with Disk Cleanup ("DirectX Shader Cache").'
+            cacheClean = 'Remove unused …'
+            cacheAskTitle = 'Remove unused shader cache files?'
+            cacheAsk = '{0:n0} files with {1:n1} GB in {2} are deleted: not written for 14 days and not the chosen fork''s.{3}The driver makes them again when needed; a game whose files are gone takes a little longer at its next start until it runs without stutter.'
+            cacheYes = 'Delete'
+            cacheDone = 'Shader cache: {0:n0} files with {1:n1} GB deleted; {2:n0} in use left where they are.'
+            cacheFull = 'Very full – clearing it is recommended. Here an NVIDIA cache this full went with crashes after two to four minutes (0x887A0005, "device removed"); after clearing it the same tests ran through. The driver makes the files again; the first minutes after may stutter a little.'
+            cacheCleanAll = 'Clear it all …'
+            cacheAllTitle = 'Clear NVIDIA''s shader cache completely?'
+            cacheAll = '{0:n0} files with {1:n1} GB in {2} are deleted, of every program. What is in use right now stays.{3}The driver makes them again when needed; every game takes a little longer at its next start until it runs without stutter.'
+            pcNvHeap = 'Shader heap (NVIDIA)'; nvHeapDefault = '512 MiB, the driver''s default'; nvHeapSet = '{0:n0} MiB'
+            nvHeapLow = 'With the default of 512 MiB the card can be lost after a few minutes (crash 0x887A0005, "device removed"); the runtime itself advises 2048 MiB. Setting it once is enough: {0} puts itself into a profile of the NVIDIA driver for it, and Windows asks for administrator rights.'
+            nvHeapOk = 'Larger than the driver''s default, as the runtime advises. Applies to {0}.'
+            nvHeapPath = 'For this path the driver takes another profile (often one of the NVIDIA app) that still lacks the value: set it once more, and it applies there too.'
+            nvHeapButton = 'Set to 2048 MiB …'; nvHeapUndo = 'Take back …'
+            nvHeapTitle = 'Set the shader heap to 2048 MiB?'
+            nvHeapAsk = 'The runtime ({0}) puts itself into a profile of its own in the NVIDIA driver and sets the shader heap there to 2048 MiB. Where {0} already is in another profile (such as one of the NVIDIA app), the value is set there.{1}Windows asks for administrator rights for this. It applies from the next start of the game; "Take back" removes its own profile again.'
+            nvHeapYes = 'Set'
+            nvHeapUndoTitle = 'Remove the shader heap''s profile?'
+            nvHeapUndoAsk = 'The runtime ({0}) removes its own profile from the NVIDIA driver; the default of 512 MiB applies again.{1}A value it set in another profile (such as one of the NVIDIA app) stays. Windows asks for administrator rights.'
+            nvHeapUndoYes = 'Remove'
+            nvHeapDone = 'Shader heap: changed. It applies from the next start of the game.'; nvHeapFailed = '! Shader heap not changed: {0}'
             pcBar = 'Resizable BAR'; pcAt_bar = 'Resizable BAR'; barSaid = '{0}  ·  card memory usable directly (Direct3D): {1}'
             barOn = 'on'; barOff = 'off'; barPart = 'on, but smaller than the card''s memory'; barUnknown = 'not known'; barYes = 'yes'; barNo = 'no'; barOwn = 'the computer''s memory'
             barNone = 'The question does not arise here'; barNoneNote = 'This card''s memory is the computer''s own: the processor reaches all of it anyway.'
@@ -483,6 +533,104 @@ function Set-BarStandIn($what) {
 # The file name of the runtime's program in use, as a driver's or Lossless Scaling's profile
 # names it: victory.exe where none is chosen yet.
 function Get-RuntimeFileName { if ("$($script:victory)") { Split-Path "$($script:victory)" -Leaf } else { 'victory.exe' } }
+# ---- The shader caches on the system drive: how large, and NVIDIA's unused files removed ----
+# NVIDIA's driver keeps files per program path (the 4 + 11 hex digits of their names; the 11 are the
+# path's, as `Find-DriverId` reads them), so every new package folder adds some and the folder only
+# grows (91 GB were seen on one PC). Unused: not written for 14 days and not the chosen fork's.
+function Get-ShaderCaches {
+    $out = @()
+    $list = @(
+        @{ kind = 'nvidia'; name = 'NVIDIA'; dir = (Join-Path $env:LOCALAPPDATA 'NVIDIA\DXCache') },
+        @{ kind = 'amd'; name = 'AMD'; dir = (Join-Path $env:LOCALAPPDATA 'AMD\DxCache') },
+        @{ kind = 'windows'; name = 'Direct3D (Windows)'; dir = (Join-Path $env:LOCALAPPDATA 'D3DSCache') })
+    foreach ($c in $list) {
+        if (-not (Test-Path -LiteralPath $c.dir -PathType Container)) { continue }
+        $files = @(Get-ChildItem -LiteralPath $c.dir -File -Recurse -Force -ErrorAction SilentlyContinue)
+        $bytes = [long]($files | Measure-Object Length -Sum).Sum
+        $old = if ($c.kind -eq 'nvidia') { @(Get-UnusedDriverFiles $files) } else { @() }
+        $out += @{ kind = $c.kind; name = $c.name; dir = $c.dir; bytes = $bytes; old = $old; oldBytes = [long]($old | Measure-Object Length -Sum).Sum }
+    }
+    $out
+}
+function Get-UnusedDriverFiles($files) {
+    $since = (Get-Date).AddDays(-14)
+    $own = "$($script:fork.driverCache)"
+    @($files | Where-Object { $_.Extension -eq '.nvph' -and $_.LastWriteTime -lt $since -and -not ($own -and $_.Name -match ('^[0-9a-f]{4}' + [regex]::Escape($own))) })
+}
+function Clear-UnusedDriverFiles {
+    $c = @(Get-ShaderCaches | Where-Object { $_.kind -eq 'nvidia' })[0]
+    if (-not $c -or -not @($c.old).Count) { return }
+    if (-not (Show-Ask (T 'cacheAskTitle') (T 'cacheAsk' @(@($c.old).Count, ($c.oldBytes / 1GB), $c.dir, "`n`n")) (T 'cacheYes') (T 'askNo'))) { return }
+    $n = 0; $gone = 0L; $kept = 0
+    foreach ($f in $c.old) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop; $n++; $gone += $f.Length } catch { $kept++ } }
+    Say (T 'cacheDone' @($n, ($gone / 1GB), $kept))
+    Show-Pc
+}
+# NVIDIA's whole cache, of every program, where it is very full (what is in use stays). Not while a
+# runtime runs; the fork's warm-up counts as not made afterwards, as with "Clear driver cache".
+function Clear-AllDriverFiles {
+    $c = @(Get-ShaderCaches | Where-Object { $_.kind -eq 'nvidia' })[0]
+    if (-not $c) { return }
+    if (Test-Running) { Say (T 'stillRunning'); return }
+    $files = @(Get-ChildItem -LiteralPath $c.dir -File -Recurse -Force -ErrorAction SilentlyContinue)
+    if (-not $files.Count) { return }
+    if (-not (Show-Ask (T 'cacheAllTitle') (T 'cacheAll' @($files.Count, ($c.bytes / 1GB), $c.dir, "`n`n")) (T 'cacheYes') (T 'askNo'))) { return }
+    $n = 0; $gone = 0L; $kept = 0
+    foreach ($f in $files) { try { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop; $n++; $gone += $f.Length } catch { $kept++ } }
+    Say (T 'cacheDone' @($n, ($gone / 1GB), $kept))
+    $script:fork.warmed = 0; Save-Config
+    Show-Pc; Show-Ready
+}
+# ---- NVIDIA's shader heap: a setting of the driver per program, read and set by the runtime ----
+# A runtime of Palmline's kind has `nv-profile`: without arguments it says, per program, which of the
+# driver's profiles it is in and how large the shader heap is there (it only reads); `--mb 2048` sets
+# it, `--remove` takes its own profile away (both as an administrator). The first line that names
+# the shader heap is read; a program without the command says no such line, and nothing is shown.
+# The answer is kept per program file and its time, so the tab asks once.
+function Get-NvHeap {
+    $exe = "$($script:victory)"
+    if (-not $exe -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { return $null }
+    if ($null -eq $script:nvHeap) { $script:nvHeap = @{} }
+    $stamp = try { (Get-Item -LiteralPath $exe).LastWriteTimeUtc.Ticks } catch { 0 }
+    $key = "$exe|$stamp"
+    if ($script:nvHeap.ContainsKey($key)) { return $script:nvHeap[$key] }
+    # (Only a program that has that command is asked: one without it could take the word for something
+    # else, or start the game. Its file is read once for the command's words.)
+    $has = $false
+    try { $text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($exe)); $has = $text.Contains('nv-profile') -and $text.Contains('shader heap') } catch { }
+    $text = $null
+    if (-not $has) { $script:nvHeap[$key] = $null; return $null }
+    $said = $null
+    try {
+        $info = New-Object Diagnostics.ProcessStartInfo
+        $info.FileName = $exe; $info.Arguments = 'nv-profile'; $info.WorkingDirectory = Split-Path -LiteralPath $exe
+        $info.UseShellExecute = $false; $info.CreateNoWindow = $true; $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
+        $run = [Diagnostics.Process]::Start($info)
+        $out = $run.StandardOutput.ReadToEndAsync(); $err = $run.StandardError.ReadToEndAsync()
+        if ($run.WaitForExit(8000)) {
+            $lines = @("$($out.Result)" -split "`r?`n") + @("$($err.Result)" -split "`r?`n")
+            $first = $lines | Where-Object { $_ -match 'shader heap' } | Select-Object -First 1
+            $mb = if ("$first" -match 'shader heap (\d+) MiB') { [int]$matches[1] } elseif ("$first" -match 'shader heap not set') { 0 } else { -1 }
+            if ($mb -ge 0) { $said = @{ mb = $mb; path = [bool]($lines | Where-Object { $_ -match 'profile made for this path' }) } }
+        } else { try { $run.Kill() } catch { } }
+    } catch { }
+    $script:nvHeap[$key] = $said
+    $said
+}
+# Set to 2048 MiB, or (`$undo`) the runtime's own profile taken away: after the question, as an
+# administrator (Windows asks), then read again.
+function Set-NvHeap($undo) {
+    $exe = "$($script:victory)"; if (-not $exe) { return }
+    $leaf = Split-Path -Leaf $exe
+    $yes = if ($undo) { Show-Ask (T 'nvHeapUndoTitle') (T 'nvHeapUndoAsk' @($leaf, "`n`n")) (T 'nvHeapUndoYes') (T 'askNo') } else { Show-Ask (T 'nvHeapTitle') (T 'nvHeapAsk' @($leaf, "`n`n")) (T 'nvHeapYes') (T 'askNo') }
+    if (-not $yes) { return }
+    try {
+        $run = Start-Process -FilePath $exe -ArgumentList $(if ($undo) { 'nv-profile --remove' } else { 'nv-profile --mb 2048' }) -WorkingDirectory (Split-Path -LiteralPath $exe) -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
+        if ($run.ExitCode -eq 0) { Say (T 'nvHeapDone') } else { Say (T 'nvHeapFailed' @("exit $($run.ExitCode)")) }
+    } catch { Say (T 'nvHeapFailed' @($_.Exception.Message)) }
+    $script:nvHeap = @{}
+    Show-Pc
+}
 function Show-Pc {
     if ($script:tab -ne 'pc') { return }
     $facts = $ui.PcFacts; $facts.Children.Clear(); $advice = $ui.PcAdvice; $advice.Children.Clear()
@@ -495,7 +643,7 @@ function Show-Pc {
         # How far the check is: what it looks at, and a bar (Step-Pc moves it).
         $what = New-Text (T 'pcWorking') 13 1 $null -Bold; $what.Margin = New-Edge 0 4 0 4
         $stage = New-Text '' 11.5 0.72
-        $track = New-Object Windows.Controls.Border; $track.Height = 8; $track.CornerRadius = New-Object Windows.CornerRadius 4; $track.Background = Get-Brush '#2a1b4a'; $track.Margin = New-Edge 0 8 0 0
+        $track = New-Object Windows.Controls.Border; $track.Height = 8; $track.CornerRadius = New-Object Windows.CornerRadius 4; $track.Background = Get-Brush '#2e2038'; $track.Margin = New-Edge 0 8 0 0
         $fill = New-Object Windows.Controls.Border; $fill.CornerRadius = New-Object Windows.CornerRadius 4; $fill.Background = $window.FindResource('Glow'); $fill.HorizontalAlignment = 'Left'; $fill.Width = 0
         $track.Child = $fill
         foreach ($e in $what, $stage, $track) { [void]$facts.Children.Add($e) }
@@ -541,6 +689,26 @@ function Show-Pc {
         $note = @((T $a.memory)) + @($(if ($pc.card.name -notmatch 'NVIDIA|GeForce|RTX|Quadro') { T 'noteAmd' })) | Where-Object { $_ }
         & $fact (T 'pcCard') "$($pc.card.name)  ·  $(T 'pcVram' @([math]::Round($gb)))$(if ($pc.card.driver) { '  ·  ' + (T 'pcDriver' @($pc.card.driver)) })" $(if ($gb -ge 30) { '✓' } elseif ($gb -ge 22) { '!' } else { '✗' }) ($note -join ' ')
     }
+    # NVIDIA's shader heap of the runtime's program, where the card is one of NVIDIA's and the runtime
+    # can say it (Get-NvHeap), with the button that sets it or takes it back.
+    if ($pc.card -and "$($pc.card.name)" -match 'NVIDIA|GeForce|RTX|Quadro') {
+        $heap = Get-NvHeap
+        if ($heap) {
+            $leaf = Split-Path -Leaf "$($script:victory)"
+            $good = $heap.mb -ge 1024 -and -not $heap.path
+            & $fact (T 'pcNvHeap') $(if ($heap.mb) { T 'nvHeapSet' @($heap.mb) } else { T 'nvHeapDefault' }) $(if ($good) { '✓' } else { '!' }) $(if ($heap.path) { T 'nvHeapPath' } elseif ($good) { T 'nvHeapOk' @($leaf) } else { T 'nvHeapLow' @($leaf) })
+            $buttons = New-Object Windows.Controls.WrapPanel; $buttons.Margin = New-Edge 150 -3 0 10
+            if (-not $good) {
+                $set = New-Object Windows.Controls.Button; $set.Style = $window.FindResource('Quiet'); $set.Content = T 'nvHeapButton'; $set.Margin = New-Edge 0 0 6 0
+                $set.Add_Click({ Set-NvHeap $false }); [void]$buttons.Children.Add($set)
+            }
+            if ($heap.mb) {
+                $undo = New-Object Windows.Controls.Button; $undo.Style = $window.FindResource('Quiet'); $undo.Content = T 'nvHeapUndo'
+                $undo.Add_Click({ Set-NvHeap $true }); [void]$buttons.Children.Add($undo)
+            }
+            if ($buttons.Children.Count) { [void]$facts.Children.Add($buttons) }
+        }
+    }
     # Which card the runtime uses, where there is more than one to choose from.
     if (@($pc.cards).Count -gt 1 -and $script:victory) {
         $g = New-Object Windows.Controls.Grid; $g.Margin = New-Edge 0 0 0 9
@@ -581,6 +749,28 @@ function Show-Pc {
     $bar = Get-BarSaid $pc
     & $fact (T 'pcBar') $bar.has $bar.mark $bar.note
     foreach ($d in $pc.disks) { $free = $d.free / 1GB; & $fact (T 'pcDisk') (T 'pcDiskSaid' @($d.root, $free)) $(if ($free -ge 25) { '✓' } else { '!' }) $(if ($free -ge 25) { T 'okDisk' } else { T 'badDisk' }) }
+    # The shader caches on the system drive (Get-ShaderCaches), read now: they grow between checks.
+    # (NVIDIA's at 10 GB and more: clearing it whole is recommended, see cacheFull.)
+    foreach ($c in @(Get-ShaderCaches)) {
+        $big = $c.bytes -ge 20GB
+        $full = $c.kind -eq 'nvidia' -and $c.bytes -ge 10GB
+        $note = if ($c.kind -eq 'windows') { T 'cacheWindows' } elseif ($full) { T 'cacheFull' } elseif ($c.oldBytes -ge 1GB) { T 'cacheOld' @($c.oldBytes / 1GB) } elseif ($big) { T 'cacheBig' } else { '' }
+        & $fact (T 'pcCache') (T 'cacheSaid' @($c.name, ($c.bytes / 1GB))) $(if ($full -or $big -or $c.oldBytes -ge 5GB) { '!' } else { '✓' }) $note
+        if ($full -or $c.oldBytes -ge 1GB) {
+            $row = New-Object Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'; $row.Margin = New-Edge 150 -3 0 10
+            if ($full) {
+                $all = New-Object Windows.Controls.Button; $all.Style = $window.FindResource('Quiet'); $all.Content = T 'cacheCleanAll'; $all.Margin = New-Edge 0 0 8 0
+                $all.Add_Click({ Clear-AllDriverFiles }); [void]$row.Children.Add($all)
+            }
+            if ($c.oldBytes -ge 1GB) {
+                $clean = New-Object Windows.Controls.Button; $clean.Style = $window.FindResource('Quiet'); $clean.Content = T 'cacheClean'
+                $clean.Add_Click({ Clear-UnusedDriverFiles }); [void]$row.Children.Add($clean)
+            }
+            [void]$facts.Children.Add($row)
+        }
+    }
+    # The runtimes' own caches (launcher-caches.ps1), measured on a thread of their own.
+    if (Get-Command Add-RuntimeCacheFacts -ErrorAction SilentlyContinue) { Add-RuntimeCacheFacts $fact $facts }
     if ($pc.at) { $ui.PcWhen.Text = T 'pcFrom' @($(try { [datetime]::ParseExact("$($pc.at)", 'yyyy-MM-dd HH:mm', $inv).ToString((T 'date')) } catch { "$($pc.at)" })) }
     # Frames in between from outside the runtime: what this card's driver has, and Lossless Scaling.
     $below = { param($element, $gap = 6) $element.Margin = New-Edge 0 0 0 $gap; [void]$facts.Children.Add($element) }
@@ -623,7 +813,7 @@ function Show-Pc {
     $f = $script:fork
     $runs = @($f.runs.Keys | Where-Object { [int]$f.runs[$_].samples -ge 6 } | Sort-Object { -[double]$f.runs[$_].mean })
     if ($runs.Count) {
-        & $say (T 'adviceMine' @($(if ($f.name) { $f.name } else { $script:root }))) 12.5 1 '#ff8ac0' 4 -Bold
+        & $say (T 'adviceMine' @($(if ($f.name) { $f.name } else { $script:root }))) 12.5 1 '#fd8ab4' 4 -Bold
         foreach ($k in $runs | Select-Object -First 4) { $run = $f.runs[$k]; & $say (T 'adviceMineRun' @([double]$run.mean, (Format-Time $run.seconds), $(try { Get-SummaryOf $run.set } catch { $k }))) 11.5 0.9 $null 3 }
     }
     $ui.PcApply.IsEnabled = [bool]$pc.card

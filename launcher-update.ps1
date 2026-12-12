@@ -156,7 +156,7 @@ foreach ($language in 'de', 'en') {
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
 }
-$historyColour.launcher = '#f6e9ff'
+$historyColour.launcher = '#f6eef8'
 
 # ---- The web ----
 function Set-WebClient($client) {

@@ -143,7 +143,7 @@ function Show-ForkOptions($panel, $e, $r) {
     # script only where chosen here (Set-Runtime). Offered where it has such a script.
     $own = @($f.scripts | Where-Object { $_ -match '\.ps1$' })
     if ($f.kind -eq 'rust' -and $f.verb -and $own.Count) {
-        $c = New-Object Windows.Controls.CheckBox; $c.Foreground = Get-Brush '#f2eaff'; $c.Tag = $e.key
+        $c = New-Object Windows.Controls.CheckBox; $c.Foreground = Get-Brush '#f5eef7'; $c.Tag = $e.key
         $c.Content = New-Text (T 'optOwnScript' @(($own | Select-Object -First 2) -join ', ')) 12 1 $null -Wrap
         $c.ToolTip = T 'optOwnScriptTip' @("$($f.exe).exe $($f.verb)")
         $c.IsChecked = [bool]$r.ownScript
@@ -166,7 +166,7 @@ function Show-ForkOptions($panel, $e, $r) {
     & $add (New-Text (T 'optSaid') 11 0.6 $null -Wrap) 6
     # The search, the groups, and "set only".
     $search = New-Object Windows.Controls.TextBox
-    $search.Background = Get-Brush '#1a1030'; $search.Foreground = Get-Brush '#f2eaff'; $search.BorderBrush = Get-Brush '#4a2f7a'; $search.Padding = New-Edge 8 5 8 5; $search.FontSize = 12
+    $search.Background = Get-Brush '#1a1121'; $search.Foreground = Get-Brush '#f5eef7'; $search.BorderBrush = Get-Brush '#3d2c48'; $search.Padding = New-Edge 8 5 8 5; $search.FontSize = 12
     $search.Text = $script:optSearch; $search.ToolTip = T 'optSearch'; $search.Tag = $e.key
     $search.Add_TextChanged({ param($from, $x) $script:optSearch = $from.Text; $script:optLimit = 60; Show-OptionRows })
     & $add $search 6
@@ -216,7 +216,7 @@ function Show-OptionRows {
         [void]$text.Children.Add((New-Text ($facts -join '  ·  ') 10.5 0.5 $null -Wrap))
         Add-Cell $g 0 $text
         if ($o.kind -eq 'cli' -and $o.flag) {
-            $c = New-Object Windows.Controls.CheckBox; $c.Content = T 'optFlag'; $c.Foreground = Get-Brush '#f2eaff'; $c.VerticalAlignment = 'Top'
+            $c = New-Object Windows.Controls.CheckBox; $c.Content = T 'optFlag'; $c.Foreground = Get-Brush '#f5eef7'; $c.VerticalAlignment = 'Top'
             $c.IsChecked = ("$($set[$k])" -eq '+'); $c.Tag = $k
             $c.Add_Click({ param($from, $x) Set-ForkOption $script:optFor.key "$($from.Tag)" $(if ($from.IsChecked) { '+' } else { '' }) })
             Add-Cell $g 1 $c

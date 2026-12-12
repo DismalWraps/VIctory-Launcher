@@ -947,7 +947,7 @@ function Show-SaveList {
         $row = New-Object Windows.Controls.Border
         $row.CornerRadius = 9; $row.Padding = New-Edge 12 8 12 9; $row.Margin = New-Edge 0 0 0 5; $row.BorderThickness = 1; $row.Cursor = 'Hand'; $row.Tag = $name
         $on = $name -eq "$($script:savePick)"
-        $row.Background = Get-Brush $(if ($on) { '#3a2466' } else { '#1e1338' }); $row.BorderBrush = Get-Brush $(if ($on) { '#ff5ea8' } else { '#352256' })
+        $row.Background = Get-Brush $(if ($on) { '#4a3054' } else { '#281a35' }); $row.BorderBrush = Get-Brush $(if ($on) { '#fd8ab4' } else { '#3a2a44' })
         # (A click selects the row; the second click of a double click takes the save into use.)
         $row.Add_MouseLeftButtonUp({ param($from, $e) Invoke-Save 'pick' ([string]$from.Tag) })
         $row.Add_MouseLeftButtonDown({ param($from, $e) if ($e.ClickCount -eq 2) { Invoke-Save 'twice' ([string]$from.Tag) } })
@@ -962,7 +962,7 @@ function Show-SaveList {
         elseif ($shape.kind -in 'above', 'none', 'several', 'user') { [void]$names.Children.Add((New-Text (T (@{ above = 'sAbove'; none = 'sNoSaves'; several = 'sSeveral'; user = 'sUser' }[$shape.kind])) 11.5 1 '#ffd166')) }
         elseif ($shape.kind -eq 'ok' -and @($shape.strays).Count) { [void]$names.Children.Add((New-Text (T 'sStray') 11.5 1 '#ffd166')) }
         Add-Cell $g 0 $names
-        if ("$($config.save)" -eq $name) { Add-Cell $g 1 (New-Text (T 'sUsed') 12 1 '#ff8ac0' -Bold) }
+        if ("$($config.save)" -eq $name) { Add-Cell $g 1 (New-Text (T 'sUsed') 12 1 '#fd8ab4' -Bold) }
         elseif ($on) { Add-Cell $g 1 (New-Text (T 'sPicked') 11.5 1 '#ffd166') }
         $row.Child = $g
         [void]$ui.SList.Children.Add($row)
@@ -1013,7 +1013,7 @@ function Show-SaveDetail {
         [Windows.Controls.DockPanel]::SetDock($rename, 'Right'); [void]$line.Children.Add($rename)
         $box = New-Object Windows.Controls.TextBox
         $box.Text = $picked; $box.FontSize = 12.5; $box.Padding = New-Edge 8 6 8 6; $box.MaxLength = 60; $box.IsEnabled = $free
-        $box.Background = Get-Brush '#1a1030'; $box.Foreground = Get-Brush '#f2eaff'; $box.BorderBrush = Get-Brush '#4a2f7a'
+        $box.Background = Get-Brush '#1a1121'; $box.Foreground = Get-Brush '#f5eef7'; $box.BorderBrush = Get-Brush '#3d2c48'
         $box.Add_KeyDown({ param($from, $e) if ($e.Key -eq 'Return') { Invoke-Save 'rename' } })
         [void]$line.Children.Add($box); $script:saveParts.name = $box
         & $add (New-Text (T 'sdName') 11 0.7) 3
@@ -1083,7 +1083,7 @@ function Show-SaveDetail {
 function Show-BackupPick {
     foreach ($row in @($script:saveParts.backups)) {
         $on = [string]$row.Tag -eq "$($script:backupPick)"
-        $row.Background = Get-Brush $(if ($on) { '#3a2466' } else { '#1e1338' }); $row.BorderBrush = Get-Brush $(if ($on) { '#ff5ea8' } else { '#352256' })
+        $row.Background = Get-Brush $(if ($on) { '#4a3054' } else { '#281a35' }); $row.BorderBrush = Get-Brush $(if ($on) { '#fd8ab4' } else { '#3a2a44' })
     }
     if ($script:saveParts.restore) { $script:saveParts.restore.IsEnabled = [bool]"$($script:backupPick)" -and -not (Test-Running) }
 }
