@@ -315,7 +315,17 @@ pub fn scan(file: &Path) -> Program {
     if memmem::find(&bytes, b"PALMLINE_DATA_DIR").is_some() && !p.folder_names.iter().any(|n| n == "PALMLINE") {
         p.folder_names.push("PALMLINE".into());
     }
-    p.kin = p.folder_names.iter().find(|n| *n != "VICTORY").cloned().unwrap_or_default();
+    // (Of the names it reads folders by, the runtime's own: the one its program is named by, else
+    // only one that has at least two of the switches such a runtime has by it. Palmline's
+    // program also names the built-in mod menu's RAXU_MENU_DATA_DIR, which is no runtime.)
+    let own = file.file_stem().map(|s| s.to_string_lossy().to_uppercase()).unwrap_or_default();
+    let mut cands: Vec<&String> = p.folder_names.iter().filter(|n| **n == own).collect();
+    cands.extend(p.folder_names.iter().filter(|n| *n != "VICTORY" && **n != own));
+    p.kin = cands
+        .into_iter()
+        .find(|n| **n == own || ["RESOLUTION", "UPSCALER", "PERF_OVERLAY"].iter().filter(|s| has_word(&bytes, &format!("{}_{}", n, s))).count() >= 2)
+        .cloned()
+        .unwrap_or_default();
     p.palmline = p.kin == "PALMLINE";
     if !p.kin.is_empty() {
         let mut all: Vec<(String, String)> = SWITCH_NAMES.iter().filter(|n| !NOT_TO_PALMLINE.contains(n)).map(|n| (n.to_string(), "1".to_string())).collect();
@@ -431,6 +441,29 @@ pub fn step_line(line: &str) -> Option<Step> {
         return Some(Step::Shaders(first, after.contains("do not translate")));
     }
     None
+}
+
+/// Whether `word` stands in `text` as a name of its own: not as the beginning of a longer one
+/// (PALMLINE_DLSS in PALMLINE_DLSS_PATH), but where the next one begins right behind it, as names
+/// do in a program ("PALMLINE_UPSCALERPALMLINE_UPSCALER_SCALE"). The Windows launcher's Test-Word.
+pub fn has_word(text: &[u8], word: &str) -> bool {
+    let w = word.as_bytes();
+    memmem::find_iter(text, w).any(|at| {
+        let rest = &text[at + w.len()..];
+        match rest.first() {
+            None => true,
+            Some(&n) if !(n.is_ascii_uppercase() || n.is_ascii_digit() || n == b'_') => true,
+            Some(&n) if n.is_ascii_uppercase() => {
+                // ([A-Z][A-Z0-9]{1,23}_: another name begins.)
+                let mut i = 1;
+                while i < rest.len() && i < 25 && (rest[i].is_ascii_uppercase() || rest[i].is_ascii_digit()) {
+                    i += 1;
+                }
+                (2..=24).contains(&i) && rest.get(i) == Some(&b'_')
+            }
+            _ => false,
+        }
+    })
 }
 
 fn is_name_char(b: u8) -> bool {
@@ -1328,6 +1361,29 @@ mod tests {
         let t = b"\0SCARLETT_DATA_DIR\0SCARLETT_OUTPUT\0SCARLETT_CACHE_DIR\0SCARLETT_X\0";
         assert_eq!(folder_names(t), vec!["SCARLETT".to_string()]);
         assert!(folder_names(b"\0VICTORY_DATA_DIRS\0").is_empty());
+    }
+    #[test]
+    fn the_runtime_is_named_by_its_own_switches_not_by_a_mod_menu() {
+        let dir = std::env::temp_dir().join(format!("vl-kin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("palmline.exe");
+        let text = b"\0RAXU_MENU_DATA_DIR\0RAXU_MENU_SKIP_INTRO\0PALMLINE_DATA_DIRPALMLINE_CACHE_DIR\0PALMLINE_RESOLUTIONPALMLINE_UPSCALERPALMLINE_UPSCALER_SCALE\0PALMLINE_PERF_OVERLAY\0";
+        std::fs::write(&exe, text).unwrap();
+        let p = scan(&exe);
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(p.folder_names.contains(&"RAXU_MENU".to_string()), "{:?}", p.folder_names);
+        assert_eq!(p.kin, "PALMLINE");
+        assert!(p.palmline);
+        assert!(has_word(text, "PALMLINE_UPSCALER"));
+        assert!(!has_word(b"\0PALMLINE_DLSS_PATH\0", "PALMLINE_DLSS"));
+        // (Under another file name the switches decide.)
+        let dir = std::env::temp_dir().join(format!("vl-kin2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("start.exe");
+        std::fs::write(&exe, text).unwrap();
+        let p = scan(&exe);
+        std::fs::remove_dir_all(&dir).ok();
+        assert_eq!(p.kin, "PALMLINE");
     }
     #[test]
     fn arguments() {

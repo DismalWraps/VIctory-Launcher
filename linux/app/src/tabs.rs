@@ -537,7 +537,7 @@ impl App {
             let console = if self.cfg.profile == "s" { "series-s" } else { "series-x" };
             y += self.look.para(ui, x, y + 4.0, w, &self.tf("consoleSaid", &[console]), look::regular(11.0), fade(c(look::FG), 0.7)) + 6.0;
         }
-        let _ = y;
+        self.start_section(ui, x, y + 14.0, w);
         let (x, w) = (rc.left() + 18.0, rc.width() - 36.0);
         let mut y = rc.top() + 14.0;
         y += self.look.head(ui, x, y, &self.t("hPicture"));
@@ -571,6 +571,44 @@ impl App {
                 _ => (String::new(), true),
             };
             y += self.row_or_not(ui, x, y, w, key, &note, on) + 4.0;
+        }
+    }
+
+    /// GAME START (on PICTURE, beside the profile): the intro films, the prologue (the package's
+    /// save after it), no nudity.
+    fn start_section(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32) {
+        let mut y = y;
+        y += self.look.head(ui, x, y, &self.t("hStart"));
+        let can_intro = plan::has_row(self.prog.as_ref(), "skipIntro");
+        let named = self.prog.as_ref().map(|p| p.switch_name("VICTORY_SKIP_INTRO")).unwrap_or_else(|| if crate::store::palmline_edition() { "PALMLINE_SKIP_INTRO" } else { "VICTORY_SKIP_INTRO" }.into());
+        let tag = if can_intro { self.tf("skipIntroTag", &[&named]) } else { format!("{} ({})", self.tf("skipIntroTag", &[&named]), self.t("notInProgram")) };
+        let (resp, h) = self.look.switch(ui, x, y, w, "skipIntro", &self.t("skipIntro"), &tag, self.cfg.skip_intro, can_intro);
+        if resp.clicked() && can_intro {
+            self.cfg.skip_intro = !self.cfg.skip_intro;
+            self.save_cfg();
+        }
+        y += h + 4.0;
+        let tpl = self.prologue_template();
+        let tag = match &tpl {
+            Some(t) => {
+                let pct = format!("{:.1}", t.slot.percent);
+                self.tf("skipPrologueTag", &[&if self.lang == "de" { pct.replace('.', ",") } else { pct }])
+            }
+            None => self.t("noPrologueSave"),
+        };
+        let (resp, h) = self.look.switch(ui, x, y, w, "skipPrologue", &self.t("skipPrologue"), &tag, self.cfg.skip_prologue && tpl.is_some(), tpl.is_some());
+        if resp.clicked() && tpl.is_some() {
+            self.cfg.skip_prologue = !self.cfg.skip_prologue;
+            self.save_cfg();
+        }
+        y += h + 4.0;
+        // (No nudity: Palmline's PALMLINE_NO_NUDITY, also in its F1 menu.)
+        let can_nude = plan::has_row(self.prog.as_ref(), "noNudity");
+        let tag = if can_nude { self.tf("noNudityTag", &["PALMLINE_NO_NUDITY"]) } else { format!("{} ({})", self.tf("noNudityTag", &["PALMLINE_NO_NUDITY"]), self.t("notInProgram")) };
+        let (resp, _) = self.look.switch(ui, x, y, w, "noNudity", &self.t("noNudity"), &tag, self.cfg.no_nudity && can_nude, can_nude);
+        if resp.clicked() && can_nude {
+            self.cfg.no_nudity = !self.cfg.no_nudity;
+            self.save_cfg();
         }
     }
 
@@ -630,43 +668,9 @@ impl App {
         // (The scripts' -Safe; for a runtime of a name of its own, its <NAME>_SAFE.)
         let can_safe = self.script_read().map(|r| r.has_safe).unwrap_or(false) || plan::has_row(self.prog.as_ref(), "safe") && self.prog.is_some();
         let tag = if can_safe { self.t("safeTag") } else { format!("{} ({})", self.t("safeTag"), self.t("notInProgram")) };
-        let (resp, h) = self.look.switch(ui, x, y, w, "safe", &self.t("safe"), &tag, self.cfg.safe, can_safe);
+        let (resp, _) = self.look.switch(ui, x, y, w, "safe", &self.t("safe"), &tag, self.cfg.safe, can_safe);
         if resp.clicked() && can_safe {
             self.cfg.safe = !self.cfg.safe;
-            self.save_cfg();
-        }
-        y += h + 8.0;
-        // THE START: the intro films, and the prologue (the package's save after it).
-        y += self.look.head(ui, x, y, &self.t("hStart"));
-        let can_intro = plan::has_row(self.prog.as_ref(), "skipIntro");
-        let named = self.prog.as_ref().map(|p| p.switch_name("VICTORY_SKIP_INTRO")).unwrap_or_else(|| if crate::store::palmline_edition() { "PALMLINE_SKIP_INTRO" } else { "VICTORY_SKIP_INTRO" }.into());
-        let tag = if can_intro { self.tf("skipIntroTag", &[&named]) } else { format!("{} ({})", self.tf("skipIntroTag", &[&named]), self.t("notInProgram")) };
-        let (resp, h) = self.look.switch(ui, x, y, w, "skipIntro", &self.t("skipIntro"), &tag, self.cfg.skip_intro, can_intro);
-        if resp.clicked() && can_intro {
-            self.cfg.skip_intro = !self.cfg.skip_intro;
-            self.save_cfg();
-        }
-        y += h + 4.0;
-        let tpl = self.prologue_template();
-        let tag = match &tpl {
-            Some(t) => {
-                let pct = format!("{:.1}", t.slot.percent);
-                self.tf("skipPrologueTag", &[&if self.lang == "de" { pct.replace('.', ",") } else { pct }])
-            }
-            None => self.t("noPrologueSave"),
-        };
-        let (resp, h) = self.look.switch(ui, x, y, w, "skipPrologue", &self.t("skipPrologue"), &tag, self.cfg.skip_prologue && tpl.is_some(), tpl.is_some());
-        if resp.clicked() && tpl.is_some() {
-            self.cfg.skip_prologue = !self.cfg.skip_prologue;
-            self.save_cfg();
-        }
-        y += h + 4.0;
-        // (No nudity: Palmline's PALMLINE_NO_NUDITY, also in its F1 menu.)
-        let can_nude = plan::has_row(self.prog.as_ref(), "noNudity");
-        let tag = if can_nude { self.tf("noNudityTag", &["PALMLINE_NO_NUDITY"]) } else { format!("{} ({})", self.tf("noNudityTag", &["PALMLINE_NO_NUDITY"]), self.t("notInProgram")) };
-        let (resp, _) = self.look.switch(ui, x, y, w, "noNudity", &self.t("noNudity"), &tag, self.cfg.no_nudity && can_nude, can_nude);
-        if resp.clicked() && can_nude {
-            self.cfg.no_nudity = !self.cfg.no_nudity;
             self.save_cfg();
         }
     }

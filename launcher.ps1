@@ -249,7 +249,7 @@ $script:gitQuiet = @('-c', 'credential.helper=', '-c', 'core.askPass=', '-c', 'c
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.9.0'
+$launcherVersion = '1.9.1'
 
 # The edition: a file launcher-edition.txt beside the scripts whose first word is `palmline` makes
 # this the Palmline Launcher, which goes with a Palmline package (build.ps1 -Edition palmline
@@ -1764,7 +1764,9 @@ function Get-PathSettings {
     # renamed reads <NAME>_DATA_DIR and <NAME>_CACHE_DIR, and takes no notice of VICTORY_*. Where
     # no program is there to read yet, the upstream's alone.)
     # (The Palmline Launcher by Palmline's names alone.)
-    $names = if ($script:edition) { @($(if ($script:kin) { $script:kin } else { 'PALMLINE' })) } else { @('VICTORY') + @($script:folderNames | Where-Object { $_ -and $_ -ne 'VICTORY' }) }
+    # (A runtime of larp's family by its own name alone: not a mod menu's RAXU_MENU_DATA_DIR,
+    # which Palmline points into its own data folder.)
+    $names = if ($script:edition) { @($(if ($script:kin) { $script:kin } else { 'PALMLINE' })) } elseif ($script:kin) { @('VICTORY', $script:kin) } else { @('VICTORY') + @($script:folderNames | Where-Object { $_ -and $_ -ne 'VICTORY' }) }
     foreach ($name in $names) {
         if ($cache) { $paths["${name}_CACHE_DIR"] = $cache }
         if ($data) { $paths["${name}_DATA_DIR"] = $data }

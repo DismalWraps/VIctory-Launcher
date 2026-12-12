@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
-pub const LAUNCHER_VERSION: &str = "1.9.0";
+pub const LAUNCHER_VERSION: &str = "1.9.1";
 pub const SELF_REPO: &str = "DismalWraps/VIctory-Launcher";
 
 /// The parts of PLAY, each a tab of its own: playing itself first, then the settings by kind.
@@ -627,7 +627,9 @@ impl App {
             a.push("--data".into());
             a.push(self.save_data(&self.cfg.save).display().to_string());
         }
-        let others: Vec<String> = p.folder_names.iter().filter(|n| *n != "VICTORY").cloned().collect();
+        // (A runtime of a name of its own gets its folders by that name alone: not a mod menu's
+        // RAXU_MENU_DATA_DIR, which the runtime points into its own data folder.)
+        let others: Vec<String> = if p.kin.is_empty() { p.folder_names.iter().filter(|n| *n != "VICTORY").cloned().collect() } else { vec![p.kin.clone()] };
         if !others.is_empty() {
             a.push("--names".into());
             a.push(others.join(","));

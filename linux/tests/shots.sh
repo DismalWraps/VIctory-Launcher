@@ -134,7 +134,7 @@ for lang in ${SHOTS_LANGS:-de en}; do
   slot "$tp/0" "Prologue end" 1764000000 $((0x40600000)) 0
   printf 'data' >"$tp/1"
   { for s in SARC0000 SARC0000 "Save Game Data" "Save Game Header"; do le32 "${#s}"; printf '%s' "$s"; done; } >"$tp/manifest"
-  if timeout 90 "$prog" --shot "$out/settings-prologue.$lang.png" --poke "tab=play,language=$lang,sub=settings,check=1" >/dev/null 2>"$w/err.txt"; then
+  if timeout 90 "$prog" --shot "$out/settings-prologue.$lang.png" --poke "tab=play,language=$lang,sub=picture,check=1" >/dev/null 2>"$w/err.txt"; then
     n=$((n + 1)); echo "  settings-prologue.$lang.png"
   else
     echo "  settings-prologue.$lang.png: no picture ($(tail -n 3 "$w/err.txt" | tr '\n' ' '))"
