@@ -933,7 +933,7 @@ pub fn skip_prologue(data: &Path, t: &Template) -> Prologue {
 /// files copied, the manifest's name (and display name, where it was the name) made the new
 /// one, and the slot number in the header's +0x15c where the template has its own there. Made in
 /// a folder of its own first and then renamed into place, so the game never sees half of it.
-fn put_slot(conf: &Path, t: &Template, n: u32, own: u32) -> std::io::Result<PathBuf> {
+pub(crate) fn put_slot(conf: &Path, t: &Template, n: u32, own: u32) -> std::io::Result<PathBuf> {
     let name = format!("SARC{:04}", n);
     let to = conf.join(container_folder(&name));
     if to.exists() {

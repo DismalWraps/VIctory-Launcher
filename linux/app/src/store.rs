@@ -213,6 +213,19 @@ pub struct Config {
     pub radio_key: String,
     #[serde(rename = "radioGameRadio")]
     pub radio_game_radio: bool,
+    /// Palmline Social (social_ui.rs): on, off, or not decided yet (asked at the start, unless
+    /// "Don't show again" was ticked); the player's own server ('' the package's); whether the
+    /// sign-in is kept; what the sync knows of this PC.
+    #[serde(rename = "socialOn", skip_serializing_if = "Option::is_none")]
+    pub social_on: Option<bool>,
+    #[serde(rename = "socialAskNever")]
+    pub social_ask_never: bool,
+    #[serde(rename = "socialServer")]
+    pub social_server: String,
+    #[serde(rename = "socialStay")]
+    pub social_stay: bool,
+    #[serde(rename = "socialSync", skip_serializing_if = "crate::social_sync::SyncState::is_empty")]
+    pub social_sync: crate::social_sync::SyncState,
 }
 
 impl Default for Config {
@@ -270,6 +283,11 @@ impl Default for Config {
             radio_dj_every: crate::radio::DJ_EVERY,
             radio_key: ".".into(),
             radio_game_radio: false,
+            social_on: None,
+            social_ask_never: false,
+            social_server: String::new(),
+            social_stay: false,
+            social_sync: Default::default(),
         }
     }
 }

@@ -58,13 +58,14 @@ pub enum Tab {
     Forks,
     Saves,
     Mods,
+    Social,
     Pc,
     History,
 }
 
 /// The signs of the sidebar's tabs: the Windows launcher's paths, in a box of 24 (a flag, a
-/// triangle, a branch, a folder, a box, a screen, a clock).
-pub const NAV_ICONS: [&str; 7] = [
+/// triangle, a branch, a folder, a box, a screen, a clock, two heads).
+pub const NAV_ICONS: [&str; 8] = [
     "M5,21 V4 M5,4.5 H17 L14.5,8.5 L17,12.5 H5",
     "M8,5 L19,12 L8,19 Z",
     "M7,3 V21 M7,15 C7,10 17,12.5 17,7 M17,3 V7",
@@ -72,15 +73,17 @@ pub const NAV_ICONS: [&str; 7] = [
     "M12,3 L20,7.5 V16.5 L12,21 L4,16.5 V7.5 Z M4,7.5 L12,12 L20,7.5 M12,12 V21",
     "M3,5 H21 V16 H3 Z M9,20 H15 M12,16 V20",
     "M12,3 A9,9 0 1 1 3,12 M3,12 A9,9 0 0 1 12,3 M12,7.5 V12 L15.5,14",
+    "M9,4 A3.5,3.5 0 1 1 5.5,7.5 M5.5,7.5 A3.5,3.5 0 0 1 9,4 M3,20 C3,14.5 15,14.5 15,20 M16,4.5 A3,3 0 0 1 16,10.5 M17.5,14 C19.5,14.5 21,16.5 21,19.5",
 ];
 /// The tabs in the sidebar's order: the tab, its name's key, its name for --poke, its sign.
-pub const TABS: [(Tab, &str, &str, &str); 7] = [
+pub const TABS: [(Tab, &str, &str, &str); 8] = [
     (Tab::Guide, "tabGuide", "guide", NAV_ICONS[0]),
     (Tab::Play, "tabPlay", "play", NAV_ICONS[1]),
     (Tab::Forks, "tabForks", "forks", NAV_ICONS[2]),
     (Tab::Saves, "tabSaves", "saves", NAV_ICONS[3]),
     (Tab::Mods, "tabMods", "mods", NAV_ICONS[4]),
-    (Tab::Pc, "tabPc", "pc", NAV_ICONS[5]),
+    (Tab::Social, "tabSocial", "social", NAV_ICONS[7]),
+    (Tab::Pc,"tabPc", "pc", NAV_ICONS[5]),
     (Tab::History, "tabHistory", "history", NAV_ICONS[6]),
 ];
 
@@ -320,6 +323,8 @@ pub struct App {
     /// owner's own for pictures (--poke bg=).
     pub pc_to_end: bool,
     pub photo_poke: Option<PathBuf>,
+    /// SOCIAL: Palmline Social (social_ui.rs).
+    pub social: crate::social_ui::SocialView,
 }
 
 pub struct Options {
@@ -446,6 +451,7 @@ impl App {
             summary_h: 640.0,
             pc_to_end: false,
             photo_poke: None,
+            social: Default::default(),
         };
         app.ctl_bind = crate::controls::load(&app.controls_dir().join("bindings.json"));
         for b in app.store.broken.clone() {
@@ -727,7 +733,8 @@ impl App {
         let home = store::home().display().to_string();
         let mut s = String::from("victory-proton");
         for x in args {
-            let q = plan::quote(&x);
+            // (A session's ticket and the channel's key are never shown.)
+            let q = plan::quote(&crate::social_channel::hide_secret(&x));
             s.push(' ');
             s.push_str(&if home.len() > 1 { q.replace(&home, "~") } else { q });
         }
@@ -774,6 +781,11 @@ impl App {
                     own.push((k, v));
                 }
             }
+        }
+        // (A Palmline Social session's ticket, or the direct way: for the next start only.)
+        for (k, v) in self.soc_start_env() {
+            own.retain(|(o, _)| o != &k);
+            own.push((k, v));
         }
         own
     }
@@ -909,7 +921,9 @@ impl App {
     pub fn start_file_switches(&self, own: &[(String, String)]) -> Vec<(String, String)> {
         let mut out: Vec<(String, String)> = Vec::new();
         for (k, v) in own {
-            if !k.starts_with("PALMLINE_") || plan::NOT_IN_START_FILE.contains(&k.as_str()) || plan::LAUNCHER_ONLY.contains(&k.as_str()) {
+            // (A session's ticket and the direct way are for one start: never in the file; nor
+            // the address and key of Social's channel.)
+            if !k.starts_with("PALMLINE_") || k.starts_with("PALMLINE_MP") || k.starts_with("PALMLINE_SOCIAL") || plan::NOT_IN_START_FILE.contains(&k.as_str()) || plan::LAUNCHER_ONLY.contains(&k.as_str()) {
                 continue;
             }
             let v = if (k == "PALMLINE_DLSS_PATH" || k == "PALMLINE_XESS_PATH") && v.starts_with('/') { crate::startfile::wine_path(Path::new(v)).unwrap_or_else(|| v.clone()) } else { v.clone() };
@@ -1436,6 +1450,10 @@ impl App {
         if self.prog.is_none() {
             return self.say(&self.t("noBuildFound"));
         }
+        // (Palmline Social's sync first, where it is switched on: the start goes on after it.)
+        if self.soc_hold_start() {
+            return;
+        }
         self.apply_decisions();
         self.save_cfg();
         // (The save in use: put right where it is laid out with a level too many or too few,
@@ -1463,8 +1481,9 @@ impl App {
             Ok(mut s) => {
                 s.save = self.cfg.save.clone();
                 self.session = Some(s);
-                // (The next start without mods was this one.)
+                // (The next start without mods was this one; so was a session's ticket.)
                 self.mods_once = false;
+                self.soc_started();
             }
             Err(e) => {
                 let l = self.tf("startFailed", &[&session::layer_path(), &e]);
@@ -2268,6 +2287,9 @@ impl App {
         // (What the player changed in Palmline's F1 menu: its start settings and its bindings.)
         self.take_from_game();
         self.reread_controls();
+        // (Palmline Social's sync after the game.)
+        let hub = std::mem::take(&mut self.social.play.hub_running);
+        self.social_after_game(hub);
     }
 
     /// The pokes of a picture: tab=saves, language=en, and so on.
@@ -2307,6 +2329,8 @@ impl App {
                 // (MODS for pictures: mods=list|keys, the part shown; mods=once: the next start
                 // without mods switched on.)
                 "mods" if v == "once" => self.mods_once = true,
+                // (SOCIAL for pictures: social=fake:<file>|tab:<part>|ask|codes|conflict|server:<url>.)
+                "social" => self.social_poke(&v),
                 // (PLAY › Radio for pictures: radiodir=<folder>, shown as the radio folder; nothing
                 // is passed for it.)
                 "radiodir" => {
@@ -2431,6 +2455,7 @@ impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.now_time = ctx.input(|i| i.time);
         self.take_messages();
+        self.social_step(ctx);
         self.step_session();
         self.clean_step();
         if self.photo_due {
@@ -2445,7 +2470,7 @@ impl eframe::App for App {
             }
         }
         // (The search: Ctrl+K or Ctrl+F, not while a question or a key to take is open.)
-        let overlay = self.ctl_clash.is_some() || self.ctl_capture.is_some() || self.browser.is_some() || self.ask.is_some() || self.clean.is_some() || self.mods.ask.is_some() || self.setup.is_some() || self.scripts_open || self.summary_of.is_some();
+        let overlay = self.ctl_clash.is_some() || self.ctl_capture.is_some() || self.browser.is_some() || self.ask.is_some() || self.clean.is_some() || self.mods.ask.is_some() || self.setup.is_some() || self.scripts_open || self.summary_of.is_some() || self.social_overlay();
         if self.find.is_none() && !overlay && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
             self.open_find("");
         }
@@ -2485,6 +2510,7 @@ impl eframe::App for App {
                 Tab::Forks => self.forks_tab(ui, r),
                 Tab::Saves => self.saves_tab(ui, r),
                 Tab::Mods => self.mods_tab(ui, r),
+                Tab::Social => self.social_tab(ui, r),
                 Tab::Pc => self.pc_tab(ui, r),
                 Tab::History => self.history_tab(ui, r),
             }
@@ -2523,6 +2549,8 @@ impl eframe::App for App {
                 self.scripts_card(ui, r);
             } else if self.summary_of.is_some() {
                 self.summary_card(ui, r);
+            } else if self.social_overlay() {
+                self.social_card(ui, r);
             }
         });
         // A picture of the window, for whoever changes it (--shot): taken after a few frames.
@@ -2551,7 +2579,7 @@ impl eframe::App for App {
             }
             ctx.request_repaint();
         }
-        if self.session.is_some() || self.checking || self.facts_busy || self.caches_busy || self.finding_game || self.clean_job.is_some() || self.find.is_some() || self.help_busy || self.ctl_busy || self.mods.busy || self.mods.planning || self.lab.busy || !self.net_busy.is_empty() || self.setup.as_ref().map(|v| v.loading || v.undo_busy).unwrap_or(false) {
+        if self.session.is_some() || self.checking || self.facts_busy || self.caches_busy || self.finding_game || self.clean_job.is_some() || self.find.is_some() || self.help_busy || self.ctl_busy || self.mods.busy || self.mods.planning || self.lab.busy || !self.net_busy.is_empty() || self.setup.as_ref().map(|v| v.loading || v.undo_busy).unwrap_or(false) || self.social.wants_repaint() {
             ctx.request_repaint_after(Duration::from_millis(250));
         } else {
             ctx.request_repaint_after(Duration::from_secs(2));
@@ -2572,6 +2600,8 @@ impl eframe::App for App {
             }
             self.complete(s);
         }
+        // (The game's overlay told "social offline".)
+        self.soc_channel_stop();
         self.save_cfg();
     }
 }
