@@ -320,6 +320,8 @@ $config = @{
     # (The add-on for PlayStation pads: whether it is on, the folders its file was laid in, and the
     # folders of the user's own it was asked about, with yes or no. launcher-update.ps1.)
     pad = $false; padDirs = @(); padAsked = @(); padNot = @()
+    # (Runtime programs whose NVIDIA shader heap was asked about before their first start: Request-NvHeap.)
+    nvHeapAsked = @()
     verified = ''; verifiedState = ''; verifiedDir = ''; verifiedFiles = 0; verifiedBytes = 0; verifiedBad = ''; verifiedList = ''
     # (Windows' time limit for a card as it was before the launcher raised it, "<TdrDelay>,<TdrDdiDelay>"
     # with - for a value that was not set; '' where it did not raise it. launcher-pc.ps1, Set-Tdr.)
@@ -4061,10 +4063,16 @@ function Get-StarterName {
 # and has a script of its own that fetches them (Set-Runtime, $script:dllDirs). Started without them,
 # the title would run without that upscaler.
 function Get-DllMissing {
-    if (-not $script:victory -or $script:starter -ne 'direct' -or -not $script:dllDirs.Count) { return @() }
+    if (-not $script:victory -or $script:starter -ne 'direct' -or (-not $script:dllDirs.Count -and -not ($script:kin -and $script:dllPathName))) { return @() }
     $plan = Get-Plan
     $want = @()
-    if (($plan.dlss -and "$($plan.dlss)" -ne 'off') -or "$($plan.host)" -eq 'dlss' -or "$($config.frameGenerator)" -eq 'dlss') { $want += 'streamline' }
+    $dlssWanted = ($plan.dlss -and "$($plan.dlss)" -ne 'off') -or "$($plan.host)" -eq 'dlss' -or "$($config.frameGenerator)" -eq 'dlss'
+    # (A runtime of larp's family takes DLSS through NVIDIA's NGX with the folder of nvngx_dlss.dll alone
+    # ($script:dllPathName): Streamline's files are not needed for it, only that DLL, which the launcher
+    # finds in games or fetches from NVIDIA (launcher-dlss.ps1). Asked as kind 'dlss' where none is there.)
+    $ngx = $script:kin -and $script:dllPathName -and (Get-Command Get-DlssNow -ErrorAction SilentlyContinue)
+    $extra = @(if ($dlssWanted -and $ngx -and -not (Get-DlssNow 'dlss')) { @{ kind = 'dlss'; helper = ''; names = @($script:dllPathName) } })
+    if ($dlssWanted -and -not $ngx) { $want += 'streamline' }
     if ("$($plan.host)" -eq 'fsr' -or "$($config.frameGenerator)" -match 'fsr') { $want += 'fidelityfx' }
     if ("$($plan.host)" -eq 'xess') { $want += 'xess' }
     @(foreach ($k in $want) {
@@ -4073,7 +4081,7 @@ function Get-DllMissing {
         # (A folder named by Windows' own variable of that name counts as there.)
         if (@($d.names | Where-Object { $v = [Environment]::GetEnvironmentVariable("$_"); $v -and (Test-Path -LiteralPath $v) }).Count) { continue }
         @{ kind = $k; helper = $d.helper; names = $d.names }
-    })
+    }) + $extra
 }
 # A fetching script of the fork's, in a window of its own that stays open, in the folder it belongs to.
 function Invoke-ForkHelper($root, $file) {
@@ -4736,6 +4744,14 @@ function Start-Title {
     # (The upscaler's files are not there: their script fetches them, or the start goes on without them;
     # where the fork takes nvngx_dlss.dll's folder by a switch, the one found on this PC can stand in.)
     foreach ($m in @(Get-DllMissing)) {
+        # (No nvngx_dlss.dll for a runtime of larp's family: fetch it from NVIDIA (its own question names
+        # source, licence and size; the start follows the fetch), start without DLSS, or not at all.)
+        if ($m.kind -eq 'dlss') {
+            $answer = Show-Ask (T 'dllMissTitle') (T 'dllMissText' @("`n")) (T 'dllMissGet') (T 'askNo') '' (T 'dllMissWithout')
+            if ($answer -eq $true) { $script:startAfterDll = $true; Request-DllGet; if (-not $script:dllFetch) { $script:startAfterDll = $false; if (Get-DlssNow 'dlss') { continue } }; return }
+            if ("$answer" -eq 'other') { Say (T 'dllWithoutSaid' @('DLSS')); continue }
+            return
+        }
         $alt = ''
         if ($m.kind -eq 'streamline' -and $script:dllPathName) { $alt = if ("$($config.dlssDir)" -and (Test-Path -LiteralPath "$($config.dlssDir)")) { T 'dllUseFound' } else { T 'dllFind' } }
         # (Without a script of the fork's that fetches them: only said, and the start goes on or not.)
@@ -5867,6 +5883,7 @@ function Get-PrepMissing {
 # starts at once (Start-Title). Nothing is removed or changed for it: only the steps are run.
 function Start-Play {
     Update-Form; Save-Config
+    Request-NvHeap
     if (-not $config.prepareFirst -or $script:step -or $script:queue.Count) { Start-Title; return }
     $missing = @(Get-PrepMissing)
     if (-not $missing.Count) { Start-Title; return }
@@ -6001,7 +6018,8 @@ if ($Poke) {
             elseif ($value -eq 'stall') { $null = Show-Ask (T 'askStallTitle') (T 'askStall' @(3, [int]$script:stallSpan, 2.4, "`n", [int]$config.stopGrace)) (T 'askGuardYes') (T 'askGuardNo') $ShotOut }
             # (ask=before: before a checkout is set back to the commit it was at before its last update.)
             elseif ($value -eq 'before') { $null = Show-Ask (T 'askBeforeTitle' @('Example')) (T 'askBefore' @('Example', '4f2a9c1', 'Fix the menu''s flicker', '9d03b7e', 'Faster shader cache', "`n")) (T 'askBeforeYes') (T 'askNo') $ShotOut }
-            elseif ($value -eq 'dllget') { $null = Show-Ask (T 'dllAskTitle') (Get-DllAskText @('dlss', 'xess')) (T 'dllAskYes') (T 'askNo') $ShotOut }
+            elseif ($value -eq 'dllget') { $null = Show-Ask (T 'dllGetTitle') (Get-DllAskText @('dlss', 'xess')) (T 'dllGetYes') (T 'askNo') $ShotOut }
+            elseif ($value -eq 'dllmiss') { $null = Show-Ask (T 'dllMissTitle') (T 'dllMissText' @("`n")) (T 'dllMissGet') (T 'askNo') $ShotOut (T 'dllMissWithout') }
             elseif ($value -eq 'pinned') { $null = Show-Ask (T 'askReleaseTitle' @('Example')) (T 'askReleasePin' @('Example', 'example-win64.zip', 'v1.2.0', 'https://github.com/owner/example/releases/download/v1.2.0/example-win64.zip', "`n", (T 'askPinChecked' @('0123456789abcdef')))) (T 'askReleaseYes') (T 'askNo') $ShotOut }
             else { $null = Show-Ask (T 'askInstallTitle' @('Example')) (T 'askInstall' @('Example', 'https://github.com/owner/example.git', "`n")) (T 'askInstallYes') (T 'askNo') $ShotOut }
             exit 0
