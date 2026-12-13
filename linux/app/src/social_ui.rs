@@ -120,6 +120,8 @@ pub struct SocialView {
     pub new_name: String,
     pub play: crate::social_play::PlayView,
     pub flow: crate::social_flow::FlowView,
+    /// The channel the game's overlay talks to (social_channel.rs).
+    pub chan: crate::social_channel::ChanView,
 }
 
 impl Default for SocialView {
@@ -163,6 +165,7 @@ impl Default for SocialView {
             new_name: String::new(),
             play: Default::default(),
             flow: Default::default(),
+            chan: Default::default(),
         }
     }
 }
@@ -343,6 +346,7 @@ impl App {
     }
     /// Everything that runs stopped (the event stream, the heartbeat); the tokens forgotten here.
     pub fn soc_stop(&mut self) {
+        self.soc_channel_stop();
         if let Some(s) = self.social.events_stop.take() {
             s.store(true, Ordering::SeqCst);
         }
@@ -405,6 +409,7 @@ impl App {
     }
     /// Signed out: here, and on the server unless it ended there already.
     pub fn soc_sign_out(&mut self, tell_server: bool) {
+        self.soc_channel_stop();
         if let Some(cl) = self.social.client.clone() {
             if tell_server {
                 std::thread::spawn(move || cl.logout());
@@ -440,6 +445,8 @@ impl App {
             self.social_reply(r, ctx);
         }
         self.social.minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+        // (The channel of the game's overlay: while Social is on and a player signed in.)
+        self.soc_channel_step(ctx);
         let Some(cl) = self.social.client.clone() else { return };
         if self.social.fake {
             return;
@@ -465,7 +472,9 @@ impl App {
         // (The heartbeat: every 60 seconds while signed in.)
         if cl.signed_in() && self.social.beat.map(|b| b.elapsed() >= Duration::from_secs(60)).unwrap_or(true) {
             self.social.beat = Some(Instant::now());
-            let state = if self.session.as_ref().map(|s| !s.preparing && s.setting_up.is_empty()).unwrap_or(false) && !self.social.play.hub_running {
+            // (A game that told the channel it is in MP leaves "in session" to the hub.)
+            let in_mp = self.social.chan.game_state.as_deref() == Some("mp");
+            let state = if self.session.as_ref().map(|s| !s.preparing && s.setting_up.is_empty()).unwrap_or(false) && !self.social.play.hub_running && !in_mp {
                 "story"
             } else if self.social.minimized {
                 "away"
@@ -494,6 +503,16 @@ impl App {
             return;
         }
         let what = r.what.as_str();
+        // (What the channel of the game's overlay keeps: the player, friends, crews, events.)
+        if let (Some(ch), Ok(v)) = (&self.social.chan.chan, &r.result) {
+            match what {
+                "me" | "me-patch" => ch.set_me(v),
+                "friends" => ch.seed_friends(v),
+                "crews" => ch.seed_crews(v),
+                "events" => ch.on_events(v),
+                _ => {}
+            }
+        }
         match (what, r.result) {
             ("keyring", Ok(v)) => self.social.keyring = v.as_bool(),
             ("stored", Ok(Value::String(t))) => {

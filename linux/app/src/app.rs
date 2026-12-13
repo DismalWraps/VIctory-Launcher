@@ -733,7 +733,8 @@ impl App {
         let home = store::home().display().to_string();
         let mut s = String::from("victory-proton");
         for x in args {
-            let q = plan::quote(&x);
+            // (A session's ticket and the channel's key are never shown.)
+            let q = plan::quote(&crate::social_channel::hide_secret(&x));
             s.push(' ');
             s.push_str(&if home.len() > 1 { q.replace(&home, "~") } else { q });
         }
@@ -920,8 +921,9 @@ impl App {
     pub fn start_file_switches(&self, own: &[(String, String)]) -> Vec<(String, String)> {
         let mut out: Vec<(String, String)> = Vec::new();
         for (k, v) in own {
-            // (A session's ticket and the direct way are for one start: never in the file.)
-            if !k.starts_with("PALMLINE_") || k.starts_with("PALMLINE_MP") || plan::NOT_IN_START_FILE.contains(&k.as_str()) || plan::LAUNCHER_ONLY.contains(&k.as_str()) {
+            // (A session's ticket and the direct way are for one start: never in the file; nor
+            // the address and key of Social's channel.)
+            if !k.starts_with("PALMLINE_") || k.starts_with("PALMLINE_MP") || k.starts_with("PALMLINE_SOCIAL") || plan::NOT_IN_START_FILE.contains(&k.as_str()) || plan::LAUNCHER_ONLY.contains(&k.as_str()) {
                 continue;
             }
             let v = if (k == "PALMLINE_DLSS_PATH" || k == "PALMLINE_XESS_PATH") && v.starts_with('/') { crate::startfile::wine_path(Path::new(v)).unwrap_or_else(|| v.clone()) } else { v.clone() };
@@ -2598,6 +2600,8 @@ impl eframe::App for App {
             }
             self.complete(s);
         }
+        // (The game's overlay told "social offline".)
+        self.soc_channel_stop();
         self.save_cfg();
     }
 }

@@ -126,7 +126,7 @@ pub fn direct_env(kin: &str, host: bool, addr: &str, port: &str, password: &str,
 }
 
 impl App {
-    fn soc_kin(&self) -> String {
+    pub(crate) fn soc_kin(&self) -> String {
         self.prog.as_ref().map(|p| p.kin.clone()).filter(|k| !k.is_empty()).unwrap_or_else(|| "PALMLINE".into())
     }
     /// The game's program, as the session server compares builds.
@@ -191,7 +191,7 @@ impl App {
         let env = vec![(format!("{}_MP", kin), "hub".to_string()), (format!("{}_MP_TICKET", kin), bundle.to_string())];
         self.soc_start_with(env, name, true);
     }
-    fn soc_start_with(&mut self, env: Vec<(String, String)>, name: &str, hub: bool) {
+    pub(crate) fn soc_start_with(&mut self, env: Vec<(String, String)>, name: &str, hub: bool) {
         if self.session.is_some() {
             self.social.play.close_ask = Some((env, name.to_string()));
             self.social.play.mp_hub = hub;
@@ -202,15 +202,20 @@ impl App {
         self.say(&self.tf("socStarting", &[name]));
         self.start_title();
     }
-    /// The switches for the next start only (own_settings).
+    /// The switches for the next start only (own_settings), and the channel of the game's
+    /// overlay (for every start while Social is on and a player signed in).
     pub fn soc_start_env(&self) -> Vec<(String, String)> {
-        self.social.play.mp_env.clone()
+        let mut env = self.social.play.mp_env.clone();
+        env.extend(self.soc_channel_env());
+        env
     }
     /// The start went: the switches were for it alone.
     pub fn soc_started(&mut self) {
         self.social.play.hub_running = self.social.play.mp_hub && !self.social.play.mp_env.is_empty();
         self.social.play.mp_env.clear();
         self.social.play.mp_hub = false;
+        // (Where the new game is, it tells the channel itself.)
+        self.social.chan.game_state = None;
     }
 
     pub fn social_play_step(&mut self) {

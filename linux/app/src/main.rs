@@ -33,6 +33,7 @@ mod scripts;
 mod session;
 mod setup;
 mod social;
+mod social_channel;
 mod social_emblem;
 mod social_flow;
 mod social_play;

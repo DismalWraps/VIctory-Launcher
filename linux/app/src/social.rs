@@ -797,10 +797,10 @@ mod tests {
 /// Against a session server on this PC (http://127.0.0.1:8080, rate limits off): skipped where
 /// none answers.
 #[cfg(test)]
-mod live {
+pub(crate) mod live {
     use super::*;
 
-    fn server() -> Option<Client> {
+    pub(crate) fn server() -> Option<Client> {
         let ok = ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(2)).timeout_read(Duration::from_secs(3)).build().get("http://127.0.0.1:8080/v1/meta").call().is_ok();
         if !ok {
             eprintln!("no session server at 127.0.0.1:8080: skipped");
@@ -808,12 +808,12 @@ mod live {
         }
         Some(Client::new("http://127.0.0.1:8080"))
     }
-    fn unique(p: &str) -> String {
+    pub(crate) fn unique(p: &str) -> String {
         let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() % 100_000_000;
         format!("{}{}{}", p, std::process::id() % 1000, n)
     }
     /// A new account, signed in: its login and display name.
-    fn sign_up(c: &Client, p: &str) -> (String, String) {
+    pub(crate) fn sign_up(c: &Client, p: &str) -> (String, String) {
         let login = unique(&format!("lt{}", p));
         let name: String = format!("T{}", &login[login.len() - 9..]);
         let v = c.register(&login, "a long password 1", &name).expect("register");
