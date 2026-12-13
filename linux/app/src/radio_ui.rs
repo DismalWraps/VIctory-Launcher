@@ -3,9 +3,11 @@
 // "Open radio folder" and "New station"; on the right its settings and how it works. What is
 // counted, checked and passed is in radio.rs.
 //
-// The radio folder is `radio` in the data folder the start passes (--data: the save profile's own
-// folder, or the launcher's shared data folder of the runtime), unless the fork's own switches
-// name <NAME>_RADIO_DIR or <NAME>_DATA_DIR as a Linux path or one on Wine's drive Z:.
+// The radio folder is one for every save profile (the music is the player's, not a save's): the
+// folder <NAME>_RADIO_DIR names (the fork's own switches, else the environment), else `radio` in
+// the folder <NAME>_DATA_DIR names there (a Linux path or one on Wine's drive Z:), else `radio` in
+// the launcher's shared data folder of the runtime. Where a save profile is chosen, the start
+// passes its folder as the data folder: the runtime is then told <NAME>_RADIO_DIR, this folder.
 
 use crate::app::App;
 use crate::look::{self, c, fade};
@@ -28,7 +30,7 @@ pub struct RadioView {
     pub poke_dir: Option<PathBuf>,
 }
 
-/// The radio folder, and why it is that one: `from` is switch (`by` names the variable), save,
+/// The radio folder, and why it is that one: `from` is switch (`by` names the variable),
 /// launcher or poke.
 pub struct Place {
     pub dir: PathBuf,
@@ -48,27 +50,41 @@ impl App {
     fn radio_kin(&self) -> String {
         self.prog.as_ref().map(|p| p.kin.clone()).filter(|k| !k.is_empty()).unwrap_or_else(|| "PALMLINE".into())
     }
+    /// A variable the fork's own switches set, else the environment ('' or not there: None).
+    fn radio_var(&self, name: &str) -> Option<String> {
+        let own = plan::own_switches(&self.fork().map(|f| f.switches.clone()).unwrap_or_default());
+        own.into_iter().rev().find(|(k, _)| k == name).map(|(_, v)| v).or_else(|| std::env::var(name).ok()).map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    }
+    /// The radio folder: the same for every save profile.
     pub fn radio_place(&self) -> Option<Place> {
         if let Some(d) = &self.radio.poke_dir {
             return Some(Place { dir: d.clone(), from: "poke", by: String::new() });
         }
+        self.radio_place_own()
+    }
+    fn radio_place_own(&self) -> Option<Place> {
         self.prog.as_ref()?;
         let kin = self.radio_kin();
-        let own = plan::own_switches(&self.fork().map(|f| f.switches.clone()).unwrap_or_default());
-        let get = |n: &str| own.iter().rev().find(|(k, _)| k == n).and_then(|(_, v)| radio::linux_path(v));
         let n = format!("{}_RADIO_DIR", kin);
-        if let Some(d) = get(&n) {
+        if let Some(d) = self.radio_var(&n).and_then(|v| radio::linux_path(&v)) {
             return Some(Place { dir: d, from: "switch", by: n });
         }
         let n = format!("{}_DATA_DIR", kin);
-        if let Some(d) = get(&n) {
+        if let Some(d) = self.radio_var(&n).and_then(|v| radio::linux_path(&v)) {
             return Some(Place { dir: d.join("radio"), from: "switch", by: n });
-        }
-        if !self.cfg.save.is_empty() {
-            return Some(Place { dir: self.save_data(&self.cfg.save).join("radio"), from: "save", by: String::new() });
         }
         let d = self.shared_data().or_else(|| self.own_data().into_iter().next())?;
         Some(Place { dir: d.join("radio"), from: "launcher", by: String::new() })
+    }
+    /// <NAME>_RADIO_DIR as a start passes it (radio::shared_dir_switch): where a save profile is
+    /// chosen, its folder is the runtime's data folder, and the player's radio folder is named to it.
+    pub fn radio_dir_switch(&self) -> Option<(String, String)> {
+        let p = self.prog.as_ref()?;
+        let kin = self.radio_kin();
+        let set = self.radio_var(&format!("{}_RADIO_DIR", kin)).is_some();
+        let save_data = !self.cfg.save.is_empty() && self.radio_var(&format!("{}_DATA_DIR", kin)).is_none();
+        let place = self.radio_place_own()?;
+        radio::shared_dir_switch(&self.cfg, &kin, p.radio, set, save_data, &place.dir)
     }
     /// The guide beside the runtime (docs/radio.md of its package or checkout).
     fn radio_docs(&self) -> Option<PathBuf> {
@@ -134,11 +150,15 @@ impl App {
         y += self.look.head(ui, x, y, &self.t("hRadioFolder")) + 2.0;
         let there = place.dir.is_dir();
         y += self.look.para(ui, x, y, w, &self.tf("radioAt", &[&place.dir.display().to_string()]), look::regular(12.0), fade(c(look::FG), 0.9)) + 2.0;
-        let why = match place.from {
+        let mut why = match place.from {
             "switch" => self.tf("radioFrom_switch", &[&place.by]),
-            "save" => self.tf("radioFrom_save", &[&self.cfg.save]),
             other => self.t(&format!("radioFrom_{}", other)),
         };
+        why.push(' ');
+        why.push_str(&match self.radio_dir_switch() {
+            Some((k, _)) => self.tf("radioSharedSave", &[&self.cfg.save, &k]),
+            None => self.t("radioShared"),
+        });
         y += self.look.para(ui, x, y, w, &why, look::regular(11.5), fade(c(look::FG), 0.65)) + 2.0;
         if !there {
             y += self.look.para(ui, x, y, w, &self.t("radioAtMissing"), look::regular(11.5), c("#ffd166")) + 2.0;

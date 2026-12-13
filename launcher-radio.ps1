@@ -7,16 +7,19 @@
 #   - whether the runtime chosen has the radio: its program names <NAME>_RADIO_DJ_EVERY (read
 #     once for each file, size and time; a checkout not built yet: a crates\*-radio folder);
 #     without it, only that it has none.
-#   - the radio folder: `radio` in the data folder the start gives the runtime (Get-PathSettings:
-#     the save's own folder, a package's data\, or the runtime's own %LOCALAPPDATA%\<name>\data),
-#     unless the fork's own switches or Windows name <NAME>_RADIO_DIR or <NAME>_DATA_DIR.
+#   - the radio folder, one for every save (the music is the player's, not a save's): the folder
+#     <NAME>_RADIO_DIR names (the fork's own switches, else Windows' environment), else `radio` in
+#     the folder <NAME>_DATA_DIR names there, else a package's data\radio, else the runtime's own
+#     %LOCALAPPDATA%\<name>\data\radio. Where a save is chosen, the start gives the runtime the
+#     save's folder as its data folder: it is then told <NAME>_RADIO_DIR, this folder, too.
 #   - the stations in it, counted as the runtime counts them (MP3, OGG, FLAC, WAV, M4A/AAC; in
 #     the station's folder and below it, 8 levels at most; _dj and _jingles one level only; names
 #     that begin with _ or . are no songs and are not looked into). A folder without songs is
 #     listed too, marked: the runtime passes it over.
 #   - its five settings, saved in launcher.json (radioOn, radioVolume, radioDjEvery, radioKey,
 #     radioGameRadio) and passed by Get-StartSwitches as <NAME>_RADIO, _RADIO_VOLUME,
-#     _RADIO_DJ_EVERY, _RADIO_KEY and _RADIO_GAME_RADIO, each only where it is not the default.
+#     _RADIO_DJ_EVERY, _RADIO_KEY and _RADIO_GAME_RADIO, each only where it is not the default
+#     (and _RADIO_DIR with a save chosen, as above, unless one is set already).
 #     What the fork's own switches say has the last word.
 # Nothing is written by looking: the radio folder and a station's folders (with _dj and _jingles)
 # are made only by a click on "Open radio folder" or "New station".
@@ -37,10 +40,10 @@ foreach ($language in 'de', 'en') {
             radioAt = 'Ordner: {0}'
             radioAtMissing = 'Den Ordner gibt es noch nicht. „Radio-Ordner öffnen“ oder „Neuer Sender“ legt ihn an.'
             radioFrom_switch = 'So von {0} genannt.'
-            radioFrom_save = 'Im Datenordner des Spielstands „{0}“: Jeder Spielstand des Launchers hat seine eigenen Sender.'
             radioFrom_package = 'Im Datenordner des Pakets (data\radio).'
-            radioFrom_launcher = 'Im Datenordner, den der Launcher der Laufzeit gibt.'
             radioFrom_own = 'Im eigenen Datenordner der Laufzeit.'
+            radioShared = 'Die Sender gehören dir, nicht einem Spielstand: Jeder Spielstand hört dieselben.'
+            radioSharedSave = 'Die Sender gehören dir, nicht einem Spielstand: Auch mit dem Spielstand „{0}“ hört das Spiel diese (der Start gibt den Ordner als {1} mit).'
             radioFrom_poke = 'Zur Ansicht gewählt (-Poke).'
             radioOpen = 'Radio-Ordner öffnen'; radioOpenTip = 'Öffnet den Radio-Ordner im Explorer; legt ihn vorher an, wenn es ihn noch nicht gibt.'
             radioRefresh = 'Neu lesen'; radioRefreshTip = 'Liest die Sender und ihre Dateien neu.'
@@ -85,10 +88,10 @@ foreach ($language in 'de', 'en') {
             radioAt = 'Folder: {0}'
             radioAtMissing = 'The folder is not there yet. “Open radio folder” or “New station” makes it.'
             radioFrom_switch = 'Named so by {0}.'
-            radioFrom_save = 'In the data folder of the save “{0}”: each of the launcher''s saves has stations of its own.'
             radioFrom_package = 'In the package''s data folder (data\radio).'
-            radioFrom_launcher = 'In the data folder the launcher gives the runtime.'
             radioFrom_own = 'In the runtime''s own data folder.'
+            radioShared = 'The stations are yours, not a save''s: every save hears the same ones.'
+            radioSharedSave = 'The stations are yours, not a save''s: with the save “{0}” too the game hears these (the start passes the folder as {1}).'
             radioFrom_poke = 'Chosen for a look (-Poke).'
             radioOpen = 'Open radio folder'; radioOpenTip = 'Opens the radio folder in Explorer; makes it first where it is not there yet.'
             radioRefresh = 'Read again'; radioRefreshTip = 'Reads the stations and their files again.'
@@ -124,6 +127,8 @@ foreach ($language in 'de', 'en') {
             radioHow = 'Like a live station: each station runs on while you are not listening, and when you tune in you join a song in the middle. Songs come shuffled, none repeats before all have played, with short crossfades. All are brought to about the same loudness; the first start with many new songs takes a while for that.{0}The music pauses in the pause menu, on the map and on loading screens, and fades out when you get out or switch the game''s radio on. The station''s name and each new song show briefly in the bottom left corner. It plays on Windows'' default sound output, beside the game''s own sound.'
         }
     }
+    # (The Palmline Launcher has no forks: the switches typed there are the player's own.)
+    if ($script:edition) { $more.de.radioPassedOwn = 'Deine eigenen Schalter setzen {0}; das hat Vorrang.'; $more.en.radioPassedOwn = 'Your own switches set {0}; they come first.' }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
 }
 
@@ -157,26 +162,36 @@ function Test-RadioIn {
     }
     [bool]$script:radioSeen[$key]
 }
-# The radio folder and why it is that one: `dir`, `from` (switch, save, package, launcher, own,
-# poke) and `by` (the variable that named it, for `switch`).
-function Get-RadioPlace {
-    if ($script:radioPokeDir) { return @{ dir = $script:radioPokeDir; from = 'poke'; by = '' } }
-    $kin = Get-RadioKin
+# A variable the fork's own switches set, else Windows' environment: its value and who set it, or $null.
+function Get-RadioVariable($name) {
     $extra = Get-Switches
-    foreach ($n in "$($kin)_RADIO_DIR") {
-        if ($extra.Contains($n) -and "$($extra[$n])".Trim()) { return @{ dir = "$($extra[$n])".Trim(); from = 'switch'; by = $n } }
-        $v = "$([Environment]::GetEnvironmentVariable($n))".Trim(); if ($v) { return @{ dir = $v; from = 'switch'; by = $n } }
-    }
-    $n = "$($kin)_DATA_DIR"
-    if ($extra.Contains($n) -and "$($extra[$n])".Trim()) { return @{ dir = (Join-Path "$($extra[$n])".Trim() 'radio'); from = 'switch'; by = $n } }
-    $paths = Get-PathSettings
-    if ($paths.Contains($n) -and "$($paths[$n])") {
-        $from = if ($config.save) { 'save' } elseif ($script:kinPackage) { 'package' } else { 'launcher' }
-        return @{ dir = (Join-Path "$($paths[$n])" 'radio'); from = $from; by = '' }
-    }
-    $v = "$([Environment]::GetEnvironmentVariable($n))".Trim(); if ($v) { return @{ dir = (Join-Path $v 'radio'); from = 'switch'; by = $n } }
+    if ($extra.Contains($name) -and "$($extra[$name])".Trim()) { return "$($extra[$name])".Trim() }
+    $v = "$([Environment]::GetEnvironmentVariable($name))".Trim()
+    if ($v) { return $v }
+    $null
+}
+# The radio folder and why it is that one: `dir`, `from` (switch, package, own, poke) and `by`
+# (the variable that named it, for `switch`). The save chosen plays no part: the stations are the
+# player's, the same for every save (Get-RadioSwitches tells the runtime so where a save is chosen).
+function Get-RadioPlace([switch]$NoPoke) {
+    if ($script:radioPokeDir -and -not $NoPoke) { return @{ dir = $script:radioPokeDir; from = 'poke'; by = '' } }
+    $kin = Get-RadioKin
+    $n = "$($kin)_RADIO_DIR"; $v = Get-RadioVariable $n
+    if ($v) { return @{ dir = $v; from = 'switch'; by = $n } }
+    $n = "$($kin)_DATA_DIR"; $v = Get-RadioVariable $n
+    if ($v) { return @{ dir = (Join-Path $v 'radio'); from = 'switch'; by = $n } }
+    if ($script:kinPackage) { return @{ dir = (Join-Path $script:kinPackage 'data\radio'); from = 'package'; by = '' } }
     $base = [Environment]::GetFolderPath('LocalApplicationData')
     @{ dir = (Join-Path $base "$($kin.ToLowerInvariant())\data\radio"); from = 'own'; by = '' }
+}
+# Whether a start gives the runtime the folder of the save chosen as its data folder, so that it
+# would look for its stations there: then it is told <NAME>_RADIO_DIR (Get-RadioSwitches).
+function Test-RadioSaveData {
+    if (-not $config.save) { return $false }
+    $n = "$(Get-RadioKin)_DATA_DIR"
+    if (Get-RadioVariable $n) { return $false }
+    $paths = Get-PathSettings
+    $paths.Contains($n) -and [bool]"$($paths[$n])"
 }
 # The guide beside the runtime (docs\radio.md of its package or checkout), or ''.
 function Get-RadioDocs {
@@ -245,6 +260,10 @@ function Get-RadioSwitches {
     if ([int]$config.radioDjEvery -ne 2) { $out["$($kin)_RADIO_DJ_EVERY"] = "$([int]$config.radioDjEvery)" }
     if ("$($config.radioKey)" -ne '.') { $out["$($kin)_RADIO_KEY"] = "$($config.radioKey)" }
     if ($config.radioGameRadio) { $out["$($kin)_RADIO_GAME_RADIO"] = 'any' }
+    # (The stations are the same for every save: where the start gives the runtime a save's folder
+    # as its data folder, it is told the player's radio folder, unless one is named already. The
+    # folder is not made for it.)
+    if (-not (Get-RadioVariable "$($kin)_RADIO_DIR") -and (Test-RadioSaveData)) { $out["$($kin)_RADIO_DIR"] = (Get-RadioPlace -NoPoke).dir }
     $out
 }
 
@@ -376,7 +395,8 @@ function Show-Radio {
     Add-RadioPart $l (New-RadioHead (T 'hRadioFolder'))
     $at = New-Text (T 'radioAt' @($place.dir)) 12 0.9 $null -Wrap; $at.ToolTip = $place.dir
     Add-RadioPart $l $at 2
-    $why = switch ($place.from) { 'switch' { T 'radioFrom_switch' @($place.by) } 'save' { T 'radioFrom_save' @($config.save) } default { T "radioFrom_$($place.from)" } }
+    $why = switch ($place.from) { 'switch' { T 'radioFrom_switch' @($place.by) } default { T "radioFrom_$($place.from)" } }
+    $why += ' ' + $(if ($config.radioOn -and (Test-RadioSaveData) -and -not (Get-RadioVariable "$(Get-RadioKin)_RADIO_DIR")) { T 'radioSharedSave' @($config.save, "$(Get-RadioKin)_RADIO_DIR") } else { T 'radioShared' })
     Add-RadioPart $l (New-Text $why 11.5 0.65 $null -Wrap) $(if ($there) { 10 } else { 2 })
     if (-not $there) { Add-RadioPart $l (New-Text (T 'radioAtMissing') 11.5 0.9 '#ffd166' -Wrap) 10 }
     $bar = New-Object Windows.Controls.WrapPanel

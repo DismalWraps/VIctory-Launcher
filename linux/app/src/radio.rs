@@ -179,6 +179,14 @@ pub fn switches(c: &Config, kin: &str) -> Vec<(String, String)> {
     out
 }
 
+/// <kin>_RADIO_DIR = `dir` (the player's radio folder) where a start passes a save profile's
+/// folder as the data folder (`save_data`): the stations are the same for every save. Only for a
+/// runtime with the radio (`has`), with the radio on, and where no <kin>_RADIO_DIR is set
+/// already (`set`). The folder is not made for it.
+pub fn shared_dir_switch(c: &Config, kin: &str, has: bool, set: bool, save_data: bool, dir: &Path) -> Option<(String, String)> {
+    (has && c.radio_on && !set && save_data).then(|| (format!("{}_RADIO_DIR", kin), dir.display().to_string()))
+}
+
 /// A folder as the fork's own switches may name it for the Windows program: a Linux path as it
 /// is, Z:\… (Wine's drive of the whole system) as the Linux path; any other drive is not known here.
 pub fn linux_path(v: &str) -> Option<PathBuf> {
@@ -210,8 +218,12 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
         "radioAt" => ("Ordner: {0}", "Folder: {0}"),
         "radioAtMissing" => ("Den Ordner gibt es noch nicht. „Radio-Ordner öffnen“ oder „Neuer Sender“ legt ihn an.", "The folder is not there yet. “Open radio folder” or “New station” makes it."),
         "radioFrom_switch" => ("So von {0} genannt.", "Named so by {0}."),
-        "radioFrom_save" => ("Im Datenordner des Spielstands „{0}“: Jeder Spielstand des Launchers hat seine eigenen Sender.", "In the data folder of the save “{0}”: each of the launcher's saves has stations of its own."),
         "radioFrom_launcher" => ("Im Datenordner, den der Launcher der Laufzeit gibt.", "In the data folder the launcher gives the runtime."),
+        "radioShared" => ("Die Sender gehören dir, nicht einem Spielstand: Jeder Spielstand hört dieselben.", "The stations are yours, not a save's: every save hears the same ones."),
+        "radioSharedSave" => (
+            "Die Sender gehören dir, nicht einem Spielstand: Auch mit dem Spielstand „{0}“ hört das Spiel diese (der Start gibt den Ordner als {1} mit).",
+            "The stations are yours, not a save's: with the save “{0}” too the game hears these (the start passes the folder as {1}).",
+        ),
         "radioFrom_poke" => ("Zur Ansicht gewählt (--poke).", "Chosen for a look (--poke)."),
         "radioOpen" => ("Radio-Ordner öffnen", "Open radio folder"),
         "radioOpenTip" => ("Öffnet den Radio-Ordner in der Dateiverwaltung; legt ihn vorher an, wenn es ihn noch nicht gibt.", "Opens the radio folder in the file manager; makes it first where it is not there yet."),
@@ -361,6 +373,20 @@ mod tests {
             assert!(key_ok(k), "{}", k);
         }
         assert!(key_ok("0xBE") && key_ok(",") && !key_ok("0xBEE") && !key_ok("") && !key_ok("1a"));
+    }
+
+    #[test]
+    fn one_radio_folder_for_every_save() {
+        let mut c = Config::default();
+        let dir = Path::new("/data/palmline/data/radio");
+        // (With a save profile: its folder is the data folder, so the player's radio folder is named.)
+        assert_eq!(shared_dir_switch(&c, "PALMLINE", true, false, true, dir), Some(("PALMLINE_RADIO_DIR".to_string(), "/data/palmline/data/radio".to_string())));
+        // (Without one, set already, without the radio in the runtime, or with the radio off: nothing.)
+        assert_eq!(shared_dir_switch(&c, "PALMLINE", true, false, false, dir), None);
+        assert_eq!(shared_dir_switch(&c, "PALMLINE", true, true, true, dir), None);
+        assert_eq!(shared_dir_switch(&c, "PALMLINE", false, false, true, dir), None);
+        c.radio_on = false;
+        assert_eq!(shared_dir_switch(&c, "PALMLINE", true, false, true, dir), None);
     }
 
     #[test]

@@ -33,6 +33,7 @@ fn palm_words(s: &str) -> String {
 /// Palmline Launcher's wording, where VIctory Launcher's speaks of forks, VIctory or larp.
 fn palm_pair(key: &str) -> Option<(&'static str, &'static str)> {
     Some(match key {
+        "radioPassedOwn" => ("Deine eigenen Schalter setzen {0}; das hat Vorrang.", "Your own switches set {0}; they come first."),
         "subLinux" => ("Launcher für Linux (Vorschau)", "Launcher for Linux (preview)"),
         "missing" => ("kein Palmline", "no Palmline"),
         "footLinux" => ("Palmline: {0}   ·   Palmline Launcher {2} für Linux (Vorschau)", "Palmline: {0}   ·   Palmline Launcher {2} for Linux (preview)"),

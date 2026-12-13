@@ -766,8 +766,10 @@ impl App {
         }
         // (The car radio's settings of PLAY › Radio, each only where it is not the runtime's
         // default, and not where the fork's own switches set it.)
+        // (And, with a save profile chosen, the player's radio folder: the stations are the same for
+        // every save. radio_ui.rs, radio_dir_switch.)
         if p.radio {
-            for (k, v) in crate::radio::switches(&self.cfg, &p.kin) {
+            for (k, v) in crate::radio::switches(&self.cfg, &p.kin).into_iter().chain(self.radio_dir_switch()) {
                 if !own.iter().any(|(o, _)| o == &k) {
                     own.push((k, v));
                 }
