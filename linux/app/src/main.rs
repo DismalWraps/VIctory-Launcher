@@ -26,6 +26,8 @@ mod mods_ui;
 mod net;
 mod pc;
 mod plan;
+mod radio;
+mod radio_ui;
 mod saves;
 mod scripts;
 mod session;

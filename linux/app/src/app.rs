@@ -27,6 +27,8 @@ pub enum Sub {
     /// (Performance, ray tracing and light, session and display: one part.)
     Performance,
     Controls,
+    /// The car radio of a Palmline runtime (radio_ui.rs).
+    Radio,
     Preparation,
     Advanced,
 }
@@ -35,6 +37,7 @@ pub const SUBS: &[(Sub, &str, &str)] = &[
     (Sub::Picture, "subPicture", "picture"),
     (Sub::Performance, "subPerformance", "settings"),
     (Sub::Controls, "subControls", "controls"),
+    (Sub::Radio, "subRadio", "radio"),
     (Sub::Preparation, "subPreparation", "preparation"),
     (Sub::Advanced, "subAdvanced", "advanced"),
 ];
@@ -307,6 +310,8 @@ pub struct App {
     pub photo_due: bool,
     /// The next start without mods (PALMLINE_NO_MODS=1 for one start; not kept).
     pub mods_once: bool,
+    /// PLAY › Radio: the stations as last counted, the name typed, what the last button said.
+    pub radio: crate::radio_ui::RadioView,
     /// The session whose summary is open over the window (its place in the history).
     pub summary_of: Option<usize>,
     /// How high the summary's content was the frame before.
@@ -436,6 +441,7 @@ impl App {
             photo: None,
             photo_due: true,
             mods_once: false,
+            radio: Default::default(),
             summary_of: None,
             summary_h: 640.0,
             pc_to_end: false,
@@ -757,6 +763,15 @@ impl App {
         // (The next start without mods, where the program has mods: for this one start.)
         if self.mods_once && self.mods_target().is_some() && !own.iter().any(|(k, _)| k == "PALMLINE_NO_MODS") {
             own.push(("PALMLINE_NO_MODS".into(), "1".into()));
+        }
+        // (The car radio's settings of PLAY › Radio, each only where it is not the runtime's
+        // default, and not where the fork's own switches set it.)
+        if p.radio {
+            for (k, v) in crate::radio::switches(&self.cfg, &p.kin) {
+                if !own.iter().any(|(o, _)| o == &k) {
+                    own.push((k, v));
+                }
+            }
         }
         own
     }
@@ -2290,6 +2305,12 @@ impl App {
                 // (MODS for pictures: mods=list|keys, the part shown; mods=once: the next start
                 // without mods switched on.)
                 "mods" if v == "once" => self.mods_once = true,
+                // (PLAY › Radio for pictures: radiodir=<folder>, shown as the radio folder; nothing
+                // is passed for it.)
+                "radiodir" => {
+                    self.radio.poke_dir = Some(PathBuf::from(&v));
+                    self.radio.scanned = None;
+                }
                 "mods" => self.mods.sub = if v == "keys" { 1 } else { 0 },
                 // (The search: findbox=<words>, the box with them typed; find=<words>, led to
                 // what it finds first.)

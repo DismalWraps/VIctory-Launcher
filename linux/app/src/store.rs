@@ -200,6 +200,19 @@ pub struct Config {
     /// The folder the clean-up of the game's folder last moved its extra files to.
     #[serde(rename = "cleanupDir")]
     pub cleanup_dir: String,
+    /// The car radio of PLAY › Radio (radio.rs): on (PALMLINE_RADIO=0 where off), its volume
+    /// 0–100, a DJ clip or jingle after so many songs (0 never), the key for the next station, and
+    /// whether it plays whatever the game's own radio does. Passed only where not the default.
+    #[serde(rename = "radioOn")]
+    pub radio_on: bool,
+    #[serde(rename = "radioVolume")]
+    pub radio_volume: u32,
+    #[serde(rename = "radioDjEvery")]
+    pub radio_dj_every: u32,
+    #[serde(rename = "radioKey")]
+    pub radio_key: String,
+    #[serde(rename = "radioGameRadio")]
+    pub radio_game_radio: bool,
 }
 
 impl Default for Config {
@@ -252,6 +265,11 @@ impl Default for Config {
             start_taken: String::new(),
             start_keys: Vec::new(),
             cleanup_dir: String::new(),
+            radio_on: true,
+            radio_volume: crate::radio::VOLUME,
+            radio_dj_every: crate::radio::DJ_EVERY,
+            radio_key: ".".into(),
+            radio_game_radio: false,
         }
     }
 }

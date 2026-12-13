@@ -739,7 +739,7 @@ fn pair(key: &str) -> (&'static str, &'static str) {
         "updDone" => ("Palmline-Paket aktualisiert auf {0}; die Version davor liegt in {1}. Den Launcher neu starten, damit auch er die neue Version ist.", "Palmline package updated to {0}; the version before is in {1}. Restart the launcher so that it is the new version too."),
         "updFailed" => ("! Kein Update: {0}. Das Paket ist, wie es war.", "! No update: {0}. The package is as it was."),
         "updRolledBack" => ("Zurück zur Version {0}. Den Launcher neu starten.", "Back to version {0}. Restart the launcher."),
-        _ => return crate::mods_texts::pair(key).or_else(|| crate::texts_extra::pair(key)).unwrap_or(("?", "?")),
+        _ => return crate::mods_texts::pair(key).or_else(|| crate::texts_extra::pair(key)).or_else(|| crate::radio::pair(key)).unwrap_or(("?", "?")),
     }
 }
 
@@ -747,7 +747,7 @@ fn pair(key: &str) -> (&'static str, &'static str) {
 mod tests {
     #[test]
     fn every_key_used_has_a_text() {
-        let src = [include_str!("app.rs"), include_str!("tabs.rs"), include_str!("setup.rs"), include_str!("mods_ui.rs"), include_str!("lab.rs"), include_str!("find.rs"), include_str!("extras_ui.rs"), include_str!("summary.rs")].join("\n");
+        let src = [include_str!("app.rs"), include_str!("tabs.rs"), include_str!("setup.rs"), include_str!("mods_ui.rs"), include_str!("lab.rs"), include_str!("find.rs"), include_str!("extras_ui.rs"), include_str!("summary.rs"), include_str!("radio_ui.rs")].join("\n");
         let mut missing = Vec::new();
         for pat in ["self.t(\"", "self.tf(\""] {
             for (i, _) in src.match_indices(pat) {
@@ -784,7 +784,7 @@ mod tests {
     /// names; and every key it uses has a text in both languages.
     #[test]
     fn palmline_edition_texts() {
-        let src = [include_str!("app.rs"), include_str!("tabs.rs"), include_str!("setup.rs"), include_str!("mods_ui.rs"), include_str!("lab.rs"), include_str!("find.rs"), include_str!("extras_ui.rs"), include_str!("summary.rs")].join("\n");
+        let src = [include_str!("app.rs"), include_str!("tabs.rs"), include_str!("setup.rs"), include_str!("mods_ui.rs"), include_str!("lab.rs"), include_str!("find.rs"), include_str!("extras_ui.rs"), include_str!("summary.rs"), include_str!("radio_ui.rs")].join("\n");
         let mut keys: Vec<String> = Vec::new();
         for pat in ["self.t(\"", "self.tf(\""] {
             for (i, _) in src.match_indices(pat) {
@@ -817,9 +817,9 @@ mod tests {
         // (The parts of PLAY, as the Windows launcher names them: performance, light and session are one.)
         let names: Vec<(String, String)> = crate::app::SUBS.iter().map(|(_, k, _)| (super::pair(k).0.to_string(), super::pair(k).1.to_string())).collect();
         let de: Vec<&str> = names.iter().map(|n| n.0.as_str()).collect();
-        assert_eq!(de, ["Spielen", "Bild", "Einstellungen", "Steuerung", "Vorbereitung", "Erweitert"]);
+        assert_eq!(de, ["Spielen", "Bild", "Einstellungen", "Steuerung", "Radio", "Vorbereitung", "Erweitert"]);
         let en: Vec<&str> = names.iter().map(|n| n.1.as_str()).collect();
-        assert_eq!(en, ["Play", "Picture", "Settings", "Controls", "Preparation", "Advanced"]);
+        assert_eq!(en, ["Play", "Picture", "Settings", "Controls", "Radio", "Preparation", "Advanced"]);
         for k in ["light", "lightTag", "lightAlwaysOn", "lightOnlyRtOff", "hLight", "hSession", "hFrames", "hBudgets", "hScreen", "screenAwakeXset", "screenAwakeXsetTag"] {
             let (de, en) = super::pair(k);
             assert!(!de.is_empty() && !en.is_empty() && de != "?" && de != en, "{}", k);
