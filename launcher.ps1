@@ -3073,6 +3073,7 @@ function Set-Texts {
     Set-HistoryTexts
     if (Get-Command Set-ModsTexts -ErrorAction SilentlyContinue) { Set-ModsTexts }
     if (Get-Command Set-RadioTexts -ErrorAction SilentlyContinue) { Set-RadioTexts }
+    if (Get-Command Set-SocialTexts -ErrorAction SilentlyContinue) { Set-SocialTexts }
     if (Get-Command Set-FindTexts -ErrorAction SilentlyContinue) { Set-FindTexts }
     if (Get-Command Set-CleanTexts -ErrorAction SilentlyContinue) { Set-CleanTexts }
 }
@@ -3143,12 +3144,15 @@ function Show-PlayReady($need) {
     $ui.PlayReady.Text = if ($lines.Count) { $lines -join "`n" } else { T 'playReadyAll' }
 }
 function Set-Tab($tab) {
-    if ($tab -notin 'forks', 'pc', 'guide', 'saves', 'history', 'mods') { $tab = 'play' }
+    if ($tab -notin 'forks', 'pc', 'guide', 'saves', 'history', 'mods', 'social') { $tab = 'play' }
+    # (The tab "Social" is there where launcher-social.ps1 is.)
+    if ($tab -eq 'social' -and -not $ui.TabSocial) { $tab = 'play' }
     # (The Palmline Launcher has no Forks tab: what would lead there leads to the first tab.)
     if ($script:edition -and $tab -eq 'forks') { $tab = 'play' }
     $script:tab = $tab
-    foreach ($name in 'play', 'forks', 'pc', 'guide', 'saves', 'history', 'mods') {
+    foreach ($name in 'play', 'forks', 'pc', 'guide', 'saves', 'history', 'mods', 'social') {
         $part = $name.Substring(0, 1).ToUpperInvariant() + $name.Substring(1)
+        if (-not $ui["Tab$part"]) { continue }
         $ui["Tab$part"].Visibility = $(if ($tab -eq $name) { 'Visible' } else { 'Collapsed' }); $ui["Tab${part}Pick"].IsChecked = ($tab -eq $name)
     }
     if ($script:barMode -eq 'sweep') { $script:barMode = '' }
@@ -3159,6 +3163,7 @@ function Set-Tab($tab) {
     if ($tab -eq 'saves') { if (-not (Update-Saves)) { Show-SaveList; Show-SaveDetail } }
     if ($tab -eq 'history') { Show-History }
     if ($tab -eq 'mods' -and (Get-Command Show-Mods -ErrorAction SilentlyContinue)) { Show-Mods }
+    if ($tab -eq 'social' -and (Get-Command Show-Social -ErrorAction SilentlyContinue)) { Show-Social }
 }
 function Set-Language($language) {
     $config.language = $language
@@ -4746,6 +4751,9 @@ function Start-Title {
     if (-not $script:victory) { Say (T 'noBuildFound'); return }
     if ($script:research) { Say (T 'startResearch' @($script:research)); return }
     if (Test-Running) { Say (T 'running'); return }
+    # (Palmline Social's sync, where it is on: settings and saves before the start; the start follows
+    # it by itself. launcher-social.ps1, Invoke-SocialBeforeStart.)
+    if ((Get-Command Invoke-SocialBeforeStart -ErrorAction SilentlyContinue) -and -not (Invoke-SocialBeforeStart)) { return }
     # (The upscaler's files are not there: their script fetches them, or the start goes on without them;
     # where the fork takes nvngx_dlss.dll's folder by a switch, the one found on this PC can stand in.)
     foreach ($m in @(Get-DllMissing)) {
@@ -4821,9 +4829,15 @@ function Start-Title {
     foreach ($name in @($script:folderWas.Keys | Where-Object { $_ })) { if ($null -ne $script:folderWas[$name]) { Set-Item "Env:$name" $script:folderWas[$name] } else { Remove-Item "Env:$name" -ErrorAction SilentlyContinue } }
     # (Its window is not shown: a script that asks something is answered with nothing, and goes on.)
     $nothing = Join-Path $state 'logs\session.in'; Set-Content -LiteralPath $nothing -Value '' -NoNewline
+    # (Palmline Social's variables (a session's ticket, the in-game channel's pipe and key) go to the
+    # started process's environment alone, never into the line shown or said: launcher-social.ps1,
+    # Get-SocialSwitches.)
+    $socialEnv = if (Get-Command Get-SocialSwitches -ErrorAction SilentlyContinue) { Get-SocialSwitches } else { @{} }
+    foreach ($k in @($socialEnv.Keys)) { Set-Item "Env:$k" "$($socialEnv[$k])" }
     # (The whole line, Get-StartLine, is one argument of powershell.exe, written as Windows' command
     # line takes one: a double quote in it would otherwise end it there.)
     $process = Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -Command ' + (Get-Argument (Get-StartLine $a))) -WorkingDirectory (Get-Literal $script:root) -WindowStyle Hidden -PassThru -RedirectStandardInput $nothing -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    foreach ($k in @($socialEnv.Keys)) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
     # (Windows PowerShell forgets a process's exit code unless its handle was asked for while it ran.)
     $null = $process.Handle
     # (Into its job at once, before it has started anything: what it starts is then in the job too.)
@@ -5042,6 +5056,9 @@ function Complete-Session {
     }
     Save-Config
     Show-Forks; Show-Fork
+    # (Palmline Social: the sync after the game, or the start into the session the game asked for.
+    # launcher-social.ps1, Invoke-SocialAfterGame.)
+    if (Get-Command Invoke-SocialAfterGame -ErrorAction SilentlyContinue) { Invoke-SocialAfterGame }
 }
 
 # ---- The memory guard ----
@@ -5951,6 +5968,8 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-lab.ps1')) { . (Jo
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-mods.ps1')) { . (Join-Path $PSScriptRoot 'launcher-mods.ps1') }
 # The car radio of a Palmline runtime (the part "Radio" of the first tab), when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-radio.ps1')) { . (Join-Path $PSScriptRoot 'launcher-radio.ps1') }
+# Palmline Social (the tab "Social" and the game's local channel), when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-social.ps1')) { . (Join-Path $PSScriptRoot 'launcher-social.ps1') }
 # The runtimes' own caches: their sizes in the PC check, and clearing them, when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-caches.ps1')) { . (Join-Path $PSScriptRoot 'launcher-caches.ps1') }
 # Cleaning up the game's folder, when that file is there.
@@ -6050,6 +6069,8 @@ if ($Poke) {
         if ($key -eq 'mods' -and (Get-Command Invoke-ModsPoke -ErrorAction SilentlyContinue)) { Invoke-ModsPoke $value; continue }
         # (radio=dir:<folder>, new:<name>, list, switches: launcher-radio.ps1, Invoke-RadioPoke; playtab=radio shows the part.)
         if ($key -eq 'radio' -and (Get-Command Invoke-RadioPoke -ErrorAction SilentlyContinue)) { Invoke-RadioPoke $value; continue }
+        # (social=fake:<file>, tab:<part>, server:<url>, ask, codes, conflict, preview, report, emblem, channel: launcher-social.ps1, Invoke-SocialPoke.)
+        if ($key -eq 'social' -and (Get-Command Invoke-SocialPoke -ErrorAction SilentlyContinue)) { Invoke-SocialPoke $value; continue }
         # (lab=view, lab=files:<folder>, lab=search:<words>, lab=preset: launcher-lab.ps1, Invoke-LabPoke.)
         if ($key -eq 'lab' -and (Get-Command Invoke-LabPoke -ErrorAction SilentlyContinue)) { Invoke-LabPoke $value; continue }
         # (part=overview, part=general or part=settings: which part of the project chosen is shown.)

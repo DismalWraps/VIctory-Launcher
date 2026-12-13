@@ -1741,6 +1741,9 @@ for s in ${sets[@]+"${sets[@]}"}; do
       s="${s%%=*}=$(win_path "${s#*=}")" ;;
     *_SHADER_REPLACE=/*|*_CONTROLS=/*|*_CONTROLS_FILE=/*|*_CONTROLS_INI=/*|*_START_SETTINGS=/*|*_XESS_PATH=/*|*_RADIO_DIR=/*) pv_more+=("${s#*=}"); s="${s%%=*}=$(win_path "${s#*=}")" ;;
   esac
+  # (A session's ticket and the address and key of Social's channel go into the environment
+  # only: given with --set, they would be in the batch file of the log folder.)
+  case "${s%%=*}" in *_MP_TICKET | *_SOCIAL_ADDR | *_SOCIAL_KEY) envs+=("$s"); continue ;; esac
   if [ "$style" = set ]; then args+=(--set "$s"); else envs+=("$s"); fi
 done
 args+=(${more[@]+"${more[@]}"})
@@ -2358,10 +2361,12 @@ elif [ -n "$runner" ]; then say "ⓘ" program_logs "$wine_prefix/drive_c/users/s
 fi
 
 # A command as it can be typed into a shell: a word of plain signs as it is, any other in single
-# quotes (so a Windows path keeps its backslashes as they are).
+# quotes (so a Windows path keeps its backslashes as they are). A session's ticket and the
+# address and key of Social's channel are not shown.
 quote_line() {
   local out='' a q="'"
   for a in "$@"; do
+    case "$a" in [A-Z]*_MP_TICKET=* | [A-Z]*_SOCIAL_ADDR=* | [A-Z]*_SOCIAL_KEY=*) a="${a%%=*}=…" ;; esac
     if [[ "$a" =~ ^[A-Za-z0-9_./:=,+@%-]+$ ]]; then out+="$a "; else out+="'${a//$q/$q\\$q$q}' "; fi
   done
   printf '%s' "${out% }"
