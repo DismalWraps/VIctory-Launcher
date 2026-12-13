@@ -96,7 +96,7 @@ foreach ($language in 'de', 'en') {
             socDirectNote = 'Works without Social and without the session server.'
             hSocMyCrews = 'MY CREWS'; socActive = 'active'; socMakeActive = 'Make active'; socNoCrews = 'You are in no crew yet.'; socCrewInvite = '{0} invites you to [{1}] {2}'
             hSocCreate = 'CREATE A CREW'; socCrewName = 'Name (3–24)'; socCrewTag = 'Tag (2–4, A–Z 0–9)'; socCrewMotto = 'Motto'; socJoinMode = 'Joining'; socJoin_invite = 'Invite only'; socJoin_request = 'On request'; socJoin_open = 'Open'
-            socCrewCreate = 'Create crew'; socCrewSave = 'Save emblem'; socEmblem = 'Emblem'; socCrewRequest = 'Ask to join a crew by its ID (C-…)'; socCrewRequestGo = 'Ask'
+            socCrewCreate = 'Create crew'; socCrewSave = 'Save emblem'; socEmblem = 'Emblem'; socLookLocked = 'Crew look can be changed from {0}'; socCrewRequest = 'Ask to join a crew by its ID (C-…)'; socCrewRequestGo = 'Ask'
             hSocChat = 'CHAT'; socChatSend = 'Send'; socChatHint = 'Message, up to 500 characters'; socChatDeleted = '(deleted)'; socDelete = 'Delete'
             hSocMembers = 'MEMBERS ({0})'; socRole_leader = 'leader'; socRole_officer = 'officer'; socRole_member = 'member'; socLeave = 'Leave crew'; socMakeOfficer = 'Make officer'; socMakeMember = 'Make member'
             socInviteById = 'Invite (name or P-ID)'; socRequests = 'Requests'
@@ -180,7 +180,7 @@ foreach ($language in 'de', 'en') {
             socDirectNote = 'Geht ohne Social und ohne den Sitzungsserver.'
             hSocMyCrews = 'MEINE CREWS'; socActive = 'aktiv'; socMakeActive = 'Aktiv setzen'; socNoCrews = 'Du bist noch in keiner Crew.'; socCrewInvite = '{0} lädt dich zu [{1}] {2} ein'
             hSocCreate = 'CREW GRÜNDEN'; socCrewName = 'Name (3–24)'; socCrewTag = 'Kürzel (2–4, A–Z 0–9)'; socCrewMotto = 'Motto'; socJoinMode = 'Beitritt'; socJoin_invite = 'Nur mit Einladung'; socJoin_request = 'Auf Anfrage'; socJoin_open = 'Offen'
-            socCrewCreate = 'Crew gründen'; socCrewSave = 'Emblem speichern'; socEmblem = 'Emblem'; socCrewRequest = 'Einer Crew über ihre ID (C-…) Beitritt anfragen'; socCrewRequestGo = 'Anfragen'
+            socCrewCreate = 'Crew gründen'; socCrewSave = 'Emblem speichern'; socEmblem = 'Emblem'; socLookLocked = 'Aussehen der Crew änderbar ab {0}'; socCrewRequest = 'Einer Crew über ihre ID (C-…) Beitritt anfragen'; socCrewRequestGo = 'Anfragen'
             hSocChat = 'CHAT'; socChatSend = 'Senden'; socChatHint = 'Nachricht, bis 500 Zeichen'; socChatDeleted = '(gelöscht)'; socDelete = 'Löschen'
             hSocMembers = 'MITGLIEDER ({0})'; socRole_leader = 'Anführer'; socRole_officer = 'Offizier'; socRole_member = 'Mitglied'; socLeave = 'Crew verlassen'; socMakeOfficer = 'Zum Offizier'; socMakeMember = 'Zum Mitglied'
             socInviteById = 'Einladen (Name oder P-ID)'; socRequests = 'Anfragen'
@@ -250,7 +250,7 @@ function Get-SocialServer {
 }
 function Get-SocialTokenFile($url) { Join-Path $state "social-$(Get-SocialHostKey $url).bin" }
 function Set-SocialNote($text, $colour = '#ffd166') { $script:soc.note = if ($text) { @{ text = "$text"; colour = $colour } } else { $null } }
-function Get-SocialErrorText($r) { if ($r.status -eq 0) { T 'socOffline' @($r.message) } elseif ($r.message) { "$($r.message)" } else { "$($r.error)" } }
+function Get-SocialErrorText($r) { if ($r.status -eq 0) { T 'socOffline' @($r.message) } elseif ($r.error -eq 'crew_look_locked' -and $r.json.retry_at) { T 'socLookLocked' @(Format-SocialWhen $r.json.retry_at) } elseif ($r.message) { "$($r.message)" } else { "$($r.error)" } }
 
 # ---- Background calls ----
 $script:socPool = $null
@@ -805,6 +805,9 @@ function Set-SocialSlotFrom($data, $profile, $id, $server) {
     Save-Config
 }
 function Format-SocialWhen($v) { if (-not $v) { return '–' }; try { ([DateTimeOffset]::Parse("$v", $inv)).LocalDateTime.ToString((T 'date')) } catch { "$v" } }
+# The crew's name, tag and emblem stay as they are until the card's look_editable_at (the server's
+# lock after the crew was made and after each change): that time while it is ahead, else ''.
+function Get-SocialLookLocked($crew) { $v = "$($crew.look_editable_at)"; if (-not $v) { return '' }; try { if ([DateTimeOffset]::Parse($v, $inv) -gt [DateTimeOffset]::UtcNow) { return $v } } catch { }; '' }
 function Resolve-SocialNewer($data, $profile, $n) {
     $s = $n.server
     if (-not $config.socialSavesAuto) {
@@ -1778,10 +1781,14 @@ function Show-SocialCrews($l, $r) {
             }
         }
         if ($lead) {
-            if (-not $script:socEmblem -or $script:socEmblem.crew -ne $script:soc.crewId) { $script:socEmblem = ConvertTo-SocialEmblem $crew.emblem; $script:socEmblem.crew = $script:soc.crewId }
             Add-SocialPart $r (New-SocialHead (T 'socEmblem') 12)
-            Show-SocialEmblemEditor $r
-            $row = New-SocialRow; [void]$row.Children.Add((New-SocialButton (T 'socCrewSave') { Invoke-SocialAction 'PATCH' "/crews/$($script:soc.crewId)" @{ emblem = (Get-SocialEmblemJson $script:socEmblem) } 'crew' })); Add-SocialPart $r $row 6
+            $locked = Get-SocialLookLocked $crew
+            if ($locked) { Add-SocialPart $r (New-Text (T 'socLookLocked' @(Format-SocialWhen $locked)) 12 0.75 $null -Wrap) 6 }
+            else {
+                if (-not $script:socEmblem -or $script:socEmblem.crew -ne $script:soc.crewId) { $script:socEmblem = ConvertTo-SocialEmblem $crew.emblem; $script:socEmblem.crew = $script:soc.crewId }
+                Show-SocialEmblemEditor $r
+                $row = New-SocialRow; [void]$row.Children.Add((New-SocialButton (T 'socCrewSave') { Invoke-SocialAction 'PATCH' "/crews/$($script:soc.crewId)" @{ emblem = (Get-SocialEmblemJson $script:socEmblem) } 'crew' })); Add-SocialPart $r $row 6
+            }
         }
     }
     # Create, and ask to join.

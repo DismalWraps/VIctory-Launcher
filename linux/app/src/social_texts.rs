@@ -281,6 +281,7 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
         "socActiveNone" => ("Nicht mehr aktiv", "No longer active"),
         "socLeave" => ("Verlassen", "Leave"),
         "socEditEmblem" => ("Emblem bearbeiten", "Edit emblem"),
+        "socLookLocked" => ("Aussehen der Crew änderbar ab {0}", "Crew look can be changed from {0}"),
         "socMembersHead" => ("Mitglieder", "Members"),
         "socPromote" => ("Befördern", "Promote"),
         "socDemote" => ("Zurückstufen", "Demote"),

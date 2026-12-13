@@ -17,6 +17,12 @@ pub const LOBBIES: [&str; 4] = ["public", "crew", "friends", "private"];
 pub const JOIN_MODES: [&str; 3] = ["invite", "request", "open"];
 pub const DIRECT_PORT: u16 = 27650;
 
+/// The crew's look (name, tag, emblem) is locked by the server after the crew was made and after
+/// each change: the time (seconds) it opens, while that is ahead of `now`.
+pub fn look_locked_until(cr: &Value, now: i64) -> Option<i64> {
+    cr["look_editable_at"].as_str().and_then(social::parse_time).filter(|t| *t > now)
+}
+
 /// The emblem being edited: of which crew ('' a new one), and the layer chosen.
 #[derive(Clone, Debug)]
 pub struct EmblemEdit {
@@ -306,6 +312,14 @@ impl App {
             ("crew-emblem", Some(_)) => {
                 self.social.play.edit = None;
                 self.soc_get("crews", "/me/crews");
+                self.soc_crew_reload();
+            }
+            // (Locked meanwhile: the line with the time instead of the editor.)
+            ("crew-emblem", None) if r.result.as_ref().err().is_some_and(|e| e.code() == "crew_look_locked") => {
+                if let Err(e) = &r.result {
+                    self.soc_err(e);
+                }
+                self.social.play.edit = None;
                 self.soc_crew_reload();
             }
             ("chat-sent", Some(_)) => {
@@ -744,9 +758,14 @@ impl App {
         self.look.para(ui, x + 110.0, y + 56.0, w - 110.0, &js(&cr, "motto"), look::regular(12.0), fade(c(look::FG), 0.7));
         y += 108.0;
         let lead = role == "leader" || role == "officer";
+        // (Name, tag and emblem: the leader's, and only while the server's lock is over.)
+        let locked = if role == "leader" { look_locked_until(&cr, crate::store::now_secs()) } else { None };
+        if locked.is_some() && self.social.play.edit.as_ref().is_some_and(|ed| ed.crew == id) {
+            self.social.play.edit = None;
+        }
         let active = js(&self.soc_me()["active_crew"], "id") == id;
         let mut items = vec![(self.t(if active { "socActiveNone" } else { "socSetActive" }), true), (self.t("socLeave"), !role.is_empty())];
-        if lead {
+        if role == "leader" && locked.is_none() {
             items.push((self.t("socEditEmblem"), true));
         }
         let (hit, h) = self.look.buttons(ui, x, y, w, "soc-crew-b", &items);
@@ -764,6 +783,10 @@ impl App {
             _ => {}
         }
         y += h + 2.0;
+        if let Some(t) = locked {
+            txt(ui, x, y + 2.0, &self.tf("socLookLocked", &[&self.soc_local_when(t)]), look::regular(12.0), fade(c(look::FG), 0.75));
+            y += 24.0;
+        }
         // Inviting a friend (leader, officer).
         if lead {
             let friends = arr(self.social.data.get("friends").unwrap_or(&Value::Null), "friends");
@@ -1093,6 +1116,16 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn look_lock_from_the_card() {
+        let now = social::parse_time("2026-12-14T10:00:00Z").unwrap();
+        let card = |v: Value| json!({ "id": "C-0000-0001", "look_editable_at": v });
+        assert_eq!(look_locked_until(&card(json!("2026-12-21T10:00:00.123456Z")), now), social::parse_time("2026-12-21T10:00:00Z"));
+        assert_eq!(look_locked_until(&card(json!("2026-12-14T09:59:59Z")), now), None, "over");
+        assert_eq!(look_locked_until(&card(Value::Null), now), None, "open now");
+        assert_eq!(look_locked_until(&json!({ "id": "C-0000-0001" }), now), None, "an older server");
+    }
 
     #[test]
     fn direct_switches() {

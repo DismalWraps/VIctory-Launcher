@@ -263,12 +263,20 @@ impl App {
     pub fn soc_note(&mut self, text: String, error: bool) {
         self.social.note = Some((text, error));
     }
+    /// A server time (seconds) as this PC's local time.
+    pub fn soc_local_when(&self, secs: i64) -> String {
+        store::format_time(secs, if self.lang == "de" { "%d.%m.%Y %H:%M" } else { "%Y-%m-%d %H:%M" })
+    }
     pub fn soc_err(&mut self, e: &ApiErr) {
         let t = match e {
             ApiErr::Net(n) => self.tf("socNoServer", &[n]),
             _ => match e.code() {
                 "invalid_credentials" => self.t("socWrongLogin"),
                 "rate_limited" => self.t("socRateLimited"),
+                "crew_look_locked" => match e {
+                    ApiErr::Status { body, .. } => body["retry_at"].as_str().and_then(social::parse_time).map(|t| self.tf("socLookLocked", &[&self.soc_local_when(t)])).unwrap_or_else(|| e.text()),
+                    _ => e.text(),
+                },
                 _ => e.text(),
             },
         };
