@@ -3070,6 +3070,7 @@ function Set-Texts {
     Set-SaveTexts
     Set-HistoryTexts
     if (Get-Command Set-ModsTexts -ErrorAction SilentlyContinue) { Set-ModsTexts }
+    if (Get-Command Set-RadioTexts -ErrorAction SilentlyContinue) { Set-RadioTexts }
     if (Get-Command Set-FindTexts -ErrorAction SilentlyContinue) { Set-FindTexts }
     if (Get-Command Set-CleanTexts -ErrorAction SilentlyContinue) { Set-CleanTexts }
 }
@@ -3116,6 +3117,7 @@ function Set-PlayTab($part) {
     if ($script:barMode -eq 'sweep') { $script:barMode = '' }
     if ($part -eq 'main') { Show-PlayMain }
     if ($part -eq 'settings') { Show-PlayCard }
+    if ($part -eq 'radio' -and (Get-Command Show-Radio -ErrorAction SilentlyContinue)) { Show-Radio }
 }
 function Set-PlayTexts {
     foreach ($name in $script:playTabs.Keys) { $ui["$($script:playTabs[$name])Pick"].Content = T "play_$name" }
@@ -3470,6 +3472,9 @@ function Get-StartSwitches {
     # (And the file of the part "Controls" of the first tab, once the player changed something there: by
     # PALMLINE_CONTROLS_INI, or <KIN>_CONTROLS_INI. launcher-bindings.ps1, Get-BindingsSwitch.)
     if (Get-Command Get-BindingsSwitch -ErrorAction SilentlyContinue) { $ini = Get-BindingsSwitch; if ($ini) { $controls[$ini.name] = $ini.file } }
+    # (And the car radio's settings of the part "Radio", each only where it is not the runtime's default:
+    # launcher-radio.ps1, Get-RadioSwitches.)
+    if (Get-Command Get-RadioSwitches -ErrorAction SilentlyContinue) { $radio = Get-RadioSwitches; foreach ($k in $radio.Keys) { $controls[$k] = $radio[$k] } }
     foreach ($k in $controls.Keys) { if ($script) { if (-not $extra.Contains($k)) { $pre += "`$env:$k = $(Get-Quoted $controls[$k]); " } } else { $more[$k] = $controls[$k] } }
     # (To Palmline by its own names: Convert-Switches. What the fork's own switches say stays as typed.)
     $more = Convert-Switches $more
@@ -5927,6 +5932,8 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-dlss.ps1')) { . (J
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-lab.ps1')) { . (Join-Path $PSScriptRoot 'launcher-lab.ps1') }
 # The mods of a Palmline package, when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-mods.ps1')) { . (Join-Path $PSScriptRoot 'launcher-mods.ps1') }
+# The car radio of a Palmline runtime (the part "Radio" of the first tab), when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-radio.ps1')) { . (Join-Path $PSScriptRoot 'launcher-radio.ps1') }
 # The runtimes' own caches: their sizes in the PC check, and clearing them, when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-caches.ps1')) { . (Join-Path $PSScriptRoot 'launcher-caches.ps1') }
 # Cleaning up the game's folder, when that file is there.
@@ -6023,6 +6030,8 @@ if ($Poke) {
         if (($key -eq 'find' -or $key -eq 'findbox') -and (Get-Command Invoke-FindPoke -ErrorAction SilentlyContinue)) { Invoke-FindPoke $key $value; continue }
         # (mods=disable:<id>, enable:, confirm:, release:, install:<path>, sub:keys, slot:<n>=<id:action>, key:<n>=<key>: launcher-mods.ps1, Invoke-ModsPoke.)
         if ($key -eq 'mods' -and (Get-Command Invoke-ModsPoke -ErrorAction SilentlyContinue)) { Invoke-ModsPoke $value; continue }
+        # (radio=dir:<folder>, new:<name>, list, switches: launcher-radio.ps1, Invoke-RadioPoke; playtab=radio shows the part.)
+        if ($key -eq 'radio' -and (Get-Command Invoke-RadioPoke -ErrorAction SilentlyContinue)) { Invoke-RadioPoke $value; continue }
         # (lab=view, lab=files:<folder>, lab=search:<words>, lab=preset: launcher-lab.ps1, Invoke-LabPoke.)
         if ($key -eq 'lab' -and (Get-Command Invoke-LabPoke -ErrorAction SilentlyContinue)) { Invoke-LabPoke $value; continue }
         # (part=overview, part=general or part=settings: which part of the project chosen is shown.)
