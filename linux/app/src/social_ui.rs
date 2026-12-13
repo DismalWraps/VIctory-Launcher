@@ -19,6 +19,13 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Social is hidden for now: no tab, no question at the start, no sync, no channel, no switches
+/// for the game. VICTORY_SOCIAL_PREVIEW=1 in the environment shows it (for our own tests).
+pub fn social_shown() -> bool {
+    static SHOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SHOWN.get_or_init(|| std::env::var("VICTORY_SOCIAL_PREVIEW").map(|v| v.trim() == "1").unwrap_or(false))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Part {
     #[default]
@@ -430,6 +437,9 @@ impl App {
     // ================= Each frame =================
 
     pub fn social_step(&mut self, ctx: &egui::Context) {
+        if !social_shown() {
+            return;
+        }
         if !self.social.started {
             self.social.started = true;
             if !self.shot_mode() {
@@ -705,6 +715,9 @@ impl App {
 
     /// --poke social=fake:<file>|tab:<part>|ask|codes|conflict|server:<url>
     pub fn social_poke(&mut self, v: &str) {
+        if !social_shown() {
+            return;
+        }
         self.social.started = true;
         let (verb, arg) = v.split_once(':').unwrap_or((v, ""));
         match verb {
@@ -1419,7 +1432,7 @@ impl App {
     // ================= What opens over the window =================
 
     pub fn social_overlay(&self) -> bool {
-        self.social.ask || self.social.report.is_some() || self.social_flow_overlay() || self.social_play_overlay()
+        social_shown() && (self.social.ask || self.social.report.is_some() || self.social_flow_overlay() || self.social_play_overlay())
     }
     pub fn social_card(&mut self, ui: &mut Ui, r: Rect) {
         if self.social.ask {

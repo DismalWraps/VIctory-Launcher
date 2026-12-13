@@ -5968,8 +5968,11 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-lab.ps1')) { . (Jo
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-mods.ps1')) { . (Join-Path $PSScriptRoot 'launcher-mods.ps1') }
 # The car radio of a Palmline runtime (the part "Radio" of the first tab), when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-radio.ps1')) { . (Join-Path $PSScriptRoot 'launcher-radio.ps1') }
-# Palmline Social (the tab "Social" and the game's local channel), when that file is there.
-if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-social.ps1')) { . (Join-Path $PSScriptRoot 'launcher-social.ps1') }
+# Palmline Social (the tab "Social" and the game's local channel), when that file is there. Hidden
+# for now: read only with VICTORY_SOCIAL_PREVIEW=1 in the environment (for our own tests). Without
+# it there is no tab, no question at the start, no sync, no channel and no switch for the game:
+# every hook below asks for that file's functions first.
+if ("$env:VICTORY_SOCIAL_PREVIEW".Trim() -eq '1' -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-social.ps1'))) { . (Join-Path $PSScriptRoot 'launcher-social.ps1') }
 # The runtimes' own caches: their sizes in the PC check, and clearing them, when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-caches.ps1')) { . (Join-Path $PSScriptRoot 'launcher-caches.ps1') }
 # Cleaning up the game's folder, when that file is there.
@@ -6071,6 +6074,7 @@ if ($Poke) {
         if ($key -eq 'radio' -and (Get-Command Invoke-RadioPoke -ErrorAction SilentlyContinue)) { Invoke-RadioPoke $value; continue }
         # (social=fake:<file>, tab:<part>, server:<url>, ask, codes, conflict, preview, report, emblem, channel: launcher-social.ps1, Invoke-SocialPoke.)
         if ($key -eq 'social' -and (Get-Command Invoke-SocialPoke -ErrorAction SilentlyContinue)) { Invoke-SocialPoke $value; continue }
+        if ($key -eq 'social') { throw '-Poke: social needs VICTORY_SOCIAL_PREVIEW=1 in the environment' }
         # (lab=view, lab=files:<folder>, lab=search:<words>, lab=preset: launcher-lab.ps1, Invoke-LabPoke.)
         if ($key -eq 'lab' -and (Get-Command Invoke-LabPoke -ErrorAction SilentlyContinue)) { Invoke-LabPoke $value; continue }
         # (part=overview, part=general or part=settings: which part of the project chosen is shown.)

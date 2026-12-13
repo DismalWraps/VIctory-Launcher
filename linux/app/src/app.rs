@@ -2297,7 +2297,7 @@ impl App {
         for (k, v) in std::mem::take(&mut self.pokes) {
             match k.as_str() {
                 "tab" => {
-                    self.tab = TABS.iter().find(|x| x.2 == v).map(|x| x.0).unwrap_or(Tab::Play);
+                    self.tab = TABS.iter().find(|x| x.2 == v && self.tab_shown(x.0)).map(|x| x.0).unwrap_or(Tab::Play);
                     if self.tab == Tab::Pc {
                         self.check_pc();
                     }
@@ -2510,7 +2510,8 @@ impl eframe::App for App {
                 Tab::Forks => self.forks_tab(ui, r),
                 Tab::Saves => self.saves_tab(ui, r),
                 Tab::Mods => self.mods_tab(ui, r),
-                Tab::Social => self.social_tab(ui, r),
+                Tab::Social if crate::social_ui::social_shown() => self.social_tab(ui, r),
+                Tab::Social => self.play_tab(ui, r),
                 Tab::Pc => self.pc_tab(ui, r),
                 Tab::History => self.history_tab(ui, r),
             }
@@ -2645,9 +2646,11 @@ impl App {
         }
         let bar_y = at.y + 40.0 * lines.len() as f32 + 6.0;
         self.look.glow_rect(ui, Rect::from_min_size(pos2(at.x + 2.0, bar_y), vec2(38.0, 3.0)), 1.5, 1.0);
-        // The tabs. (Palmline Launcher has no list of forks: it knows only the Palmline beside it.)
+        // The tabs. (Palmline Launcher has no list of forks: it knows only the Palmline beside it.
+        // Social only where it is switched on: find.rs, tab_shown.)
         let mut y = bar_y + 3.0 + 36.0;
-        for (tab, key, name, icon) in TABS.iter().filter(|(t, ..)| !(store::palmline_edition() && *t == Tab::Forks)) {
+        let shown: Vec<_> = TABS.iter().filter(|(t, ..)| self.tab_shown(*t)).collect();
+        for (tab, key, name, icon) in shown {
             let item = Rect::from_min_size(pos2(r.left() + 12.0, y), vec2(208.0, 44.0));
             if self.look.nav(ui, item, &format!("nav-{}", name), &self.t(key), icon, self.tab == *tab).clicked() {
                 self.tab = *tab;

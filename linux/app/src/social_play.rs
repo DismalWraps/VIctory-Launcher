@@ -205,6 +205,9 @@ impl App {
     /// The switches for the next start only (own_settings), and the channel of the game's
     /// overlay (for every start while Social is on and a player signed in).
     pub fn soc_start_env(&self) -> Vec<(String, String)> {
+        if !crate::social_ui::social_shown() {
+            return Vec::new();
+        }
         let mut env = self.social.play.mp_env.clone();
         env.extend(self.soc_channel_env());
         env

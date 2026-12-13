@@ -23,6 +23,9 @@
 #     launcher, the radio, F1's settings.ini and controls.ini), the save slots of the save in use, the
 #     story's achievements. Before a start and after the game exits; a conflict is always asked.
 #
+# Hidden for now: launcher.ps1 reads this file only with VICTORY_SOCIAL_PREVIEW=1 in the
+# environment (for our own tests); without it none of the above runs or shows.
+#
 # For whoever changes it (-Poke social=<verb>): fake:<file.json> shows recorded answers with no
 # network; tab:<profile|friends|sessions|crews|sync|signin|signup|recover|discord|off>; server:<url>
 # (this run only); ask, codes, conflict, preview, report (a dialog or screen as a picture); emblem
