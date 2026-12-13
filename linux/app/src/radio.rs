@@ -1,0 +1,407 @@
+// The car radio of a Palmline runtime (its docs/radio.md): the part "Radio" of PLAY, as the
+// Windows launcher's launcher-radio.ps1 has it. Here what needs no window: the stations counted
+// as the runtime counts them, a new station's name checked and its folders made, the switches a
+// start passes, and the part's texts. The part itself is drawn in radio_ui.rs.
+//
+// - The runtime has the radio where its program names <NAME>_RADIO_DJ_EVERY (plan::scan).
+// - A station is a folder of the radio folder whose name does not begin with _ or .; its songs
+//   are the MP3, OGG, FLAC, WAV and M4A/AAC files in it and in folders below it (8 levels at
+//   most; folders and files whose names begin with _ or . are left out); its DJ clips and
+//   jingles are those directly in _dj and _jingles. A folder without songs is listed, marked:
+//   the runtime passes it over.
+// - The settings (Config: radio_on, radio_volume, radio_dj_every, radio_key, radio_game_radio)
+//   are passed as <NAME>_RADIO, _RADIO_VOLUME, _RADIO_DJ_EVERY, _RADIO_KEY and _RADIO_GAME_RADIO,
+//   each only where it is not the runtime's default.
+// Nothing is written by looking: folders are made only on a click.
+
+use crate::store::Config;
+use std::path::{Path, PathBuf};
+
+/// The file kinds the runtime plays, by extension (lower case).
+pub const KINDS: &[&str] = &["mp3", "ogg", "oga", "flac", "wav", "m4a", "mp4", "aac"];
+/// How deep below a station's folder songs are counted.
+const DEPTH: u32 = 8;
+/// Counting stops after so many files of a station: a whole disk named by mistake is not read through.
+pub const MOST: usize = 200_000;
+/// The keys offered (a name as the runtime's controls.ini writes it; "." is its own).
+pub const KEYS: &[&str] = &[".", "Comma", "F10", "F11", "F12", "Insert", "Home", "End", "PageUp", "PageDown", "Num0", "NumAdd", "NumSubtract", "NumMultiply", "NumDivide"];
+pub const VOLUME: u32 = 70;
+pub const DJ_EVERY: u32 = 2;
+
+/// One folder of the radio folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Station {
+    pub name: String,
+    pub dir: PathBuf,
+    pub songs: usize,
+    pub dj: usize,
+    pub jingles: usize,
+    /// Counting stopped at MOST files.
+    pub cut: bool,
+}
+
+fn skipped(name: &str) -> bool {
+    name.starts_with('_') || name.starts_with('.')
+}
+/// Whether a file of this name is played: a kind the runtime reads, not a name left out.
+pub fn playable(name: &str) -> bool {
+    if skipped(name) {
+        return false;
+    }
+    match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() => KINDS.iter().any(|k| ext.eq_ignore_ascii_case(k)),
+        _ => false,
+    }
+}
+
+fn count_songs(dir: &Path) -> (usize, bool) {
+    let (mut songs, mut seen) = (0usize, 0usize);
+    let mut todo = vec![(dir.to_path_buf(), 0u32)];
+    while let Some((d, depth)) = todo.pop() {
+        let Ok(read) = std::fs::read_dir(&d) else { continue };
+        for e in read.flatten() {
+            let Some(name) = e.file_name().to_str().map(str::to_owned) else { continue };
+            // (A link is followed as the runtime follows it.)
+            let is_dir = e.path().is_dir();
+            if is_dir {
+                if !skipped(&name) && depth < DEPTH {
+                    todo.push((e.path(), depth + 1));
+                }
+            } else {
+                seen += 1;
+                if playable(&name) {
+                    songs += 1;
+                }
+                if seen >= MOST {
+                    return (songs, true);
+                }
+            }
+        }
+    }
+    (songs, false)
+}
+
+fn count_clips(dir: &Path) -> usize {
+    let Ok(read) = std::fs::read_dir(dir) else { return 0 };
+    read.flatten().filter(|e| e.path().is_file() && e.file_name().to_str().is_some_and(playable)).count()
+}
+
+/// The folders of `root` that may be stations, by name (case left aside). None for a folder that
+/// is not there.
+pub fn stations(root: &Path) -> Vec<Station> {
+    let Ok(read) = std::fs::read_dir(root) else { return Vec::new() };
+    let mut out: Vec<Station> = read
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| {
+            let name = e.file_name().to_str()?.to_owned();
+            if skipped(&name) {
+                return None;
+            }
+            let dir = e.path();
+            let (songs, cut) = count_songs(&dir);
+            Some(Station { songs, cut, dj: count_clips(&dir.join("_dj")), jingles: count_clips(&dir.join("_jingles")), name, dir })
+        })
+        .collect();
+    out.sort_by_key(|s| s.name.to_lowercase());
+    out
+}
+
+/// What is wrong with `name` for a station's folder, as the key of its text (None: nothing). The
+/// folder is read by a Windows program: Windows' rules for names hold.
+pub fn name_fault(name: &str) -> Option<&'static str> {
+    if name.is_empty() {
+        return Some("radioNewEmpty");
+    }
+    let upper = name.split('.').next().unwrap_or("").to_ascii_uppercase();
+    let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&upper.as_str()) || ((upper.starts_with("COM") || upper.starts_with("LPT")) && upper.len() == 4 && upper.as_bytes()[3].is_ascii_digit() && upper.as_bytes()[3] != b'0');
+    if name.chars().any(|ch| "\\/:*?\"<>|".contains(ch) || ch.is_control()) || name.ends_with('.') || name.ends_with(' ') || name.chars().count() > 120 || reserved {
+        return Some("radioNewBad");
+    }
+    if skipped(name) {
+        return Some("radioNewSkipped");
+    }
+    None
+}
+
+/// A new station `name` in `root`, with _dj and _jingles in it: its folder, or the key of the
+/// text that says why not (and the error's words).
+pub fn make_station(root: &Path, name: &str) -> Result<PathBuf, (&'static str, String)> {
+    let name = name.trim();
+    if let Some(k) = name_fault(name) {
+        return Err((k, String::new()));
+    }
+    let dir = root.join(name);
+    if dir.exists() {
+        return Err(("radioNewExists", String::new()));
+    }
+    for sub in ["_dj", "_jingles"] {
+        std::fs::create_dir_all(dir.join(sub)).map_err(|e| ("radioNewFailed", e.to_string()))?;
+    }
+    Ok(dir)
+}
+
+/// A key as it is given in the settings: one of the names, '.', ',' or 0x and two hex digits.
+pub fn key_ok(k: &str) -> bool {
+    let k = k.trim();
+    if k == "." || k == "," {
+        return true;
+    }
+    if let Some(h) = k.strip_prefix("0x").or_else(|| k.strip_prefix("0X")) {
+        return h.len() == 2 && h.chars().all(|ch| ch.is_ascii_hexdigit());
+    }
+    let mut ch = k.chars();
+    ch.next().is_some_and(|f| f.is_ascii_alphabetic()) && k.len() <= 16 && ch.all(|c| c.is_ascii_alphanumeric())
+}
+
+/// The radio's switches by the runtime's name `kin`, each only where it is not the default.
+pub fn switches(c: &Config, kin: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if !c.radio_on {
+        out.push((format!("{}_RADIO", kin), "0".to_string()));
+        return out;
+    }
+    let volume = c.radio_volume.min(100);
+    if volume != VOLUME {
+        out.push((format!("{}_RADIO_VOLUME", kin), volume.to_string()));
+    }
+    let dj = c.radio_dj_every.min(100);
+    if dj != DJ_EVERY {
+        out.push((format!("{}_RADIO_DJ_EVERY", kin), dj.to_string()));
+    }
+    let key = c.radio_key.trim();
+    if !key.is_empty() && key != "." && key_ok(key) {
+        out.push((format!("{}_RADIO_KEY", kin), key.to_string()));
+    }
+    if c.radio_game_radio {
+        out.push((format!("{}_RADIO_GAME_RADIO", kin), "any".to_string()));
+    }
+    out
+}
+
+/// <kin>_RADIO_DIR = `dir` (the player's radio folder) where a start passes a save profile's
+/// folder as the data folder (`save_data`): the stations are the same for every save. Only for a
+/// runtime with the radio (`has`), with the radio on, and where no <kin>_RADIO_DIR is set
+/// already (`set`). The folder is not made for it.
+pub fn shared_dir_switch(c: &Config, kin: &str, has: bool, set: bool, save_data: bool, dir: &Path) -> Option<(String, String)> {
+    (has && c.radio_on && !set && save_data).then(|| (format!("{}_RADIO_DIR", kin), dir.display().to_string()))
+}
+
+/// A folder as the fork's own switches may name it for the Windows program: a Linux path as it
+/// is, Z:\… (Wine's drive of the whole system) as the Linux path; any other drive is not known here.
+pub fn linux_path(v: &str) -> Option<PathBuf> {
+    let v = v.trim();
+    if v.starts_with('/') {
+        return Some(PathBuf::from(v));
+    }
+    let b = v.as_bytes();
+    if b.len() >= 3 && (b[0] == b'Z' || b[0] == b'z') && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/') {
+        return Some(PathBuf::from(v[2..].replace('\\', "/")));
+    }
+    None
+}
+
+pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
+    Some(match key {
+        "subRadio" => ("Radio", "Radio"),
+        "hRadio" => ("AUTORADIO", "CAR RADIO"),
+        "radioIntro" => (
+            "Deine eigene Musik im Spiel: Jeder Ordner im Radio-Ordner ist ein Sender. Er spielt, solange du in einem Fahrzeug sitzt und das Radio des Spiels aus ist.",
+            "Your own music in the game: each folder in the radio folder is one station. It plays while you sit in a vehicle with the game's own radio switched off.",
+        ),
+        "radioNoRuntime" => (
+            "Hier ist keine Laufzeit gewählt. Wähle unter SPIELEN › Erweitert ein Palmline-Paket, dann lässt sich hier sein Autoradio einrichten.",
+            "No runtime is chosen here. Pick a Palmline package under PLAY › Advanced, and its car radio can be set up here.",
+        ),
+        "radioNone" => ("Die gewählte Laufzeit ({0}) hat kein Autoradio. Das haben nur Palmline-Fassungen, die es mitbringen.", "The runtime chosen ({0}) has no car radio. Only Palmline builds that come with it have one."),
+        "hRadioFolder" => ("RADIO-ORDNER", "RADIO FOLDER"),
+        "radioAt" => ("Ordner: {0}", "Folder: {0}"),
+        "radioAtMissing" => ("Den Ordner gibt es noch nicht. „Radio-Ordner öffnen“ oder „Neuer Sender“ legt ihn an.", "The folder is not there yet. “Open radio folder” or “New station” makes it."),
+        "radioFrom_switch" => ("So von {0} genannt.", "Named so by {0}."),
+        "radioFrom_launcher" => ("Im Datenordner, den der Launcher der Laufzeit gibt.", "In the data folder the launcher gives the runtime."),
+        "radioShared" => ("Die Sender gehören dir, nicht einem Spielstand: Jeder Spielstand hört dieselben.", "The stations are yours, not a save's: every save hears the same ones."),
+        "radioSharedSave" => (
+            "Die Sender gehören dir, nicht einem Spielstand: Auch mit dem Spielstand „{0}“ hört das Spiel diese (der Start gibt den Ordner als {1} mit).",
+            "The stations are yours, not a save's: with the save “{0}” too the game hears these (the start passes the folder as {1}).",
+        ),
+        "radioFrom_poke" => ("Zur Ansicht gewählt (--poke).", "Chosen for a look (--poke)."),
+        "radioOpen" => ("Radio-Ordner öffnen", "Open radio folder"),
+        "radioOpenTip" => ("Öffnet den Radio-Ordner in der Dateiverwaltung; legt ihn vorher an, wenn es ihn noch nicht gibt.", "Opens the radio folder in the file manager; makes it first where it is not there yet."),
+        "radioRefresh" => ("Neu lesen", "Read again"),
+        "radioRefreshTip" => ("Liest die Sender und ihre Dateien neu.", "Reads the stations and their files again."),
+        "radioDocs" => ("Anleitung (radio.md)", "Guide (radio.md)"),
+        "radioDocsTip" => ("Öffnet die Anleitung zum Autoradio, die bei der Laufzeit liegt: {0}", "Opens the car radio's guide that comes with the runtime: {0}"),
+        "radioNewName" => ("Name des neuen Senders", "Name of the new station"),
+        "radioNew" => ("Neuer Sender", "New station"),
+        "radioNewTip" => ("Legt im Radio-Ordner einen Ordner mit diesem Namen an, darin _dj und _jingles, und öffnet ihn.", "Makes a folder of this name in the radio folder, with _dj and _jingles in it, and opens it."),
+        "radioNewEmpty" => ("Bitte zuerst einen Namen für den Sender eingeben.", "Please type a name for the station first."),
+        "radioNewBad" => (
+            "„{0}“ geht nicht als Ordnername (keines von \\ / : * ? \" < > |, nicht leer, nicht auf Punkt oder Leerzeichen endend).",
+            "“{0}” cannot be a folder's name (none of \\ / : * ? \" < > |, not empty, not ending in a dot or a space).",
+        ),
+        "radioNewSkipped" => ("„{0}“ beginnt mit _ oder . und wäre damit kein Sender.", "“{0}” begins with _ or . and would be no station."),
+        "radioNewExists" => ("Einen Ordner „{0}“ gibt es schon im Radio-Ordner.", "There is a folder “{0}” in the radio folder already."),
+        "radioNewMade" => ("Sender „{0}“ angelegt. Leg jetzt Lieder hinein; Ansagen kommen nach _dj, Jingles nach _jingles.", "Station “{0}” made. Put songs in it now; announcements go into _dj, jingles into _jingles."),
+        "radioNewFailed" => ("Der Sender ließ sich nicht anlegen: {0}", "The station could not be made: {0}"),
+        "hRadioStations" => ("SENDER", "STATIONS"),
+        "radioCounts" => ("{0} Lieder   ·   {1} DJ-Ansagen   ·   {2} Jingles", "{0} songs   ·   {1} DJ clips   ·   {2} jingles"),
+        "radioNoSongs" => ("Noch keine Lieder darin: so ist es noch kein Sender.", "No songs in it yet: not a station so far."),
+        "radioStationOpen" => ("Öffnen", "Open"),
+        "radioStationOpenTip" => ("Öffnet den Ordner dieses Senders in der Dateiverwaltung.", "Opens this station's folder in the file manager."),
+        "radioEmpty" => (
+            "Noch keine Sender. So geht es los:\n1. „Neuer Sender“ mit einem Namen, etwa „Night Drive“.\n2. Lieder in seinen Ordner legen: MP3, OGG, FLAC, WAV oder M4A, gern auch in Unterordnern (ein Album). Ansagen in _dj, Jingles in _jingles (beides kann leer bleiben).\n3. Im Spiel in ein Fahrzeug steigen, das Radio des Spiels ausschalten und {0} drücken.",
+            "No stations yet. To begin:\n1. “New station” with a name, “Night Drive” say.\n2. Put songs in its folder: MP3, OGG, FLAC, WAV or M4A, in folders below it too (an album). Announcements into _dj, jingles into _jingles (both may stay empty).\n3. In the game get into a vehicle, switch the game's radio off and press {0}.",
+        ),
+        "radioSeen" => ("Neue Sender, Lieder und Einstellungen gelten ab dem nächsten Start des Spiels.", "New stations, songs and settings count from the game's next start."),
+        "radioTooMany" => ("Nicht alle Dateien gezählt: Nach {0} Dateien hört das Zählen auf.", "Not every file counted: counting stops after {0} files."),
+        "hRadioSettings" => ("EINSTELLUNGEN", "SETTINGS"),
+        "radioOn" => ("Autoradio an", "Car radio on"),
+        "radioOnTag" => ("Aus: Die Laufzeit spielt keine eigene Musik (PALMLINE_RADIO=0).", "Off: the runtime plays no music of its own (PALMLINE_RADIO=0)."),
+        "radioVolume" => ("Lautstärke", "Volume"),
+        "radioVolumeTip" => ("Die Lautstärke des Autoradios, 0 bis 100 (Standard 70). Die Lieder werden vorher auf etwa gleiche Lautheit gebracht.", "The car radio's volume, 0 to 100 (default 70). The songs are first brought to about the same loudness."),
+        "radioDj" => ("DJ-Ansage oder Jingle nach so vielen Liedern", "DJ clip or jingle after this many songs"),
+        "radioDjTip" => (
+            "0: nie. Standard 2. Eine Ansage aus _dj läuft über den Anfang des nächsten Lieds, ein Jingle aus _jingles allein zwischen zwei Liedern; hat ein Sender beides, wechseln sie sich ab.",
+            "0: never. Default 2. A clip from _dj plays over the next song's start, a jingle from _jingles alone between two songs; a station with both takes turns.",
+        ),
+        "radioKey" => ("Taste für den nächsten Sender", "Key for the next station"),
+        "radioKeyTip" => (
+            "Schaltet weiter: Sender 1, Sender 2, …, aus, wieder Sender 1. Das Spiel bekommt diese Taste nicht. Die Steuerung hat keinen Radio-Knopf.",
+            "Steps on: station 1, station 2, …, off, station 1 again. The game is not given this key. The controller has no radio button.",
+        ),
+        "radioKeyPeriod" => ("Punkt ( . )", "Period ( . )"),
+        "radioKeyComma" => ("Komma ( , )", "Comma ( , )"),
+        "radioGame" => ("Auch bei eingeschaltetem Spielradio", "Also while the game's radio is on"),
+        "radioGameTag" => (
+            "Spielt deinen Sender in jedem Fahrzeug, egal was das Radio des Spiels macht (PALMLINE_RADIO_GAME_RADIO=any); das Radio des Spiels dann selbst ausschalten. Für den Fall, dass sein Schalter nicht richtig erkannt wird.",
+            "Plays your station in any vehicle, whatever the game's radio does (PALMLINE_RADIO_GAME_RADIO=any); switch the game's radio off yourself then. For when its switch is not read right.",
+        ),
+        "radioDefault" => ("{0} (Standard)", "{0} (default)"),
+        "radioPassed" => ("Der nächste Start gibt mit: {0}", "The next start passes: {0}"),
+        "radioPassedNone" => ("Alles wie die Laufzeit es von selbst macht: Der Start gibt nichts dazu mit.", "All as the runtime does by itself: the start passes nothing for it."),
+        "radioPassedOwn" => ("Die eigenen Schalter des Forks setzen {0}; das hat Vorrang.", "The fork's own switches set {0}; they come first."),
+        "hRadioHow" => ("SO FUNKTIONIERT ES", "HOW IT WORKS"),
+        "radioHow" => (
+            "Wie ein echter Sender: Jeder Sender läuft weiter, während du nicht zuhörst, und beim Einschalten bist du mitten in einem Lied. Die Lieder kommen gemischt, keins wiederholt sich, bevor alle gelaufen sind, mit kurzen Überblendungen. Alle werden auf etwa gleiche Lautheit gebracht; beim ersten Start mit vielen neuen Liedern dauert das Messen eine Weile.\n\nDie Musik pausiert im Pausemenü, auf der Karte und in Ladebildschirmen und klingt aus, wenn du aussteigst oder das Radio des Spiels einschaltest. Der Name des Senders und jedes neue Lied stehen kurz unten links. Unter Proton oder Wine spielt sie über die Standard-Tonausgabe des Systems, neben dem Ton des Spiels.",
+            "Like a live station: each station runs on while you are not listening, and when you tune in you join a song in the middle. Songs come shuffled, none repeats before all have played, with short crossfades. All are brought to about the same loudness; the first start with many new songs takes a while for that.\n\nThe music pauses in the pause menu, on the map and on loading screens, and fades out when you get out or switch the game's radio on. The station's name and each new song show briefly in the bottom left corner. Under Proton or Wine it plays on the system's default sound output, beside the game's own sound.",
+        ),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("vl-radio-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn counts_as_the_runtime_does() {
+        let root = scratch("count");
+        for f in [
+            "Night Drive/01 a.mp3",
+            "Night Drive/cover.jpg",
+            "Night Drive/Album/t1.FLAC",
+            "Night Drive/Album/t2.m4a",
+            "Night Drive/_dj/hi.ogg",
+            "Night Drive/_dj/deeper/no.mp3",
+            "Night Drive/_jingles/j.wav",
+            "Night Drive/_hidden.mp3",
+            "Night Drive/.x/y.mp3",
+            "Night Drive/_other/z.mp3",
+            "Night Drive/.mp3",
+            "alpha/x.aac",
+            "Empty/_dj/a.mp3",
+            "_skip/a.mp3",
+            ".hid/a.mp3",
+        ] {
+            let p = root.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, b"x").unwrap();
+        }
+        let got: Vec<(String, usize, usize, usize)> = stations(&root).into_iter().map(|s| (s.name, s.songs, s.dj, s.jingles)).collect();
+        assert_eq!(got, vec![("alpha".into(), 1, 0, 0), ("Empty".into(), 0, 1, 0), ("Night Drive".into(), 3, 1, 1)]);
+        assert!(stations(&root.join("not there")).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn names_and_new_stations() {
+        assert_eq!(name_fault(""), Some("radioNewEmpty"));
+        assert_eq!(name_fault("Good One"), None);
+        for bad in ["a:b", "a/b", "a\\b", "end.", "end ", "CON", "com1", "NUL.txt"] {
+            assert_eq!(name_fault(bad), Some("radioNewBad"), "{}", bad);
+        }
+        assert_eq!(name_fault("COM0"), None);
+        assert_eq!(name_fault("_x"), Some("radioNewSkipped"));
+        assert_eq!(name_fault(".y"), Some("radioNewSkipped"));
+        let root = scratch("new");
+        let made = make_station(&root.join("radio"), " Fresh ").unwrap();
+        assert_eq!(made, root.join("radio/Fresh"));
+        assert!(made.join("_dj").is_dir() && made.join("_jingles").is_dir());
+        assert_eq!(make_station(&root.join("radio"), "Fresh").unwrap_err().0, "radioNewExists");
+        assert_eq!(make_station(&root.join("radio"), "a?").unwrap_err().0, "radioNewBad");
+        // (A folder without songs is listed, with none.)
+        assert_eq!(stations(&root.join("radio")).iter().map(|s| (s.name.as_str(), s.songs)).collect::<Vec<_>>(), vec![("Fresh", 0)]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn only_what_is_not_the_default_is_passed() {
+        let mut c = Config::default();
+        assert!(switches(&c, "PALMLINE").is_empty());
+        c.radio_volume = 55;
+        c.radio_key = "F10".into();
+        assert_eq!(switches(&c, "PALMLINE"), vec![("PALMLINE_RADIO_VOLUME".to_string(), "55".to_string()), ("PALMLINE_RADIO_KEY".into(), "F10".into())]);
+        c.radio_volume = 70;
+        c.radio_key = ".".into();
+        c.radio_dj_every = 0;
+        c.radio_game_radio = true;
+        assert_eq!(switches(&c, "LARP"), vec![("LARP_RADIO_DJ_EVERY".to_string(), "0".to_string()), ("LARP_RADIO_GAME_RADIO".into(), "any".into())]);
+        c.radio_on = false;
+        assert_eq!(switches(&c, "PALMLINE"), vec![("PALMLINE_RADIO".to_string(), "0".to_string())]);
+        // (A key that is no key name is not passed: the runtime's own holds.)
+        let mut d = Config::default();
+        d.radio_key = "a b".into();
+        assert!(switches(&d, "PALMLINE").is_empty());
+        for k in KEYS {
+            assert!(key_ok(k), "{}", k);
+        }
+        assert!(key_ok("0xBE") && key_ok(",") && !key_ok("0xBEE") && !key_ok("") && !key_ok("1a"));
+    }
+
+    #[test]
+    fn one_radio_folder_for_every_save() {
+        let mut c = Config::default();
+        let dir = Path::new("/data/palmline/data/radio");
+        // (With a save profile: its folder is the data folder, so the player's radio folder is named.)
+        assert_eq!(shared_dir_switch(&c, "PALMLINE", true, false, true, dir), Some(("PALMLINE_RADIO_DIR".to_string(), "/data/palmline/data/radio".to_string())));
+        // (Without one, set already, without the radio in the runtime, or with the radio off: nothing.)
+        assert_eq!(shared_dir_switch(&c, "PALMLINE", true, false, false, dir), None);
+        assert_eq!(shared_dir_switch(&c, "PALMLINE", true, true, true, dir), None);
+        assert_eq!(shared_dir_switch(&c, "PALMLINE", false, false, true, dir), None);
+        c.radio_on = false;
+        assert_eq!(shared_dir_switch(&c, "PALMLINE", true, false, true, dir), None);
+    }
+
+    #[test]
+    fn folders_named_for_windows() {
+        assert_eq!(linux_path("/home/a/radio"), Some(PathBuf::from("/home/a/radio")));
+        assert_eq!(linux_path("Z:\\home\\a\\radio"), Some(PathBuf::from("/home/a/radio")));
+        assert_eq!(linux_path("C:\\users\\radio"), None);
+        assert_eq!(linux_path("radio"), None);
+    }
+
+    #[test]
+    fn both_languages() {
+        for k in ["subRadio", "hRadio", "radioIntro", "radioEmpty", "radioHow", "radioCounts", "radioNewBad"] {
+            let (de, en) = pair(k).unwrap();
+            assert!(!de.is_empty() && !en.is_empty(), "{}", k);
+        }
+    }
+}

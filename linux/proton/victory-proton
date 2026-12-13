@@ -1730,7 +1730,8 @@ if [ -n "$controls" ]; then
 fi
 for s in ${sets[@]+"${sets[@]}"}; do
   # (A switch that names a file or folder (the replacement shaders, the controls file, the start
-  # settings shared with the in-game menu, NVIDIA's DLSS files, Intel's XeSS file) and is given a Linux path is
+  # settings shared with the in-game menu, NVIDIA's DLSS files, Intel's XeSS file, the car radio's
+  # folder) and is given a Linux path is
   # handed over as Windows sees it. For the DLSS folder, where its files are links (to the
   # driver's Wine folder, to a game's copy), where they point is opened to umu's container too.)
   case "${s%%=*}=${s#*=}" in
@@ -1738,7 +1739,7 @@ for s in ${sets[@]+"${sets[@]}"}; do
       pv_more+=("${s#*=}")
       for l in "${s#*=}"/nvngx_*.dll; do [ -L "$l" ] && pv_more+=("$l"); done
       s="${s%%=*}=$(win_path "${s#*=}")" ;;
-    *_SHADER_REPLACE=/*|*_CONTROLS=/*|*_CONTROLS_FILE=/*|*_CONTROLS_INI=/*|*_START_SETTINGS=/*|*_XESS_PATH=/*) pv_more+=("${s#*=}"); s="${s%%=*}=$(win_path "${s#*=}")" ;;
+    *_SHADER_REPLACE=/*|*_CONTROLS=/*|*_CONTROLS_FILE=/*|*_CONTROLS_INI=/*|*_START_SETTINGS=/*|*_XESS_PATH=/*|*_RADIO_DIR=/*) pv_more+=("${s#*=}"); s="${s%%=*}=$(win_path "${s#*=}")" ;;
   esac
   if [ "$style" = set ]; then args+=(--set "$s"); else envs+=("$s"); fi
 done

@@ -249,6 +249,7 @@ impl App {
             Sub::Picture => self.sub_picture(ui, body),
             Sub::Performance => self.sub_performance(ui, body),
             Sub::Controls => self.sub_controls(ui, body),
+            Sub::Radio => self.sub_radio(ui, body),
             Sub::Preparation => self.sub_preparation(ui, body),
             Sub::Advanced => self.sub_advanced(ui, body),
         }
