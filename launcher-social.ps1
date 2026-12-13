@@ -291,6 +291,11 @@ function Step-SocialJobs {
         try { $out = $job.ps.EndInvoke($job.handle); if ($out.Count) { $res = $out[$out.Count - 1]; if ($res -is [Management.Automation.PSObject]) { $res = $res.psobject.BaseObject } } }
         catch { $res = @{ status = 0; error = 'offline'; message = $_.Exception.Message; json = $null } }
         finally { $job.ps.Dispose() }
+        # (A call sent with a token that a refresh has replaced since: once more with the new one, no
+        # second refresh.)
+        if ($job.auth -and $res -is [hashtable] -and $res.status -eq 401 -and "$($res.error)" -in 'unauthorized', 'invalid_token' -and $job.tries -eq 0 -and $script:soc.access -and -not $script:soc.refreshing -and "$($job.arg.token)" -ne "$($script:soc.access)") {
+            $job.tries++; Invoke-SocialJobNow $job; continue
+        }
         if ($job.auth -and $res -is [hashtable] -and $res.status -eq 401 -and "$($res.error)" -in 'unauthorized', 'invalid_token' -and $job.tries -eq 0 -and $script:soc.refresh) {
             $job.tries++; [void]$script:soc.held.Add($job); Start-SocialRefresh; continue
         }
