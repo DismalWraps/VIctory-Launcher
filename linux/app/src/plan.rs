@@ -386,6 +386,11 @@ pub fn program_at(file: &Path) -> String {
     let ns = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
     format!("{}-{}", m.len(), ns)
 }
+/// When the pipelines were built for the program at `at` (its size and time, `program_at`), by
+/// the fork's `warmed` ("<at>|<when>"); `None` where they were built for another program, or never.
+pub fn warmed_when<'a>(warmed: &'a str, at: &str) -> Option<&'a str> {
+    warmed.split_once('|').filter(|(w, _)| !at.is_empty() && *w == at).map(|(_, when)| when)
+}
 
 /// What a preparation step says of how far it is (the lines of `shaders` and `warm`, as
 /// VIctory's and Palmline's commands print them; a tracing beginning "<time>Z  INFO where: " is
@@ -1544,6 +1549,15 @@ mod tests {
         let p = scan(&f);
         eprintln!("program {} root {} kin {} palmline {} windowed {} stream {} card {} lang {} prep {} names {:?}", f.display(), p.root.display(), p.kin, p.palmline, p.windowed, p.stream_budget, p.card_budget, p.lang, p.prep_text, p.kin_names);
         assert!(!p.kin.is_empty());
+    }
+    #[test]
+    fn warmed_for_this_program_only() {
+        assert_eq!(warmed_when("1234-5678|2026-12-14 10:00", "1234-5678"), Some("2026-12-14 10:00"));
+        // (A new package: another size or time; never built; a program not to be read.)
+        assert_eq!(warmed_when("1234-5678|2026-12-14 10:00", "1234-9999"), None);
+        assert_eq!(warmed_when("", "1234-5678"), None);
+        assert_eq!(warmed_when("|2026-12-14 10:00", ""), None);
+        assert_eq!(warmed_when("1234-5678", "1234-5678"), None);
     }
     #[test]
     fn help_and_steps() {

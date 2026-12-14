@@ -1317,8 +1317,10 @@ impl App {
     }
     /// The steps of the preparation: the shaders (where the program or its scripts have that
     /// command) and the pipelines (where it has `warm`). On "Play" only what is missing: the
-    /// shaders where this build has no mark yet, and `warm --used`, which makes only what is not
-    /// made (it always runs, as the Windows launcher runs it).
+    /// shaders where this build has no mark yet, and `warm --used` where the fork's `warmed` is not
+    /// of this program (a new build or package, or never built), as the Windows launcher decides
+    /// it. Palmline's `warm` makes every pipeline a start makes that has no blob yet, `--used` or
+    /// not; once it has ended well for a program, the next starts skip it.
     pub fn prep_steps(&self, on_play: bool) -> Vec<PrepStep> {
         let mut v = Vec::new();
         if let Some(verb) = self.prepare_verb() {
@@ -1326,7 +1328,7 @@ impl App {
                 v.push(PrepStep { verb, args: vec![], again: !on_play });
             }
         }
-        if self.can_warm() {
+        if self.can_warm() && !(on_play && self.warmed().is_some()) {
             v.push(PrepStep { verb: "warm".into(), args: if on_play { vec!["--used".into()] } else { vec![] }, again: false });
         }
         v
@@ -1403,11 +1405,17 @@ impl App {
         let when = std::fs::read_to_string(&mark).ok().map(|t| t.lines().next().unwrap_or("").replace('T', " "));
         (mark, when)
     }
+    /// When `warm` last ended well for this program (`plan::warmed_when`); `None` where it has not
+    /// for this one.
+    pub fn warmed(&self) -> Option<String> {
+        let at = self.prog.as_ref().map(|p| plan::program_at(&p.file)).unwrap_or_default();
+        self.fork().and_then(|f| plan::warmed_when(&f.warmed, &at).map(str::to_string))
+    }
     /// The shaders built (again), and the title after them where asked.
     pub fn run_prepare(&mut self, then_start: bool) {
         let Some(verb) = self.prepare_verb() else { return };
         let mut steps = vec![PrepStep { verb, args: vec![], again: !then_start }];
-        if then_start && self.can_warm() {
+        if then_start && self.can_warm() && self.warmed().is_none() {
             steps.push(PrepStep { verb: "warm".into(), args: vec!["--used".into()], again: false });
         }
         self.run_steps(steps, then_start);

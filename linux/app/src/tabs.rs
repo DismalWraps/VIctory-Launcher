@@ -323,10 +323,8 @@ impl App {
             });
         }
         if self.can_warm() {
-            let at = self.prog.as_ref().map(|p| plan::program_at(&p.file)).unwrap_or_default();
-            let warmed = self.fork().map(|f| f.warmed.clone()).unwrap_or_default();
-            v.push(match warmed.split_once('|') {
-                Some((w, when)) if w == at => (self.tf("pipesWarmed", &[when]), green),
+            v.push(match self.warmed() {
+                Some(when) => (self.tf("pipesWarmed", &[&when]), green),
                 _ if self.cfg.prepare_on_play => (self.t("pipesOnPlay"), quiet),
                 _ => (self.t("pipesNot"), yellow),
             });
