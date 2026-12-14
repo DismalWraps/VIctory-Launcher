@@ -40,10 +40,14 @@ foreach ($language in 'de', 'en') {
             xessGone = 'XeSS: der gemerkte Ordner hat keine libxess.dll mehr ({0}).'
             dllGet = 'Herunterladen …'
             dllGetTip = 'Lädt, was fehlt, aus dem offiziellen GitHub-Repository des Herstellers (NVIDIA/DLSS, intel/xess), in einer festen Version. Vorher wird gefragt; jede Datei wird nur genommen, wenn Größe und SHA-256 stimmen.'
-            dllAskTitle = 'Dateien vom Hersteller laden?'
-            dllAsk = 'Weder in deinen Spielen noch in einem gewählten Ordner liegt alles, was gebraucht wird. Der Launcher kann es direkt beim Hersteller laden:{2}{2}{0}{2}{2}Ziel: {1}{2}Jede Datei wird erst genommen, wenn ihre Größe und ihr SHA-256 mit den im Launcher festgeschriebenen übereinstimmen; sonst bleibt nichts liegen. Die Dateien gehören ihrem Hersteller und stehen unter dessen Lizenz, nicht unter der des Launchers.'
-            dllAskKind = '{0} {1}: {2} ({3:n0} MB){6}Quelle: {4}{6}Lizenz: {5}'
-            dllAskYes = 'Laden'
+            dllGetTitle = 'Dateien vom Hersteller laden?'
+            dllGetAsk = 'Weder in deinen Spielen noch in einem gewählten Ordner liegt alles, was gebraucht wird. Der Launcher kann es direkt beim Hersteller laden:{2}{2}{0}{2}{2}Ziel: {1}{2}Jede Datei wird erst genommen, wenn ihre Größe und ihr SHA-256 mit den im Launcher festgeschriebenen übereinstimmen; sonst bleibt nichts liegen. Die Dateien gehören ihrem Hersteller und stehen unter dessen Lizenz, nicht unter der des Launchers.'
+            dllGetKind = '{0} {1}: {2} ({3:n0} MB){6}Quelle: {4}{6}Lizenz: {5}'
+            dllGetYes = 'Laden'
+            dllMissTitle = 'DLSS-Datei fehlt'
+            dllMissText = 'DLSS ist gewählt, aber es gibt noch keine nvngx_dlss.dll: weder in deinen Spielen noch in einem gewählten Ordner. NVIDIA erlaubt nicht, sie mit Palmline mitzuliefern.{0}{0}Der Launcher kann sie aus NVIDIAs offiziellem GitHub-Repository holen (vorher kommt eine Frage mit Quelle, Lizenz und Größe). Danach startet das Spiel von selbst.{0}{0}Unter „Spielen › Einstellungen“ beim Hochskalierer gibt es dafür auch die Knöpfe „DLSS-/XeSS-DLL suchen“ und „Herunterladen …“.'
+            dllMissGet = 'Herunterladen …'; dllMissWithout = 'Ohne DLSS starten'
+            dllStartAfter = 'Geladen: das Spiel startet jetzt.'
             dllFetching = 'Lade {0} von {1} … {2:n1} von {3:n1} MB'
             dllFetchingBar = 'Lade {0}'
             dllGot = '{0} {1}: geladen und geprüft, in {2}.'
@@ -70,10 +74,14 @@ foreach ($language in 'de', 'en') {
             xessGone = 'XeSS: the folder kept has no libxess.dll any more ({0}).'
             dllGet = 'Download …'
             dllGetTip = 'Fetches what is missing from the maker''s official GitHub repository (NVIDIA/DLSS, intel/xess), at one fixed version. It asks first; each file is taken only if its size and SHA-256 are right.'
-            dllAskTitle = 'Fetch the files from their maker?'
-            dllAsk = 'Neither your games nor a folder chosen have all that is needed. The launcher can fetch it straight from its maker:{2}{2}{0}{2}{2}To: {1}{2}Each file is taken only once its size and SHA-256 match the ones written into the launcher; otherwise nothing is kept. The files belong to their maker and are under its licence, not the launcher''s.'
-            dllAskKind = '{0} {1}: {2} ({3:n0} MB){6}Source: {4}{6}Licence: {5}'
-            dllAskYes = 'Fetch'
+            dllGetTitle = 'Fetch the files from their maker?'
+            dllGetAsk = 'Neither your games nor a folder chosen have all that is needed. The launcher can fetch it straight from its maker:{2}{2}{0}{2}{2}To: {1}{2}Each file is taken only once its size and SHA-256 match the ones written into the launcher; otherwise nothing is kept. The files belong to their maker and are under its licence, not the launcher''s.'
+            dllGetKind = '{0} {1}: {2} ({3:n0} MB){6}Source: {4}{6}Licence: {5}'
+            dllGetYes = 'Fetch'
+            dllMissTitle = 'DLSS file missing'
+            dllMissText = 'DLSS is chosen, but there is no nvngx_dlss.dll yet: neither in your games nor in a folder chosen. NVIDIA does not allow it to be shipped with Palmline.{0}{0}The launcher can fetch it from NVIDIA''s official GitHub repository (a question with the source, the licence and the size comes first). The game then starts by itself.{0}{0}Under "Play › Settings", at the upscaler, there are also the buttons "Find DLSS/XeSS DLL" and "Download …" for this.'
+            dllMissGet = 'Download …'; dllMissWithout = 'Start without DLSS'
+            dllStartAfter = 'Fetched: the game starts now.'
             dllFetching = 'Fetching {0} from {1} … {2:n1} of {3:n1} MB'
             dllFetchingBar = 'Fetching {0}'
             dllGot = '{0} {1}: fetched and checked, in {2}.'
@@ -330,7 +338,7 @@ function Request-DllGet {
     }
     if ($kinds.Count -ne $left.Count) { Save-Config; Update-Form }
     if (-not $left.Count) { Show-Dlss; return }
-    if (-not (Show-Ask (T 'dllAskTitle') (Get-DllAskText $left) (T 'dllAskYes') (T 'askNo'))) { return }
+    if (-not (Show-Ask (T 'dllGetTitle') (Get-DllAskText $left) (T 'dllGetYes') (T 'askNo'))) { return }
     $jobs = foreach ($kind in $left) { foreach ($f in $script:dllGet[$kind].files) { @{ kind = $kind; want = $f; url = $script:dllGet[$kind].base + $f.path; name = (Split-Path -Leaf $f.path) } } }
     $script:dllFetch = @{ jobs = @($jobs); at = -1; bad = @{}; began = Get-Date; total = [double](@($jobs | ForEach-Object { $_.want.size }) | Measure-Object -Sum).Sum; done = 0.0 }
     Start-DllNext
@@ -342,9 +350,9 @@ function Get-DllAskText($kinds) {
         $g = $script:dllGet[$kind]
         $names = (@($g.files | Where-Object { $_.path -like '*.dll' } | ForEach-Object { Split-Path -Leaf $_.path }) -join ', ')
         $mb = 0.0; foreach ($x in $g.files) { $mb += $x.size }; $mb /= 1MB
-        T 'dllAskKind' @($g.who, $g.version, $names, $mb, $g.page, $g.licence, "`n")
+        T 'dllGetKind' @($g.who, $g.version, $names, $mb, $g.page, $g.licence, "`n")
     }
-    T 'dllAsk' @(($parts -join "`n`n"), (Join-Path $state 'dll'), "`n")
+    T 'dllGetAsk' @(($parts -join "`n`n"), (Join-Path $state 'dll'), "`n")
 }
 # (A kind's files are fetched into <folder>.new-<this process> first; it becomes the folder once all are there.)
 function Get-DllStage($kind) { "$(Get-DllGetDir $kind).new-$PID" }
@@ -435,10 +443,14 @@ function Complete-DllKind($kind) {
     } catch { $script:dllFetch.bad[$kind] = $true; Say (T 'dllFailed' @($g.who, $g.version, "$($_.Exception.Message)".Trim())) }
 }
 function Complete-DllFetch {
+    $bad = $script:dllFetch -and @($script:dllFetch.bad.Keys).Count
     $script:dllFetch = $null
+    # (Asked for by Play's question about the missing DLSS file: the start follows once all came.)
+    $after = $script:startAfterDll; $script:startAfterDll = $false
     if ($null -eq $script:step -and -not $script:queue.Count) { Hide-Progress }
     Update-Form
     Show-Dlss
+    if ($after -and -not $bad -and (Get-DlssNow 'dlss')) { Say (T 'dllStartAfter'); [void]$window.Dispatcher.BeginInvoke([Action] { Start-Title }, [Windows.Threading.DispatcherPriority]::Background) }
 }
 
 # The box under the rows of the upscaler: the lines, and the four buttons.

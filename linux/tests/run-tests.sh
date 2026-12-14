@@ -127,6 +127,15 @@ has "$out" 'VICTORY_OUTPUT=1920x1080' 'settings as variables'
 hasnt "$out" '--set' 'no --set for a run-style program'
 hasnt "$out" 'd3dcompiler_47.dll' 'nothing said of a compiler the program does not name'
 
+echo "-- a session's ticket and Social's channel: in the environment only, never shown"
+out=$(run_layer --program "$fork_a" --game "$game" --set PALMLINE_MP=hub --set PALMLINE_MP_TICKET=pb1.secretticket --set PALMLINE_SOCIAL_ADDR=127.0.0.1:41234 --set PALMLINE_SOCIAL_KEY=0123abcd --print)
+hasnt "$out" 'pb1.secretticket' 'the ticket is not shown'
+hasnt "$out" '0123abcd' "the channel's key is not shown"
+hasnt "$out" '127.0.0.1:41234' "the channel's address is not shown"
+hasnt "$out" '--set PALMLINE_SOCIAL_KEY' 'the key not given with --set (it would be in the batch file)'
+has "$out" 'PALMLINE_SOCIAL_KEY=…' 'the key in the environment, its value hidden'
+has "$out" '--set PALMLINE_MP=hub' 'other settings still with --set'
+
 echo "-- one prefix per fork"
 pa=$(run_layer --program "$fork_a" --game "$game" --print | grep -o 'WINEPREFIX=[^ ]*' | head -n 1)
 pb=$(run_layer --program "$fork_b" --game "$game" --print | grep -o 'WINEPREFIX=[^ ]*' | head -n 1)

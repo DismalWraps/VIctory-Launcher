@@ -1,6 +1,6 @@
 [package]
 name = "victory-launcher"
-version = "0.5.3"
+version = "0.5.4"
 edition = "2021"
 license = "GPL-3.0-or-later"
 description = "VIctory Launcher for Linux: prepares and starts a VIctory fork's Windows program under Proton"
@@ -26,6 +26,9 @@ memchr = "2"
 ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
 libc = "0.2"
+# Palmline Social: the game's build as the session server compares it (the first 16 hex digits of the
+# BLAKE3 of the game's program), in Rust alone (no C or assembly built).
+blake3 = { version = "1", default-features = false, features = ["std", "pure"] }
 
 [profile.release]
 opt-level = 3

@@ -66,6 +66,9 @@ pub struct Program {
     /// Its text speaks of a preparation's lines (pipelines known, shaders in the cache): it is
     /// asked for its commands.
     pub prep_text: bool,
+    /// The car radio (PLAY › Radio): a runtime of a name of its own whose program names
+    /// <NAME>_RADIO_DJ_EVERY.
+    pub radio: bool,
 }
 impl Program {
     pub fn has(&self, n: &str) -> bool {
@@ -349,6 +352,7 @@ pub fn scan(file: &Path) -> Program {
     p.card_budget = memmem::find(&bytes, b"card-budget").is_some();
     p.lang = p.palmline || (!p.kin.is_empty() && memmem::find(&bytes, format!("{}_LANGUAGE", p.kin).as_bytes()).is_some());
     p.prep_text = memmem::find(&bytes, b"pipelines known").is_some() || memmem::find(&bytes, b"shaders in the cache").is_some();
+    p.radio = !p.kin.is_empty() && memmem::find(&bytes, format!("{}_RADIO_DJ_EVERY", p.kin).as_bytes()).is_some();
     p
 }
 

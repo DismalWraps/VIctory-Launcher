@@ -200,6 +200,32 @@ pub struct Config {
     /// The folder the clean-up of the game's folder last moved its extra files to.
     #[serde(rename = "cleanupDir")]
     pub cleanup_dir: String,
+    /// The car radio of PLAY › Radio (radio.rs): on (PALMLINE_RADIO=0 where off), its volume
+    /// 0–100, a DJ clip or jingle after so many songs (0 never), the key for the next station, and
+    /// whether it plays whatever the game's own radio does. Passed only where not the default.
+    #[serde(rename = "radioOn")]
+    pub radio_on: bool,
+    #[serde(rename = "radioVolume")]
+    pub radio_volume: u32,
+    #[serde(rename = "radioDjEvery")]
+    pub radio_dj_every: u32,
+    #[serde(rename = "radioKey")]
+    pub radio_key: String,
+    #[serde(rename = "radioGameRadio")]
+    pub radio_game_radio: bool,
+    /// Palmline Social (social_ui.rs): on, off, or not decided yet (asked at the start, unless
+    /// "Don't show again" was ticked); the player's own server ('' the package's); whether the
+    /// sign-in is kept; what the sync knows of this PC.
+    #[serde(rename = "socialOn", skip_serializing_if = "Option::is_none")]
+    pub social_on: Option<bool>,
+    #[serde(rename = "socialAskNever")]
+    pub social_ask_never: bool,
+    #[serde(rename = "socialServer")]
+    pub social_server: String,
+    #[serde(rename = "socialStay")]
+    pub social_stay: bool,
+    #[serde(rename = "socialSync", skip_serializing_if = "crate::social_sync::SyncState::is_empty")]
+    pub social_sync: crate::social_sync::SyncState,
 }
 
 impl Default for Config {
@@ -252,6 +278,16 @@ impl Default for Config {
             start_taken: String::new(),
             start_keys: Vec::new(),
             cleanup_dir: String::new(),
+            radio_on: true,
+            radio_volume: crate::radio::VOLUME,
+            radio_dj_every: crate::radio::DJ_EVERY,
+            radio_key: ".".into(),
+            radio_game_radio: false,
+            social_on: None,
+            social_ask_never: false,
+            social_server: String::new(),
+            social_stay: false,
+            social_sync: Default::default(),
         }
     }
 }
