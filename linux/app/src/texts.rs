@@ -569,7 +569,7 @@ fn pair(key: &str) -> (&'static str, &'static str) {
         "stepBegins" => ("{0}: beginnt …", "{0}: beginning …"),
         "stepsNext" => ("Danach: {0}", "Then: {0}"),
         "shadersOnPlay" => ("● Shader („{0}“) noch nicht gebaut: „Spiel starten“ baut sie zuerst.", "● Shaders (\"{0}\") not built yet: \"Start game\" builds them first."),
-        "pipesWarmed" => ("✓ Pipelines für diese Fassung gebaut, am {0}; „Spiel starten“ baut nur, was neu dazukam.", "✓ Pipelines built for this build on {0}; \"Start game\" builds only what was added since."),
+        "pipesWarmed" => ("✓ Pipelines für diese Fassung gebaut, am {0}; „Spiel starten“ baut sie erst nach einer neuen Fassung wieder.", "✓ Pipelines built for this build on {0}; \"Start game\" builds them again only for a new build."),
         "pipesOnPlay" => ("● Pipelines noch nicht gebaut: „Spiel starten“ baut sie zuerst („warm“), nicht das Spielfenster.", "● Pipelines not built yet: \"Start game\" builds them first (\"warm\"), not the game window."),
         "pipesNot" => ("● Pipelines noch nicht gebaut: ohne das baut das Spiel sie, während es läuft, und stockt.", "● Pipelines not built yet: without that the game builds them while it runs, and stutters."),
         "helpAsking" => ("Das Programm wird nach seinen Befehlen gefragt ({0} --help, über den Läufer) …", "The program is asked for its commands ({0} --help, through the runner) …"),
