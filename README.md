@@ -101,6 +101,7 @@ It needs nothing installed to run: it is a script for the Windows PowerShell tha
 - **Install zip**, **Install folder**, or a single `.dll`/`.asi`: it is unpacked into `mods\.install`, checked with `mods check`, and what will be written where is shown before anything is. Zip entries with `..`, an absolute path or a drive letter are refused. A mod that is there already is never overwritten without a question; the old one is moved to `.disabled`, not deleted.
 - **Hotkeys**: nine slots for the in-game mod menu (`hotkeys.toml`).
 - **Next start without mods**: a switch above the list. The next start passes `PALMLINE_NO_MODS=1`, so the runtime loads no mod; after that start the switch is off again. A quick way to see whether a problem comes from a mod.
+- **VISF (18+)**, optional: a third-party mod by fxceless, offered only for Palmline builds that can load it (2026.12.18 or newer). Nothing of it comes with the launcher: only after **Install …** and a question on age and consent is it fetched from the author's own GitHub release (pinned, checked by SHA-256) into the package's `mods\` folder. **Enable in game** is its switch; an optional texture patch (Windows) writes changed copies into `mods\G\`, never into the game's folder. **Uninstall …** removes exactly what was installed.
 - Nothing changes while the runtime runs. Everything is written inside the package's `mods\` folder only: no registry, nothing in the game's folder.
 
 **PC check**: what your computer has and what it is likely to manage.
@@ -138,7 +139,7 @@ Questions the launcher asks (before a download, before deleting) come in its own
 
 ## Linux
 
-The launcher comes for **Linux** too: one file, an AppImage (`VIctory-Launcher-0.5.5-x86_64.AppImage`, for x86-64 with glibc 2.28 or newer), attached to every release of this repository with its SHA-256. Nothing is installed to run it. It has the Windows launcher's tabs, German and English, and starts a fork's **unchanged Windows program under Proton** (umu-launcher, Steam's Proton or GE-Proton, whichever it finds), with one Wine prefix per fork.
+The launcher comes for **Linux** too: one file, an AppImage (`VIctory-Launcher-0.5.6-x86_64.AppImage`, for x86-64 with glibc 2.28 or newer), attached to every release of this repository with its SHA-256. Nothing is installed to run it. It has the Windows launcher's tabs, German and English, and starts a fork's **unchanged Windows program under Proton** (umu-launcher, Steam's Proton or GE-Proton, whichever it finds), with one Wine prefix per fork.
 
 - Before a start it checks what is missing (the Vulkan driver, vkd3d-proton, `d3dcompiler_47.dll`, the open-file limit, `vm.max_map_count`, the game folder, the saves' layout) and says what to do. For a start it installs nothing and changes no setting of the system.
 - **Set up the environment** lists what this PC and the fork need, as steps with their exact commands, downloads (with SHA-256), where they write, whether they need root, and how to undo them. Nothing runs without your tick and the confirmation under the list.

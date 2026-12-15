@@ -102,6 +102,7 @@ Es muss nichts installiert sein: Der Launcher ist ein Skript für die Windows Po
 - **Zip installieren**, **Ordner installieren** oder eine einzelne `.dll`/`.asi`: Sie wird nach `mods\.install` entpackt, mit `mods check` geprüft, und was wohin geschrieben wird, steht da, bevor etwas geschrieben wird. Zip-Einträge mit `..`, einem absoluten Pfad oder einem Laufwerksbuchstaben werden abgelehnt. Eine vorhandene Mod wird nie ohne Frage überschrieben; die alte kommt nach `.disabled`, gelöscht wird sie nicht.
 - **Tastenkürzel**: neun Plätze für das Mod-Menü im Spiel (`hotkeys.toml`).
 - **Nächster Start ohne Mods**: ein Schalter über der Liste. Der nächste Start übergibt `PALMLINE_NO_MODS=1`, die Laufzeit lädt also keinen Mod; nach diesem Start ist der Schalter wieder aus. So lässt sich schnell sehen, ob ein Problem von einem Mod kommt.
+- **VISF (18+)**, freiwillig: eine Mod eines Dritten (von fxceless), angeboten nur für Palmline-Versionen, die sie laden können (2026.12.18 oder neuer). Dem Launcher liegt nichts davon bei: Erst nach **Installieren …** und einer Frage nach Alter und Zustimmung wird sie aus dem eigenen GitHub-Release des Autors geladen (festgelegt, per SHA-256 geprüft), in den Ordner `mods\` des Pakets. **Im Spiel einschalten** ist ihr Schalter; ein freiwilliger Textur-Patch (Windows) schreibt geänderte Kopien nach `mods\G\`, nie in den Ordner des Spiels. **Deinstallieren …** entfernt genau das, was installiert wurde.
 - Solange die Laufzeit läuft, ändert sich nichts. Geschrieben wird nur im Ordner `mods\` des Pakets: nichts in der Registry, nichts im Ordner des Spiels.
 
 **PC-Check**: was der Rechner hat und was er voraussichtlich schafft.
@@ -139,7 +140,7 @@ Rückfragen des Launchers (vor einem Download, vor dem Löschen) kommen in seine
 
 ## Linux
 
-Den Launcher gibt es auch für **Linux**: eine Datei, ein AppImage (`VIctory-Launcher-0.5.5-x86_64.AppImage`, für x86-64 mit glibc 2.28 oder neuer), an jedes Release dieses Repositorys angehängt, mit seiner SHA-256. Zum Starten wird nichts installiert. Er hat die Tabs des Windows-Launchers, Deutsch und Englisch, und startet das **unveränderte Windows-Programm eines Forks unter Proton** (umu-launcher, Proton von Steam oder GE-Proton, was er findet), mit einem eigenen Wine-Präfix pro Fork.
+Den Launcher gibt es auch für **Linux**: eine Datei, ein AppImage (`VIctory-Launcher-0.5.6-x86_64.AppImage`, für x86-64 mit glibc 2.28 oder neuer), an jedes Release dieses Repositorys angehängt, mit seiner SHA-256. Zum Starten wird nichts installiert. Er hat die Tabs des Windows-Launchers, Deutsch und Englisch, und startet das **unveränderte Windows-Programm eines Forks unter Proton** (umu-launcher, Proton von Steam oder GE-Proton, was er findet), mit einem eigenen Wine-Präfix pro Fork.
 
 - Vor einem Start prüft er, was fehlt (der Vulkan-Treiber, vkd3d-proton, `d3dcompiler_47.dll`, die Grenze offener Dateien, `vm.max_map_count`, der Spielordner, der Aufbau des Spielstand-Ordners), und sagt, was zu tun ist. Für einen Start installiert er nichts und ändert keine Einstellung des Systems.
 - **Umgebung einrichten** listet, was dieser PC und der Fork brauchen, als Schritte mit den genauen Befehlen, Downloads (mit SHA-256), wohin sie schreiben, ob sie root brauchen und wie man sie rückgängig macht. Nichts läuft ohne dein Häkchen und die Bestätigung unter der Liste.
