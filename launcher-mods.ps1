@@ -925,6 +925,8 @@ function Show-Mods {
     if (-not $got.data.sdk_mods_run) { Show-ModsNote 'modsNoRun' @() '#cbbdd0' }
     if ($running) { Show-ModsNote 'modsRunning' @() '#ffd166' }
     if (-not @($got.mods).Count -and -not @($got.outside).Count) { Show-ModsNote 'modsNoMods' }
+    # (VISF, a mod of a third party offered for download, where this Palmline starts such mods: launcher-visf.ps1.)
+    if (Get-Command Add-VisfEntry -ErrorAction SilentlyContinue) { Add-VisfEntry $t $running }
     foreach ($m in @($got.mods)) { [void]$ui.ModsList.Children.Add((New-ModsRow $m $got.data $t.mods $running)) }
     if (@($got.outside).Count) {
         $h = New-Text (T 'modsOutside') 11.5 0.7 $null -Wrap; $h.Margin = New-Edge 0 10 0 6

@@ -93,3 +93,7 @@ Neither is in this repository or in the launcher's files. Where no game on the c
 - Intel XeSS SDK (https://github.com/intel/xess), v3.0.2 at commit `8fe81bdbbaf00b3c1b733fd0d830c333dc84e6f0`: `libxess.dll`, `libxess_fg.dll`, `libxell.dll` and its `LICENSE.txt` (Intel Simplified Software License). The copyright is Intel's.
 
 Each file is taken only if its size and SHA-256 are the ones written into the launcher; the files stay under their makers' licences, which are placed beside them.
+
+## VISF (fetched on request, not part of the launcher)
+
+VISF is a mod by fxceless (https://github.com/fxceless/VISF), GPL-3.0-or-later. Nothing of it is in this repository or in the launcher's files: the Mods tab (`launcher-visf.ps1`, `linux/app/src/visf.rs`) only offers to fetch it from the author's own release on GitHub, after a question on age and consent is answered with yes. The release is pinned (v0.1.10-wip); its archive, the DLL in it and the two programs that make the optional texture copies are taken only if their size and SHA-256 are the ones written into the launcher. The copyright is the author's.

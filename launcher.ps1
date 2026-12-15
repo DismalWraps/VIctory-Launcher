@@ -6009,6 +6009,8 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-dlss.ps1')) { . (J
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-lab.ps1')) { . (Join-Path $PSScriptRoot 'launcher-lab.ps1') }
 # The mods of a Palmline package, when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-mods.ps1')) { . (Join-Path $PSScriptRoot 'launcher-mods.ps1') }
+# The Mods tab's entry for VISF (a mod of a third party, fetched only when asked), when that file and the Mods tab are there.
+if ((Get-Command Show-Mods -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-visf.ps1'))) { . (Join-Path $PSScriptRoot 'launcher-visf.ps1') }
 # The car radio of a Palmline runtime (the part "Radio" of the first tab), when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-radio.ps1')) { . (Join-Path $PSScriptRoot 'launcher-radio.ps1') }
 # Palmline Social (the tab "Social" and the game's local channel), when that file is there. Hidden
@@ -6113,6 +6115,8 @@ if ($Poke) {
         if (($key -eq 'find' -or $key -eq 'findbox') -and (Get-Command Invoke-FindPoke -ErrorAction SilentlyContinue)) { Invoke-FindPoke $key $value; continue }
         # (mods=disable:<id>, enable:, confirm:, release:, install:<path>, sub:keys, slot:<n>=<id:action>, key:<n>=<key>: launcher-mods.ps1, Invoke-ModsPoke.)
         if ($key -eq 'mods' -and (Get-Command Invoke-ModsPoke -ErrorAction SilentlyContinue)) { Invoke-ModsPoke $value; continue }
+        # (visf=state, install, remove, on, off, pictures, nopictures, ask, askpictures, askremove: launcher-visf.ps1, Invoke-VisfPoke.)
+        if ($key -eq 'visf' -and (Get-Command Invoke-VisfPoke -ErrorAction SilentlyContinue)) { Invoke-VisfPoke $value; continue }
         # (radio=dir:<folder>, new:<name>, list, switches: launcher-radio.ps1, Invoke-RadioPoke; playtab=radio shows the part.)
         if ($key -eq 'radio' -and (Get-Command Invoke-RadioPoke -ErrorAction SilentlyContinue)) { Invoke-RadioPoke $value; continue }
         # (social=fake:<file>, tab:<part>, server:<url>, ask, codes, conflict, preview, report, emblem, channel: launcher-social.ps1, Invoke-SocialPoke.)
