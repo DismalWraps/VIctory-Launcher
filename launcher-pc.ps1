@@ -338,8 +338,9 @@ $script:pcWork = {
         }
     } catch { }
     if (-not $pc.cards.Count) { try { foreach ($v in Get-CimInstance Win32_VideoController) { $pc.cards += @{ name = "$($v.Name)"; memory = [double]$v.AdapterRAM; driver = "$($v.DriverVersion)"; key = '' } } } catch { } }
-    # The main card: the one a runtime draws with, the first of Direct3D's with the fastest first
-    # (VIctoryLauncher.Gpu, launcher.ps1); the one with the most memory where that is not known.
+    # The main card: the strongest, which a runtime takes with "Automatic" (VIctoryLauncher.Gpu,
+    # launcher.ps1); the one with the most memory where that is not known. (The one chosen for the
+    # runtime goes first where the result is taken: Use-PcResult, Get-PcCard.)
     $pc.card = $null
     try { $first = @([VIctoryLauncher.Gpu]::Cards())[0]; if ($first) { $pc.card = $pc.cards | Where-Object { "$($_.name)".Trim() -eq "$($first.Name)".Trim() } | Select-Object -First 1 } } catch { }
     if (-not $pc.card) { $pc.card = $pc.cards | Sort-Object { -$_.memory } | Select-Object -First 1 }
@@ -474,8 +475,23 @@ function Get-BarWhy($code) {
     if ($name -notin 'old', 'noCard', 'noDevice', 'noRanges', 'noAdapter', 'noDll', 'noDevice12', 'tooOld') { $name = 'failed'; if (-not "$more") { $more = "$code" } }
     T "barWhy_$name" @("$more")
 }
-# The card the question is about: the one chosen for the runtime, else the one with the most
-# memory, which a runtime takes by itself.
+# The card the PC check's advice and checks are about, the one the runtime uses: the one chosen for
+# it, else the strongest (the first of VIctoryLauncher.Gpu's order the check found), else the one
+# with the most memory.
+function Get-PcCard($pc) {
+    if (-not $pc) { return $null }
+    $cards = @($pc.cards)
+    if ("$($config.adapter)".Trim()) { foreach ($c in $cards) { if ("$($c.name)".Trim() -eq "$($config.adapter)".Trim()) { return $c } } }
+    foreach ($g in @($script:gpuCards)) { foreach ($c in $cards) { if ("$($c.name)".Trim() -eq "$($g.Name)".Trim()) { return $c } } }
+    $cards | Sort-Object { -[double]$_.memory } | Select-Object -First 1
+}
+# After the card chosen changed: the window's head names it, and the PC check's advice is of it.
+function Update-CardInUse {
+    if ($ui -and $ui.Sub) { $ui.Sub.Text = T 'sub' @(Get-CardInUse) }
+    if ($script:pc) { $script:pc.card = Get-PcCard $script:pc }
+}
+# The card the question is about: the one chosen for the runtime, else the strongest, which a
+# runtime takes by itself.
 function Get-BarCard($pc) {
     if (-not $pc) { return $null }
     if ("$($config.adapter)") { foreach ($c in @($pc.cards)) { if ("$($c.name)" -eq "$($config.adapter)") { return $c } } }
@@ -878,7 +894,7 @@ function Show-Pc {
                 $chip = New-Object Windows.Controls.RadioButton
                 $chip.Style = $window.FindResource('Chip'); $chip.GroupName = 'card'; $chip.Tag = $name; $chip.Content = $(if ($name) { $name } else { T 'cardAuto' })
                 $chip.IsChecked = ("$($config.adapter)" -eq $name); $chip.ToolTip = T 'cardSay' @(Get-SwitchName $switch)
-                $chip.Add_Click({ param($from, $e) $config.adapter = "$($from.Tag)"; Update-Form; Save-Config })
+                $chip.Add_Click({ param($from, $e) $config.adapter = "$($from.Tag)"; Update-CardInUse; Update-Form; Save-Config; [void]$window.Dispatcher.BeginInvoke([Action] { Show-Pc }, [Windows.Threading.DispatcherPriority]::Background) })
                 [void]$wrap.Children.Add($chip)
             }
             [void]$side.Children.Add($wrap)
@@ -1214,8 +1230,8 @@ function Use-PcResult($result) {
     $pc = ConvertTo-Table $result
     if (-not $pc.Count -or $null -eq $pc.cards) { return $null }
     $pc.cards = @($pc.cards | ForEach-Object { ConvertTo-Table $_ }); $pc.disks = @($pc.disks | ForEach-Object { ConvertTo-Table $_ })
-    $pc.card = $pc.cards | Sort-Object { -[double]$_.memory } | Select-Object -First 1
     foreach ($c in $pc.cards) { $c.memory = [double]$c.memory }
+    $pc.card = Get-PcCard $pc
     # (What the check read of Resizable BAR is put with the cards it is of, once: as the check gives it back.)
     if ($pc.ContainsKey('barDevices')) { Add-BarFacts $pc }
     foreach ($c in $pc.cards) { if ($c.ContainsKey('bar')) { $c.bar = [double]$c.bar } }
@@ -1271,13 +1287,14 @@ function Show-PlayCard {
         }
     } finally { $script:cardSync = $false }
     $ui.PlayCard.IsEnabled = [bool]($switch -and $names.Count -gt 1) -or [bool]("$($config.adapter)" -and $switch)
+    Update-CardInUse
     $ui.PlayCardNote.Text = if (-not $script:victory) { T 'cardNoFork' } elseif (-not $switch) { T 'cardNoSwitch' } elseif (-not $pc) { T 'cardNoCheck' } elseif (@($pc.cards).Count -le 1) { T 'cardOnlyOne' @(@($names)[0]) } else { T 'cardSay' @(Get-SwitchName $switch) }
 }
 if ($ui.PlayCard) {
     $ui.PlayCard.Add_SelectionChanged({ param($from, $e)
             if ($script:cardSync -or -not $from.SelectedItem) { return }
             $name = "$($from.SelectedItem.Tag)"
-            if ($name -ne "$($config.adapter)") { $config.adapter = $name; Update-Form; Save-Config }
+            if ($name -ne "$($config.adapter)") { $config.adapter = $name; Update-CardInUse; Update-Form; Save-Config }
         })
 }
 # The tab is shown: what the last check found, if there was one. Nothing is checked by itself.

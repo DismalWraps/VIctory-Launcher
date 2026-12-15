@@ -349,7 +349,7 @@ function Show-LabLists($panel) {
 # draws 2/3 of the output (XeSS's Ultra Quality is 1.5×, the same); where the fork has none of its
 # own, the game's own upscaler, which draws 2/3 by itself. Frame generation off, overlay and log on.
 function Set-LabPreset {
-    $maker = Get-CardMaker $(if ("$($config.adapter)") { "$($config.adapter)" } else { "$card" })
+    $maker = Get-CardMaker (Get-CardInUse)
     $ui.P4k.IsChecked = $true
     Set-Choice 'output' ''; Set-Choice 'renderScale' ''; $config.upscaler = ''; $config.hostUpscaler = ''
     $used = 'own'

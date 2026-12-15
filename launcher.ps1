@@ -673,27 +673,70 @@ namespace VIctoryLauncher
         }
     }
 
-    public class GpuCard { public string Name = ""; public uint Vendor; public double Memory; }
+    public class GpuCard { public string Name = ""; public uint Vendor; public double Memory; public string Uma = ""; }
 
-    // The cards in the order a runtime takes them: Direct3D's list with the fastest first
-    // (IDXGIFactory6, as larp's family and VIctory ask it), the one that is only software left
-    // out; where Windows is too old for that order, its plain list. Only asked: no device is made.
+    // The cards in the order a runtime of larp's family takes them by itself (Palmline since
+    // 2026-12-15), the strongest first, and the order the launcher names the strongest by: a card
+    // with memory of its own before one that shares the computer's (built into the processor), then
+    // the one with more memory of its own, then Direct3D's list with the fastest first
+    // (IDXGIFactory6; where Windows is too old for that order, its plain list). Windows' own first
+    // card is not simply taken: a Windows set to prefer the processor's graphics lists that one
+    // first. The one that is only software is left out. Whether a card shares the computer's memory
+    // (Uma: "yes", "no", or "" where it could not be asked) is asked only where there are two cards
+    // or more, on a device made for the question at feature level 11_0 and released at once
+    // (D3D12_FEATURE_ARCHITECTURE: UMA). No other device is made.
     public static class Gpu
     {
         [System.Runtime.InteropServices.DllImport("dxgi.dll", ExactSpelling = true)] static extern int CreateDXGIFactory1(ref Guid kind, out IntPtr factory);
+        [System.Runtime.InteropServices.DllImport("d3d12.dll", ExactSpelling = true, EntryPoint = "D3D12CreateDevice")] static extern int MakeDevice(IntPtr card, int level, ref Guid kind, out IntPtr device);
         [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.StdCall)] delegate int QueryInterface(IntPtr self, ref Guid kind, out IntPtr found);
         [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.StdCall)] delegate int EnumAdapters1(IntPtr self, uint index, out IntPtr adapter);
         [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.StdCall)] delegate int EnumByPreference(IntPtr self, uint index, int preference, ref Guid kind, out IntPtr adapter);
         [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.StdCall)] delegate int GetDesc1(IntPtr self, IntPtr desc);
+        [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.StdCall)] delegate int CheckFeatureSupport(IntPtr self, int feature, IntPtr data, uint size);
 
         static Delegate Method(IntPtr self, int slot, Type kind)
         {
             return System.Runtime.InteropServices.Marshal.GetDelegateForFunctionPointer(System.Runtime.InteropServices.Marshal.ReadIntPtr(System.Runtime.InteropServices.Marshal.ReadIntPtr(self), slot * IntPtr.Size), kind);
         }
 
+        // The places of the cards, the strongest first: one that does not share the computer's
+        // memory before one that does, then more memory of its own, then the order given.
+        public static int[] Rank(bool[] shares, double[] memory)
+        {
+            List<int> at = new List<int>();
+            for (int i = 0; i < memory.Length; i++) at.Add(i);
+            at.Sort(delegate (int a, int b)
+            {
+                int c = shares[a].CompareTo(shares[b]);
+                if (c == 0) c = memory[b].CompareTo(memory[a]);
+                return c != 0 ? c : a.CompareTo(b);
+            });
+            return at.ToArray();
+        }
+
+        // Whether the card shares the computer's memory: "yes", "no", or "" where it could not be asked.
+        static string Uma(IntPtr adapter, IntPtr block)
+        {
+            Guid deviceKind = new Guid("189819f1-1db6-4b57-be54-1821339b85f7");
+            IntPtr device;
+            try { if (MakeDevice(adapter, 0xb000, ref deviceKind, out device) < 0 || device == IntPtr.Zero) return ""; }
+            catch (DllNotFoundException) { return ""; }
+            catch (EntryPointNotFoundException) { return ""; }
+            try
+            {
+                CheckFeatureSupport ask = (CheckFeatureSupport)Method(device, 13, typeof(CheckFeatureSupport));
+                for (int k = 0; k < 16; k += 4) System.Runtime.InteropServices.Marshal.WriteInt32(block, k, 0);
+                if (ask(device, 1, block, 16) < 0) return "";
+                return System.Runtime.InteropServices.Marshal.ReadInt32(block, 8) != 0 ? "yes" : "no";
+            }
+            finally { System.Runtime.InteropServices.Marshal.Release(device); }
+        }
+
         public static GpuCard[] Cards()
         {
             List<GpuCard> found = new List<GpuCard>();
+            List<IntPtr> adapters = new List<IntPtr>();
             Guid factoryKind = new Guid("770aae78-f26f-4dba-a829-253c83d1b387"), sixKind = new Guid("c1b6694f-ff09-44a9-b03c-77900a0a1d17"), adapterKind = new Guid("29038f61-3839-4626-91fd-086879011a05");
             IntPtr factory, six = IntPtr.Zero;
             if (CreateDXGIFactory1(ref factoryKind, out factory) < 0 || factory == IntPtr.Zero) return found.ToArray();
@@ -709,6 +752,7 @@ namespace VIctoryLauncher
                     // (Preference 1: the fastest first.)
                     int answer = byPreference != null ? byPreference(six, i, 1, ref adapterKind, out adapter) : plain(factory, i, out adapter);
                     if (answer < 0 || adapter == IntPtr.Zero) break;
+                    bool kept = false;
                     try
                     {
                         if (((GetDesc1)Method(adapter, 10, typeof(GetDesc1)))(adapter, block) < 0) continue;
@@ -719,18 +763,26 @@ namespace VIctoryLauncher
                         c.Name = c.Name.Trim();
                         c.Vendor = (uint)System.Runtime.InteropServices.Marshal.ReadInt32(block, 256);
                         c.Memory = IntPtr.Size == 8 ? (double)(ulong)System.Runtime.InteropServices.Marshal.ReadInt64(block, 272) : (double)(uint)System.Runtime.InteropServices.Marshal.ReadInt32(block, 272);
-                        found.Add(c);
+                        found.Add(c); adapters.Add(adapter); kept = true;
                     }
-                    finally { System.Runtime.InteropServices.Marshal.Release(adapter); }
+                    finally { if (!kept) System.Runtime.InteropServices.Marshal.Release(adapter); }
                 }
+                if (found.Count >= 2) for (int i = 0; i < found.Count; i++) found[i].Uma = Uma(adapters[i], block);
             }
             finally
             {
+                foreach (IntPtr a in adapters) System.Runtime.InteropServices.Marshal.Release(a);
                 System.Runtime.InteropServices.Marshal.FreeHGlobal(block);
                 if (six != IntPtr.Zero) System.Runtime.InteropServices.Marshal.Release(six);
                 System.Runtime.InteropServices.Marshal.Release(factory);
             }
-            return found.ToArray();
+            if (found.Count < 2) return found.ToArray();
+            bool[] shares = new bool[found.Count]; double[] memory = new double[found.Count];
+            for (int i = 0; i < found.Count; i++) { shares[i] = found[i].Uma == "yes"; memory[i] = found[i].Memory; }
+            int[] order = Rank(shares, memory);
+            GpuCard[] ranked = new GpuCard[found.Count];
+            for (int i = 0; i < order.Length; i++) ranked[i] = found[order[i]];
+            return ranked;
         }
     }
 }
@@ -1794,12 +1846,16 @@ try {
         if ($p -and $p.DriverDesc -and $null -ne $p.'HardwareInformation.qwMemorySize' -and [double]$p.'HardwareInformation.qwMemorySize' -gt $largest) { $largest = [double]$p.'HardwareInformation.qwMemorySize'; $card = "$($p.DriverDesc)" }
     }
 } catch { }
-# The card the runtime draws with is the one Direct3D lists first with the fastest first (not
-# simply the one with the most memory, nor the first Windows names): where it can be asked, that
-# one. `$script:gpuCards`: Direct3D's cards in that order (name, maker's number, own memory).
+# The strongest card, which a runtime takes with "Automatic" (VIctoryLauncher.Gpu: one with memory
+# of its own before the processor's graphics, then the most memory of its own, then Direct3D's
+# order; not simply the first Windows lists, which may be the processor's graphics): where it can
+# be asked, that one. `$script:gpuCards`: Direct3D's cards in that order (name, maker's number,
+# own memory, whether it shares the computer's memory).
 $script:gpuCards = @()
 try { $script:gpuCards = @([VIctoryLauncher.Gpu]::Cards() | Where-Object { $_.Name }) } catch { }
 if ($script:gpuCards.Count) { $card = "$($script:gpuCards[0].Name)" }
+# The name of the card the runtime uses: the one chosen ("Card for the runtime"), else the strongest.
+function Get-CardInUse { if ("$($config.adapter)".Trim()) { "$($config.adapter)".Trim() } else { "$card" } }
 foreach ($g in $script:gpuCards) { if (-not $script:cardVendors["$($g.Name)"] -and $g.Vendor) { $script:cardVendors["$($g.Name)"] = '{0:x4}' -f [int]$g.Vendor } }
 
 [xml]$xaml = @'
@@ -3042,7 +3098,7 @@ function Show-Rows {
 # Every text of the window in the language chosen (the lines that change with the choices are
 # Update-Form's and Show-Ready's).
 function Set-Texts {
-    $ui.Sub.Text = T 'sub' @($card)
+    $ui.Sub.Text = T 'sub' @(Get-CardInUse)
     $ui.BgPick.Content = T 'bgPick'; $ui.BgPick.ToolTip = T 'bgPickTip'; $ui.BgReset.Content = T 'bgReset'; $ui.BgReset.ToolTip = T 'bgResetTip'
     if ($ui.FindGame) { $ui.FindGame.ToolTip = T 'findGameTip' }
     foreach ($n in 'HGame', 'HRuntime', 'HProfile', 'HPrep', 'HPicture', 'HLight', 'HSession', 'HSave', 'NoDlss', 'Running') { $ui[$n].Text = T ($n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)) }
@@ -3226,7 +3282,7 @@ function Read-Form {
 function Get-UpscaleHas {
     $h = @{ nvidia = $null; dlss = $true; dlssg = $true; fsr = $true; ditto = $true; xess = $true; xessfg = $true }
     if (-not $script:victory -or -not $script:kin) { return $h }
-    $name = if ("$($config.adapter)") { "$($config.adapter)" } else { "$card" }
+    $name = Get-CardInUse
     if ($name) { $h.nvidia = $name -match 'NVIDIA|GeForce|Quadro|TITAN|\bRTX\b' }
     $beside = Split-Path "$($script:victory)"
     $look = {
@@ -3483,8 +3539,8 @@ function Get-StartSwitches {
             if ($script:knows.VICTORY_FRAMEGEN_X) { $more.VICTORY_FRAMEGEN_X = $plan.frameGen }
         }
     }
-    $cardSwitch = Get-AdapterSwitch
-    if ($cardSwitch -and $config.adapter) { $more[$cardSwitch] = "$($config.adapter)" }
+    $cardSwitch = Get-AdapterSwitch; $cardName = Get-AdapterValue
+    if ($cardSwitch -and $cardName) { $more[$cardSwitch] = $cardName }
     # (The pipelines the title makes are written down while it is played: a warm-up builds what
     # was written down. Asked of a program that has a warm-up or knows the switch, unless its own
     # start script sets it already; the fork's own switches below have the last word.)
@@ -5561,8 +5617,8 @@ function Get-StepSettings($own) {
     }
     $all = @{}; $fixed = Get-StarterSettings
     foreach ($k in $fixed.Keys) { $all[$k] = $fixed[$k] }
-    $cardSwitch = Get-AdapterSwitch
-    if ($cardSwitch -and $config.adapter) { $all[$cardSwitch] = "$($config.adapter)" }
+    $cardSwitch = Get-AdapterSwitch; $cardName = Get-AdapterValue
+    if ($cardSwitch -and $cardName) { $all[$cardSwitch] = $cardName }
     foreach ($k in $own.Keys) { $all[$k] = $own[$k] }
     # (To Palmline by its own names, as at the start; not VICTORY_PIPELINE_BOOK of the warm-up, as
     # it always keeps its list of pipelines: Convert-Switches.)
@@ -5570,6 +5626,15 @@ function Get-StepSettings($own) {
 }
 # The switch the fork's program has for which graphics card it uses ('' if it has none).
 function Get-AdapterSwitch { foreach ($name in 'VICTORY_D3D12_ADAPTER', 'VICTORY_ADAPTER') { if ($script:knows[$name]) { return $name } }; '' }
+# The card the runtime is given by that switch, at every start and every step of the preparation:
+# the one chosen; with "Automatic", where there are two cards or more, the strongest by its name
+# (VIctoryLauncher.Gpu), so that a runtime that would take Windows' first card by itself (one of
+# before 2026-12-15, larp, VIctory) takes it too; '' with one card.
+function Get-AdapterValue {
+    if ("$($config.adapter)".Trim()) { return "$($config.adapter)".Trim() }
+    if (@($script:gpuCards).Count -ge 2) { return "$($script:gpuCards[0].Name)".Trim() }
+    ''
+}
 # How much of the computer a step may take (what is chosen under PREPARATION): so many of the
 # processors, and a priority.
 function Get-Load {
@@ -6137,7 +6202,7 @@ if ($Poke) {
         if ($key -eq 'load') { $config.load = $value; Show-Load; continue }
         # (ready=open or ready=folded: the lines under PREPARATION.)
         if ($key -eq 'ready') { $config.readyOpen = ($value -eq 'open'); Show-Ready; continue }
-        if ($key -eq 'card') { $config.adapter = $value; Update-Form; Show-Pc; continue }
+        if ($key -eq 'card') { $config.adapter = $value; Update-CardInUse; Update-Form; Show-Pc; continue }
         # (guard=warn, guard=ask or guard=end: what the memory guard does; memory=1.4/2.6: its two readings, as while a session runs.)
         if ($key -eq 'guard') { if ($value -in 'warn', 'ask', 'end') { $config.guard = $value; Show-Guard } else { throw "-Poke: guard is warn, ask or end" }; continue }
         if ($key -eq 'memory') { $ram, $commit = $value -split '/', 2; $ui.FootMemory.Text = T 'footMemory' @([double]::Parse($ram, $inv), [double]::Parse($commit, $inv)); continue }

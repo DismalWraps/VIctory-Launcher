@@ -203,9 +203,9 @@ foreach ($language in 'de', 'en') {
             pinKept = '{0}: festgelegt auf {1}, nicht auf Updates geprüft.'
             hPin = 'Festgelegt: {0} auf {1}'; hUnpin = 'Festlegung aufgehoben: {0}'
             sBuildKnown = 'aus der Liste des Launchers: {0}'
-            w10NoAgility = 'Windows 10: Bei {0} liegt keine D3D12Core.dll, weder im Ordner des Programms noch eine Ebene darunter. Die Laufzeit braucht ein neueres Direct3D 12, als Windows 10 mitbringt (Microsofts Agility SDK), in einem Ordner neben ihrem Programm. Der Launcher lädt und kopiert diese Datei nicht.'
+            w10NoAgility = 'Windows vor 11 24H2: Bei {0} liegt keine D3D12Core.dll, weder im Ordner des Programms noch eine Ebene darunter. Die Laufzeit braucht ein neueres Direct3D 12, als dieses Windows mitbringt (Microsofts Agility SDK), in einem Ordner neben ihrem Programm. Der Launcher lädt und kopiert diese Datei nicht.'
             w10Helper = 'Der Fork bringt dafür mit: {0} (unter „Was dieser Fork noch braucht“).'
-            w10Open = 'Windows 10: Beim Programm dieses Forks liegt keine D3D12Core.dll (Agility SDK), die die Laufzeit dort braucht. Mehr beim Fork im Tab FORKS.'
+            w10Open = 'Windows vor 11 24H2: Beim Programm dieses Forks liegt keine D3D12Core.dll (Agility SDK), die die Laufzeit dort braucht. Mehr beim Fork im Tab FORKS.'
             mineLast = 'Letzte Sitzung: Median {0:n1} fps · untere 5 % {1:n1} · schlechtester Wert {2:n1}'
             mineRunLast = 'zuletzt: Median {0:n1} · untere 5 % {1:n1} · schlechtester Wert {2:n1}'
             programChanged = '⚠ Das Programm dieses Forks ist nicht mehr die Datei, die der Launcher beim Installieren oder Bauen festgehalten hat: {0}. Ein Schutzprogramm kann sie verändert haben, ein Build kann unfertig sein, oder sie wurde außerhalb des Launchers neu gebaut.'
@@ -418,9 +418,9 @@ foreach ($language in 'de', 'en') {
             pinKept = '{0}: pinned to {1}, not checked for updates.'
             hPin = 'Pinned: {0} to {1}'; hUnpin = 'Pin left: {0}'
             sBuildKnown = 'from the launcher''s list: {0}'
-            w10NoAgility = 'Windows 10: there is no D3D12Core.dll at {0}, neither in the program''s folder nor one folder below. The runtime needs a newer Direct3D 12 than Windows 10 has (Microsoft''s Agility SDK), in a folder beside its program. The launcher does not fetch or copy that file.'
+            w10NoAgility = 'Windows before 11 24H2: there is no D3D12Core.dll at {0}, neither in the program''s folder nor one folder below. The runtime needs a newer Direct3D 12 than this Windows has (Microsoft''s Agility SDK), in a folder beside its program. The launcher does not fetch or copy that file.'
             w10Helper = 'The fork brings for that: {0} (under "What this fork also needs").'
-            w10Open = 'Windows 10: no D3D12Core.dll (Agility SDK) lies beside this fork''s program, where the runtime needs it. More with the fork on the FORKS tab.'
+            w10Open = 'Windows before 11 24H2: no D3D12Core.dll (Agility SDK) lies beside this fork''s program, where the runtime needs it. More with the fork on the FORKS tab.'
             mineLast = 'Last session: median {0:n1} fps · 5 % low {1:n1} · worst {2:n1}'
             mineRunLast = 'last: median {0:n1} · 5 % low {1:n1} · worst {2:n1}'
             programChanged = '⚠ This fork''s program is no longer the file the launcher wrote down when it installed or built it: {0}. A virus scanner may have changed it, a build may be unfinished, or it was built anew outside the launcher.'
@@ -775,12 +775,15 @@ function Find-Agility($program) {
     }
     ''
 }
-# What is to be said of a fork's program under Windows 10: that this file is not beside it, where
-# it is not, and which of the fork's own scripts are named after it (`$r`: the fork's record, for
-# those); '' under Windows 11, without a program, or where the file is there. Only looked at and
+# What is to be said of a fork's program under a Windows whose own Direct3D 12 lacks what the
+# runtimes need (Windows 10, and Windows 11 before 24H2, build 26100: no enhanced barriers there):
+# that this file is not beside it, where it is not, and which of the fork's own scripts are named
+# after it (`$r`: the fork's record, for those); '' under a newer Windows, without a program, or
+# where the file is there. Only looked at and
 # said: the launcher fetches and copies no such file.
 function Get-AgilityNote($program, $r = $null) {
-    if (-not (Test-Windows10) -or -not "$program" -or -not (Test-Path -LiteralPath $program -PathType Leaf)) { return '' }
+    $b = Get-WindowsBuild
+    if ($b -lt 10240 -or $b -ge 26100 -or -not "$program" -or -not (Test-Path -LiteralPath $program -PathType Leaf)) { return '' }
     if (Find-Agility $program) { return '' }
     $said = T 'w10NoAgility' @([IO.Path]::GetDirectoryName("$program"))
     $own = @(if ($r) { Get-Helpers $r | Where-Object { $_ -match 'd3d12|agility' } })
