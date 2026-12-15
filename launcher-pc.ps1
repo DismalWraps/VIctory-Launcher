@@ -87,17 +87,13 @@ foreach ($language in 'de', 'en') {
             cacheAllTitle = 'NVIDIA-Shader-Cache ganz leeren?'
             cacheAll = '{0:n0} Dateien mit {1:n1} GB in {2} werden gelöscht, von allen Programmen. Was gerade benutzt wird, bleibt stehen.{3}Der Treiber legt sie bei Bedarf neu an; jedes Spiel braucht beim nächsten Start etwas länger, bis es ruckelfrei läuft.'
             pcNvHeap = 'Shader-Heap (NVIDIA)'; nvHeapDefault = '512 MiB, der Standard des Treibers'; nvHeapSet = '{0:n0} MiB'
-            nvHeapLow = 'Mit dem Standard von 512 MiB kann die Karte nach einigen Minuten verloren gehen (Absturz 0x887A0005, „device removed“); die Laufzeit selbst rät zu 2048 MiB. Einmal setzen genügt: {0} trägt sich dafür in ein Profil des NVIDIA-Treibers ein, Windows fragt nach Administratorrechten.'
-            nvHeapOk = 'Größer als der Standard des Treibers, wie die Laufzeit es empfiehlt. Gilt für {0}.'
+            nvHeapLow = 'Das ist der Standard des Treibers. Ein größerer Wert ist ein Versuch: manchen hat er geholfen, anderen nicht. „Auf 2048 MiB setzen“ trägt {0} dafür in ein Profil des NVIDIA-Treibers ein (Windows fragt nach Administratorrechten), „Zurücknehmen“ stellt den Standard wieder her.'
+            nvHeapOk = 'Größer als der Standard des Treibers (512 MiB): ein Versuch, der manchen geholfen hat und anderen nicht. „Zurücknehmen“ stellt den Standard wieder her. Gilt für {0}.'
             nvHeapPath = 'Der Treiber nimmt für diesen Pfad ein anderes Profil (oft eines der NVIDIA App), in dem der Wert noch fehlt: einmal neu setzen, dann gilt er auch dort.'
             nvHeapButton = 'Auf 2048 MiB setzen …'; nvHeapUndo = 'Zurücknehmen …'
             nvHeapTitle = 'Shader-Heap auf 2048 MiB setzen?'
             nvHeapAsk = 'Die Laufzeit ({0}) trägt sich in ein eigenes Profil des NVIDIA-Treibers ein und setzt dort den Shader-Heap auf 2048 MiB. Steht {0} schon in einem anderen Profil (etwa einem der NVIDIA App), wird der Wert dort gesetzt.{1}Windows fragt dafür nach Administratorrechten. Es gilt ab dem nächsten Spielstart; „Zurücknehmen“ entfernt das eigene Profil wieder.'
             nvHeapYes = 'Setzen'
-            nvHeapFirstTitle = 'Vor dem Start: Shader-Heap auf 2048 MiB setzen?'
-            nvHeapFirstAsk = 'Auf NVIDIA-Karten kann die Karte mit dem Standard des Treibers (512 MiB Shader-Heap) nach einigen Minuten verloren gehen (Absturz 0x887A0005, „device removed“). Mit 2048 MiB lief das bei Testern ohne diesen Absturz.{1}Die Laufzeit ({0}) trägt sich dafür in ein Profil des NVIDIA-Treibers ein; Windows fragt nach Administratorrechten. Es gilt schon für diesen Start, „Zurücknehmen“ im PC-Check entfernt es wieder.{1}Diese Frage kommt nur einmal. Bei „Nein“ startet das Spiel wie bisher; der PC-Check bietet es weiter an.'
-            nvHeapFirstNo = 'Nein'
-            nvHeapDoneNow = 'Shader-Heap: auf 2048 MiB gesetzt, gilt schon für diesen Start.'
             nvHeapUndoTitle = 'Profil des Shader-Heaps entfernen?'
             nvHeapUndoAsk = 'Die Laufzeit ({0}) entfernt ihr eigenes Profil aus dem NVIDIA-Treiber; danach gilt wieder der Standard von 512 MiB.{1}Einen Wert, den sie in einem anderen Profil gesetzt hat (etwa einem der NVIDIA App), lässt das stehen. Windows fragt nach Administratorrechten.'
             nvHeapUndoYes = 'Entfernen'
@@ -208,17 +204,13 @@ foreach ($language in 'de', 'en') {
             cacheAllTitle = 'Clear NVIDIA''s shader cache completely?'
             cacheAll = '{0:n0} files with {1:n1} GB in {2} are deleted, of every program. What is in use right now stays.{3}The driver makes them again when needed; every game takes a little longer at its next start until it runs without stutter.'
             pcNvHeap = 'Shader heap (NVIDIA)'; nvHeapDefault = '512 MiB, the driver''s default'; nvHeapSet = '{0:n0} MiB'
-            nvHeapLow = 'With the default of 512 MiB the card can be lost after a few minutes (crash 0x887A0005, "device removed"); the runtime itself advises 2048 MiB. Setting it once is enough: {0} puts itself into a profile of the NVIDIA driver for it, and Windows asks for administrator rights.'
-            nvHeapOk = 'Larger than the driver''s default, as the runtime advises. Applies to {0}.'
+            nvHeapLow = 'This is the driver''s default. A larger value is an experiment: it helped some players and not others. "Set to 2048 MiB" puts {0} into a profile of the NVIDIA driver for it (Windows asks for administrator rights), and "Take back" restores the default.'
+            nvHeapOk = 'Larger than the driver''s default (512 MiB): an experiment that helped some players and not others. "Take back" restores the default. Applies to {0}.'
             nvHeapPath = 'For this path the driver takes another profile (often one of the NVIDIA app) that still lacks the value: set it once more, and it applies there too.'
             nvHeapButton = 'Set to 2048 MiB …'; nvHeapUndo = 'Take back …'
             nvHeapTitle = 'Set the shader heap to 2048 MiB?'
             nvHeapAsk = 'The runtime ({0}) puts itself into a profile of its own in the NVIDIA driver and sets the shader heap there to 2048 MiB. Where {0} already is in another profile (such as one of the NVIDIA app), the value is set there.{1}Windows asks for administrator rights for this. It applies from the next start of the game; "Take back" removes its own profile again.'
             nvHeapYes = 'Set'
-            nvHeapFirstTitle = 'Before the start: set the shader heap to 2048 MiB?'
-            nvHeapFirstAsk = 'On NVIDIA cards, with the driver''s default (a 512 MiB shader heap) the card can be lost after a few minutes (crash 0x887A0005, "device removed"). With 2048 MiB testers played without that crash.{1}The runtime ({0}) puts itself into a profile of the NVIDIA driver for it; Windows asks for administrator rights. It applies to this start already; "Take back" in the PC check removes it again.{1}This question comes only once. With "No" the game starts as before; the PC check keeps offering it.'
-            nvHeapFirstNo = 'No'
-            nvHeapDoneNow = 'Shader heap: set to 2048 MiB, it applies to this start already.'
             nvHeapUndoTitle = 'Remove the shader heap''s profile?'
             nvHeapUndoAsk = 'The runtime ({0}) removes its own profile from the NVIDIA driver; the default of 512 MiB applies again.{1}A value it set in another profile (such as one of the NVIDIA app) stays. Windows asks for administrator rights.'
             nvHeapUndoYes = 'Remove'
@@ -659,7 +651,9 @@ function Clear-AllDriverFiles {
 # driver's profiles it is in and how large the shader heap is there (it only reads); `--mb 2048` sets
 # it, `--remove` takes its own profile away (both as an administrator). The first line that names
 # the shader heap is read; a program without the command says no such line, and nothing is shown.
-# The answer is kept per program file and its time, so the tab asks once.
+# The answer is kept per program file and its time, so the tab asks once. 512 MiB, the driver's
+# default, is shown as fine: a larger value is offered as an experiment (it helped some players
+# and not others), never asked for before a start.
 function Get-NvHeap {
     $exe = "$($script:victory)"
     if (-not $exe -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { return $null }
@@ -692,33 +686,17 @@ function Get-NvHeap {
 }
 # Set to 2048 MiB, or (`$undo`) the runtime's own profile taken away: after the question, as an
 # administrator (Windows asks), then read again.
-function Set-NvHeap($undo, [switch]$First) {
+function Set-NvHeap($undo) {
     $exe = "$($script:victory)"; if (-not $exe) { return }
     $leaf = Split-Path -Leaf $exe
-    $yes = if ($First) { Show-Ask (T 'nvHeapFirstTitle') (T 'nvHeapFirstAsk' @($leaf, "`n`n")) (T 'nvHeapYes') (T 'nvHeapFirstNo') } elseif ($undo) { Show-Ask (T 'nvHeapUndoTitle') (T 'nvHeapUndoAsk' @($leaf, "`n`n")) (T 'nvHeapUndoYes') (T 'askNo') } else { Show-Ask (T 'nvHeapTitle') (T 'nvHeapAsk' @($leaf, "`n`n")) (T 'nvHeapYes') (T 'askNo') }
+    $yes = if ($undo) { Show-Ask (T 'nvHeapUndoTitle') (T 'nvHeapUndoAsk' @($leaf, "`n`n")) (T 'nvHeapUndoYes') (T 'askNo') } else { Show-Ask (T 'nvHeapTitle') (T 'nvHeapAsk' @($leaf, "`n`n")) (T 'nvHeapYes') (T 'askNo') }
     if (-not $yes) { return }
     try {
         $run = Start-Process -FilePath $exe -ArgumentList $(if ($undo) { 'nv-profile --remove' } else { 'nv-profile --mb 2048' }) -WorkingDirectory (Split-Path -LiteralPath $exe) -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop
-        if ($run.ExitCode -eq 0) { Say (T $(if ($First) { 'nvHeapDoneNow' } else { 'nvHeapDone' })) } else { Say (T 'nvHeapFailed' @("exit $($run.ExitCode)")) }
+        if ($run.ExitCode -eq 0) { Say (T 'nvHeapDone') } else { Say (T 'nvHeapFailed' @("exit $($run.ExitCode)")) }
     } catch { Say (T 'nvHeapFailed' @($_.Exception.Message)) }
     $script:nvHeap = @{}
     Show-Pc
-}
-# Asked once per runtime program (its path), before its first start through Play: on an NVIDIA card
-# whose shader heap the runtime reports below 1024 MiB, or set only for a path (Get-NvHeap), the
-# question to set 2048 MiB comes before the game starts, so this start has it already. The answer
-# is kept either way: a "no" is not asked again, and the PC check still shows the "!" with its
-# button. A runtime without `nv-profile`, another card maker, or a heap already large: no question.
-function Request-NvHeap {
-    $exe = "$($script:victory)"
-    if (-not $exe -or @($config.nvHeapAsked) -contains $exe) { return }
-    $pc = Get-PcFacts
-    $name = if ($pc -and $pc.card) { "$($pc.card.name)" } else { try { @(Get-CimInstance Win32_VideoController -ErrorAction Stop | ForEach-Object { $_.Name }) -join ' ' } catch { '' } }
-    if ($name -notmatch 'NVIDIA|GeForce|RTX|Quadro') { return }
-    $heap = Get-NvHeap
-    if (-not $heap -or ($heap.mb -ge 1024 -and -not $heap.path)) { return }
-    $config.nvHeapAsked = @($config.nvHeapAsked) + $exe; Save-Config
-    Set-NvHeap $false -First
 }
 # ---- Windows' time limit for a card that does not answer (TDR) ----
 # Windows resets a card whose frame takes longer than TdrDelay seconds (2 where it is not set;
@@ -849,15 +827,16 @@ function Show-Pc {
         & $fact (T 'pcCard') "$($pc.card.name)  ·  $(T 'pcVram' @([math]::Round($gb)))$(if ($pc.card.driver) { '  ·  ' + (T 'pcDriver' @($pc.card.driver)) })" $(if ($gb -ge 30) { '✓' } elseif ($gb -ge 22) { '!' } else { '✗' }) ($note -join ' ')
     }
     # NVIDIA's shader heap of the runtime's program, where the card is one of NVIDIA's and the runtime
-    # can say it (Get-NvHeap), with the button that sets it or takes it back.
+    # can say it (Get-NvHeap), with the button that sets it larger (an experiment) or takes it back.
+    # Only a value the driver does not take for this path is marked.
     if ($pc.card -and "$($pc.card.name)" -match 'NVIDIA|GeForce|RTX|Quadro') {
         $heap = Get-NvHeap
         if ($heap) {
             $leaf = Split-Path -Leaf "$($script:victory)"
-            $good = $heap.mb -ge 1024 -and -not $heap.path
-            & $fact (T 'pcNvHeap') $(if ($heap.mb) { T 'nvHeapSet' @($heap.mb) } else { T 'nvHeapDefault' }) $(if ($good) { '✓' } else { '!' }) $(if ($heap.path) { T 'nvHeapPath' } elseif ($good) { T 'nvHeapOk' @($leaf) } else { T 'nvHeapLow' @($leaf) })
+            $large = $heap.mb -ge 1024 -and -not $heap.path
+            & $fact (T 'pcNvHeap') $(if ($heap.mb) { T 'nvHeapSet' @($heap.mb) } else { T 'nvHeapDefault' }) $(if ($heap.path) { '!' } else { '✓' }) $(if ($heap.path) { T 'nvHeapPath' } elseif ($heap.mb -gt 512) { T 'nvHeapOk' @($leaf) } else { T 'nvHeapLow' @($leaf) })
             $buttons = New-Object Windows.Controls.WrapPanel; $buttons.Margin = New-Edge 150 -3 0 10
-            if (-not $good) {
+            if (-not $large) {
                 $set = New-Object Windows.Controls.Button; $set.Style = $window.FindResource('Quiet'); $set.Content = T 'nvHeapButton'; $set.Margin = New-Edge 0 0 6 0
                 $set.Add_Click({ Set-NvHeap $false }); [void]$buttons.Children.Add($set)
             }

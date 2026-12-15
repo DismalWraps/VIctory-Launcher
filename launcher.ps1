@@ -320,8 +320,6 @@ $config = @{
     # (The add-on for PlayStation pads: whether it is on, the folders its file was laid in, and the
     # folders of the user's own it was asked about, with yes or no. launcher-update.ps1.)
     pad = $false; padDirs = @(); padAsked = @(); padNot = @()
-    # (Runtime programs whose NVIDIA shader heap was asked about before their first start: Request-NvHeap.)
-    nvHeapAsked = @()
     verified = ''; verifiedState = ''; verifiedDir = ''; verifiedFiles = 0; verifiedBytes = 0; verifiedBad = ''; verifiedList = ''
     # (Windows' time limit for a card as it was before the launcher raised it, "<TdrDelay>,<TdrDdiDelay>"
     # with - for a value that was not set; '' where it did not raise it. launcher-pc.ps1, Set-Tdr.)
@@ -5951,7 +5949,6 @@ function Get-PrepMissing {
 # starts at once (Start-Title). Nothing is removed or changed for it: only the steps are run.
 function Start-Play {
     Update-Form; Save-Config
-    Request-NvHeap
     if (-not $config.prepareFirst -or $script:step -or $script:queue.Count) { Start-Title; return }
     $missing = @(Get-PrepMissing)
     if (-not $missing.Count) { Start-Title; return }
