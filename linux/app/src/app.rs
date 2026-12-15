@@ -2829,12 +2829,31 @@ impl App {
         let pl = plan::plan(&self.cfg, self.prog.as_ref(), &self.screen);
         let x = |s: &str| s.replace('x', "×");
         let mut parts = vec![if pl.series_s { "Series S".to_string() } else { "Series X".to_string() }];
+        // (One upscaler is said: Palmline's where one runs (its mode with it), else DLSS of another
+        // runtime, else the game's own.)
+        let palm = self.prog.as_ref().map(|p| p.palmline).unwrap_or(false);
+        let own = if palm { plan::host_switches(&self.cfg, &self.host()).0.into_iter().find(|(k, _)| k == "PALMLINE_UPSCALER").map(|(_, v)| v).filter(|v| v != "off") } else { None };
+        let dlss = !palm && !self.cfg.dlss.is_empty() && plan::has_row(self.prog.as_ref(), "dlss");
         if plan::has_row(self.prog.as_ref(), "output") {
             parts.push(x(&pl.output));
             parts.push(self.tf("drawn", &[&x(&pl.drawn)]));
-            parts.push(if pl.upscaler == 7 { "FidelityFX".into() } else { self.t("sumUpscaler") });
+            if own.is_none() && !dlss {
+                parts.push(if pl.upscaler == 7 { "FidelityFX".into() } else { self.t("sumUpscaler") });
+            }
         }
-        if !self.cfg.dlss.is_empty() && plan::has_row(self.prog.as_ref(), "dlss") {
+        if let Some(up) = own {
+            let mut name = match up.as_str() {
+                "dlss" => "DLSS".to_string(),
+                "fsr" => "FSR".into(),
+                "xess" => "XeSS".into(),
+                "dittosr" => "DittoSR".into(),
+                _ => up.clone(),
+            };
+            if !self.cfg.dlss.is_empty() {
+                name = format!("{} {}", name, self.t(&format!("dlss_{}", self.cfg.dlss)));
+            }
+            parts.push(self.tf("sumHost", &[&name]));
+        } else if dlss {
             parts.push(format!("DLSS {}", self.t(&format!("dlss_{}", self.cfg.dlss))));
         }
         if !self.cfg.frame_gen.is_empty() && plan::has_row(self.prog.as_ref(), "frameGen") {

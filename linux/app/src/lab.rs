@@ -201,6 +201,7 @@ impl App {
         self.cfg.output.clear();
         self.cfg.render_scale.clear();
         self.cfg.upscaler.clear();
+        self.cfg.host_upscaler.clear();
         let palm = self.prog.as_ref().map(|p| p.palmline).unwrap_or(false);
         let used = if palm {
             self.cfg.host_upscaler = if kind == "nvidia" { "dlss".into() } else { "fsr".into() };

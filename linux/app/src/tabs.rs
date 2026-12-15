@@ -19,7 +19,9 @@ fn options(key: &str) -> &'static [&'static str] {
     match key {
         "output" => &["", "3840x2160", "2560x1440", "1920x1080", "1664x936", "1280x720"],
         "renderScale" => &["", "0.5", "0.6", "0.75", "0.85", "1.0"],
-        "upscaler" => &["", "6", "7"],
+        // (The upscaler: one list of the game's own two and Palmline's, kept as the two settings
+        // before it: plan::scaler_entry, plan::pick_scaler.)
+        "scaler" => &["game", "fidelity", "dlss", "fsr", "xess", "dittosr"],
         "frameInterval" => &["", "16.667"],
         "windowMax" => &["screen", "3840x2160", "2560x1440", "1920x1080", "1280x720"],
         // (The substitute light's strength: never off, so it starts at 0.2.)
@@ -27,8 +29,7 @@ fn options(key: &str) -> &'static [&'static str] {
         "ambientAir" => &["0", "1", "1.5", "2", "3"],
         "dlss" => &["", "dlaa", "quality", "balanced", "performance"],
         "frameGen" => &["", "2", "3", "4"],
-        // (Palmline's own upscalers and frame generation: off unless chosen.)
-        "hostUpscaler" => &["", "dlss", "fsr", "dittosr", "xess"],
+        // (Palmline's own upscalers' mode and frame generation: off unless chosen.)
         "upscaleMode" => &["", "dlaa", "ultraquality", "quality", "balanced", "performance", "ultraperformance"],
         "frameGenerator" => &["", "dlss", "fsr", "mvfg", "ditto", "xess"],
         "reflex" => &["", "off", "on", "boost"],
@@ -45,7 +46,7 @@ fn options(key: &str) -> &'static [&'static str] {
 /// The keys of the rows whose texts are made of their key (key.title, key.text).
 #[cfg_attr(not(test), allow(dead_code))]
 pub const ROWS: &[&str] = &[
-    "output", "renderScale", "upscaler", "frameInterval", "windowMax", "ambient", "ambientAir", "dlss", "frameGen", "streamBudget", "cardBudget", "gameLang", "warmLoad", "hostUpscaler", "upscaleMode", "frameGenerator", "reflex", "dlssPreset", "threadPriorities",
+    "output", "renderScale", "scaler", "frameInterval", "windowMax", "ambient", "ambientAir", "dlss", "frameGen", "streamBudget", "cardBudget", "gameLang", "warmLoad", "upscaleMode", "frameGenerator", "reflex", "dlssPreset", "threadPriorities",
 ];
 
 pub fn open_folder(p: &std::path::Path) {
@@ -62,7 +63,7 @@ impl App {
         match key {
             "output" => c.output.clone(),
             "renderScale" => c.render_scale.clone(),
-            "upscaler" => c.upscaler.clone(),
+            "scaler" => plan::scaler_entry(c, self.prog.as_ref()),
             "frameInterval" => c.frame_interval.clone(),
             "windowMax" => c.window_max.clone(),
             "ambient" => c.ambient.clone(),
@@ -73,7 +74,6 @@ impl App {
             "cardBudget" => c.card_budget.clone(),
             "gameLang" => c.game_lang.clone(),
             "warmLoad" => c.warm_load.clone(),
-            "hostUpscaler" => c.host_upscaler.clone(),
             "upscaleMode" => c.dlss.clone(),
             "frameGenerator" => c.frame_generator.clone(),
             "reflex" => c.reflex.clone(),
@@ -88,7 +88,7 @@ impl App {
         match key {
             "output" => c.output = v,
             "renderScale" => c.render_scale = v,
-            "upscaler" => c.upscaler = v,
+            "scaler" => plan::pick_scaler(c, &v),
             "frameInterval" => c.frame_interval = v,
             "windowMax" => c.window_max = v,
             "ambient" => c.ambient = crate::plan::light_strength(&v),
@@ -99,7 +99,6 @@ impl App {
             "cardBudget" => c.card_budget = v,
             "gameLang" => c.game_lang = v,
             "warmLoad" => c.warm_load = v,
-            "hostUpscaler" => c.host_upscaler = v,
             "upscaleMode" => c.dlss = v,
             "frameGenerator" => c.frame_generator = v,
             "reflex" => c.reflex = v,
@@ -118,18 +117,17 @@ impl App {
         match (key, v) {
             ("output", "") => self.t("console"),
             ("renderScale", "") => self.t("gameScale"),
-            ("upscaler", "") => self.t("gameChoice"),
-            ("upscaler", "6") => self.t("gameOwn"),
-            ("upscaler", "7") => "AMD FidelityFX".into(),
+            ("scaler", "game") => self.t("scalerGame"),
+            ("scaler", "fidelity") => self.t("scalerFidelity"),
             ("frameInterval", "") => self.t("pace30"),
             ("frameInterval", "16.667") => self.t("upTo60"),
             ("frameInterval", "0") => self.t("uncapped"),
             ("frameInterval", ms) => self.tf("upToN", &[&format!("{:.0}", 1000.0 / ms.parse::<f64>().unwrap_or(33.333).max(0.1))]),
-            ("hostUpscaler", "") | ("reflex", "off") => self.t("off"),
-            ("hostUpscaler", "dlss") | ("frameGenerator", "dlss") => "DLSS".into(),
-            ("hostUpscaler", "fsr") | ("frameGenerator", "fsr") => "FSR".into(),
-            ("hostUpscaler", "dittosr") | ("frameGenerator", "ditto") => "DittoSR".into(),
-            ("hostUpscaler", "xess") | ("frameGenerator", "xess") => "XeSS".into(),
+            ("reflex", "off") => self.t("off"),
+            ("scaler", "dlss") | ("frameGenerator", "dlss") => "DLSS".into(),
+            ("scaler", "fsr") | ("frameGenerator", "fsr") => "FSR".into(),
+            ("scaler", "dittosr") | ("frameGenerator", "ditto") => "DittoSR".into(),
+            ("scaler", "xess") | ("frameGenerator", "xess") => "XeSS".into(),
             ("frameGenerator", "mvfg") => "MVFG".into(),
             ("upscaleMode", "") | ("frameGenerator", "") | ("reflex", "") | ("dlssPreset", "") => self.t("palmOwn"),
             ("upscaleMode", m) => self.t(&format!("dlss_{}", m)),
@@ -180,7 +178,7 @@ impl App {
         // (XeSS greyed out while no libxess.dll is found, its frame generation while libxess_fg.dll and
         // libxell.dll are not beside it; it is offered on every card.)
         let xess_there = match key {
-            "hostUpscaler" => cur == "xess" || self.host().xess.is_some(),
+            "scaler" => cur == "xess" || self.host().xess.is_some(),
             "frameGenerator" => cur == "xess" || self.host().xess_fg,
             _ => true,
         };
@@ -193,10 +191,18 @@ impl App {
     }
     /// The values a row offers: its own, without DLSS where the card is none of NVIDIA's, and the
     /// value set where it is none of them (one Palmline's F1 menu chose: 120 fps, 3440×1440, …).
+    /// The upscaler's list: the game's own always, its FidelityFX where the program has the game's
+    /// switch, Palmline's where it has those.
     fn offered(&self, key: &str) -> Vec<String> {
         let nvidia = self.card_in_use().map(|c| c.kind() == "nvidia").unwrap_or(false);
         let cur = self.get(key);
-        let mut v: Vec<String> = options(key).iter().map(|s| s.to_string()).filter(|s| !(s == "dlss" && !nvidia && cur != "dlss" && (key == "hostUpscaler" || key == "frameGenerator"))).collect();
+        let (title, own) = (plan::has_row(self.prog.as_ref(), "upscaler"), plan::has_row(self.prog.as_ref(), "hostUpscaler"));
+        let mut v: Vec<String> = options(key)
+            .iter()
+            .map(|s| s.to_string())
+            .filter(|s| !(s == "dlss" && !nvidia && cur != "dlss" && (key == "scaler" || key == "frameGenerator")))
+            .filter(|s| key != "scaler" || s == "game" || (s == "fidelity" && title) || (s != "fidelity" && own))
+            .collect();
         if !cur.is_empty() && !v.iter().any(|x| plan_same(x, &cur)) && !matches!(key, "ambient") {
             v.push(cur);
         }
@@ -491,6 +497,17 @@ impl App {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(100));
     }
 
+    /// The note of the upscaler's list for one of the game's own: FidelityFX as Series S at
+    /// another size than 1920x1080 ends the game.
+    fn scaler_note(&self) -> String {
+        let pl = plan::plan(&self.cfg, self.prog.as_ref(), &self.screen);
+        if self.get("scaler") == "fidelity" && self.cfg.upscaler == "7" && pl.series_s && pl.output != "1920x1080" {
+            self.t("noteFidelityS")
+        } else {
+            String::new()
+        }
+    }
+
     /// A row of choices for a setting the program may not have: shown all the same, greyed out
     /// with "not in this program".
     fn row_or_not(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, key: &str, note: &str, on: bool) -> f32 {
@@ -499,7 +516,7 @@ impl App {
         self.choice_row(ui, x, y, w, key, &note, on && there, true)
     }
 
-    /// PICTURE: the console, the sizes, the upscaler, the window.
+    /// PICTURE: the console, the sizes, the window. (The upscaler is one list in SETTINGS.)
     fn sub_picture(&mut self, ui: &mut Ui, body: Rect) {
         let (l, rc) = self.two_cards(ui, body, 380.0);
         let (x, w) = (l.left() + 18.0, l.width() - 36.0);
@@ -548,7 +565,7 @@ impl App {
         let pl = plan::plan(&self.cfg, self.prog.as_ref(), &self.screen);
         let xs = |s: &str| s.replace('x', "×");
         let drawn = self.tf("drawn", &[&xs(&pl.drawn)]);
-        for key in ["output", "renderScale", "upscaler", "windowMax"] {
+        for key in ["output", "renderScale", "windowMax"] {
             let (note, on) = match key {
                 "output" => (if pl.output == pl.own { self.tf("noteConsole", &[&xs(&pl.own)]) } else { String::new() }, true),
                 "renderScale" => {
@@ -560,18 +577,6 @@ impl App {
                         (drawn.clone(), true)
                     }
                 }
-                "upscaler" => (
-                    if self.cfg.upscaler == "7" && pl.series_s && pl.output != "1920x1080" {
-                        self.t("noteFidelityS")
-                    } else if !self.cfg.upscaler.is_empty() {
-                        String::new()
-                    } else if pl.upscaler == 7 {
-                        self.t("noteHereFidelity")
-                    } else {
-                        self.t("noteHereOwn")
-                    },
-                    true,
-                ),
                 _ => (String::new(), true),
             };
             y += self.row_or_not(ui, x, y, w, key, &note, on) + 4.0;
@@ -639,9 +644,11 @@ impl App {
         let (x, w) = (l.left() + 18.0, l.width() - 36.0);
         let mut y = l.top() + 14.0;
         y += self.look.head(ui, x, y, &self.t(if palm { "hFrameRate" } else { "hFrames" }));
-        let rows: &[&str] = if palm { &["frameInterval"] } else { &["frameInterval", "dlss", "frameGen"] };
+        // (The upscaler's one list: here, above DLSS; with Palmline in the middle card.)
+        let rows: &[&str] = if palm { &["frameInterval"] } else { &["frameInterval", "scaler", "dlss", "frameGen"] };
         for key in rows {
-            y += self.row_or_not(ui, x, y, w, key, "", true) + 4.0;
+            let note = if *key == "scaler" { self.scaler_note() } else { String::new() };
+            y += self.row_or_not(ui, x, y, w, key, &note, true) + 4.0;
         }
         if !palm && !plan::has_row(self.prog.as_ref(), "dlss") && !plan::has_row(self.prog.as_ref(), "frameGen") {
             y += self.look.para(ui, x, y + 2.0, w, &self.t("noDlssLinux"), look::regular(11.0), fade(c(look::FG), 0.6)) + 4.0;
@@ -692,9 +699,12 @@ impl App {
         let nvidia = host.kind == "nvidia";
         let up_on = passed.iter().any(|(k, v)| k == "PALMLINE_UPSCALER" && v != "off");
         let note_of = |keys: &[&str]| why.iter().find(|(k, _)| keys.contains(k)).map(|(k, v)| self.tf(k, &[v])).unwrap_or_default();
+        // (The upscaler's one list: the game's own two and Palmline's; the mode is for Palmline's.)
+        let own_chosen = !self.cfg.host_upscaler.is_empty();
+        let scaler_note = if own_chosen { note_of(&["hostDlssNotNvidia", "hostNoDlssDll", "hostNoFsrDll", "hostNoDittoDll", "hostNoXessDll"]) } else { self.scaler_note() };
         let rows: [(&str, String, bool); 6] = [
-            ("hostUpscaler", note_of(&["hostDlssNotNvidia", "hostNoDlssDll", "hostNoFsrDll", "hostNoDittoDll", "hostNoXessDll"]), true),
-            ("upscaleMode", String::new(), !self.cfg.host_upscaler.is_empty()),
+            ("scaler", scaler_note, true),
+            ("upscaleMode", if own_chosen { String::new() } else { self.t("modeNeedsOwn") }, own_chosen),
             ("frameGen", if self.cfg.frame_gen.is_empty() || up_on { String::new() } else { self.t("hostFgNoUpscaler") }, true),
             ("frameGenerator", if self.cfg.frame_gen.is_empty() { String::new() } else { note_of(&["hostNoDlssgDll", "hostNoXessFgDll"]) }, !self.cfg.frame_gen.is_empty()),
             ("reflex", if nvidia { String::new() } else { self.t("onlyNvidia") }, nvidia),

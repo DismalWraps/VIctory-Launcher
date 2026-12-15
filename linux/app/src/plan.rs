@@ -662,6 +662,11 @@ pub fn start_settings_with(c: &Config, p: Option<&Program>, own: &str, screen: &
             more.retain(|(a, _)| a != &k);
             more.push((k, v));
         }
+        // (With one of Palmline's upscalers running the game does not scale: neither of its own
+        // two is said.)
+        if more.iter().any(|(k, v)| k == "PALMLINE_UPSCALER" && v != "off") {
+            more.retain(|(k, _)| k != "PALMLINE_TITLE_UPSCALER");
+        }
     }
     for (k, v) in own_switches(own) {
         // (Not even the fork's own switches turn the substitute light off without ray tracing, or on with it.)
@@ -1062,7 +1067,7 @@ pub const START_SWITCHES: &[(&str, &str, &str)] = &[
     ("PALMLINE_AMBIENT_AIR", "Dunst in Räumen", "haze in rooms"),
     ("PALMLINE_D3D12_ADAPTER", "Grafikkarte", "graphics card"),
     ("PALMLINE_SAFE", "sicherer Modus", "safe mode"),
-    ("PALMLINE_UPSCALER", "Hochskalierer der Laufzeit", "upscaler of the runtime"),
+    ("PALMLINE_UPSCALER", "Hochskalierer", "upscaler"),
     ("PALMLINE_UPSCALER_SCALE", "Stufe des Hochskalierers", "upscaler mode"),
     ("PALMLINE_FRAME_GENERATION", "Frame Generation", "frame generation"),
     ("PALMLINE_FRAME_GENERATOR", "Erzeuger der Zwischenbilder", "frame generator"),
@@ -1285,9 +1290,51 @@ pub fn take_switch(c: &mut Config, key: &str, value: Option<&str>, lang: &str, s
     Ok(Some(format!("{} {}", name, shown)))
 }
 
+/// Whether the game's own upscaler as set (`v`: '' the game's pick, 6, 7) comes to its FidelityFX:
+/// 7, or nothing chosen as Series S at its own 1920x1080 (plan: own_for_s).
+pub fn title_fidelity(c: &Config, v: &str) -> bool {
+    if !v.is_empty() {
+        return v == "7";
+    }
+    c.profile == "s" && (c.output.is_empty() || c.output == "1920x1080")
+}
+
+/// The upscaler's one list ("scaler"): the game's own (game), its FidelityFX (fidelity), and
+/// Palmline's dlss, fsr, xess, dittosr. It is kept as the two settings that were before it, so that
+/// an older launcher reads the same choice: `upscaler` (the game's: '' its own pick, 6, 7) and
+/// `hostUpscaler` (Palmline's: '' none). The entry they come to: Palmline's where one is set and
+/// the program has them; else FidelityFX or the game's own, as the game will take it.
+pub fn scaler_entry(c: &Config, p: Option<&Program>) -> String {
+    if !c.host_upscaler.is_empty() && has_row(p, "hostUpscaler") {
+        return c.host_upscaler.clone();
+    }
+    if has_row(p, "upscaler") && title_fidelity(c, &c.upscaler) { "fidelity" } else { "game" }.into()
+}
+
+/// An entry of the list chosen: one of Palmline's sets it and the game's own pick; one of the
+/// game's sets Palmline's off, and the game's pick where that is not the game's own way already (so
+/// that a change of the console or the output size later still leaves it to the game).
+pub fn pick_scaler(c: &mut Config, v: &str) {
+    match v {
+        "game" | "fidelity" => {
+            let fidelity = v == "fidelity";
+            c.host_upscaler.clear();
+            c.upscaler = if title_fidelity(c, "") == fidelity { String::new() } else if fidelity { "7".into() } else { "6".into() };
+        }
+        _ => {
+            c.host_upscaler = v.to_string();
+            c.upscaler.clear();
+        }
+    }
+}
+
 /// Whether a row of PICTURE is there for the program chosen (all of the usual ones while there
 /// is none; DLSS and frame generation only with a program that has them).
 pub fn has_row(p: Option<&Program>, key: &str) -> bool {
+    // (The upscaler's one list: where the program has the game's switch or Palmline's own.)
+    if key == "scaler" {
+        return has_row(p, "upscaler") || has_row(p, "hostUpscaler");
+    }
     let Some(p) = p else { return !["dlss", "frameGen", "streamBudget", "cardBudget", "gameLang", "hostUpscaler", "upscaleMode", "frameGenerator", "reflex", "dlssPreset", "threadPriorities"].contains(&key) };
     match key {
         // (Palmline's own upscalers and frame generation, its thread priorities.)
@@ -1615,6 +1662,65 @@ mod tests {
         c.frame_gen = String::new();
         let s = start_settings(&c, Some(&p), "", "2560x1440");
         assert_eq!(s.iter().filter(|(k, _)| k.starts_with("PALMLINE_UPSCALER")).cloned().collect::<Vec<_>>(), kv(&[("PALMLINE_UPSCALER", "off")]));
+    }
+
+    /// The upscaler's one list, kept as the two settings before it: what an entry sets, what the
+    /// two come to, and that the game's switch is not passed while one of Palmline's runs.
+    #[test]
+    fn one_upscaler_list() {
+        let p = Program { kin: "PALMLINE".into(), palmline: true, knows: SWITCH_NAMES.iter().filter(|n| !NOT_TO_PALMLINE.contains(n)).map(|n| (n.to_string(), true)).collect(), ..Default::default() };
+        let get = |s: &[(String, String)], k: &str| s.iter().rev().find(|(a, _)| a == k).map(|(_, v)| v.clone());
+        let amd = Host { kind: "amd".into(), fsr: true, ..Default::default() };
+        // (Settings of before: Palmline's first, then FidelityFX, else the game's own.)
+        let mut c = Config { host_upscaler: "fsr".into(), upscaler: "7".into(), ..Default::default() };
+        assert_eq!(scaler_entry(&c, Some(&p)), "fsr");
+        c.host_upscaler.clear();
+        assert_eq!(scaler_entry(&c, Some(&p)), "fidelity");
+        c.upscaler.clear();
+        assert_eq!(scaler_entry(&c, Some(&p)), "game");
+        c.upscaler = "6".into();
+        assert_eq!(scaler_entry(&c, Some(&p)), "game");
+        // (Series S at its own size: the game's pick is FidelityFX, shown so.)
+        let mut s = Config { profile: "s".into(), ..Default::default() };
+        assert_eq!(scaler_entry(&s, Some(&p)), "fidelity");
+        s.output = "2560x1440".into();
+        assert_eq!(scaler_entry(&s, Some(&p)), "game");
+        // (A program without Palmline's upscalers: the entry is the game's, the setting kept.)
+        let other = Program { knows: [("VICTORY_UPSCALER".to_string(), true)].into_iter().collect(), ..Default::default() };
+        let c = Config { host_upscaler: "dlss".into(), ..Default::default() };
+        assert_eq!(scaler_entry(&c, Some(&other)), "game");
+        assert!(has_row(Some(&other), "scaler") && has_row(Some(&p), "scaler") && has_row(None, "scaler"));
+        assert!(!has_row(Some(&Program::default()), "scaler"));
+        // (Picked: one of Palmline's clears the game's pick; one of the game's clears Palmline's,
+        // and is said only where it is not the game's own way.)
+        let mut c = Config { upscaler: "7".into(), ..Default::default() };
+        pick_scaler(&mut c, "xess");
+        assert_eq!((c.host_upscaler.as_str(), c.upscaler.as_str()), ("xess", ""));
+        pick_scaler(&mut c, "fidelity");
+        assert_eq!((c.host_upscaler.as_str(), c.upscaler.as_str()), ("", "7"));
+        pick_scaler(&mut c, "game");
+        assert_eq!((c.host_upscaler.as_str(), c.upscaler.as_str()), ("", ""));
+        let mut s = Config { profile: "s".into(), ..Default::default() };
+        pick_scaler(&mut s, "game");
+        assert_eq!(s.upscaler, "6");
+        pick_scaler(&mut s, "fidelity");
+        assert_eq!(s.upscaler, "");
+        // (Passed: Palmline's upscaler and no title upscaler; the game's own with Palmline's off.)
+        let c = Config { host_upscaler: "fsr".into(), upscaler: "7".into(), ..Default::default() };
+        let st = start_settings_with(&c, Some(&p), "", "1920x1080", &amd);
+        assert_eq!(get(&st, "PALMLINE_UPSCALER").as_deref(), Some("fsr"));
+        assert!(get(&st, "PALMLINE_TITLE_UPSCALER").is_none());
+        let s2 = Config { profile: "s".into(), output: "2560x1440".into(), host_upscaler: "fsr".into(), ..Default::default() };
+        assert!(get(&start_settings_with(&s2, Some(&p), "", "1920x1080", &amd), "PALMLINE_TITLE_UPSCALER").is_none());
+        // (Palmline's chosen but not to be had here: off, and the game's own as before.)
+        let st = start_settings_with(&c, Some(&p), "", "1920x1080", &Host { kind: "amd".into(), ..Default::default() });
+        assert_eq!((get(&st, "PALMLINE_UPSCALER").as_deref(), get(&st, "PALMLINE_TITLE_UPSCALER").as_deref()), (Some("off"), Some("7")));
+        let c = Config { upscaler: "7".into(), ..Default::default() };
+        let st = start_settings_with(&c, Some(&p), "", "1920x1080", &amd);
+        assert_eq!((get(&st, "PALMLINE_UPSCALER").as_deref(), get(&st, "PALMLINE_TITLE_UPSCALER").as_deref()), (Some("off"), Some("7")));
+        // (The fork's own switches still have the last word.)
+        let c = Config { host_upscaler: "fsr".into(), ..Default::default() };
+        assert_eq!(get(&start_settings_with(&c, Some(&p), "PALMLINE_TITLE_UPSCALER=6", "1920x1080", &amd), "PALMLINE_TITLE_UPSCALER").as_deref(), Some("6"));
     }
 
     /// DLSS, FSR, frame generation, Reflex: passed where chosen and where the card and the files

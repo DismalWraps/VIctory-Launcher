@@ -165,8 +165,10 @@ pub struct Config {
     /// of the system's settings, so only where ticked.
     #[serde(rename = "screenAwakeXset")]
     pub screen_awake_xset: bool,
-    /// Palmline's own upscaler (PALMLINE_UPSCALER): '' off (the default), dlss, fsr, dittosr. Its
-    /// mode is `dlss` (dlaa … ultraperformance, '' = Palmline's own).
+    /// Palmline's own upscaler (PALMLINE_UPSCALER): '' off (the default), dlss, fsr, xess, dittosr.
+    /// Its mode is `dlss` (dlaa … ultraperformance, '' = Palmline's own). With `upscaler` (the
+    /// game's own two: '' its pick, 6, 7) it is what the upscaler's one list shows and sets
+    /// (plan::scaler_entry, plan::pick_scaler): the two are kept so an older launcher reads the same.
     #[serde(rename = "hostUpscaler")]
     pub host_upscaler: String,
     /// What generates the frames between (PALMLINE_FRAME_GENERATOR): '' Palmline's pick, dlss,
