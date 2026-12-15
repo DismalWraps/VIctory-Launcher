@@ -76,7 +76,7 @@ foreach ($language in 'de', 'en') {
             askRestartTitle = 'Launcher neu starten?'; askRestart = 'Der neue Stand gilt ab dem nächsten Start des Launchers.'; askRestartYes = 'Jetzt neu starten'; askRestartNo = 'Später'
             hPad = 'CONTROLLER'; pad = 'PlayStation-Controller als Xbox-Controller'
             padTag = 'Für DualShock 4 und DualSense: Vor jedem Start legt der Launcher einen quelloffenen Zusatz aus einem anderen Projekt (xinput1_4.dll, GPL-3.0-or-later) neben das Programm des Forks. Er wird beim ersten Einschalten nach einer Frage einmal von den Releases des Launchers geholt und geprüft. Forks, die PlayStation-Controller selbst lesen, brauchen ihn nicht; mehr sagt der Tooltip.'
-            padTip = 'Der Zusatz ist pad-bridge aus dem Projekt VILauncher (GPL-3.0-or-later), unverändert aus dessen Quelltext gebaut; er hängt als pad-bridge-1.zip an den Releases des Launchers auf GitHub und wird mit seiner Prüfsumme (SHA-256) verglichen. Er hilft nur bei PS4- und PS5-Controllern (USB oder Bluetooth): Xbox-Controller gehen ohne ihn, Tastatur und Maus sind Sache des Forks, und Forks, die PlayStation-Controller selbst lesen, brauchen ihn nicht. Manche Virenscanner sehen bei einer DLL dieses Namens neben einem Programm genauer hin. Ausschalten nimmt die Datei überall wieder weg, wo der Launcher sie hingelegt hat.'
+            padTip = 'Der Zusatz ist pad-bridge aus dem Projekt VILauncher (GPL-3.0-or-later), unverändert aus dessen Quelltext gebaut; er hängt als pad-bridge-2.zip an den Releases des Launchers auf GitHub und wird mit seiner Prüfsumme (SHA-256) verglichen. Er hilft nur bei PS4- und PS5-Controllern (USB oder Bluetooth): Xbox-Controller gehen ohne ihn, Tastatur und Maus sind Sache des Forks, und Forks, die PlayStation-Controller selbst lesen, brauchen ihn nicht. Manche Virenscanner sehen bei einer DLL dieses Namens neben einem Programm genauer hin. Ausschalten nimmt die Datei überall wieder weg, wo der Launcher sie hingelegt hat.'
             padRemove = 'Zusatz entfernen'; padRemoveTip = 'Löscht das geholte Paket aus {0} (und schaltet die Einstellung vorher aus).'
             askPadTitle = 'Zusatz für PlayStation-Controller holen?'
             askPad = 'Der Launcher holt einmal {0} von{3}{1}{3}{3}und nimmt die Datei nur an, wenn ihre Prüfsumme (SHA-256) stimmt. Sie enthält xinput1_4.dll: einen quelloffenen Zusatz aus einem anderen Projekt (pad-bridge aus VILauncher, GPL-3.0-or-later; Lizenz, Hinweise und Quelltext liegen im Paket). Ausgepackt wird nach{3}{2}{3}{3}Vor jedem Start legt der Launcher die DLL dann neben das Programm des gewählten Forks; sie zeigt dem Spiel DualShock 4, DualSense und DualSense Edge als Xbox-Controller. Manche Virenscanner sehen bei einer DLL dieses Namens neben einem Programm genauer hin. Ausschalten nimmt sie überall wieder weg.'
@@ -94,6 +94,7 @@ foreach ($language in 'de', 'en') {
             padPackGone = 'Controller-Zusatz entfernt: {0}'
             padLaid = 'Controller-Zusatz: xinput1_4.dll neben {0} gelegt.'; padThere = 'Controller-Zusatz: xinput1_4.dll liegt schon neben {0}.'; padLeft = 'Controller-Zusatz: nichts hingelegt. {0}'
             padWhyGone = 'Das geholte Paket ist nicht mehr da, oder nicht mehr, wie es geholt wurde: die Einstellung aus- und wieder einschalten.'
+            padWhyNew = 'Es gibt ein neues Paket des Zusatzes ({0}): die Einstellung aus- und wieder einschalten, dann wird es geholt.'
             padWhy64 = '{0} ist kein 64-Bit-Programm (x64).'; padWhyNoName = '{0} nennt xinput1_4.dll nirgends: Die Datei hätte dort keine Wirkung.'
             padWhyOwn = '{0} liest PlayStation-Controller selbst und braucht den Zusatz nicht.'; padWhyOther = 'Dort liegt schon eine andere xinput1_4.dll, und die ersetzt der Launcher nicht: {0}'
             padWhyNo = 'Für diesen Ordner hast du es abgelehnt.'
@@ -121,7 +122,7 @@ foreach ($language in 'de', 'en') {
             askRestartTitle = 'Restart the launcher?'; askRestart = 'The new state is used from the launcher''s next start.'; askRestartYes = 'Restart now'; askRestartNo = 'Later'
             hPad = 'PADS'; pad = 'PlayStation pads as Xbox pads'
             padTag = 'For DualShock 4 and DualSense: before each start the launcher lays an open-source add-on of another project (xinput1_4.dll, GPL-3.0-or-later) beside the fork''s program. It is fetched once from the launcher''s releases, after a question, when this is first turned on, and checked. Forks that read PlayStation pads themselves do not need it; the tooltip says more.'
-            padTip = 'The add-on is pad-bridge of the project VILauncher (GPL-3.0-or-later), built from its source unchanged; it hangs on the launcher''s releases on GitHub as pad-bridge-1.zip and is compared with its checksum (SHA-256). It only helps PS4 and PS5 pads (USB or Bluetooth): Xbox pads work without it, keyboard and mouse are the fork''s own matter, and forks that read PlayStation pads themselves do not need it. Some virus scanners look twice at a DLL of that name beside a program. Turning this off removes the file wherever the launcher laid it.'
+            padTip = 'The add-on is pad-bridge of the project VILauncher (GPL-3.0-or-later), built from its source unchanged; it hangs on the launcher''s releases on GitHub as pad-bridge-2.zip and is compared with its checksum (SHA-256). It only helps PS4 and PS5 pads (USB or Bluetooth): Xbox pads work without it, keyboard and mouse are the fork''s own matter, and forks that read PlayStation pads themselves do not need it. Some virus scanners look twice at a DLL of that name beside a program. Turning this off removes the file wherever the launcher laid it.'
             padRemove = 'Remove add-on'; padRemoveTip = 'Deletes the package fetched from {0} (and turns the setting off first).'
             askPadTitle = 'Fetch the add-on for PlayStation pads?'
             askPad = 'The launcher fetches {0} once from{3}{1}{3}{3}and takes the file only if its checksum (SHA-256) is right. It holds xinput1_4.dll: an open-source add-on of another project (pad-bridge of VILauncher, GPL-3.0-or-later; its licence, notice and source are in the package). It is unpacked to{3}{2}{3}{3}Before each start the launcher then lays the DLL beside the program of the fork chosen; it shows the game a DualShock 4, DualSense or DualSense Edge as an Xbox pad. Some virus scanners look twice at a DLL of that name beside a program. Turning the setting off removes it everywhere again.'
@@ -139,6 +140,7 @@ foreach ($language in 'de', 'en') {
             padPackGone = 'Pad add-on removed: {0}'
             padLaid = 'Pad add-on: xinput1_4.dll laid beside {0}.'; padThere = 'Pad add-on: xinput1_4.dll lies beside {0} already.'; padLeft = 'Pad add-on: nothing laid. {0}'
             padWhyGone = 'The package fetched is not there any more, or not as it was fetched: turn the setting off and on again.'
+            padWhyNew = 'There is a new package of the add-on ({0}): turn the setting off and on again, and it is fetched.'
             padWhy64 = '{0} is not a 64-bit program (x64).'; padWhyNoName = '{0} names xinput1_4.dll nowhere: the file would do nothing there.'
             padWhyOwn = '{0} reads PlayStation pads itself and does not need the add-on.'; padWhyOther = 'Another xinput1_4.dll lies there already, and the launcher does not replace it: {0}'
             padWhyNo = 'You said no for this folder.'
@@ -725,7 +727,10 @@ $ui.UpdateCheck.Add_Click({ param($from, $e) $config.updateCheck = [bool]$from.I
 # stops the start. The folders it was laid in are kept (padDirs in launcher.json); turning the
 # setting off removes the file from each of them, if it is still this file. The package stays
 # until "Remove add-on" is pressed.
-$script:padPack = @{ file = 'pad-bridge-1.zip'; version = '1'; zip = '708487c1aec1e9a9dc900d52ef05a3599b24af6f494c5e0764f06d52c7501202'; name = 'xinput1_4.dll'; dll = '39ceb6078ef93c943d74fa5aa6f41f2f577ceeecae2a83d81fb863ffa88e2075'; size = 226816 }
+$script:padPack = @{ file = 'pad-bridge-2.zip'; version = '2'; zip = '3e3ef7e370f02d49564f614c370177bffd73b0ac6b2e14fbe66e5f690e930289'; name = 'xinput1_4.dll'; dll = 'e4de88cc7112462dcb1fc2f914c70710c35c9efe3a7a4d7e56057de930ba319f'; size = 226304 }
+# (The DLLs of earlier packages, by their size and SHA-256: one of them beside a program still counts as
+# the add-on's, so a start puts the new one in its place and turning the setting off removes it.)
+$script:padOlder = @(@{ version = '1'; dll = '39ceb6078ef93c943d74fa5aa6f41f2f577ceeecae2a83d81fb863ffa88e2075'; size = 226816 })
 # (Where the launcher's releases are: the package is asked for from the release of this version first, then from the latest.)
 $script:padBase = "https://github.com/$($script:selfRepo)/releases"
 foreach ($k in 'padDirs', 'padAsked', 'padNot') { $config[$k] = @($config[$k] | Where-Object { "$_" } | ForEach-Object { "$_" }) }
@@ -736,9 +741,18 @@ function Get-BytesSha256([byte[]]$bytes) {
     $sha = [Security.Cryptography.SHA256]::Create()
     try { [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant() } finally { $sha.Dispose() }
 }
-# Whether `$file` is the add-on's DLL as it is written down here (its size and SHA-256).
-function Test-PadOurs($file) {
-    try { (Test-Path -LiteralPath $file -PathType Leaf) -and (New-Object IO.FileInfo $file).Length -eq $script:padPack.size -and (Get-BytesSha256 ([IO.File]::ReadAllBytes($file))) -eq $script:padPack.dll } catch { $false }
+# Whether `$file` is the add-on's DLL as it is written down here (its size and SHA-256); with -Older,
+# also the DLL of an earlier package ($script:padOlder).
+function Test-PadOurs($file, [switch]$Older) {
+    $known = @($script:padPack); if ($Older) { $known += @($script:padOlder) }
+    try {
+        if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $false }
+        $length = (New-Object IO.FileInfo $file).Length
+        $fits = @($known | Where-Object { $_.size -eq $length })
+        if (-not $fits.Count) { return $false }
+        $has = Get-BytesSha256 ([IO.File]::ReadAllBytes($file))
+        [bool]@($fits | Where-Object { $_.dll -eq $has }).Count
+    } catch { $false }
 }
 function Test-PadThere { Test-PadOurs (Join-Path (Get-PadDir) $script:padPack.name) }
 # The package's bytes checked and unpacked into the launcher's folder ('' if that worked, else why
@@ -857,7 +871,7 @@ function Complete-PadOn {
 function Remove-PadFrom($dir) {
     $file = Join-Path "$dir" $script:padPack.name
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return 'none' }
-    if (-not (Test-PadOurs $file)) { return 'other' }
+    if (-not (Test-PadOurs $file -Older)) { return 'other' }
     try { [IO.File]::Delete($file); 'gone' } catch { 'failed' }
 }
 # The same for every folder remembered that is `$folder` or lies in it (a fork taken off the
@@ -894,7 +908,11 @@ function Set-Pad {
     try {
         $program = $script:victory; $dir = Split-Path -LiteralPath $program; $name = Split-Path $program -Leaf
         $ours = Join-Path (Get-PadDir) $script:padPack.name
-        if (-not (Test-PadOurs $ours)) { & $left (T 'padWhyGone'); return }
+        if (-not (Test-PadOurs $ours)) {
+            # (The package of an earlier version is there and this one not: it is fetched only after the question.)
+            $earlier = @($script:padOlder | Where-Object { Test-PadOurs (Join-Path $state "pad-bridge\$($_.version)\$($script:padPack.name)") -Older })
+            & $left $(if ($earlier.Count) { T 'padWhyNew' @($script:padPack.file) } else { T 'padWhyGone' }); return
+        }
         $bytes = [IO.File]::ReadAllBytes($program)
         # (A 64-bit x86 program: `MZ`, the place of `PE`, and the machine it is for.)
         $at = if ($bytes.Length -gt 0x40 -and $bytes[0] -eq 0x4D -and $bytes[1] -eq 0x5A) { [BitConverter]::ToInt32($bytes, 0x3C) } else { -1 }
@@ -905,7 +923,9 @@ function Set-Pad {
         if ($text.Contains('a Sony pad on raw HID')) { & $left (T 'padWhyOwn' @($name)); return }
         $text = $null
         $target = Join-Path $dir $script:padPack.name
-        if (Test-Path -LiteralPath $target) {
+        # (The DLL of an earlier package there: the new one is laid in its place below.)
+        $replace = (Test-Path -LiteralPath $target) -and -not (Test-PadOurs $target) -and (Test-PadOurs $target -Older)
+        if (-not $replace -and (Test-Path -LiteralPath $target)) {
             if (-not (Test-PadOurs $target)) { & $left (T 'padWhyOther' @($target)); return }
             if (@($config.padDirs) -notcontains $dir) { $config.padDirs = @($config.padDirs) + $dir; Save-Config }
             Say (T 'padThere' @($name)); return
@@ -924,9 +944,10 @@ function Set-Pad {
         try {
             [IO.File]::Copy($ours, $new, $true)
             if (-not (Test-PadOurs $new)) { throw (T 'padBadDll') }
+            if ($replace) { [IO.File]::Delete($target) }
             [IO.File]::Move($new, $target)
         } finally { try { if ([IO.File]::Exists($new)) { [IO.File]::Delete($new) } } catch { } }
-        $config.padDirs = @($config.padDirs) + $dir; Save-Config
+        if (@($config.padDirs) -notcontains $dir) { $config.padDirs = @($config.padDirs) + $dir }; Save-Config
         Say (T 'padLaid' @($name))
     } catch {
         $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }
