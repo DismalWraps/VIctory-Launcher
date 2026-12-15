@@ -169,6 +169,10 @@ pub enum Msg {
     ModsList(String, crate::mods::Listing),
     /// The plan of an install, or why there is none (and whether the check was the launcher's own).
     ModsPlan(Result<crate::mods::Plan, crate::mods::Why>, bool),
+    /// Whether the program (its file) starts mods of the BBC mod ABI (visf.rs).
+    VisfAbi(String, bool),
+    /// VISF fetched and installed, or why not.
+    VisfDone(Result<crate::visf::Installed, String>),
     /// PortWatch's two lists (Lab builds, tracker) as fetched.
     Lab(Result<String, String>, Result<String, String>),
     /// The copies of the game found.
@@ -2057,6 +2061,8 @@ impl App {
                 }
                 Msg::ModsList(exe, l) => self.mods_loaded(exe, l),
                 Msg::ModsPlan(r, direct) => self.mods_planned(r, direct),
+                Msg::VisfAbi(exe, abi) => self.mods.visf_abi = Some((exe, abi)),
+                Msg::VisfDone(r) => self.visf_done(r),
                 Msg::Lab(b, t) => self.lab_loaded(b, t),
                 Msg::Release(k, r, (why, args)) => {
                     self.net_busy.clear();
@@ -2346,6 +2352,8 @@ impl App {
                     self.radio.scanned = None;
                 }
                 "mods" => self.mods.sub = if v == "keys" { 1 } else { 0 },
+                // (visf=ask or visf=askremove: the Mods tab's question about VISF, for pictures.)
+                "visf" => self.visf_poke(&v),
                 // (The search: findbox=<words>, the box with them typed; find=<words>, led to
                 // what it finds first.)
                 "findbox" => self.open_find(&v),

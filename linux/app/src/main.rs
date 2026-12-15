@@ -48,6 +48,7 @@ mod tabs;
 mod texts;
 mod texts_extra;
 mod update;
+mod visf;
 
 use eframe::egui;
 

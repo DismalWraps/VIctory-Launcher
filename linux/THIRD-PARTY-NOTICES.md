@@ -260,6 +260,10 @@ Rust 1.90.0 (rustup), zig 0.14.1 (as the linker for glibc 2.28), cargo-zigbuild 
 
 "Set up the environment" can fetch these from their projects' own release pages, at the versions pinned in `victory-proton` and checked against the SHA-256 GitHub names for each file. They are not part of this program and keep their own licences: umu-launcher 1.4.4 ([Open-Wine-Components/umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), GPL-3.0), GE-Proton11-16 ([GloriousEggroll/proton-ge-custom](https://github.com/GloriousEggroll/proton-ge-custom), the licences of Proton, Wine and its other parts, listed in the release), and from DirectXShaderCompiler v1.9.2609 ([microsoft/DirectXShaderCompiler](https://github.com/microsoft/DirectXShaderCompiler)) only `dxcompiler.dll` with its `LICENSE-LLVM.txt` (LLVM Release License, University of Illinois/NCSA); its `dxil.dll` comes under Microsoft's own licence terms (`LICENSE-MS.txt`: use "solely for use on Windows") and is not taken. On Arch and its kin umu-launcher comes from the distribution's own repository through pacman.
 
+## Not packed, fetched only when asked in the Mods tab
+
+VISF by fxceless ([fxceless/VISF](https://github.com/fxceless/VISF), GPL-3.0-or-later): `app/src/visf.rs` fetches its pinned release (v0.1.10-wip) from the author's own release page only after a question on age and consent is answered with yes, and takes it only if the archive and the DLL in it have the SHA-256 written there. Nothing of it is part of this program.
+
 ## Work of others this follows
 
 | Here | Follows |

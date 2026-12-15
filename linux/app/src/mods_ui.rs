@@ -6,6 +6,7 @@ use crate::app::{App, Msg};
 use crate::look::{self, c, fade};
 use crate::mods::{self, Hotkeys, Listing, Mod, Plan, Target, Why};
 use crate::session;
+use crate::visf;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, Rect, Ui};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -18,6 +19,10 @@ pub enum ModAsk {
     Release(Mod),
     /// Installing: what the plan says (and whether the program was not asked for the check).
     Install(Plan, bool),
+    /// VISF installed or updated: the question about age and consent (visf.rs).
+    VisfInstall,
+    /// VISF taken out.
+    VisfRemove,
 }
 
 #[derive(Default)]
@@ -37,6 +42,11 @@ pub struct ModsView {
     pub hot: Hotkeys,
     pub key_text: Vec<String>,
     pub keys_loaded: bool,
+    /// VISF: whether the program (its file) starts mods of the BBC mod ABI, what is installed (read
+    /// anew where None), and a fetch under way.
+    pub visf_abi: Option<(String, bool)>,
+    pub visf: Option<visf::State>,
+    pub visf_busy: bool,
 }
 
 /// Where the program's answer ends up: the base arguments of a start (up to its `--`), then
@@ -95,7 +105,9 @@ impl App {
         self.mods.keys_loaded = false;
         let Some(t) = self.mods_target() else { return };
         self.mods.for_exe = t.exe.display().to_string();
+        self.mods.visf = None;
         if self.shot_mode() {
+            self.mods.visf_abi = Some((self.mods.for_exe.clone(), visf::has_bbc(&t.exe)));
             self.mods.listing = Some(Ok(mods::read_direct(&t)));
             return;
         }
@@ -117,11 +129,13 @@ impl App {
                 // (Palmline could not be asked: the folder is read as it lies.)
                 _ => mods::read_direct(&t),
             };
-            let _ = tx.send(Msg::ModsList(exe, l));
+            let _ = tx.send(Msg::ModsList(exe.clone(), l));
+            let _ = tx.send(Msg::VisfAbi(exe, visf::has_bbc(&t.exe)));
         });
     }
     pub fn mods_loaded(&mut self, exe: String, l: Listing) {
         self.mods.busy = false;
+        self.mods.visf = None;
         if exe == self.mods.for_exe {
             self.mods.listing = Some(Ok(l));
         }
@@ -229,6 +243,36 @@ impl App {
                 let done = mods::remove_quarantine(&t.mods, &m.id);
                 let l = self.tf(if done { "modsRes_released" } else { "modsRes_notheld" }, &[&m.name()]);
                 self.mods_say(l, done);
+                self.mods_reload();
+            }
+            ModAsk::VisfInstall if yes => {
+                if self.mods.visf_busy || self.session.is_some() {
+                    return;
+                }
+                self.mods.visf_busy = true;
+                self.progress = Some((0, visf::ZIP.size));
+                self.mods_say(self.tf("visfFetching", &[visf::ZIP.name]), true);
+                let (tx, mods_dir, stamp) = (self.tx.clone(), t.mods.clone(), crate::store::stamp());
+                std::thread::spawn(move || {
+                    let t2 = tx.clone();
+                    let r = visf::fetch_and_install(&mods_dir, &stamp, &move |a| {
+                        let _ = t2.send(Msg::Progress(a, visf::ZIP.size));
+                    });
+                    let _ = tx.send(Msg::VisfDone(r));
+                });
+            }
+            ModAsk::VisfRemove if yes => {
+                match visf::uninstall(&t.mods) {
+                    Ok(u) => {
+                        let mut said = self.tf("visfRemoved", &[&u.gone.join(", ")]);
+                        for l in &u.left {
+                            said.push_str("  ");
+                            said.push_str(&self.tf("visfLeft", &[&l.display().to_string()]));
+                        }
+                        self.mods_say(said, u.left.is_empty());
+                    }
+                    Err(e) => self.mods_say(self.tf("modsRes_failed", &[&e]), false),
+                }
                 self.mods_reload();
             }
             _ => {}
@@ -352,6 +396,13 @@ impl App {
         let running = self.session.is_some();
         let mut clicked: Option<(String, Mod)> = None;
         let mut notes: Vec<(String, Color32)> = Vec::new();
+        // (VISF, a mod of a third party offered for download, where this Palmline starts such mods: visf.rs.)
+        if self.mods.visf.is_none() {
+            self.mods.visf = Some(visf::state(&t.mods));
+        }
+        let vs = self.mods.visf.clone().unwrap_or_default();
+        let abi = matches!(&self.mods.visf_abi, Some((e, true)) if *e == t.exe.display().to_string());
+        let mut visf_clicked: Option<&'static str> = None;
         if l.direct {
             notes.push((self.t("modsDirect"), c("#ffd166")));
         }
@@ -375,6 +426,9 @@ impl App {
                     let (rr, _) = ui.allocate_exact_size(vec2(width, h + 6.0), egui::Sense::hover());
                     self.look.para(ui, rr.left(), rr.top() + 2.0, width, n, look::regular(12.0), *col);
                 }
+                if vs.installed || abi {
+                    visf_clicked = self.visf_row(ui, width, &vs, abi, running);
+                }
                 for (i, m) in l.mods.iter().enumerate() {
                     if let Some(v) = self.mods_row(ui, width, i, m, t, running) {
                         clicked = Some((v, m.clone()));
@@ -395,6 +449,150 @@ impl App {
         if let Some((verb, m)) = clicked {
             self.mods_button(&verb, &m);
         }
+        if let Some(v) = visf_clicked {
+            self.visf_button(v);
+        }
+    }
+
+    // ---- VISF ----
+    /// The entry: its name, what is installed, the switch, and its buttons; the verb of what was clicked.
+    fn visf_row(&self, ui: &mut Ui, width: f32, s: &visf::State, abi: bool, running: bool) -> Option<&'static str> {
+        let free = !running && !self.mods.visf_busy;
+        let tag = s.record.as_ref().map(|r| r.tag.clone()).unwrap_or_default();
+        let mut verbs: Vec<(&'static str, String, String, bool)> = vec![("page", self.t("visfPage"), self.tf("visfPageTip", &[visf::PAGE]), true)];
+        if !s.installed {
+            verbs.push(("install", self.t("visfInstall"), self.t("visfInstallTip"), free));
+        } else {
+            if s.update || s.dll.is_none() {
+                verbs.push(("install", self.tf("visfUpdate", &[visf::TAG]), self.t("visfInstallTip"), free));
+            }
+            verbs.push(("remove", self.t("visfRemove"), self.t("visfRemoveTip"), free));
+        }
+        let widths: Vec<f32> = verbs.iter().map(|(_, l, _, _)| self.look.quiet_width(ui, l)).collect();
+        let bar_w: f32 = widths.iter().sum::<f32>() + 8.0 * widths.len() as f32;
+        let text_w = width - bar_w - 28.0;
+        let mut lines: Vec<(String, Color32)> = Vec::new();
+        if !s.installed {
+            lines.push((self.tf("visfNone", &[visf::TAG]), c("#cbbdd0")));
+        } else if s.update {
+            lines.push((self.tf("visfOld", &[&tag, visf::TAG]), c("#ffd166")));
+        } else {
+            lines.push((self.tf("visfHave", &[&tag]), c("#7ee0a0")));
+        }
+        if s.installed && s.dll.is_none() {
+            lines.push((self.t("visfGone"), c("#ffb27a")));
+        } else if s.off {
+            lines.push((self.t("visfOff"), c("#a89cae")));
+        }
+        if s.installed && !abi {
+            lines.push((self.t("visfNoAbi"), c("#ffd166")));
+        }
+        if s.installed {
+            lines.push((self.t(if s.pictures { "visfPicsHave" } else { "visfPicsLinux" }), fade(c(look::FG), 0.6)));
+        }
+        let heights: Vec<f32> = lines.iter().map(|(t, col)| ui.painter().layout(t.clone(), look::regular(11.5), *col, text_w).size().y).collect();
+        let (on_title, on_tag) = (self.t("visfOn"), self.t("visfOnTag"));
+        let switch_h = if s.installed { 8.0 + 28.0 + ui.painter().layout(on_tag.clone(), look::regular(11.0), Color32::WHITE, text_w - 54.0).size().y } else { 0.0 };
+        let h = 12.0 + 22.0 + heights.iter().map(|x| x + 2.0).sum::<f32>() + switch_h + 8.0;
+        let (rr, _) = ui.allocate_exact_size(vec2(width, h.max(52.0)), egui::Sense::hover());
+        ui.add_space(10.0);
+        let p = ui.painter();
+        p.rect_filled(rr, egui::CornerRadius::same(8), c("#2a1a33"));
+        p.rect_stroke(rr, egui::CornerRadius::same(8), egui::Stroke::new(1.0, c("#6a3a5a")), egui::StrokeKind::Inside);
+        let mut cx = rr.left() + 12.0;
+        let cy = rr.top() + 8.0;
+        let name = self.tf("visfName", &[visf::AUTHOR]);
+        let nw = self.look.text_width(ui, &name, look::semibold(13.5));
+        p.text(pos2(cx, cy), Align2::LEFT_TOP, &name, look::semibold(13.5), c(look::FG));
+        cx += nw + 8.0;
+        if s.installed {
+            let vw = self.look.text_width(ui, &tag, look::regular(12.0));
+            p.text(pos2(cx, cy + 1.0), Align2::LEFT_TOP, &tag, look::regular(12.0), fade(c(look::FG), 0.65));
+            cx += vw + 10.0;
+        }
+        for (t, col) in [("18+".to_string(), c("#ff7a8a")), (visf::LICENCE.to_string(), c("#9a8aa2"))] {
+            let tw = self.look.text_width(ui, &t, look::regular(10.5)) + 14.0;
+            let tr = Rect::from_min_size(pos2(cx, cy), vec2(tw, 18.0));
+            p.rect_stroke(tr, egui::CornerRadius::same(9), egui::Stroke::new(1.0, fade(col, 0.8)), egui::StrokeKind::Inside);
+            p.text(tr.center(), Align2::CENTER_CENTER, &t, look::regular(10.5), col);
+            cx += tw + 6.0;
+        }
+        let mut ty = cy + 22.0;
+        for ((t, col), hh) in lines.iter().zip(heights.iter()) {
+            self.look.para(ui, rr.left() + 12.0, ty, text_w, t, look::regular(11.5), *col);
+            ty += hh + 2.0;
+        }
+        let mut got = None;
+        if s.installed {
+            let (resp, _) = self.look.switch(ui, rr.left() + 12.0, ty + 8.0, text_w, "visf-on", &on_title, &on_tag, s.enabled, free);
+            if resp.clicked() && free {
+                got = Some(if s.enabled { "off" } else { "on" });
+            }
+        }
+        let mut bx = rr.right() - 12.0;
+        for ((verb, label, tip, on), bw) in verbs.iter().zip(widths.iter()).rev() {
+            bx -= bw;
+            let resp = self.look.quiet(ui, Rect::from_min_size(pos2(bx, rr.top() + 8.0), vec2(*bw, 31.0)), &format!("visf-{}", verb), label, *on);
+            let tip = if *on || *verb == "page" { tip.clone() } else { self.t("modsRunningTip") };
+            if resp.clicked() && *on {
+                got = Some(*verb);
+            }
+            resp.on_hover_text(tip);
+            bx -= 8.0;
+        }
+        got
+    }
+    fn visf_button(&mut self, verb: &str) {
+        let Some(t) = self.mods_target() else { return };
+        if verb == "page" {
+            let mut cmd = std::process::Command::new("xdg-open");
+            cmd.arg(visf::PAGE);
+            crate::session::clean_env(&mut cmd);
+            let _ = cmd.spawn();
+            return;
+        }
+        if self.session.is_some() {
+            return self.mods_say(self.t("modsRunning"), false);
+        }
+        if self.mods.visf_busy {
+            return;
+        }
+        match verb {
+            "install" => self.mods.ask = Some(ModAsk::VisfInstall),
+            "remove" => self.mods.ask = Some(ModAsk::VisfRemove),
+            "on" | "off" => {
+                match visf::set_enabled(&t.mods, verb == "on") {
+                    Ok(f) => self.mods_say(self.tf("visfIni", &[if verb == "on" { "1" } else { "0" }, &f.display().to_string()]), true),
+                    Err(e) => self.mods_say(self.tf("modsRes_failed", &[&e.to_string()]), false),
+                }
+                self.mods.visf = None;
+            }
+            _ => {}
+        }
+    }
+    pub fn visf_done(&mut self, r: Result<visf::Installed, String>) {
+        self.mods.visf_busy = false;
+        self.progress = None;
+        match r {
+            Ok(i) => {
+                let mut said = self.tf(if i.update { "visfUpdated" } else { "visfInstalled" }, &[visf::TAG]);
+                if let Some(a) = &i.aside {
+                    said.push_str("  ");
+                    said.push_str(&self.tf("visfAside", &[&a.display().to_string()]));
+                }
+                self.mods_say(said, true);
+            }
+            Err(e) => self.mods_say(self.tf("visfFailed", &[&e]), false),
+        }
+        self.mods_reload();
+    }
+    /// (For pictures: visf=ask, visf=askremove.)
+    pub fn visf_poke(&mut self, v: &str) {
+        self.mods.ask = match v {
+            "ask" => Some(ModAsk::VisfInstall),
+            "askremove" => Some(ModAsk::VisfRemove),
+            _ => None,
+        };
     }
 
     /// The words under a mod's name: what becomes of it and why.
@@ -655,6 +853,17 @@ impl App {
                 let said = if why.is_empty() { String::new() } else { self.tf("modQuarantineReason", &[&why]) };
                 (self.tf("askModReleaseTitle", &[&m.name()]), self.tf("askModRelease", &[&m.name(), "\n", &said, &t.mods.join("quarantine.toml").display().to_string()]), self.t("askModReleaseYes"), false)
             }
+            Some(ModAsk::VisfInstall) => {
+                let installed = visf::read_record(&t.mods).is_some();
+                let title = if installed { self.tf("askVisfUpdateTitle", &[visf::TAG]) } else { self.t("askVisfTitle") };
+                let packs = visf::data_dir(&t.mods).join("intimacy").join("packs");
+                let text = self.tf(
+                    "askVisf",
+                    &["\n", visf::AUTHOR, visf::LICENCE, visf::PAGE, visf::ZIP.name, &format!("{:.1}", visf::ZIP.size as f64 / 1048576.0), visf::TAG, &t.mods.join(visf::DLL.name).display().to_string(), &format!("{}/", packs.display())],
+                );
+                (title, text, self.t("askVisfYes"), false)
+            }
+            Some(ModAsk::VisfRemove) => (self.t("askVisfRemoveTitle"), self.tf("askVisfRemove", &["\n", &visf::remove_list(&t.mods).join("\n")]), self.t("askVisfRemoveYes"), false),
             Some(ModAsk::Install(plan, direct)) => {
                 let body = self.mods_plan_text(plan, &t);
                 let any = plan.items.iter().any(|i| i.accepted);
