@@ -351,11 +351,11 @@ function Show-LabLists($panel) {
 function Set-LabPreset {
     $maker = Get-CardMaker $(if ("$($config.adapter)") { "$($config.adapter)" } else { "$card" })
     $ui.P4k.IsChecked = $true
-    Set-Choice 'output' ''; Set-Choice 'renderScale' ''; Set-Choice 'upscaler' ''
+    Set-Choice 'output' ''; Set-Choice 'renderScale' ''; $config.upscaler = ''; $config.hostUpscaler = ''
     $used = 'own'
     if (Test-Row 'hostUpscaler') {
         $hostUp = if ($maker -eq 'nvidia') { 'dlss' } elseif ($maker -eq 'intel' -and ($script:kinXess -or $script:palmline)) { 'xess' } else { 'fsr' }
-        Set-Choice 'hostUpscaler' $hostUp; Set-Choice 'dlss' 'quality'; $used = $hostUp
+        $config.hostUpscaler = $hostUp; Set-Choice 'dlss' 'quality'; $used = $hostUp
     } elseif ((Test-Row 'dlss') -and $maker -eq 'nvidia') { Set-Choice 'dlss' 'quality'; $used = 'dlss' }
     else { Set-Choice 'dlss' '' }
     foreach ($k in 'frameGen', 'frameGenerator') { if ($rows[$k]) { Set-Choice $k '' } }

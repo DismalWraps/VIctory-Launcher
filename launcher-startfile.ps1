@@ -38,7 +38,7 @@ foreach ($language in 'de', 'en') {
             startName_PALMLINE_TITLE_UPSCALER = 'Hochskalierer des Spiels'; startName_PALMLINE_FRAME_RATE = 'Bildrate'; startName_PALMLINE_PERF_OVERLAY = 'Leistungsanzeige'
             startName_PALMLINE_SKIP_INTRO = 'Intro überspringen'; startName_PALMLINE_SKIP_PROLOGUE = 'Prolog überspringen'; startName_PALMLINE_CONSOLE = 'Konsole'
             startName_PALMLINE_BVH_BUILDER = 'Raytracing'; startName_PALMLINE_AMBIENT = 'Ersatzlicht'; startName_PALMLINE_AMBIENT_AIR = 'Dunst in Räumen'
-            startName_PALMLINE_D3D12_ADAPTER = 'Grafikkarte'; startName_PALMLINE_SAFE = 'sicherer Modus'; startName_PALMLINE_UPSCALER = 'Hochskalierer der Laufzeit'
+            startName_PALMLINE_D3D12_ADAPTER = 'Grafikkarte'; startName_PALMLINE_SAFE = 'sicherer Modus'; startName_PALMLINE_UPSCALER = 'Hochskalierer'
             startName_PALMLINE_UPSCALER_SCALE = 'Stufe des Hochskalierers'; startName_PALMLINE_FRAME_GENERATION = 'Frame Generation'; startName_PALMLINE_FRAME_GENERATOR = 'Erzeuger der Zwischenbilder'
             startName_PALMLINE_REFLEX = 'NVIDIA Reflex'; startName_PALMLINE_DLSS_PRESET = 'DLSS-Modell'
             startName_PALMLINE_HELPER_PRIORITY = 'Thread-Prioritäten'; startName_PALMLINE_TITLE_PRIORITIES = 'Thread-Prioritäten'
@@ -53,7 +53,7 @@ foreach ($language in 'de', 'en') {
             startName_PALMLINE_TITLE_UPSCALER = 'the game''s upscaler'; startName_PALMLINE_FRAME_RATE = 'frame rate'; startName_PALMLINE_PERF_OVERLAY = 'performance overlay'
             startName_PALMLINE_SKIP_INTRO = 'skip intro'; startName_PALMLINE_SKIP_PROLOGUE = 'skip prologue'; startName_PALMLINE_CONSOLE = 'console'
             startName_PALMLINE_BVH_BUILDER = 'ray tracing'; startName_PALMLINE_AMBIENT = 'substitute light'; startName_PALMLINE_AMBIENT_AIR = 'haze in rooms'
-            startName_PALMLINE_D3D12_ADAPTER = 'graphics card'; startName_PALMLINE_SAFE = 'safe mode'; startName_PALMLINE_UPSCALER = 'upscaler of the runtime'
+            startName_PALMLINE_D3D12_ADAPTER = 'graphics card'; startName_PALMLINE_SAFE = 'safe mode'; startName_PALMLINE_UPSCALER = 'upscaler'
             startName_PALMLINE_UPSCALER_SCALE = 'upscaler mode'; startName_PALMLINE_FRAME_GENERATION = 'frame generation'; startName_PALMLINE_FRAME_GENERATOR = 'frame generator'
             startName_PALMLINE_REFLEX = 'NVIDIA Reflex'; startName_PALMLINE_DLSS_PRESET = 'DLSS model'
             startName_PALMLINE_HELPER_PRIORITY = 'thread priorities'; startName_PALMLINE_TITLE_PRIORITIES = 'thread priorities'
@@ -274,7 +274,8 @@ function Show-StartSettings {
     switch ($config.profile) { 'small' { $ui.PSmall.IsChecked = $true } 's' { $ui.PS.IsChecked = $true } 'custom' { $ui.PCustom.IsChecked = $true } default { $ui.P4k.IsChecked = $true } }
     $ui.Rt.IsChecked = [bool]$config.rayTracing; $ui.Panel.IsChecked = [bool]$config.panel; $ui.Safe.IsChecked = [bool]$config.safe
     if ($ui.NoNudity) { $ui.NoNudity.IsChecked = [bool]$config.noNudity }
-    foreach ($k in 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority') { Set-Choice $k $config[$k] }
+    # (The upscaler's list follows the two settings by itself: Update-Form, Get-ScalerEntry.)
+    foreach ($k in 'output', 'renderScale', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority') { Set-Choice $k $config[$k] }
     if (Get-Command Show-PlayCard -ErrorAction SilentlyContinue) { Show-PlayCard }
     Update-Form
 }

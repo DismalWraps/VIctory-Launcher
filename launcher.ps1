@@ -779,14 +779,12 @@ $script:texts = @{
         'output.text' = 'Die Größe, in der das Spiel sein fertiges Bild rendert (VICTORY_OUTPUT). Kleiner ist schneller und weicher.'
         'renderScale.title' = 'Interne Zeichengröße'
         'renderScale.text' = 'Wie groß das Spiel zeichnet, bevor sein eigener Hochskalierer vergrößert (VICTORY_RENDER_SCALE). 100 % ist am schärfsten und viel schwerer, 50 % am leichtesten.'
-        'upscaler.title' = 'Hochskalierer'
-        'upscaler.text' = 'Welcher der beiden Hochskalierer des Spiels das Bild vergrößert (VICTORY_UPSCALER): sein eigener (Series X nimmt ihn von sich aus) oder das eingebaute AMD FidelityFX (Series S).'
+        'scaler.title' = 'Hochskalierer'
+        'scaler.text' = 'Was das Bild vergrößert: einer der beiden Hochskalierer des Spiels (VICTORY_UPSCALER: sein eigener, den Series X nimmt, oder das eingebaute AMD FidelityFX, das Series S nimmt) oder ein Hochskalierer der Laufzeit an ihrer Stelle: DLSS (NVIDIA RTX), FSR (jede Karte), XeSS (jede Karte; bei Palmline immer, sonst nur, wo das Programm es nennt), DittoSR.'
         'frameInterval.title' = 'Bildrate'
         'frameInterval.text' = 'Das Spiel taktet auf 30 Bilder in der Sekunde. Die anderen Werte erlauben ihm 60 oder 120 (VICTORY_FRAME_INTERVAL_MS=16.667 oder 8.333) oder nehmen die Grenze weg (0): Menüs und Videos erreichen das, die Spielwelt mit dem heutigen Build nicht unbedingt.'
-        'hostUpscaler.title' = 'Hochskalierer der Laufzeit'
-        'hostUpscaler.text' = 'Welcher Hochskalierer der Laufzeit anstelle des spieleigenen vergrößert: DLSS (NVIDIA RTX), FSR (jede Karte), DittoSR, XeSS (jede Karte; bei Palmline immer, sonst nur, wo das Programm es nennt). Aus: keiner, das Spiel skaliert selbst. Die Stufe steht darunter.'
         'upscaleMode.title' = 'Stufe des Hochskalierers'
-        'upscaleMode.text' = 'Wie groß gerechnet wird, bevor der Hochskalierer der Laufzeit vergrößert: nativ (100 %) bis Ultra Performance (33 %). Nur mit einem Hochskalierer darüber.'
+        'upscaleMode.text' = 'Wie groß gerechnet wird, bevor DLSS, FSR, XeSS oder DittoSR vergrößert: nativ (100 %) bis Ultra Performance (33 %). Nur, wenn darüber einer davon gewählt ist.'
         'windowMax.title' = 'Fenstergröße'
         'windowMax.text' = 'Wie groß das Fenster auf dem Desktop höchstens wird (VICTORY_WINDOW_MAX). Das Bild wird hineinskaliert; die Rendergröße ändert das nicht.'
         'ambient.title' = 'Stärke des Ersatzlichts'
@@ -794,13 +792,13 @@ $script:texts = @{
         lit = 'Ersatzlicht'; litTagOn = 'Bei Raytracing aus immer an.'; litTagOff = 'Nur bei Raytracing aus.'
         'ambientAir.title' = 'Dunst in Räumen'
         'ambientAir.text' = 'Begrenzt, was die Luft in Räumen streut, auf ein Vielfaches des Lichts ringsum (VICTORY_AMBIENT_AIR). Kleiner: weniger Schleier. Aus: er bleibt.'
-        console = 'Konsole'; gameScale = 'Spiel (⅔)'; gameChoice = 'Wahl des Spiels'; gameOwn = 'Eigener des Spiels'; fidelity = 'AMD FidelityFX'
+        console = 'Konsole'; gameScale = 'Spiel (⅔)'; scalerGame = 'Spiel (eigener)'; scalerFidelity = 'Spiel (FidelityFX)'
         pace30 = '30 (Takt des Spiels)'; upTo60 = 'Bis 60'; upTo120 = 'Bis 120'; uncapped = 'Ohne Grenze'; sumUncapped = 'Bildrate ohne Grenze'; sumHost = 'Hochskalierer {0}'; modeDefault = 'Wie die Laufzeit'; noteWindowFit = 'in der Form der Ausgabe: {0}'; noteRtNotHere = 'Raytracing hat dieser Fork nicht: es läuft das Ersatzlicht'; dlssUltraQuality = 'Ultra Quality (77 %)'; dlssUltraPerformance = 'Ultra Performance (33 %)'; screenSize = 'Bildschirm ({0})'; off = 'Aus'
         drawn = 'gezeichnet {0}'; sumUpscaler = 'Hochskalierer des Spiels'; sumUpTo = 'bis {0} Bilder/s'; sum30 = '30 Bilder/s'; sumWindow = 'Fenster bis {0}'
         sumRtOn = 'Raytracing an'; sumRtOffDark = 'Raytracing aus, kein Ersatzlicht'; sumRtOff = 'Raytracing aus, Ersatzlicht {0}'
         sumNoPanel = 'ohne Leistungsanzeige'; sumSafe = 'sicherer Modus'; sumLog = 'mit Protokoll'
         noteConsole = 'die der Konsole: {0}'; noteXOnly = 'nur Series X  ·  {0}'; noteNotFidelity = 'nicht mit FidelityFX  ·  {0}'
-        noteHereFidelity = 'hier: AMD FidelityFX'; noteHereOwn = 'hier: der eigene'; noteFidelityS = '⚠ als Series S nur bei 1920×1080: sonst endet das Spiel beim Laden der Welt'; noteAsBefore = 'wie bisher'; noteNoRt = 'nur ohne Raytracing'
+        noteFidelityS = '⚠ als Series S nur bei 1920×1080: sonst endet das Spiel beim Laden der Welt'; noteAsBefore = 'wie bisher'; noteNoRt = 'nur ohne Raytracing'
         noBuildFound = '● Keine Laufzeit gefunden: bitte unter „Vorbereitung“ den Ordner eines VIctory-Forks wählen (darin target\…\victory.exe, oder victory.exe selbst). Ein Palmline-Ordner oder ein larp-Paket geht auch (palmline.exe, target\…\palmline.exe oder bin\larp.exe darin).'
         readyAll = '✓ Alles bereit.'; readyMore = 'Einzelheiten ▾'; readyLess = 'Weniger ▴'
         endRuntime = 'beenden'; askEndTitle = 'Laufzeit beenden?'; askEndYes = 'Beenden'; ended = '{0} (Nummer {1}) wurde beendet.'
@@ -946,7 +944,7 @@ $script:texts = @{
         prepFirstStopped = '„{0}“ wurde abgebrochen. Das Spiel wird nicht gestartet.'
         secs = '{0} s'; mins = '{0} min'; stepOf = '{0}  ({1}/{2})'
         'frameGenerator.title' = 'Erzeuger der Zwischenbilder'
-        'frameGenerator.text' = 'Was die Zwischenbilder rechnet (VICTORY_FRAME_GENERATOR): DLSS (nur NVIDIA), FSR (jede Karte), MVFG (der eigene der Laufzeit, jede Karte), DittoSR oder XeSS (jede Karte, nur 2×; braucht libxess.dll, libxess_fg.dll und libxell.dll in einem Ordner, siehe „DLSS-/XeSS-DLL suchen“). „Wie die Laufzeit“: sie wählt selbst. Nur mit Frame Generation und einem Hochskalierer der Laufzeit.'
+        'frameGenerator.text' = 'Was die Zwischenbilder rechnet (VICTORY_FRAME_GENERATOR): DLSS (nur NVIDIA), FSR (jede Karte), MVFG (der eigene der Laufzeit, jede Karte), DittoSR oder XeSS (jede Karte, nur 2×; braucht libxess.dll, libxess_fg.dll und libxell.dll in einem Ordner, siehe „DLSS-/XeSS-DLL suchen“). „Wie die Laufzeit“: sie wählt selbst. Nur mit Frame Generation und DLSS, FSR, XeSS oder DittoSR als Hochskalierer.'
         'reflex.title' = 'NVIDIA Reflex'
         'reflex.text' = 'Weniger Verzögerung zwischen Eingabe und Bild (VICTORY_REFLEX). Boost hält die Karte zusätzlich auf ihrem höchsten Takt. Nur auf NVIDIA-Karten; „Wie die Laufzeit“ ist an.'
         'dlssPreset.title' = 'DLSS-Modell'
@@ -959,7 +957,7 @@ $script:texts = @{
         upNoFsr = 'amd_fidelityfx_loader_dx12.dll fehlt (Ordner fsr\ neben {0})'; upNoDitto = 'amd_fidelityfx_dx12.dll fehlt (Ordner dittosr\ neben {0})'
         upNoXess = 'libxess.dll fehlt (darunter: „DLSS-/XeSS-DLL suchen“)'
         upNoXessFg = 'libxess.dll, libxess_fg.dll und libxell.dll müssen in einem Ordner liegen (darunter: „DLSS-/XeSS-DLL suchen“)'
-        upChosenNot = '⚠ {0}: {1}. Gestartet wird ohne.'; upFgNeedsHost = 'nur mit einem Hochskalierer der Laufzeit (oben)'; upPresetNeedsDlss = 'nur mit DLSS als Hochskalierer'
+        upChosenNot = '⚠ {0}: {1}. Gestartet wird ohne.'; upFgNeedsHost = 'nur mit DLSS, FSR, XeSS oder DittoSR als Hochskalierer'; upPresetNeedsDlss = 'nur mit DLSS als Hochskalierer'
     }
     en = @{
         sub = 'Runtime launcher  ·  {0}'
@@ -1000,14 +998,12 @@ $script:texts = @{
         'output.text' = 'The size at which the game renders its finished picture (VICTORY_OUTPUT). Smaller is faster and softer.'
         'renderScale.title' = 'Internal drawing size'
         'renderScale.text' = 'How large the game draws before its own upscaler enlarges the picture (VICTORY_RENDER_SCALE). 100 % is the sharpest and much heavier, 50 % the lightest.'
-        'upscaler.title' = 'Upscaler'
-        'upscaler.text' = 'Which of the game''s two upscalers enlarges the picture (VICTORY_UPSCALER): its own (Series X takes it by itself) or the built-in AMD FidelityFX (Series S).'
+        'scaler.title' = 'Upscaler'
+        'scaler.text' = 'What enlarges the picture: one of the game''s two upscalers (VICTORY_UPSCALER: its own, which Series X takes, or the built-in AMD FidelityFX, which Series S takes), or an upscaler of the runtime in their place: DLSS (NVIDIA RTX), FSR (any card), XeSS (any card; always with Palmline, else only where the program names it), DittoSR.'
         'frameInterval.title' = 'Frame rate'
         'frameInterval.text' = 'The game paces itself at 30 frames a second. The other values allow it 60 or 120 (VICTORY_FRAME_INTERVAL_MS=16.667 or 8.333) or take the cap away (0): menus and videos reach that, the game world not necessarily with today''s build.'
-        'hostUpscaler.title' = 'Upscaler of the runtime'
-        'hostUpscaler.text' = 'Which of the runtime''s upscalers enlarges the picture in place of the game''s own: DLSS (NVIDIA RTX), FSR (any card), DittoSR, XeSS (any card; always with Palmline, else only where the program names it). Off: none, the game scales by itself. The mode is below.'
         'upscaleMode.title' = 'Upscaler mode'
-        'upscaleMode.text' = 'How large the picture is rendered before the runtime''s upscaler enlarges it: native (100 %) to ultra performance (33 %). Only with an upscaler chosen above.'
+        'upscaleMode.text' = 'How large the picture is rendered before DLSS, FSR, XeSS or DittoSR enlarges it: native (100 %) to ultra performance (33 %). Only with one of them chosen above.'
         'windowMax.title' = 'Window size'
         'windowMax.text' = 'How large the window gets on the desktop at most (VICTORY_WINDOW_MAX). The picture is scaled into it; this does not change the render size.'
         'ambient.title' = 'Strength of the substitute light'
@@ -1015,13 +1011,13 @@ $script:texts = @{
         lit = 'Substitute light'; litTagOn = 'Always on with ray tracing off.'; litTagOff = 'Only with ray tracing off.'
         'ambientAir.title' = 'Haze in rooms'
         'ambientAir.text' = 'Limits what the air in rooms scatters to a multiple of the light around it (VICTORY_AMBIENT_AIR). Smaller: less haze. Off: it stays.'
-        console = 'Console'; gameScale = 'Game (⅔)'; gameChoice = 'Game''s choice'; gameOwn = 'The game''s own'; fidelity = 'AMD FidelityFX'
+        console = 'Console'; gameScale = 'Game (⅔)'; scalerGame = 'Game (its own)'; scalerFidelity = 'Game (FidelityFX)'
         pace30 = '30 (the game''s pace)'; upTo60 = 'Up to 60'; upTo120 = 'Up to 120'; uncapped = 'Uncapped'; sumUncapped = 'frame rate uncapped'; sumHost = 'upscaler {0}'; modeDefault = 'As the runtime does'; noteWindowFit = 'in the output''s shape: {0}'; noteRtNotHere = 'this fork has no ray tracing: the substitute light runs'; dlssUltraQuality = 'Ultra quality (77 %)'; dlssUltraPerformance = 'Ultra performance (33 %)'; screenSize = 'Screen ({0})'; off = 'Off'
         drawn = 'drawn {0}'; sumUpscaler = 'the game''s upscaler'; sumUpTo = 'up to {0} frames/s'; sum30 = '30 frames/s'; sumWindow = 'window up to {0}'
         sumRtOn = 'ray tracing on'; sumRtOffDark = 'ray tracing off, no substitute light'; sumRtOff = 'ray tracing off, substitute light {0}'
         sumNoPanel = 'no performance overlay'; sumSafe = 'safe mode'; sumLog = 'with log'
         noteConsole = 'the console''s: {0}'; noteXOnly = 'Series X only  ·  {0}'; noteNotFidelity = 'not with FidelityFX  ·  {0}'
-        noteHereFidelity = 'here: AMD FidelityFX'; noteHereOwn = 'here: its own'; noteFidelityS = '⚠ as Series S only at 1920×1080: else the game ends when it loads the world'; noteAsBefore = 'as before'; noteNoRt = 'only without ray tracing'
+        noteFidelityS = '⚠ as Series S only at 1920×1080: else the game ends when it loads the world'; noteAsBefore = 'as before'; noteNoRt = 'only without ray tracing'
         noBuildFound = '● No runtime found: please pick the folder of a VIctory fork under “Preparation” (with target\…\victory.exe in it, or victory.exe itself). A Palmline folder or a larp package works too (palmline.exe, target\…\palmline.exe or bin\larp.exe in it).'
         readyAll = '✓ Everything is ready.'; readyMore = 'Details ▾'; readyLess = 'Less ▴'
         endRuntime = 'end it'; askEndTitle = 'End the runtime?'; askEndYes = 'End it'; ended = '{0} (number {1}) was ended.'
@@ -1167,7 +1163,7 @@ $script:texts = @{
         prepFirstStopped = '"{0}" was cancelled. The game is not started.'
         secs = '{0} s'; mins = '{0} min'; stepOf = '{0}  ({1}/{2})'
         'frameGenerator.title' = 'Frame generator'
-        'frameGenerator.text' = 'What makes the frames in between (VICTORY_FRAME_GENERATOR): DLSS (NVIDIA only), FSR (any card), MVFG (the runtime''s own, any card), DittoSR or XeSS (any card, 2× only; needs libxess.dll, libxess_fg.dll and libxell.dll in one folder, see "Find DLSS/XeSS DLL"). "As the runtime does": it picks by itself. Only with frame generation and an upscaler of the runtime.'
+        'frameGenerator.text' = 'What makes the frames in between (VICTORY_FRAME_GENERATOR): DLSS (NVIDIA only), FSR (any card), MVFG (the runtime''s own, any card), DittoSR or XeSS (any card, 2× only; needs libxess.dll, libxess_fg.dll and libxell.dll in one folder, see "Find DLSS/XeSS DLL"). "As the runtime does": it picks by itself. Only with frame generation and DLSS, FSR, XeSS or DittoSR as the upscaler.'
         'reflex.title' = 'NVIDIA Reflex'
         'reflex.text' = 'Less delay between input and picture (VICTORY_REFLEX). Boost also holds the card at its highest clock. NVIDIA cards only; "As the runtime does" is on.'
         'dlssPreset.title' = 'DLSS model'
@@ -1180,7 +1176,7 @@ $script:texts = @{
         upNoFsr = 'amd_fidelityfx_loader_dx12.dll is missing (folder fsr\ beside {0})'; upNoDitto = 'amd_fidelityfx_dx12.dll is missing (folder dittosr\ beside {0})'
         upNoXess = 'libxess.dll is missing (below: "Find DLSS/XeSS DLL")'
         upNoXessFg = 'libxess.dll, libxess_fg.dll and libxell.dll must lie in one folder (below: "Find DLSS/XeSS DLL")'
-        upChosenNot = '⚠ {0}: {1}. Started without it.'; upFgNeedsHost = 'only with an upscaler of the runtime (above)'; upPresetNeedsDlss = 'only with DLSS as the upscaler'
+        upChosenNot = '⚠ {0}: {1}. Started without it.'; upFgNeedsHost = 'only with DLSS, FSR, XeSS or DittoSR as the upscaler'; upPresetNeedsDlss = 'only with DLSS as the upscaler'
     }
 }
 # The text of `$key` in the language chosen, with `$values` put in.
@@ -2189,7 +2185,6 @@ foreach ($g in $script:gpuCards) { if (-not $script:cardVendors["$($g.Name)"] -a
           <StackPanel>
             <TextBlock x:Name="HPicture" Style="{StaticResource Head}"/>
             <StackPanel x:Name="RowScale"/>
-            <StackPanel x:Name="RowUpscaler"/>
           </StackPanel>
         </Border>
       </Grid>
@@ -2558,7 +2553,7 @@ foreach ($n in 'TabModsPick', 'TabMods', 'HMods', 'ModsPkg', 'ModsListPick', 'Mo
 foreach ($n in 'TabSavesPick', 'TabSaves', 'HSaves', 'SNew', 'SImport', 'SFolder','SavesSay', 'SList', 'SDetail', 'TabHistoryPick', 'TabHistory', 'HHistory', 'HClear', 'HPack', 'HList', 'Shade', 'GuardSay', 'GuardWarn', 'GuardAsk', 'GuardEnd', 'FootMemory', 'TabGuidePick', 'TabGuide', 'HGuide', 'GuideIntro', 'GuideNote', 'GuideSteps', 'TabPcPick', 'TabPc', 'HPc', 'PcAgain', 'PcFacts', 'HAdvice', 'PcBasis', 'PcApply', 'PcAdvice', 'RowDlss', 'RowFg', 'RowPrio','TabPlayPick', 'TabForksPick', 'TabPlay', 'TabForks', 'HSave', 'Saves', 'SaveNote', 'FLab', 'PLab', 'FReload', 'FCheck', 'HForks', 'FLink', 'FLinkHint', 'FAdd', 'FAddFolder', 'FHead', 'FScroll', 'FList', 'FSource',
     'HTools', 'FTools', 'FToolsText', 'HInstall', 'FDirPick', 'FDir', 'HUpdates', 'UpdateCheck', 'FDetail', 'Prog2', 'ProgNote2', 'ProgText2', 'ProgTrack2', 'ProgFill2', 'Stop2', 'Out2',
     'HRuntime', 'Runtime', 'BrowseRuntime', 'Verify', 'Accept', 'WinMin', 'WinClose', 'Prog', 'ProgNote', 'ProgText', 'ProgTrack', 'ProgFill', 'LangDe', 'LangEn', 'HGame', 'HProfile', 'HPrep', 'HPicture', 'HLight', 'HSession', 'NoDlss', 'Root', 'SceneBox', 'Scene', 'Photo', 'PhotoShade', 'Sub', 'BgPick', 'BgReset', 'FindOpen', 'Exe', 'Browse', 'FindGame', 'P4k', 'PSmall', 'PS', 'PCustom', 'Ready', 'All', 'Shaders', 'Warm', 'Clear', 'Stop', 'Out',
-    'RowOutput', 'RowScale', 'RowUpscaler', 'RowRate', 'RowWindow', 'Rt', 'Lit', 'RowAmbient', 'RowAir', 'Panel', 'Log', 'Safe', 'Summary', 'Cmd', 'Foot', 'Start', 'Running', 'GameSay', 'GameWarn') { $ui[$n] = $window.FindName($n) }
+    'RowOutput', 'RowScale', 'RowRate', 'RowWindow', 'Rt', 'Lit', 'RowAmbient', 'RowAir', 'Panel', 'Log', 'Safe', 'Summary', 'Cmd', 'Foot', 'Start', 'Running', 'GameSay', 'GameWarn') { $ui[$n] = $window.FindName($n) }
 # (The parts of the first tab, and what its part "Play" and the third box of lines have.)
 foreach ($n in 'PlayMainPick', 'PlayPicturePick', 'PlaySettingsPick', 'PlayPrepPick', 'PlayControlsPick', 'PlayMain', 'PlayPicture', 'PlaySettings', 'PlayPrep', 'PlayControls', 'ControlsHost',
     'PlaySaveManage', 'PlaySave', 'HProgress', 'PlayProgSay', 'PlayProgDone', 'PlayProgLeft', 'PlayProgNote', 'HPlayTime', 'PlayTime', 'PlayTimeNote', 'HPlayFps', 'PlayFps', 'PlayFpsNote',
@@ -2866,7 +2861,7 @@ function Clear-OwnBackdrop { Remove-Item -LiteralPath $ownPictures -Force -Error
 
 # ---- The choices of PICTURE and LIGHT: a title, what it really does, one chip a value. ----
 # The chips that say a word and not their value: the key of the word.
-$chipText = @{ 'output|' = 'console'; 'renderScale|' = 'gameScale'; 'upscaler|' = 'gameChoice'; 'upscaler|6' = 'gameOwn'; 'upscaler|7' = 'fidelity'
+$chipText = @{ 'output|' = 'console'; 'renderScale|' = 'gameScale'; 'scaler|game' = 'scalerGame'; 'scaler|fidelity' = 'scalerFidelity'
     'frameInterval|' = 'pace30'; 'frameInterval|16.667' = 'upTo60'; 'frameInterval|8.333' = 'upTo120'; 'frameInterval|0' = 'uncapped'; 'hostUpscaler|' = 'off'; 'dlss|ultraquality' = 'dlssUltraQuality'; 'dlss|ultraperformance' = 'dlssUltraPerformance'; 'windowMax|screen' = 'screenSize'; 'ambient|0' = 'off'; 'ambientAir|0' = 'off'
     'dlss|' = 'off'; 'dlss|dlaa' = 'dlssDlaa'; 'dlss|quality' = 'dlssQuality'; 'dlss|balanced' = 'dlssBalanced'; 'dlss|performance' = 'dlssPerformance'; 'frameGen|' = 'off'
     'frameGenerator|' = 'modeDefault'; 'reflex|' = 'modeDefault'; 'reflex|off' = 'off'; 'reflex|on' = 'reflexOn'; 'reflex|boost' = 'reflexBoost'; 'dlssPreset|' = 'modeDefault'
@@ -2901,7 +2896,7 @@ function Get-Label($key, $value) {
         'renderScale' { '{0:0.#} %' -f ([double]::Parse($value, $inv) * 100) }
         'frameGen' { T 'times' @($value) }
         'frameInterval' { "$(Format-Decimal $value) ms" }
-        'hostUpscaler' { $(@{ dlss = 'DLSS'; fsr = 'FSR'; dittosr = 'DittoSR'; xess = 'XeSS' }["$value"]) }
+        { $_ -in 'hostUpscaler', 'scaler' } { $(@{ dlss = 'DLSS'; fsr = 'FSR'; dittosr = 'DittoSR'; xess = 'XeSS' }["$value"]) }
         'frameGenerator' { $n = @{ dlss = 'DLSS'; fsr = 'FSR'; mvfg = 'MVFG'; ditto = 'DittoSR'; xess = 'XeSS' }["$value"]; if ($n) { $n } else { "$value" } }
         'dlssPreset' { "$value" }
         { $_ -in 'output', 'windowMax' } { $value.Replace('x', '×') }
@@ -2921,12 +2916,13 @@ function Set-Row($key, [bool]$on, $note) {
 }
 Add-Choice 'RowOutput' 'output' (@('') + $modes)
 Add-Choice 'RowScale' 'renderScale' @('', '0.5', '0.6', '0.75', '0.85', '1.0')
-Add-Choice 'RowUpscaler' 'upscaler' @('', '6', '7')
 Add-Choice 'RowRate' 'frameInterval' @('', '16.667', '8.333', '0')
 Add-Choice 'RowWindow' 'windowMax' @('screen', '3840x2160', '2560x1440', '1920x1080', '1280x720')
 Add-Choice 'RowAmbient' 'ambient' @('0.2', '0.4', '0.6', '0.8', '1')
 Add-Choice 'RowAir' 'ambientAir' @('0', '1', '1.5', '2', '3')
-Add-Choice 'RowDlss' 'hostUpscaler' @('', 'dlss', 'fsr', 'dittosr', 'xess')
+# (The upscaler: one list of the game's own two and the runtime's. What it holds is kept as the two
+# settings before it, `upscaler` and `hostUpscaler`: Get-ScalerEntry, Read-Form.)
+Add-Choice 'RowDlss' 'scaler' @('game', 'fidelity', 'dlss', 'fsr', 'xess', 'dittosr')
 Add-Choice 'RowDlss' 'dlss' @('', 'dlaa', 'ultraquality', 'quality', 'balanced', 'performance', 'ultraperformance')
 Add-Choice 'RowDlss' 'dlssPreset' @('', 'J', 'K', 'L', 'M')
 Add-Choice 'RowFg' 'frameGen' @('', '2', '3', '4')
@@ -2993,17 +2989,20 @@ foreach ($k in 'output', 'windowMax') { $rows[$k].drop = Add-ChipDrop $rows[$k].
 # A row is there if the fork in use has its switch (all of the usual ones while there is no fork).
 # Where more rows are shown than the card has room for, what a row does is said when the mouse
 # rests on its name.
-$rowSwitch = [ordered]@{ output = 'VICTORY_OUTPUT'; renderScale = 'VICTORY_RENDER_SCALE'; upscaler = 'VICTORY_UPSCALER'; frameInterval = 'VICTORY_FRAME_INTERVAL_MS'; windowMax = 'VICTORY_WINDOW_MAX'
-    hostUpscaler = 'VICTORY_HOST_UPSCALER'; dlss = 'VICTORY_DLSS'; dlssPreset = 'VICTORY_DLSS_PRESET'; frameGen = 'VICTORY_FRAMEGEN'; frameGenerator = 'VICTORY_FRAME_GENERATOR'; reflex = 'VICTORY_REFLEX'
+$rowSwitch = [ordered]@{ output = 'VICTORY_OUTPUT'; renderScale = 'VICTORY_RENDER_SCALE'; scaler = 'VICTORY_UPSCALER'; frameInterval = 'VICTORY_FRAME_INTERVAL_MS'; windowMax = 'VICTORY_WINDOW_MAX'
+    dlss = 'VICTORY_DLSS'; dlssPreset = 'VICTORY_DLSS_PRESET'; frameGen = 'VICTORY_FRAMEGEN'; frameGenerator = 'VICTORY_FRAME_GENERATOR'; reflex = 'VICTORY_REFLEX'
     threadPriority = 'VICTORY_HELPER_PRIORITY'; ambient ='VICTORY_AMBIENT'; ambientAir = 'VICTORY_AMBIENT_AIR' }
 # (Rows a runtime of larp's family alone has, shown only where its program has their switch.)
-$kinRows = 'hostUpscaler', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority'
+$kinRows = 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority'
 function Test-Row($key) {
     if (-not $script:victory) { return $key -notin 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority' }
     if ($key -in 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority') { return [bool]($script:kin -and $script:knows[$rowSwitch[$key]]) }
     # (The time between frames: a program may take it in milliseconds or in microseconds.)
-    # (The runtime's own upscalers: a runtime of larp's family that has the switch.)
+    # (The runtime's own upscalers: a runtime of larp's family that has the switch. The game's own
+    # two: a program that has VICTORY_UPSCALER. The one list of the upscaler: either of them.)
     if ($key -eq 'hostUpscaler') { return [bool]($script:kin -and (Test-KinHas 'VICTORY_HOST_UPSCALER')) }
+    if ($key -eq 'upscaler') { return [bool]$script:knows.VICTORY_UPSCALER }
+    if ($key -eq 'scaler') { return (Test-Row 'upscaler') -or (Test-Row 'hostUpscaler') }
     if ($key -eq 'frameInterval') { return [bool]($script:knows.VICTORY_FRAME_INTERVAL_MS -or $script:knows.VICTORY_FRAME_INTERVAL_US) }
     if ($key -eq 'frameGen') { return [bool]($script:knows.VICTORY_FRAMEGEN -or $script:knows.VICTORY_FSR_FRAMEGEN -or $script:starterHas -contains 'FrameGen') }
     if ($key -eq 'dlss') { return [bool]($script:knows.VICTORY_DLSS -or $script:starterHas -contains 'Dlss') }
@@ -3019,7 +3018,14 @@ function Show-Rows {
         if ("$($c.Tag)" -in 'ultraquality', 'ultraperformance') { $c.Visibility = $(if ($mode) { 'Visible' } else { 'Collapsed' }) }
         if ("$($c.Tag)" -eq '') { $c.Content = T $(if ($mode) { 'modeDefault' } else { 'off' }) }
     }
-    foreach ($c in $rows.hostUpscaler.wrap.Children) { if ("$($c.Tag)" -eq 'xess') { $c.Visibility = $(if ($script:kinXess -or $script:palmline) { 'Visible' } else { 'Collapsed' }) } }
+    # (The upscaler's list: the game's own always, its FidelityFX where the program has the game's
+    # switch, the runtime's where it has those, XeSS of them only where its program names it.)
+    $title = Test-Row 'upscaler'; $hostHas = Test-Row 'hostUpscaler'
+    foreach ($c in $rows.scaler.wrap.Children) {
+        $t = "$($c.Tag)"
+        $see = if ($t -eq 'game') { $true } elseif ($t -eq 'fidelity') { $title } elseif ($t -eq 'xess') { $hostHas -and ($script:kinXess -or $script:palmline) } else { $hostHas }
+        $c.Visibility = $(if ($see) { 'Visible' } else { 'Collapsed' })
+    }
     foreach ($key in $rowSwitch.Keys) {
         $row = $rows[$key]; $row.shown = Test-Row $key
         $light = $key -in 'ambient', 'ambientAir'
@@ -3174,14 +3180,44 @@ $ui.Exe.Text = $config.exe
 $ui.Runtime.Text = $script:root
 switch ($config.profile) { 'small' { $ui.PSmall.IsChecked = $true } 's' { $ui.PS.IsChecked = $true } 'custom' { $ui.PCustom.IsChecked = $true } default { $ui.P4k.IsChecked = $true } }
 $ui.Rt.IsChecked = [bool]$config.rayTracing; $ui.Panel.IsChecked = [bool]$config.panel; $ui.Log.IsChecked = [bool]$config.log; $ui.Safe.IsChecked = [bool]$config.safe
-foreach ($k in 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority') { Set-Choice $k $config[$k] }
+foreach ($k in 'output', 'renderScale', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority') { Set-Choice $k $config[$k] }
+
+# The upscaler's one list ('scaler') is kept as the two settings that were before it, so that an
+# older launcher reads the same choice: `upscaler` (the game's own two: '' the game's pick, which is
+# FidelityFX as Series S at 1920x1080 and its own else, 6 its own, 7 FidelityFX) and `hostUpscaler`
+# (the runtime's: '' none, dlss, fsr, xess, dittosr). Which entry of the list they come to: the
+# runtime's where one is set and the program has them; else FidelityFX or the game's own, as the
+# game will take it.
+function Test-TitleFidelity($value) {
+    if ("$value") { return "$value" -eq '7' }
+    [bool]($config.profile -eq 's' -and ((-not $config.output) -or $config.output -eq '1920x1080'))
+}
+function Get-ScalerEntry {
+    if ("$($config.hostUpscaler)" -and (Test-Row 'hostUpscaler')) { return "$($config.hostUpscaler)" }
+    if ((Test-Row 'upscaler') -and (Test-TitleFidelity $config.upscaler)) { 'fidelity' } else { 'game' }
+}
+# (The entry the list shows now; $null until it has shown one.)
+$script:scalerShown = $null
 
 function Read-Form {
     $config.exe = $ui.Exe.Text.Trim(); $config.runtime = $ui.Runtime.Text.Trim()
     $config.profile = if ($ui.PS.IsChecked) { 's' } elseif ($ui.PSmall.IsChecked) { 'small' } elseif ($ui.PCustom.IsChecked) { 'custom' } else { 'x4k' }
     $config.rayTracing = [bool]$ui.Rt.IsChecked; $config.panel = [bool]$ui.Panel.IsChecked
     $config.log = [bool]$ui.Log.IsChecked; $config.safe = [bool]$ui.Safe.IsChecked
-    foreach ($k in 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority') { $config[$k] = Get-Choice $k }
+    foreach ($k in 'output', 'renderScale', 'frameInterval', 'windowMax', 'ambient', 'ambientAir', 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority') { $config[$k] = Get-Choice $k }
+    # (The upscaler: only an entry chosen other than the one shown changes the two settings. One of
+    # the runtime's sets it, and the game's pick; one of the game's sets the runtime's off, and the
+    # game's pick where that is not the game's own way already: so a change of the console or the
+    # output size later still leaves the game's pick to the game, as before.)
+    $pick = Get-Choice 'scaler'
+    if ($null -ne $script:scalerShown -and $pick -and $pick -ne $script:scalerShown) {
+        if ($pick -in 'game', 'fidelity') {
+            $fidelity = $pick -eq 'fidelity'
+            $config.hostUpscaler = ''
+            $config.upscaler = if ((Test-TitleFidelity '') -eq $fidelity) { '' } elseif ($fidelity) { '7' } else { '6' }
+        } else { $config.hostUpscaler = $pick; $config.upscaler = '' }
+        $script:scalerShown = $pick
+    }
 }
 
 # What a runtime of larp's family can do of its upscalers and generated frames: whether the card
@@ -3250,7 +3286,7 @@ function Show-UpscaleOffer($plan) {
     $has = Get-UpscaleHas
     $exe = [IO.Path]::GetFileName("$($script:victory)")
     $why = { param($kind, $value) $k = Get-UpscaleWhy $has $kind $value; if ($k) { T $k @($exe) } else { '' } }
-    foreach ($pair in @('hostUpscaler', 'host'), @('frameGenerator', 'fg'), @('reflex', 'reflex')) {
+    foreach ($pair in @('scaler', 'host'), @('frameGenerator', 'fg'), @('reflex', 'reflex')) {
         foreach ($c in $rows[$pair[0]].wrap.Children) {
             $w = if ($script:kin -and "$($c.Tag)") { & $why $pair[1] "$($c.Tag)" } else { '' }
             $c.IsEnabled = -not $w; $c.ToolTip = $(if ($w) { $w } else { $null })
@@ -3258,7 +3294,11 @@ function Show-UpscaleOffer($plan) {
     }
     if (-not $script:kin) { return }
     $chosen = { param($key, $kind) $v = "$($config[$key])"; if ($v) { $w = & $why $kind $v; if ($w) { T 'upChosenNot' @((Get-ChipLabel $key $v), $w) } else { '' } } else { '' } }
-    Set-Row 'hostUpscaler' $true (& $chosen 'hostUpscaler' 'host')
+    # (One of the runtime's upscalers chosen: the list says where it cannot run; the mode below it is
+    # for those alone.)
+    $hostChosen = [bool]("$($config.hostUpscaler)" -and (Test-Row 'hostUpscaler'))
+    if ($hostChosen) { Set-Row 'scaler' $true (& $chosen 'hostUpscaler' 'host') }
+    Set-Row 'dlss' $hostChosen $(if ($hostChosen) { '' } else { T 'upFgNeedsHost' })
     Set-Row 'frameGen' $true $(if ($config.frameGen -and -not $plan.host) { T 'upFgNeedsHost' } else { '' })
     Set-Row 'frameGenerator' ([bool]$config.frameGen) (& $chosen 'frameGenerator' 'fg')
     Set-Row 'reflex' ($has.nvidia -ne $false) $(if ($has.nvidia -eq $false) { T 'upNoNvidia' } else { '' })
@@ -3299,7 +3339,12 @@ function Get-Plan {
     $put = { param($name, $value) if ($script:knows[$name]) { $more[$name] = $value } }
     if ($output -ne $own) { & $put 'VICTORY_OUTPUT' $output }
     if ($scaled -and $config.renderScale) { & $put 'VICTORY_RENDER_SCALE' $config.renderScale }
-    if ($config.upscaler) { & $put 'VICTORY_UPSCALER' $config.upscaler } elseif ($ownForS) { & $put 'VICTORY_UPSCALER' '6' }
+    # (The runtime's upscaler, where one is chosen and can run here (Get-UpscaleWhy): the game does
+    # not scale then, and neither of the game's own two is said.)
+    $has = Get-UpscaleHas
+    $hostPick = if (Test-Row 'hostUpscaler') { "$($config.hostUpscaler)" } else { '' }
+    if ($hostPick -and (Get-UpscaleWhy $has 'host' $hostPick)) { $hostPick = '' }
+    if (-not $hostPick) { if ($config.upscaler) { & $put 'VICTORY_UPSCALER' $config.upscaler } elseif ($ownForS) { & $put 'VICTORY_UPSCALER' '6' } }
     if ($config.frameInterval) {
         # (To a program that takes the time between frames in microseconds, the same time in those;
         # to one that has both switches, both.)
@@ -3324,9 +3369,6 @@ function Get-Plan {
     # what its card and the files beside its program can do. What cannot is not passed, and its row
     # says why: Get-UpscaleWhy. Its frame generation needs one of its upscalers: without one it is
     # not passed, and the choice stays for when one is chosen.)
-    $has = Get-UpscaleHas
-    $hostPick = if (Test-Row 'hostUpscaler') { "$($config.hostUpscaler)" } else { '' }
-    if ($hostPick -and (Get-UpscaleWhy $has 'host' $hostPick)) { $hostPick = '' }
     $fgBy = if ((Test-Row 'frameGenerator') -and $config.frameGenerator -and -not (Get-UpscaleWhy $has 'fg' $config.frameGenerator)) { "$($config.frameGenerator)" } else { '' }
     $reflex = if ((Test-Row 'reflex') -and $config.reflex -and -not (Get-UpscaleWhy $has 'reflex' $config.reflex)) { "$($config.reflex)" } else { '' }
     $preset = if ((Test-Row 'dlssPreset') -and $config.dlssPreset -and $hostPick -eq 'dlss') { "$($config.dlssPreset)" } else { '' }
@@ -3614,7 +3656,8 @@ function Get-Summary {
     # (The sizes are said of a fork that takes them from here; another one has its own.)
     if ($plan.sizes) {
         $parts += (& $x $plan.output), (T 'drawn' @(& $x $plan.drawn))
-        $parts += $(if ($plan.upscaler -eq 7) { 'FidelityFX' } else { T 'sumUpscaler' })
+        # (One upscaler is said: the game's own where none of the runtime's (or DLSS) takes its place.)
+        if (-not $plan.host -and -not ($plan.dlss -and -not $script:kin)) { $parts += $(if ($plan.upscaler -eq 7) { 'FidelityFX' } else { T 'sumUpscaler' }) }
     }
     if ($plan.host) { $parts += T 'sumHost' @(((@((Get-ChipLabel 'hostUpscaler' $plan.host)) + @(if ($plan.dlss) { Get-ChipLabel 'dlss' $plan.dlss })) -join ' ')) }
     elseif ($plan.dlss -and -not $script:kin) { $parts += T 'sumDlss' @((Get-ChipLabel 'dlss' $plan.dlss)) }
@@ -3654,12 +3697,15 @@ function Update-Form {
     if ($plan.seriesS) { Set-Row 'renderScale' $false (T 'noteXOnly' @($drawn)) }
     elseif (-not $plan.scaled) { Set-Row 'renderScale' $false (T 'noteNotFidelity' @($drawn)) }
     else { Set-Row 'renderScale' $true $drawn }
-    Set-Row 'upscaler' $true $(if ($config.upscaler -eq '7' -and $config.profile -eq 's' -and $plan.output -ne '1920x1080') { T 'noteFidelityS' } elseif ($config.upscaler) { '' } elseif ($plan.upscaler -eq 7) { T 'noteHereFidelity' } else { T 'noteHereOwn' })
+    # (The upscaler's list shows the entry the two settings come to: the game's pick as the game will
+    # take it, which follows the console and the output size where nothing else is chosen.)
+    $script:scalerShown = Get-ScalerEntry; Set-Choice 'scaler' $script:scalerShown
+    Set-Row 'scaler' $true $(if ($script:scalerShown -eq 'fidelity' -and $config.upscaler -eq '7' -and $plan.seriesS -and $plan.output -ne '1920x1080') { T 'noteFidelityS' } else { '' })
     Set-Row 'frameInterval' $true ''
     Set-Row 'windowMax' $true $(if ($plan.window -ne $plan.windowChosen) { T 'noteWindowFit' @(& $x $plan.window) } else { '' })
     Set-Row 'dlss' $true ''
     Set-Row 'frameGen' $true ''
-    foreach ($k in 'hostUpscaler', 'frameGenerator', 'reflex', 'dlssPreset') { Set-Row $k $true '' }
+    foreach ($k in 'frameGenerator', 'reflex', 'dlssPreset') { Set-Row $k $true '' }
     # (What the card and the runtime's files allow of its upscalers and generated frames.)
     Show-UpscaleOffer $plan
     # (The threads' priorities: what "Automatic" comes to here.)
@@ -5854,9 +5900,9 @@ $ui.BgReset.Add_Click({ Clear-OwnBackdrop })
 $ui.LangDe.Add_Click({ Set-Language 'de' })
 $ui.LangEn.Add_Click({ Set-Language 'en' })
 # The profiles are quick ways to set the picture's fields ("smaller" is what play-nvidia.ps1 -Smaller is).
-$ui.P4k.Add_Click({ Set-Choice 'output' ''; Set-Choice 'renderScale' ''; Set-Choice 'upscaler' ''; Update-Form })
-$ui.PSmall.Add_Click({ Set-Choice 'output' '2560x1440'; Set-Choice 'renderScale' '0.75'; Set-Choice 'upscaler' ''; Update-Form })
-$ui.PS.Add_Click({ Set-Choice 'output' ''; Set-Choice 'renderScale' ''; Set-Choice 'upscaler' ''; Update-Form })
+$ui.P4k.Add_Click({ Set-Choice 'output' ''; Set-Choice 'renderScale' ''; $config.upscaler = ''; Update-Form })
+$ui.PSmall.Add_Click({ Set-Choice 'output' '2560x1440'; Set-Choice 'renderScale' '0.75'; $config.upscaler = ''; Update-Form })
+$ui.PS.Add_Click({ Set-Choice 'output' ''; Set-Choice 'renderScale' ''; $config.upscaler = ''; Update-Form })
 $ui.PCustom.Add_Click({ Update-Form })
 foreach ($n in 'Rt', 'Panel', 'Log', 'Safe') { $ui[$n].Add_Click({ Update-Form }) }
 $ui.Exe.Add_TextChanged({ Update-Form; Show-Ready })
