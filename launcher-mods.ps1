@@ -868,7 +868,10 @@ function New-ModsRow($m, $data, $mods, [bool]$running) {
     [void]$head.Children.Add((New-ModsTag $kindText '#9a8aa2'))
     $roleText = $(if ($script:texts.de.ContainsKey("modRole_$($m.folder_role)")) { T "modRole_$($m.folder_role)" } else { "$($m.folder_role)" })
     if ($m.managed -and "$($m.folder_role)" -eq 'package') { } else { [void]$head.Children.Add((New-ModsTag $roleText '#7fb5ff' (New-Tip (T 'modsOutsideTip')))) }
-    if (-not $m.source_known) { [void]$head.Children.Add((New-ModsTag (T 'modNoSource') '#ffd166')) }
+    if (-not $m.source_known) {
+        if ($script:visfPin -and "$($m.sha256)".ToLowerInvariant() -eq $script:visfPin.dll.sha) { [void]$head.Children.Add((New-ModsTag 'VISF (18+)' '#ff8fb1')) }
+        else { [void]$head.Children.Add((New-ModsTag (T 'modNoSource') '#ffd166')) }
+    }
     [void]$text.Children.Add($head)
     foreach ($l in @(Get-ModsWhy $m $data $(if ($m.managed) { $mods } else { $null }))) { $line = New-Text $l.text 11.5 0.95 $l.colour -Wrap; $line.Margin = New-Edge 0 2 0 0; [void]$text.Children.Add($line) }
     $meta = @((T 'modMeta' @("$($m.id)")))

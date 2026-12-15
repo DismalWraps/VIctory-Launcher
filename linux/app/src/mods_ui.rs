@@ -695,7 +695,11 @@ impl App {
             tags.push((if self.known(&rk) { self.t(&rk) } else { m.folder_role.clone() }, c("#7fb5ff")));
         }
         if !m.source_known {
-            tags.push((self.t("modNoSource"), c("#ffd166")));
+            if m.sha256.eq_ignore_ascii_case(crate::visf::DLL.sha) {
+                tags.push(("VISF (18+)".to_string(), c("#ff8fb1")));
+            } else {
+                tags.push((self.t("modNoSource"), c("#ffd166")));
+            }
         }
         for (s, col) in tags {
             let tw = self.look.text_width(ui, &s, look::regular(10.5)) + 14.0;
