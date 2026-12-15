@@ -12,7 +12,9 @@
 // is left out. The DLL's SHA-256 is written into mods/legacy-confirmed.toml. What was installed is
 // written down in mods/bbc/launcher-install.toml (the same file the Windows launcher writes, so
 // either launcher can take out what the other put in).
-//   - "Enable in game" writes intimacy.enabled = 1 or 0 into mods/bbc/mods.ini.
+//   - "Enable in game" writes intimacy.enabled = 1 or 0 into mods/bbc/mods.ini. An install writes
+//     it on where the file does not set it yet; a 0 set before stays. A file that does not set it
+//     counts as on (Palmline turns the mod on then).
 //   - The texture copies (the author's two patch programs, Windows programs run in their copy mode)
 //     are made only by the Windows launcher: this one has no way to run a Windows tool of that kind
 //     (its runner starts the Palmline program alone). Copies made there are named in the record and
@@ -125,14 +127,19 @@ fn ini_key(line: &str) -> Option<(&str, &str)> {
     }
     l.split_once('=').map(|(k, v)| (k.trim(), v.trim()))
 }
-pub fn enabled(mods: &Path) -> bool {
+/// The switch as the file sets it (`None` where it does not).
+fn switch_set(mods: &Path) -> Option<bool> {
     let text = mods::read_text(&ini_file(mods));
     for line in text.lines() {
         if let Some(("intimacy.enabled", v)) = ini_key(line) {
-            return v == "1" || v.eq_ignore_ascii_case("on") || v.eq_ignore_ascii_case("true");
+            return Some(v == "1" || v.eq_ignore_ascii_case("on") || v.eq_ignore_ascii_case("true"));
         }
     }
-    false
+    None
+}
+/// On unless the file says off: Palmline turns the mod on where the file does not set it.
+pub fn enabled(mods: &Path) -> bool {
+    switch_set(mods).unwrap_or(true)
 }
 /// The line written (replacing the one there, or added); every other line stays as it is.
 pub fn set_enabled(mods: &Path, on: bool) -> std::io::Result<PathBuf> {
@@ -161,6 +168,14 @@ pub fn set_enabled(mods: &Path, on: bool) -> std::io::Result<PathBuf> {
     }
     store::write_whole(&f, &(lines.join("\n") + "\n"))?;
     Ok(f)
+}
+/// After an install: the switch written on where the file does not set it (a 0 set before
+/// stays). Whether the mod is on.
+fn switch_on_unless_set(mods: &Path) -> std::io::Result<bool> {
+    match switch_set(mods) {
+        Some(on) => Ok(on),
+        None => set_enabled(mods, true).map(|_| true),
+    }
 }
 /// A legacy file's confirmation taken out of legacy-confirmed.toml by its SHA-256; the file goes
 /// where no confirmation is left in it. Whether there was one.
@@ -307,11 +322,14 @@ pub struct Installed {
     pub update: bool,
     /// A bbc_mods.dll that was there and is not one the launcher put there: moved here.
     pub aside: Option<PathBuf>,
+    /// Whether the mod is on in game (written on where mods.ini did not set it; a 0 set before stays).
+    pub on: bool,
 }
 /// The checked release zip put in place. An install there before (by the record) is replaced: its
 /// DLL (where it is still that file), its packs, its confirmation; mods.ini, the keys and the
 /// copies stay. A bbc_mods.dll there that the launcher did not put there is moved into .disabled/,
 /// not deleted. The new DLL goes where the old one was (into .disabled/ if the player had turned it off).
+/// The switch is written on where mods.ini does not set it; a 0 set before stays.
 pub fn install_zip(mods: &Path, zip_file: &Path, stage: &Path, stamp: &str) -> Result<Installed, String> {
     let (dll, packs, packs_dir) = expand(zip_file, &stage.join("x"))?;
     let old = read_record(mods);
@@ -366,7 +384,8 @@ pub fn install_zip(mods: &Path, zip_file: &Path, stage: &Path, stamp: &str) -> R
     mods::add_confirmation(mods, DLL.name, DLL.sha).map_err(e)?;
     let (copies, copies_by) = old.as_ref().map(|o| (o.copies.clone(), o.copies_by.clone())).unwrap_or_default();
     write_record(mods, &Record { tag: TAG.into(), dll: DLL.name.into(), dll_sha: DLL.sha.into(), packs, copies, copies_by }).map_err(e)?;
-    Ok(Installed { update: old.is_some(), aside })
+    let on = switch_on_unless_set(mods).map_err(e)?;
+    Ok(Installed { update: old.is_some(), aside, on })
 }
 
 /// The release zip fetched into a staging folder of its own (mods/.install/visf-<stamp>/), checked,
@@ -561,7 +580,8 @@ mod tests {
     fn the_switch_file() {
         let t = tmp("ini");
         let mods = t.join("mods");
-        assert!(!enabled(&mods));
+        assert_eq!(switch_set(&mods), None);
+        assert!(enabled(&mods), "a file that does not set it counts as on");
         let f = set_enabled(&mods, true).unwrap();
         assert!(enabled(&mods));
         assert!(fs::read_to_string(&f).unwrap().contains("intimacy.enabled = 1\n"));
@@ -571,6 +591,25 @@ mod tests {
         let text = fs::read_to_string(&f).unwrap();
         assert_eq!(text, "; intimacy.enabled = 1\nfree_combat.on = 1\nintimacy.enabled = 0\n");
         assert!(!enabled(&mods));
+        let _ = fs::remove_dir_all(&t);
+    }
+
+    #[test]
+    fn an_install_switches_the_mod_on_unless_it_was_set_off() {
+        let t = tmp("on");
+        let mods = t.join("mods");
+        // Nothing set: written on.
+        assert!(switch_on_unless_set(&mods).unwrap());
+        assert_eq!(switch_set(&mods), Some(true));
+        assert!(fs::read_to_string(ini_file(&mods)).unwrap().contains("intimacy.enabled = 1\n"));
+        // Set off before: stays off, the file as it was.
+        set_enabled(&mods, false).unwrap();
+        let before = fs::read_to_string(ini_file(&mods)).unwrap();
+        assert!(!switch_on_unless_set(&mods).unwrap());
+        assert_eq!(fs::read_to_string(ini_file(&mods)).unwrap(), before);
+        // Set on before: stays on.
+        set_enabled(&mods, true).unwrap();
+        assert!(switch_on_unless_set(&mods).unwrap());
         let _ = fs::remove_dir_all(&t);
     }
 

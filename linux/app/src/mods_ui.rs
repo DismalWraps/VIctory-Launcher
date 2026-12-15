@@ -575,7 +575,14 @@ impl App {
         self.progress = None;
         match r {
             Ok(i) => {
-                let mut said = self.tf(if i.update { "visfUpdated" } else { "visfInstalled" }, &[visf::TAG]);
+                let text = if i.update {
+                    "visfUpdated"
+                } else if i.on {
+                    "visfInstalled"
+                } else {
+                    "visfInstalledOff"
+                };
+                let mut said = self.tf(text, &[visf::TAG]);
                 if let Some(a) = &i.aside {
                     said.push_str("  ");
                     said.push_str(&self.tf("visfAside", &[&a.display().to_string()]));

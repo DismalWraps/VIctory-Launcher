@@ -15,7 +15,9 @@
 #     DLL's SHA-256 is written into mods\legacy-confirmed.toml (the answer is the confirmation).
 #     What was installed is written down in mods\bbc\launcher-install.toml.
 #   - "Enable in game" writes intimacy.enabled = 1 or 0 into mods\bbc\mods.ini, the file the mod
-#     reads its switches from (its own settings menu does not appear under Palmline yet).
+#     reads its switches from (its own settings menu does not appear under Palmline yet). An
+#     install writes it on where the file does not set it yet; a 0 set before stays. A file that
+#     does not set it counts as on (Palmline turns the mod on then).
 #   - "Phone app pictures and texture patch" (off unless chosen, after a question of its own):
 #     the author's two patch programs from the same release, size and SHA-256 written down, each
 #     run once and only as `--patch-copy <game's file> <copy>`: they read the game's file and write
@@ -45,14 +47,15 @@ foreach ($language in 'de', 'en') {
             visfRemoveTip = 'Entfernt genau das, was hier installiert wurde: die DLL, mods\bbc\, die Texturkopien und ihren Eintrag in legacy-confirmed.toml.'
             visfPageTip = 'Öffnet {0} im Browser.'
             visfOn = 'Im Spiel einschalten'
-            visfOnTag = 'Schreibt intimacy.enabled = 1 in mods\bbc\mods.ini (aus: 0). Das Einstellungsmenü der Mod erscheint unter Palmline noch nicht; dies ist ihr Schalter. Gilt ab dem nächsten Start.'
+            visfOnTag = 'Schreibt intimacy.enabled = 1 in mods\bbc\mods.ini (aus: 0). Nach der Installation an, außer es war vorher ausgeschaltet. Das Einstellungsmenü der Mod erscheint unter Palmline noch nicht; dies ist ihr Schalter. Gilt ab dem nächsten Start.'
             visfPics = 'Bilder der Handy-Apps und Textur-Patch (etwa 1,8 GB zusätzlich auf der Platte)'
             visfPicsTag = 'Führt die zwei Patch-Programme des Autors einmal aus, nur im Kopier-Modus: Sie lesen zwei Texturdateien des Spiels und schreiben geänderte Kopien in mods\G\ des Pakets. Der Ordner des Spiels wird nicht verändert. Aus entfernt die Kopien.'
             visfFetching = 'VISF: {0} wird geladen …'
             visfFetchingBar = 'VISF wird geladen'
             visfPatching = 'VISF: Texturkopie {0} wird geschrieben ({1}/{2}) …'
             visfPatchingBar = 'VISF: Texturkopien'
-            visfInstalled = 'VISF {0} installiert. „Im Spiel einschalten“ schaltet die Mod ein; gilt ab dem nächsten Start.'
+            visfInstalled = 'VISF {0} installiert und im Spiel eingeschaltet („Im Spiel einschalten“); gilt ab dem nächsten Start.'
+            visfInstalledOff = 'VISF {0} installiert. Im Spiel bleibt die Mod aus, wie vorher eingestellt („Im Spiel einschalten“).'
             visfUpdated = 'VISF auf {0} aktualisiert.'
             visfAside = 'Eine bbc_mods.dll, die schon da war, wurde nach {0} verschoben (nicht gelöscht).'
             visfFailed = 'VISF wurde nicht installiert: {0}'
@@ -97,14 +100,15 @@ foreach ($language in 'de', 'en') {
             visfRemoveTip = 'Removes exactly what was installed here: the DLL, mods\bbc\, the texture copies and its entry in legacy-confirmed.toml.'
             visfPageTip = 'Opens {0} in the browser.'
             visfOn = 'Enable in game'
-            visfOnTag = 'Writes intimacy.enabled = 1 into mods\bbc\mods.ini (off: 0). The mod''s own settings menu does not appear under Palmline yet; this is its switch. Takes effect at the next start.'
+            visfOnTag = 'Writes intimacy.enabled = 1 into mods\bbc\mods.ini (off: 0). On after the install, unless it was turned off before. The mod''s own settings menu does not appear under Palmline yet; this is its switch. Takes effect at the next start.'
             visfPics = 'Phone app pictures and texture patch (about 1.8 GB extra disk)'
             visfPicsTag = 'Runs the author''s two patch programs once, in their copy mode only: they read two texture files of the game and write changed copies into the package''s mods\G\. The game''s folder is not changed. Off removes the copies.'
             visfFetching = 'VISF: fetching {0} …'
             visfFetchingBar = 'Fetching VISF'
             visfPatching = 'VISF: writing the texture copy {0} ({1}/{2}) …'
             visfPatchingBar = 'VISF: texture copies'
-            visfInstalled = 'VISF {0} installed. "Enable in game" turns the mod on; takes effect at the next start.'
+            visfInstalled = 'VISF {0} installed and on in game ("Enable in game"); takes effect at the next start.'
+            visfInstalledOff = 'VISF {0} installed. It stays off in game, as set before ("Enable in game").'
             visfUpdated = 'VISF updated to {0}.'
             visfAside = 'A bbc_mods.dll that was there already was moved to {0} (not deleted).'
             visfFailed = 'VISF was not installed: {0}'
@@ -201,15 +205,18 @@ function Write-VisfRecord($mods, $r) {
 }
 # The mod's switch in mods\bbc\mods.ini (the mod's own format: `key = 1`, `;` and `#` begin a remark).
 function Get-VisfIniFile($mods) { Join-Path (Get-VisfData $mods) 'mods.ini' }
-function Get-VisfEnabled($mods) {
+# The switch as the file sets it ($null where it does not).
+function Read-VisfEnabled($mods) {
     foreach ($line in ((Read-ModsFile (Get-VisfIniFile $mods)) -split "`r?`n")) {
         $l = $line.Trim()
         if ($l.StartsWith(';') -or $l.StartsWith('#')) { continue }
         $i = $l.IndexOf('=')
         if ($i -gt 0 -and $l.Substring(0, $i).Trim() -eq 'intimacy.enabled') { $v = $l.Substring($i + 1).Trim(); return ($v -eq '1' -or $v -ieq 'on' -or $v -ieq 'true') }
     }
-    $false
+    $null
 }
+# On unless the file says off: Palmline turns the mod on where the file does not set it.
+function Get-VisfEnabled($mods) { $v = Read-VisfEnabled $mods; ($null -eq $v) -or [bool]$v }
 # The line written (replacing the one there, or added); every other line stays as it is.
 function Set-VisfEnabled($mods, [bool]$on) {
     $file = Get-VisfIniFile $mods
@@ -337,9 +344,10 @@ function Expand-VisfZip($zip, $stage) {
 # The checked release zip put in place. An install there before (by the record) is replaced: its DLL
 # (where it is still that file), its packs, its confirmation; mods.ini, the keys and the copies stay.
 # A bbc_mods.dll there that the launcher did not put there is moved into .disabled\, not deleted.
-# Returns @{ ok; why; aside; update }.
+# The switch is written on where mods.ini does not set it; a 0 set before stays.
+# Returns @{ ok; why; aside; update; on }.
 function Install-VisfZip($t, $zip, $stage) {
-    $res = @{ ok = $false; why = ''; aside = ''; update = $false }
+    $res = @{ ok = $false; why = ''; aside = ''; update = $false; on = $true }
     $pin = $script:visfPin
     $x = Expand-VisfZip $zip (Join-Path $stage 'x')
     if ($x.why) { $res.why = $x.why; return $res }
@@ -375,6 +383,8 @@ function Install-VisfZip($t, $zip, $stage) {
         $copies = @(); $by = @()
         if ($old) { $copies = @($old.copies); $by = @($old.copiesBy) }
         Write-VisfRecord $t.mods @{ tag = $pin.tag; dll = $name; dllSha = $pin.dll.sha; packs = $x.packs; copies = $copies; copiesBy = $by }
+        $set = Read-VisfEnabled $t.mods
+        if ($null -eq $set) { [void](Set-VisfEnabled $t.mods $true) } else { $res.on = [bool]$set }
         $res.ok = $true
     } catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; $res.why = "$($e.Message)".Trim() }
     $res
@@ -555,7 +565,7 @@ function Step-VisfJob {
         if ($j.kind -eq 'install') {
             $r = Install-VisfZip $j.t $j.files[0].to $j.stage
             if (-not $r.ok) { [void](Complete-VisfJob $r.why); return }
-            $said = $(if ($r.update) { T 'visfUpdated' @($script:visfPin.tag) } else { T 'visfInstalled' @($script:visfPin.tag) })
+            $said = $(if ($r.update) { T 'visfUpdated' @($script:visfPin.tag) } elseif ($r.on) { T 'visfInstalled' @($script:visfPin.tag) } else { T 'visfInstalledOff' @($script:visfPin.tag) })
             if ($r.aside) { $said += '  ' + (T 'visfAside' @($r.aside)) }
             # (An update where copies were made by other programs than these: they are made anew.)
             $rec = Read-VisfRecord $j.t.mods
