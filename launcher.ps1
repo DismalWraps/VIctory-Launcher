@@ -250,7 +250,7 @@ $script:gitQuiet = @('-c', 'credential.helper=', '-c', 'core.askPass=', '-c', 'c
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.9.5'
+$launcherVersion = '1.9.6'
 
 # The edition: a file launcher-edition.txt beside the scripts whose first word is `palmline` makes
 # this the Palmline Launcher, which goes with a Palmline package (build.ps1 -Edition palmline
