@@ -467,6 +467,9 @@ impl App {
         if !rows.is_empty() {
             y += 16.0;
         }
+        // (Its log report, where one was made.)
+        let at = self.history[i].at.clone();
+        y += self.summary_report(ui, x, y, tw, &at);
         self.summary_h = (y - card.top()) + 22.0 + 34.0 + 26.0;
         // Close.
         let label = self.t("lsClose");

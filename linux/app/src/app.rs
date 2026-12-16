@@ -134,6 +134,8 @@ pub enum Ask {
     CacheClear(crate::caches::Clear),
     /// Before DLSS or XeSS is fetched from its maker (the kinds, by their ids).
     DllGet(Vec<&'static str>),
+    /// Whether the logs may be sent after each session (asked once; closed unanswered: no).
+    LogReports,
 }
 
 pub enum Msg {
@@ -180,6 +182,8 @@ pub enum Msg {
     /// The caches measured, and a clearing done.
     Caches(crate::caches::Measure),
     CachesCleared(crate::caches::Cleared),
+    /// Log reports: packed, sent, deleted; the logs packed by hand.
+    Reports(crate::reports_ui::Event),
 }
 
 /// Two actions (or two of the game's pad buttons) want the same binding: which, its side and
@@ -329,6 +333,8 @@ pub struct App {
     pub photo_poke: Option<PathBuf>,
     /// SOCIAL: Palmline Social (social_ui.rs).
     pub social: crate::social_ui::SocialView,
+    /// Log reports (reports_ui.rs).
+    pub reports: crate::reports_ui::ReportsView,
 }
 
 pub struct Options {
@@ -456,6 +462,7 @@ impl App {
             pc_to_end: false,
             photo_poke: None,
             social: Default::default(),
+            reports: Default::default(),
         };
         app.ctl_bind = crate::controls::load(&app.controls_dir().join("bindings.json"));
         for b in app.store.broken.clone() {
@@ -2178,6 +2185,7 @@ impl App {
                 Msg::SetupPlan(r) => self.setup_planned(r),
                 Msg::SetupUndo(files, reverts, removed) => self.setup_undone(files, reverts, removed),
                 Msg::Defaults(kind, list) => self.card_defaults = (kind, list),
+                Msg::Reports(ev) => self.reports_event(ev),
             }
         }
     }
@@ -2331,6 +2339,8 @@ impl App {
         ]);
         let played = !s.readings.is_empty();
         self.add_history("session", "histSession", values);
+        // (Its report, where the player said yes to sending the logs.)
+        self.report_session(&s.log);
         if played {
             self.summary_of = crate::summary::last(&self.history, "");
         }
@@ -2451,6 +2461,7 @@ impl App {
                 "check" => self.run_check(),
                 "ready" => self.ready_open = v == "open",
                 "ask" if v == "d3dc" => self.ask = Some(Ask::D3dc),
+                "ask" if v == "logs" => self.ask = Some(Ask::LogReports),
                 "scripts" => self.scripts_open = v == "open",
                 // (setup=open: the plan; setup=ticked: with every step to do ticked and
                 // confirmed, as before "Run"; setup=undo: what the setup did.)
@@ -2509,6 +2520,7 @@ impl eframe::App for App {
         self.now_time = ctx.input(|i| i.time);
         self.take_messages();
         self.social_step(ctx);
+        self.reports_step();
         self.step_session();
         self.clean_step();
         if self.photo_due {
@@ -2954,6 +2966,7 @@ impl App {
             }
             Ask::CacheClear(what) => self.cache_ask(what),
             Ask::DllGet(ids) => (self.t("dllAskTitle"), self.dll_ask_text(ids), self.t("dllAskYes")),
+            Ask::LogReports => (self.t("lrAskTitle"), format!("{}\n\n{}", self.t("lrAskText"), self.t("lrAskNote")), self.t("lrAskYes")),
         };
         // (A third button: the next copy found.)
         let next = match &self.ask {
@@ -2974,6 +2987,7 @@ impl App {
         let no = self.t(match self.ask {
             Some(Ask::D3dc) => "askD3dcNo",
             Some(Ask::PrepareFirst) => "askPrepareFirstNo",
+            Some(Ask::LogReports) => "lrAskNo",
             _ => "askNo",
         });
         let wy = self.look.quiet_width(ui, &yes).max(90.0);
@@ -3025,6 +3039,7 @@ impl App {
                 }
                 Some(Ask::CacheClear(what)) => self.clear_cache_asked(what),
                 Some(Ask::DllGet(ids)) => self.fetch_dlls(ids),
+                Some(Ask::LogReports) => self.set_log_reports(true),
                 Some(Ask::RemoveFork(k)) => {
                     self.cfg.forks.remove(&k);
                     if self.fork_key == k {

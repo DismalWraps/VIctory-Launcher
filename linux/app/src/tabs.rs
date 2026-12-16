@@ -679,11 +679,14 @@ impl App {
         // (The scripts' -Safe; for a runtime of a name of its own, its <NAME>_SAFE.)
         let can_safe = self.script_read().map(|r| r.has_safe).unwrap_or(false) || plan::has_row(self.prog.as_ref(), "safe") && self.prog.is_some();
         let tag = if can_safe { self.t("safeTag") } else { format!("{} ({})", self.t("safeTag"), self.t("notInProgram")) };
-        let (resp, _) = self.look.switch(ui, x, y, w, "safe", &self.t("safe"), &tag, self.cfg.safe, can_safe);
+        let (resp, h) = self.look.switch(ui, x, y, w, "safe", &self.t("safe"), &tag, self.cfg.safe, can_safe);
         if resp.clicked() && can_safe {
             self.cfg.safe = !self.cfg.safe;
             self.save_cfg();
         }
+        y += h + 12.0;
+        // (Whether the logs go to the server after each session.)
+        self.logs_section(ui, x, y, w);
     }
 
     /// Palmline's upscalers, frame generation, Reflex and DLSS's preset (off unless chosen; DLSS
@@ -2438,6 +2441,19 @@ impl App {
         if self.look.quiet(ui, Rect::from_min_size(pos2(x + w - tw, y), vec2(tw, 31.0)), "logs", &t, true).clicked() {
             open_folder(&self.store.dir.join("logs"));
         }
+        // (The logs packed into a zip with the same placeholders as the reports; nothing sent.)
+        let pt = self.t(if self.reports.manual { "lrPacking" } else { "lrPack" });
+        let pw = self.look.quiet_width(ui, &pt);
+        let packed = self.look.quiet(ui, Rect::from_min_size(pos2(x + w - tw - 8.0 - pw, y), vec2(pw, 31.0)), "pack-logs", &pt, !self.reports.manual).on_hover_text(self.t("lrPackTip"));
+        if packed.clicked() {
+            self.pack_logs();
+        }
+        // (Reports that wait because no server answers: one quiet line.)
+        if self.log_reports_on() && self.reports.no_server && self.reports.list.iter().any(|r| r.state == "waiting") {
+            let left = x + 150.0;
+            let room = (w - tw - 8.0 - pw - 12.0 - 150.0).max(100.0);
+            self.look.para(ui, left, y + 8.0, room, &self.t("lrNoServerWaiting"), look::regular(11.0), c("#ffd166"));
+        }
         let lr = Rect::from_min_max(pos2(x, y + 44.0), pos2(x + w, a.bottom() - 14.0));
         let entries: Vec<_> = self.history.iter().rev().cloned().collect();
         ui.scope_builder(egui::UiBuilder::new().max_rect(lr), |ui| {
@@ -2463,6 +2479,9 @@ impl App {
                         }
                         if !v(5).is_empty() {
                             more.push(self.t(&v(5)));
+                        }
+                        if let Some(r) = self.report_of(&e.at) {
+                            more.push(self.report_line(r).0);
                         }
                         (main, more.join("\n"), if failed { c("#ffd166") } else { c(look::FG) })
                     } else {

@@ -251,6 +251,10 @@ pub struct Config {
     pub social_stay: bool,
     #[serde(rename = "socialSync", skip_serializing_if = "crate::social_sync::SyncState::is_empty")]
     pub social_sync: crate::social_sync::SyncState,
+    /// Log reports (reports_ui.rs): '' not asked yet, "off" (asked: no, also the answer of a
+    /// question closed unanswered), "on" (a report after every session).
+    #[serde(rename = "logReports")]
+    pub log_reports: String,
 }
 
 impl Default for Config {
@@ -313,6 +317,7 @@ impl Default for Config {
             social_server: String::new(),
             social_stay: false,
             social_sync: Default::default(),
+            log_reports: String::new(),
         }
     }
 }
