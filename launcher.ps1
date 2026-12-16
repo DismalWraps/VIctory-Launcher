@@ -139,7 +139,9 @@
 # repaired, and a start is never refused without that question.
 # The logs can be packed for someone else to read (History tab, launcher-history.ps1): a zip on
 # the desktop with the launcher's and the runtime's lines, in which the user's folder and name,
-# the computer's name and the game's folder are replaced.
+# the computer's name, the game's folder and IP addresses are replaced. Where the player said yes
+# to it (asked once; Settings, LOGS), the same zip goes to the project's server after each session
+# as a log report with a number of its own (launcher-reports.ps1).
 # The PC check runs when its button is pressed, on a thread of its own with a bar that says how
 # far it is; what it found is kept and shown again without checking anew. It asks Windows too
 # whether Direct3D 12 is to be had on the card it takes first (no device is made for that); if
@@ -234,7 +236,10 @@
 #                          and tracker.json in that folder, lab=preset the preset "Lab test" (launcher-lab.ps1);
 #                          dlss=quality and frameGen=2 are choices like the others;
 #                          summary=last with -Shot renders the card of the last session's summary (of the
-#                          fork chosen; summary=2 the second newest session of all, and so on))
+#                          fork chosen; summary=2 the second newest session of all, and so on);
+#                          reports=ask with -Shot renders the question of the log reports, reports=on/off sets
+#                          the choice, reports=pack, send, delete:<number> and list do that to the reports and
+#                          wait for it (launcher-reports.ps1))
 param([switch]$Shot, [string]$ShotOut = '', [switch]$Prepare, [switch]$Verify, [string]$MakeList = '', [string]$ListTitle = '', [string]$PcSpeed = '', [string]$Install = '', [switch]$Start, [string]$Run = '', [string]$PrintBuild = '', [switch]$PrintStart, [string]$ConfigFile = '', [string]$Poke = '', [string]$SelfUpdate = '', [string]$ShotSize = '')
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 # What is read of a project's source before it is built: its workspace, its program, how it is
@@ -2295,6 +2300,8 @@ foreach ($g in $script:gpuCards) { if (-not $script:cardVendors["$($g.Name)"] -a
                 <RadioButton x:Name="GuardAsk" GroupName="guard" Style="{StaticResource Chip}" Tag="ask"/>
                 <RadioButton x:Name="GuardEnd" GroupName="guard" Style="{StaticResource Chip}" Tag="end"/>
               </WrapPanel>
+              <!-- The log reports after each session, by the player's choice (launcher-reports.ps1 fills it). -->
+              <StackPanel x:Name="RowLogs" Visibility="Collapsed"/>
             </StackPanel>
           </Border>
         </Grid>
@@ -3140,6 +3147,7 @@ function Set-Texts {
     if (Get-Command Set-SocialTexts -ErrorAction SilentlyContinue) { Set-SocialTexts }
     if (Get-Command Set-FindTexts -ErrorAction SilentlyContinue) { Set-FindTexts }
     if (Get-Command Set-CleanTexts -ErrorAction SilentlyContinue) { Set-CleanTexts }
+    if (Get-Command Set-ReportTexts -ErrorAction SilentlyContinue) { Set-ReportTexts }
 }
 # The saves: the fork's own, and those the launcher keeps (folders under saves\, each what the
 # runtime is told to keep its data in).
@@ -5150,6 +5158,9 @@ function Complete-Session {
             Say (T 'sessionLog' @($kept))
         } catch { }
     }
+    # (A log report of the session, where the player said yes to them, packed before its lines are
+    # removed: launcher-reports.ps1. Not of a session whose program runs on unseen.)
+    if ($x.process.HasExited -and -not $unseen.Count -and (Get-Command Start-SessionReport -ErrorAction SilentlyContinue)) { Start-SessionReport $x $code $whole }
     # (The two files the lines went to are of this session only.)
     if ($x.process.HasExited) { Remove-Item -LiteralPath $x.log, "$($x.log).err", (Join-Path (Split-Path $x.log) 'session.in') -ErrorAction SilentlyContinue }
     # (What was changed in Palmline's in-game menu: its start settings taken over, and its controls
@@ -6070,6 +6081,8 @@ $window.Add_Closing({ $timer.Stop(); Read-Form; Complete-Session; Stop-Pack; Sav
 . (Join-Path $PSScriptRoot 'launcher-history.ps1')
 # The web, and the launcher's own update.
 . (Join-Path $PSScriptRoot 'launcher-update.ps1')
+# The log reports after each session, by the player's choice, when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-reports.ps1')) { . (Join-Path $PSScriptRoot 'launcher-reports.ps1') }
 # The Palmline edition's own part: its texts, and the update of its package.
 . (Join-Path $PSScriptRoot 'launcher-edition.ps1')
 # The keys and pad buttons (the part "Controls" of the first tab), when that file is there.
@@ -6197,6 +6210,8 @@ if ($Poke) {
         # (social=fake:<file>, tab:<part>, server:<url>, ask, codes, conflict, preview, report, emblem, channel: launcher-social.ps1, Invoke-SocialPoke.)
         if ($key -eq 'social' -and (Get-Command Invoke-SocialPoke -ErrorAction SilentlyContinue)) { Invoke-SocialPoke $value; continue }
         if ($key -eq 'social') { throw '-Poke: social needs VICTORY_SOCIAL_PREVIEW=1 in the environment' }
+        # (reports=ask, on, off, pack, send, delete:<number>, list: launcher-reports.ps1, Invoke-ReportsPoke.)
+        if ($key -eq 'reports' -and (Get-Command Invoke-ReportsPoke -ErrorAction SilentlyContinue)) { Invoke-ReportsPoke $value; continue }
         # (lab=view, lab=files:<folder>, lab=search:<words>, lab=preset: launcher-lab.ps1, Invoke-LabPoke.)
         if ($key -eq 'lab' -and (Get-Command Invoke-LabPoke -ErrorAction SilentlyContinue)) { Invoke-LabPoke $value; continue }
         # (part=overview, part=general or part=settings: which part of the project chosen is shown.)

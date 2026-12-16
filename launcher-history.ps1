@@ -30,6 +30,10 @@
 # folder (as it is written with \, with the \\ of JSON, or with /) becomes %USERPROFILE%, the
 # game's folder <game>, the user's name <user> and the computer's name <pc>; the two names only
 # where they stand as words of their own, not inside a longer one; all without regard to case.
+# And every IP address (IPv4 and IPv6; a port behind one stays) becomes <ip>: a log of online play
+# can hold other players' addresses, and no player's address is to reach anyone. Kept as they are:
+# this PC itself (127.x.x.x, ::1), the address of none (0.0.0.0, ::) and the session hub's own net
+# fd50:6c6d::/32, whose addresses stand for seats and are no one's.
 # Of a file over 200 MB only the last 200 MB go in. The zip is written as <name>.zip.partial and
 # gets its name when it is whole; where that fails the part is removed and why is said. Nothing
 # of the game, no save and no memory dump is taken, and nothing is sent anywhere.
@@ -54,7 +58,7 @@ foreach ($language in 'de', 'en') {
             hWithGuard = 'vom Speicherwächter beendet'; hWithStall = 'vom Einfrier-Wächter beendet'
             hSaveRestore = 'Sicherung der Spielstände zurückgeholt: {0} ({1:n0} Dateien)'; hProgramTaken = 'Programm von {0} als neuer Stand übernommen'
             hPack = 'Logs packen'; hPacking = 'Logs werden gepackt …'
-            hPackTip = 'Schreibt VIctory-logs-<Zeit>.zip nach {0}: die Zeilen der Schritte des Launchers, den Verlauf, die neuesten Protokolle der Laufzeit des gewählten Forks (Schalter „Sitzung protokollieren“) und eine system.txt (Windows, Prozessor, Arbeitsspeicher, Grafikkarte und Treiber). In jeder Datei werden der Pfad des Benutzerordners, der Benutzer- und der Rechnername und der Spielordner ersetzt. Spieldateien, Spielstände und Speicherabbilder kommen nicht hinein. Es wird nichts gesendet.'
+            hPackTip = 'Schreibt VIctory-logs-<Zeit>.zip nach {0}: die Zeilen der Schritte des Launchers, den Verlauf, die neuesten Protokolle der Laufzeit des gewählten Forks (Schalter „Sitzung protokollieren“) und eine system.txt (Windows, Prozessor, Arbeitsspeicher, Grafikkarte und Treiber). In jeder Datei werden der Pfad des Benutzerordners, der Benutzer- und der Rechnername, der Spielordner und IP-Adressen ersetzt. Spieldateien, Spielstände und Speicherabbilder kommen nicht hinein. Es wird nichts gesendet.'
             packDone = 'Log-Paket geschrieben: {0} ({1} Dateien, {2} Ersetzungen).'; packFailed = 'Das Log-Paket ließ sich nicht schreiben: {0} Die angefangene Datei wurde entfernt.'
             packNoLog = 'Im Paket ist kein Protokoll der Laufzeit. Dafür „Sitzung protokollieren“ einschalten, einmal spielen und neu packen.'
             hPackDone = 'Log-Paket geschrieben: {0} ({1} Dateien, {2} Ersetzungen)'; hPackFailed = 'Log-Paket nicht geschrieben: {0}'
@@ -125,7 +129,7 @@ foreach ($language in 'de', 'en') {
             hWithGuard = 'ended by the memory guard'; hWithStall = 'ended by the freeze watch'
             hSaveRestore = 'Backup of the saves brought back: {0} ({1:n0} files)'; hProgramTaken = 'Program of {0} taken as the new state'
             hPack = 'Pack the logs'; hPacking = 'Packing the logs …'
-            hPackTip = 'Writes VIctory-logs-<time>.zip to {0}: the lines of the steps the launcher ran, the history, the newest logs of the runtime of the fork chosen (switch "Log the session") and a system.txt (Windows, processor, memory, graphics card and driver). In every file the path of the user''s folder, the user''s and the computer''s name and the game''s folder are replaced. No game files, saves or memory dumps go in. Nothing is sent.'
+            hPackTip = 'Writes VIctory-logs-<time>.zip to {0}: the lines of the steps the launcher ran, the history, the newest logs of the runtime of the fork chosen (switch "Log the session") and a system.txt (Windows, processor, memory, graphics card and driver). In every file the path of the user''s folder, the user''s and the computer''s name, the game''s folder and IP addresses are replaced. No game files, saves or memory dumps go in. Nothing is sent.'
             packDone = 'Log package written: {0} ({1} files, {2} replacements).'; packFailed = 'The log package could not be written: {0} The part begun was removed.'
             packNoLog = 'There is no log of the runtime in the package. For one, turn on "Log the session", play once and pack again.'
             hPackDone = 'Log package written: {0} ({1} files, {2} replacements)'; hPackFailed = 'Log package not written: {0}'
@@ -485,6 +489,8 @@ function Get-HistoryText($h) {
             T 'hForkUpdate' @("$($v[0])", "$($v[1])", "$($v[2])")
         }
         { $_ -like 'hCheck_*' } { if ("$($v[2])") { $more = T 'hWithList' @("$($v[2])") }; T $h.key $v }
+        # (A log report sent after a session: said as it stands now, launcher-reports.ps1.)
+        'hReport' { if (Get-Command Get-ReportText -ErrorAction SilentlyContinue) { Get-ReportText "$($v[0])" } else { "$($v[0])" } }
         default { if ($script:texts.de.ContainsKey("$($h.key)")) { T $h.key $v } else { "$($h.key) $($v -join ' ')" } }
     }
     # (Only a key of the table of causes is said: a file written by hand, or by a launcher that
@@ -527,6 +533,8 @@ function Show-History {
         if ($said.more) { [void]$text.Children.Add((New-Text $said.more 11.5 0.65 $null -Wrap)) }
         # (Why it ended, where its last lines said something known: in the colour of a note.)
         if ($said.cause) { $why = New-Text $said.cause 11.5 0.95 '#ffd166' -Wrap; $why.Margin = New-Edge 0 3 0 0; [void]$text.Children.Add($why) }
+        # (A log report's row: its button to delete it on the server, launcher-reports.ps1.)
+        if ($h.key -eq 'hReport' -and (Get-Command Add-ReportButton -ErrorAction SilentlyContinue)) { Add-ReportButton $text "$(@($h.values)[0])" }
         Add-Cell $g 0 $time; Add-Cell $g 1 $dot; Add-Cell $g 2 $text
         $row.Child = $g
         # (A session's row opens its summary when clicked: Show-SessionSummary, below.)
@@ -970,13 +978,40 @@ $script:packWork = {
         }
         if ($folders.Count -eq 2 -and $folders[1].long -gt $folders[0].long) { $folders = @($folders[1], $folders[0]) }
         if ($names.Count -eq 2 -and $names[1].long -gt $names[0].long) { $names = @($names[1], $names[0]) }
-        $rules = @($folders) + @($names)
+        # IP addresses, in every file and whatever else is replaced: an IPv4 address with nothing
+        # of a word or a number glued to it (v1.2.3.4 and 10.0.19045.1 stay), an IPv6 address in
+        # any of its written forms (with :: , with an IPv4 address at its end), with no letter,
+        # digit or : before it. Of what fits, Hide-Text keeps what is no one's address
+        # (Test-KeptIp). A port or a zone behind it stays. `most`: the longest one can be.
+        $octet = '(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)'
+        $v4 = "$octet(?:\.$octet){3}"
+        $h = '[0-9A-Fa-f]{1,4}'
+        $v6 = @("(?:${h}:){6}$v4", "::(?:[Ff]{4}(?::0{1,4})?:)?$v4", "(?:${h}:){1,4}:$v4", "(?:${h}:){7}$h", "(?:${h}:){1,6}:$h",
+            "(?:${h}:){1,5}(?::$h){1,2}", "(?:${h}:){1,4}(?::$h){1,3}", "(?:${h}:){1,3}(?::$h){1,4}", "(?:${h}:){1,2}(?::$h){1,5}",
+            "${h}:(?::$h){1,6}", "(?:${h}:){1,7}:", ":(?::$h){1,7}", '::') -join '|'
+        $ip = @{ key = 'ip'; with = '<ip>'; most = 46
+            pattern = "(?<![\p{L}\p{N}_.])$v4(?!\p{N}|\.\p{N})|(?<![\p{L}\p{N}_:.])(?:$v6)(?![\p{L}\p{N}_:]|\.\p{N})" }
+        $rules = @($folders) + @($names) + @($ip)
         $hiding = @{ keys = @($rules | ForEach-Object { $_.key }); with = @{}; hold = 2; regex = $null }
         foreach ($rule in $rules) { $hiding.with[$rule.key] = $rule.with; $hiding.hold = [math]::Max($hiding.hold, $rule.most + 2) }
         if ($rules.Count) {
             $hiding.regex = New-Object Text.RegularExpressions.Regex ((@($rules | ForEach-Object { "(?<$($_.key)>$($_.pattern))" }) -join '|'), ([Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant, Compiled'))
         }
         $hiding
+    }
+    # Whether an address found is to stay as it is: this PC itself (127.x.x.x, ::1), the address of
+    # none (0.0.0.0, ::), the session hub's own net fd50:6c6d::/32; and what only looks like one
+    # (an IPv6 address without a digit, as face::bad among a program's names, is taken for words).
+    function Test-KeptIp($text) {
+        $a = $null
+        if (-not [Net.IPAddress]::TryParse("$text", [ref]$a)) { return $true }
+        if ($a.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetworkV6) {
+            if ("$text" -notmatch '\d') { return $true }
+            if ($a.IsIPv4MappedToIPv6) { $a = $a.MapToIPv4() }
+        }
+        $b = $a.GetAddressBytes()
+        if ($a.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetwork) { return ($b[0] -eq 127 -or ($b[0] -eq 0 -and $b[1] -eq 0 -and $b[2] -eq 0 -and $b[3] -eq 0)) }
+        [Net.IPAddress]::IsLoopback($a) -or $a.Equals([Net.IPAddress]::IPv6Any) -or ($b[0] -eq 0xfd -and $b[1] -eq 0x50 -and $b[2] -eq 0x6c -and $b[3] -eq 0x6d)
     }
     # A piece of `$text` with the replacements made, counted by kind in `$counts`. The piece
     # begins at `$from` (what stands before it is only looked back at) and no replacement begins
@@ -988,7 +1023,12 @@ $script:packWork = {
             $found = $hiding.regex.Match($text, $from)
             while ($found.Success -and $found.Index -lt $upTo) {
                 [void]$made.Append($text, $at, $found.Index - $at)
-                foreach ($key in $hiding.keys) { if ($found.Groups[$key].Success) { [void]$made.Append($hiding.with[$key]); $counts[$key] = [int]$counts[$key] + 1; break } }
+                foreach ($key in $hiding.keys) {
+                    if (-not $found.Groups[$key].Success) { continue }
+                    if ($key -eq 'ip' -and (Test-KeptIp $found.Value)) { [void]$made.Append($found.Value) }
+                    else { [void]$made.Append($hiding.with[$key]); $counts[$key] = [int]$counts[$key] + 1 }
+                    break
+                }
                 $at = $found.Index + $found.Length
                 $found = $found.NextMatch()
             }
@@ -1024,14 +1064,14 @@ $script:packWork = {
     # opened as a log that is still being written can be, and read as its mark says it is written
     # (UTF-8 where it has none).
     function Add-Hidden($zip, $name, $file, $hiding, $cap, $block) {
-        $said = @{ name = "$name"; bytes = [long]0; cut = $false; counts = @{ home = 0; game = 0; user = 0; pc = 0 }; failed = '' }
+        $said = @{ name = "$name"; bytes = [long]0; cut = $false; counts = @{ home = 0; game = 0; user = 0; pc = 0; ip = 0 }; failed = ''; cap = $cap; size = [long]0 }
         $from = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite')
         try {
             $mark = New-Object byte[] 2
             $two = $from.Read($mark, 0, 2) -eq 2; $from.Position = 0
             $wide = $two -and (($mark[0] -eq 0xFF -and $mark[1] -eq 0xFE) -or ($mark[0] -eq 0xFE -and $mark[1] -eq 0xFF))
             $code = if (-not $wide) { New-Object Text.UTF8Encoding $false } elseif ($mark[0] -eq 0xFF) { [Text.Encoding]::Unicode } else { [Text.Encoding]::BigEndianUnicode }
-            $said.cut = $from.Length -gt $cap
+            $said.size = $from.Length; $said.cut = $from.Length -gt $cap
             if ($said.cut) { $skip = $from.Length - $cap; if ($wide) { $skip -= $skip % 2 }; $from.Position = $skip }
             $reader = New-Object IO.StreamReader $from, $code, (-not $said.cut), 65536
             if ($said.cut) { [void]$reader.ReadLine() }
@@ -1045,7 +1085,7 @@ $script:packWork = {
     }
     # A text made here (system.txt, MANIFEST.txt) into the zip, through the same replacements.
     function Add-HiddenText($zip, $name, $text, $hiding, $block) {
-        $said = @{ name = "$name"; bytes = [long]0; cut = $false; counts = @{ home = 0; game = 0; user = 0; pc = 0 }; failed = '' }
+        $said = @{ name = "$name"; bytes = [long]0; cut = $false; counts = @{ home = 0; game = 0; user = 0; pc = 0; ip = 0 }; failed = '' }
         $to = $zip.CreateEntry("$name", [IO.Compression.CompressionLevel]::Optimal).Open()
         try {
             $writer = New-Object IO.StreamWriter $to, (New-Object Text.UTF8Encoding $false), 65536
@@ -1079,21 +1119,24 @@ $script:packWork = {
             try {
                 foreach ($f in @($job.files)) {
                     # (A log that cannot be read is said so in the list; the others still go in.)
-                    try { $result.files += Add-Hidden $zip $f.name $f.from $hiding $job.cap $job.block }
+                    # (A file may have a limit of its own: the reports cut their largest file further.)
+                    try { $result.files += Add-Hidden $zip $f.name $f.from $hiding $(if ($f.cap) { $f.cap } else { $job.cap }) $job.block }
                     catch {
                         $why = $_.Exception; if ($why.InnerException) { $why = $why.InnerException }
-                        $result.files += @{ name = "$($f.name)"; bytes = [long]0; cut = $false; counts = @{ home = 0; game = 0; user = 0; pc = 0 }; failed = "$($why.Message)".Trim() }
+                        $result.files += @{ name = "$($f.name)"; bytes = [long]0; cut = $false; counts = @{ home = 0; game = 0; user = 0; pc = 0; ip = 0 }; failed = "$($why.Message)".Trim() }
                     }
                 }
                 $result.files += Add-HiddenText $zip 'system.txt' (Get-SystemText $job.system) $hiding $job.block
-                $names = @{ home = 'the user''s folder -> %USERPROFILE%'; game = 'the game''s folder -> <game>'; user = 'the user''s name -> <user>'; pc = 'the computer''s name -> <pc>' }
+                $names = @{ home = 'the user''s folder -> %USERPROFILE%'; game = 'the game''s folder -> <game>'; user = 'the user''s name -> <user>'; pc = 'the computer''s name -> <pc>'
+                    ip = 'IP addresses -> <ip> (127.x.x.x, ::1, 0.0.0.0, :: and fd50:6c6d:: stay)' }
                 $list = @("$($job.name) log package", "Made: $($job.made)",
                     "Replaced in every file, without regard to case: $(@($hiding.keys | ForEach-Object { $names[$_] }) -join '; ') (a name only where it stands as a word of its own).",
                     'Not in it: files of the game, saves, memory dumps.', '',
-                    ('{0,-44} {1,13} {2,7} {3,6} {4,6} {5,6}  {6}' -f 'file', 'bytes', 'folder', 'game', 'user', 'pc', 'note'))
+                    ('{0,-44} {1,13} {2,7} {3,6} {4,6} {5,6} {6,6}  {7}' -f 'file', 'bytes', 'folder', 'game', 'user', 'pc', 'ip', 'note'))
                 foreach ($f in $result.files) {
-                    $note = @($(if ($f.cut) { "only its last $([int]($job.cap / 1MB)) MB" }), $(if ($f.failed) { "not read whole: $($f.failed)" })) | Where-Object { $_ }
-                    $list += '{0,-44} {1,13} {2,7} {3,6} {4,6} {5,6}  {6}' -f $f.name, $f.bytes, $f.counts.home, $f.counts.game, $f.counts.user, $f.counts.pc, ($note -join '; ')
+                    $cap = if ($f.cap) { $f.cap } else { $job.cap }
+                    $note = @($(if ($f.cut) { if ($cap -ge 1MB) { "only its last $([int]($cap / 1MB)) MB" } else { "only its last $([int]($cap / 1KB)) KB" } }), $(if ($f.failed) { "not read whole: $($f.failed)" })) | Where-Object { $_ }
+                    $list += '{0,-44} {1,13} {2,7} {3,6} {4,6} {5,6} {6,6}  {7}' -f $f.name, $f.bytes, $f.counts.home, $f.counts.game, $f.counts.user, $f.counts.pc, $f.counts.ip, ($note -join '; ')
                 }
                 $list += '', 'MANIFEST.txt (this list) went through the same replacements and is not counted here.'
                 $result.files += Add-HiddenText $zip 'MANIFEST.txt' (($list -join "`r`n") + "`r`n") $hiding $job.block
