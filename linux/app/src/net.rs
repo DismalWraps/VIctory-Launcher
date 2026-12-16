@@ -141,7 +141,8 @@ pub fn latest_release(repo: &str) -> Result<Option<Release>, String> {
             let rel: ApiRelease = r.into_json().map_err(|e| e.to_string())?;
             pick_release(&rel, &format!("https://github.com/{}/releases/download/", repo))
         }
-        Err(ureq::Error::Status(404, _)) => None,
+        // (A repository blocked for legal reasons answers 451 here as well: why_none says which.)
+        Err(ureq::Error::Status(404 | 451, _)) => None,
         Err(ureq::Error::Status(403 | 429, _)) => return Err(RATE.into()),
         Err(e) => return Err(e.to_string()),
     };
@@ -293,6 +294,16 @@ pub fn why_none(repo: &str) -> (String, Vec<String>) {
                 Err(_) => ("repoNoRelease".into(), vec![repo.to_string()]),
             }
         }
+    }
+}
+
+/// What a reason of why_none says of the repository itself: "takedown" (451), "missing" (404),
+/// or None where it is there (or nothing is known).
+pub fn gone_of(why: &str) -> Option<&'static str> {
+    match why {
+        "repoDmca" => Some("takedown"),
+        "repoGone" => Some("missing"),
+        _ => None,
     }
 }
 

@@ -20,6 +20,32 @@ pub struct Entry {
     pub branch: String,
     /// The second line: what the list says of it.
     pub sub: String,
+    /// What the tracker says of its repository: "takedown" (taken down: its note names HTTP 451 or
+    /// a DMCA notice), "missing" (not there any more), or ''.
+    pub gone: String,
+}
+
+/// What the tracker says of an effort's repository: "takedown", "missing", or ''. Of its note on
+/// one that is gone: HTTP 451 named, a takedown; else HTTP 404 named, missing; else a DMCA notice
+/// or a takedown spoken of (not "no DMCA notice"), a takedown; else missing.
+fn gone_said(x: &Value) -> String {
+    let note = x.pointer("/nuked/note").and_then(|n| n.as_str()).unwrap_or("").to_lowercase();
+    let nuked = x.get("nuked").map(|n| !n.is_null() && n != &Value::Bool(false)).unwrap_or(false);
+    let missing = x.pointer("/stats/missing").and_then(|m| m.as_bool()).unwrap_or(false);
+    let words: Vec<&str> = note.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let has = |w: &str| words.contains(&w);
+    let dmca = words.iter().enumerate().any(|(i, w)| *w == "dmca" && (i == 0 || words[i - 1] != "no"));
+    if !nuked && !missing {
+        String::new()
+    } else if has("451") {
+        "takedown".into()
+    } else if has("404") {
+        "missing".into()
+    } else if dmca || has("takedown") || note.contains("taken down") {
+        "takedown".into()
+    } else {
+        "missing".into()
+    }
 }
 #[derive(Clone, Debug, Default)]
 pub struct Data {
@@ -70,7 +96,7 @@ pub fn read_lists(builds: Option<&str>, tracker: Option<&str>, t: &dyn Fn(&str, 
                         None => t("labNoRepo", &[&crate::tabs::ellipsis(&sv(x, "source"), 140)]),
                     };
                     let sub = format!("{}  ·  {}", first, t("labStatus", &[&sv(x, "status"), &sv(x, "endorsements")]));
-                    d.builds.push(Entry { name: sv(x, "name"), repo: repo.unwrap_or_default(), branch: String::new(), sub });
+                    d.builds.push(Entry { name: sv(x, "name"), repo: repo.unwrap_or_default(), branch: String::new(), sub, gone: String::new() });
                 }
             }
             Err(e) => d.error = e.to_string(),
@@ -93,7 +119,7 @@ pub fn read_lists(builds: Option<&str>, tracker: Option<&str>, t: &dyn Fn(&str, 
                         parts.push(t("labArchived", &[]));
                     }
                     parts.retain(|p| !p.is_empty());
-                    d.tracker.push(Entry { name: sv(x, "name"), repo: repo_name(&repo).unwrap_or_default(), branch, sub: parts.join("  ·  ") });
+                    d.tracker.push(Entry { name: sv(x, "name"), repo: repo_name(&repo).unwrap_or_default(), branch, sub: parts.join("  ·  "), gone: gone_said(x) });
                 }
             }
             Err(e) => {
@@ -258,9 +284,16 @@ impl App {
                     ui.add_space(6.0);
                     ui.label(egui::RichText::new(head).font(look::semicond(13.5)).color(c("#fd8ab4")));
                     for (i, e) in rows.iter().enumerate() {
-                        let (rr, _) = ui.allocate_exact_size(vec2(ui.available_width() - 10.0, 44.0), egui::Sense::hover());
+                        // (Whether it can no longer be downloaded: what the look at it here found,
+                        // else what the tracker says. Nothing is asked of the network for this.)
+                        let gone = self.cfg.forks.iter().find(|(k, _)| !e.repo.is_empty() && k.eq_ignore_ascii_case(&e.repo)).and_then(|(_, f)| f.gone_why()).map(|w| w.to_string()).or_else(|| (!e.gone.is_empty()).then(|| e.gone.clone()));
+                        let (rr, _) = ui.allocate_exact_size(vec2(ui.available_width() - 10.0, if gone.is_some() { 58.0 } else { 44.0 }), egui::Sense::hover());
                         ui.painter().text(rr.min + vec2(2.0, 4.0), Align2::LEFT_TOP, crate::tabs::ellipsis(&e.name, 44), look::semibold(12.5), c(look::FG));
                         ui.painter().text(rr.min + vec2(2.0, 23.0), Align2::LEFT_TOP, crate::tabs::ellipsis(&e.sub, 88), look::regular(10.5), fade(c(look::FG), 0.6));
+                        if let Some(w) = &gone {
+                            let line = format!("✕ {}  ·  {}", self.t("goneTag"), self.t(&format!("goneWhy_{}", w)));
+                            ui.painter().text(rr.min + vec2(2.0, 39.0), Align2::LEFT_TOP, line, look::semibold(10.5), c("#ff6a8a"));
+                        }
                         if !e.repo.is_empty() {
                             let there = self.cfg.forks.keys().any(|k| k.eq_ignore_ascii_case(&e.repo));
                             let label = self.t(if there { "labShow" } else { "labAdd" });
@@ -316,9 +349,40 @@ mod tests {
         assert_eq!(d.tracker[0].repo, "o/beta");
         assert!(d.tracker[0].sub.contains("o/beta @ main") && d.tracker[0].sub.contains("nvidia, amd") && d.tracker[0].sub.contains("labMissing") && !d.tracker[0].sub.contains("labArchived"));
         assert_eq!(d.tracker[1].repo, "");
+        assert_eq!(d.tracker[0].gone, "missing", "missing, and no note of a takedown");
+        assert_eq!(d.tracker[1].gone, "");
+        assert!(d.builds.iter().all(|b| b.gone.is_empty()));
         assert!(d.error.is_empty());
         let bad = read_lists(Some("not json"), None, &tr);
         assert!(!bad.error.is_empty() && bad.builds.is_empty());
+    }
+    #[test]
+    fn what_the_tracker_says_of_a_repository() {
+        let tracker = r#"{"efforts":[{"name":"A","repo":"o/a","nuked":{"note":"Disabled by a DMCA notice (HTTP 451)."},"stats":{"missing":true}},{"name":"B","repo":"o/b","nuked":{"note":"Repository deleted by its owner."}},{"name":"C","repo":"o/c","stats":{"missing":false,"archived":true}},{"name":"D","repo":"o/d","nuked":null},
+            {"name":"E","repo":"o/e","nuked":{"note":"Repo gone (HTTP 404). No DMCA notice is published."}},{"name":"F","repo":"o/f","nuked":{"note":"Gone; no DMCA notice known."}},{"name":"G","repo":"o/g","nuked":{"note":"A DMCA notice disabled its network."}}]}"#;
+        let d = read_lists(None, Some(tracker), &tr);
+        let gone: Vec<&str> = d.tracker.iter().map(|e| e.gone.as_str()).collect();
+        assert_eq!(gone, ["takedown", "missing", "", "", "missing", "missing", "takedown"]);
+    }
+    #[test]
+    fn a_fork_that_is_gone() {
+        let mut f = Fork { repo: "o/a".into(), gone: "takedown".into(), ..Default::default() };
+        assert_eq!(f.gone_why(), Some("takedown"));
+        f.gone = "missing".into();
+        assert_eq!(f.gone_why(), Some("missing"));
+        f.gone = "maybe".into();
+        assert_eq!(f.gone_why(), None, "another word is passed over");
+        f.gone = "takedown".into();
+        f.local = true;
+        assert_eq!(f.gone_why(), None, "a folder of one's own is never gone");
+        assert_eq!(crate::net::gone_of("repoDmca"), Some("takedown"));
+        assert_eq!(crate::net::gone_of("repoGone"), Some("missing"));
+        assert_eq!(crate::net::gone_of("netFailed"), None);
+        // (Kept and read back under the Windows launcher's names.)
+        let j = serde_json::to_value(&Fork { gone: "missing".into(), gone_at: "2026-12-16 09:00:00".into(), ..Default::default() }).unwrap();
+        assert_eq!((j["gone"].as_str(), j["goneAt"].as_str()), (Some("missing"), Some("2026-12-16 09:00:00")));
+        let back: Fork = serde_json::from_str(r#"{"repo":"o/a"}"#).unwrap();
+        assert_eq!((back.gone.as_str(), back.gone_at.as_str()), ("", ""), "an older config has neither");
     }
     #[test]
     fn repository_names() {

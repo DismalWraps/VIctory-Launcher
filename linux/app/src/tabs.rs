@@ -1804,7 +1804,9 @@ impl App {
                 }
                 for k in &keys {
                     let f = self.cfg.forks[k].clone();
-                    let (rr, _) = ui.allocate_exact_size(vec2(ui.available_width() - 10.0, 48.0), egui::Sense::hover());
+                    // (One that can no longer be downloaded has a third line: that, and why.)
+                    let gone = f.gone_why().map(|w| w.to_string());
+                    let (rr, _) = ui.allocate_exact_size(vec2(ui.available_width() - 10.0, if gone.is_some() { 64.0 } else { 48.0 }), egui::Sense::hover());
                     ui.add_space(4.0);
                     let resp = self.look.row(ui, rr, &format!("fork-{}", k), self.fork_pick == *k);
                     if resp.clicked() {
@@ -1818,14 +1820,24 @@ impl App {
                     p.text(rr.min + vec2(12.0, 7.0), Align2::LEFT_TOP, format!("{}{}", star, if f.name.is_empty() { k.clone() } else { f.name.clone() }), look::semibold(13.5), c(look::FG));
                     let sub = if f.local { f.dir.clone() } else if f.release.is_empty() { f.repo.clone() } else { format!("{}  ·  {}", f.repo, f.release) };
                     p.text(rr.min + vec2(12.0, 27.0), Align2::LEFT_TOP, ellipsis(&sub, 44), look::regular(11.0), fade(c(look::FG), 0.65));
+                    let here = !f.dir.is_empty() && plan::find_program(std::path::Path::new(&f.dir)).is_some();
                     let (state, col) = if self.fork_key == *k {
                         (self.t("stateInUse"), c("#fd8ab4"))
-                    } else if !f.dir.is_empty() && plan::find_program(std::path::Path::new(&f.dir)).is_some() {
+                    } else if here {
                         (self.t("stateInstalled"), c("#7dffb0"))
+                    } else if let Some(w) = &gone {
+                        (self.t(&format!("stateGone_{}", w)), c("#ff6a8a"))
                     } else {
                         (self.t("stateAvailable"), fade(c(look::FG), 0.7))
                     };
                     p.text(rr.min + vec2(322.0, 16.0), Align2::LEFT_TOP, state, look::regular(12.0), col);
+                    if let Some(w) = &gone {
+                        let mut line = format!("✕ {}  ·  {}", self.t("goneTag").to_uppercase(), self.t(&format!("goneWhy_{}", w)));
+                        if here || self.fork_key == *k {
+                            line.push_str(&format!("  ·  {}", self.t("goneRowKept")));
+                        }
+                        p.text(rr.min + vec2(12.0, 44.0), Align2::LEFT_TOP, line, look::semibold(10.5), c("#ff6a8a"));
+                    }
                     let fps = if f.samples > 0 { format!("{:.1}", f.mean) } else { "–".into() };
                     p.text(rr.min + vec2(452.0, 16.0), Align2::LEFT_TOP, fps, look::regular(12.0), c("#ffb27a"));
                     let played = if f.seconds > 0 { fmt_time(f.seconds as f64) } else { "–".into() };
@@ -1884,11 +1896,34 @@ impl App {
         let has_prog = !f.dir.is_empty() && plan::find_program(std::path::Path::new(&f.dir)).is_some();
         let rel = self.releases.get(&key).cloned();
         let busy = !self.net_busy.is_empty();
+        // (That it can no longer be downloaded, why, since when, and that a copy here stays usable.)
+        let gone = f.gone_why().map(|w| w.to_string());
+        if let Some(why) = &gone {
+            let head = format!("✕ {}  ·  {}", self.t("goneTag").to_uppercase(), self.t(&format!("goneWhy_{}", why)));
+            y += self.look.para(ui, x, y, w, &head, look::semibold(12.5), c("#ff6a8a")) + 2.0;
+            let mut text = self.t(&format!("goneText_{}", why));
+            if !f.gone_at.is_empty() {
+                text.push(' ');
+                text.push_str(&self.tf("goneFrom", &[&f.gone_at]));
+            }
+            y += self.look.para(ui, x, y, w, &text, look::regular(12.0), c("#ff6a8a")) + 2.0;
+            if has_prog {
+                y += self.look.para(ui, x, y, w, &self.t("goneKeep"), look::regular(11.5), fade(c(look::FG), 0.85)) + 2.0;
+            }
+            y += 6.0;
+        }
         let mut items: Vec<(String, bool)> = Vec::new();
         let mut acts: Vec<&str> = Vec::new();
         if !f.local {
-            match &rel {
-                Some(Some(r)) => {
+            match (&rel, &gone) {
+                // (Shown, not offered: the reason stands under it.)
+                (_, Some(_)) => {
+                    items.push((self.t("goneGet"), false));
+                    acts.push("none");
+                    items.push((self.t("goneLookAgain"), !busy));
+                    acts.push("look");
+                }
+                (Some(Some(r)), None) => {
                     items.push((self.tf("releaseGet", &[&r.tag]), !busy && self.session.is_none()));
                     acts.push("install");
                 }

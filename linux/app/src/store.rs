@@ -84,6 +84,29 @@ pub struct Fork {
     /// The program (size and time) whose pipelines `warm` built last, as the Windows launcher
     /// keeps `warmed`.
     pub warmed: String,
+    /// That its repository can no longer be downloaded, as GitHub said when it was last asked
+    /// (or as a download of it ended): "takedown" (HTTP 451, blocked for legal reasons) or
+    /// "missing" (HTTP 404: deleted, made private or renamed); '' where it is there or not known.
+    /// The fork stays in the list, marked; a copy that is here stays usable. Kept as the Windows
+    /// launcher keeps it (`gone`, `goneAt`).
+    pub gone: String,
+    #[serde(rename = "goneAt")]
+    pub gone_at: String,
+}
+
+impl Fork {
+    /// The reason it can no longer be downloaded ("takedown" or "missing"), or None. A folder of
+    /// one's own is never gone.
+    pub fn gone_why(&self) -> Option<&str> {
+        if self.local {
+            return None;
+        }
+        match self.gone.as_str() {
+            "takedown" => Some("takedown"),
+            "missing" => Some("missing"),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

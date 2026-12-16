@@ -1837,6 +1837,11 @@ impl App {
     pub fn install(&mut self, key: &str) {
         let Some(Some(rel)) = self.releases.get(key).cloned() else { return };
         let f = self.cfg.forks.get(key).cloned().unwrap_or_default();
+        // (Nothing is fetched of a fork that can no longer be downloaded.)
+        if let Some(why) = f.gone_why() {
+            let name = if f.name.is_empty() { key.to_string() } else { f.name.clone() };
+            return self.say(&self.tf("goneNoFetch", &[&name, &self.t(&format!("goneWhy_{}", why))]));
+        }
         let folder = self.install_dir().join(format!("{}-release", store::safe_name(&f.repo)));
         self.net_busy = self.tf("netFetching", &[&rel.name]);
         self.progress = Some((0, rel.size));
@@ -2081,6 +2086,24 @@ impl App {
                                 let repo = self.cfg.forks.get(&k).map(|f| f.repo.clone()).unwrap_or_default();
                                 self.say(&self.tf("releaseMoved", &[&repo, &m]));
                             }
+                            // (Blocked or deleted: kept with the fork, so that the list marks it from
+                            // then on without asking again; a release found, or another reason
+                            // (it is there), takes that back.)
+                            let gone = if rel.is_some() { None } else { net::gone_of(&why) };
+                            // (Only an answer about the repository itself counts: not a network fault.)
+                            let known = rel.is_some() || gone.is_some() || matches!(why.as_str(), "repoEmpty" | "repoNothing" | "repoSourceOnly");
+                            let now = gone.unwrap_or("");
+                            let changed = match self.cfg.forks.get_mut(&k) {
+                                Some(f) if known && f.gone != now => {
+                                    f.gone = now.to_string();
+                                    f.gone_at = if now.is_empty() { String::new() } else { store::now_text() };
+                                    true
+                                }
+                                _ => false,
+                            };
+                            if changed {
+                                self.save_cfg();
+                            }
                             self.releases.insert(k, rel);
                         }
                         Err(e) if e == net::RATE => self.say(&self.t("netRateLimit")),
@@ -2123,7 +2146,21 @@ impl App {
                                 self.save_cfg();
                             }
                         }
-                        Err(e) => self.say(&self.tf("installFailed", &[&e])),
+                        Err(e) => {
+                            self.say(&self.tf("installFailed", &[&e]));
+                            // (The file itself was refused for legal reasons: the repository was
+                            // blocked meanwhile. Kept with the fork, as a look would have kept it.)
+                            if e.contains("status code 451") {
+                                if let Some(f) = self.cfg.forks.get_mut(&k) {
+                                    f.gone = "takedown".into();
+                                    f.gone_at = store::now_text();
+                                }
+                                self.releases.remove(&k);
+                                let name = self.cfg.forks.get(&k).map(|f| if f.name.is_empty() { k.clone() } else { f.name.clone() }).unwrap_or_default();
+                                self.say(&self.tf("goneSaid", &[&name, &self.t("goneWhy_takedown")]));
+                                self.save_cfg();
+                            }
+                        }
                     }
                 }
                 Msg::SelfTag(r) => match r {

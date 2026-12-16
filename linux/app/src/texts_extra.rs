@@ -247,6 +247,36 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
             "{0} ist auf GitHub aus rechtlichen Gründen gesperrt (DMCA). Hier lässt sich nichts davon holen.",
             "{0} is blocked on GitHub for legal reasons (DMCA). Nothing of it can be fetched from here.",
         ),
+        // ---- A fork that can no longer be downloaded (blocked or deleted) ----
+        "goneTag" => ("nicht mehr verfügbar", "no longer available"),
+        "stateGone_takedown" => ("✕ gesperrt", "✕ blocked"),
+        "stateGone_missing" => ("✕ gelöscht", "✕ deleted"),
+        "goneWhy_takedown" => ("gesperrt (DMCA, HTTP 451)", "blocked (DMCA, HTTP 451)"),
+        "goneWhy_missing" => ("gelöscht, privat oder umbenannt (HTTP 404)", "deleted, private or renamed (HTTP 404)"),
+        "goneRowKept" => ("deine Kopie hier bleibt nutzbar", "your copy here stays usable"),
+        "goneText_takedown" => (
+            "GitHub hat dieses Repository aus rechtlichen Gründen gesperrt (HTTP 451, etwa nach einer DMCA-Meldung). Herunterladen geht nicht mehr.",
+            "GitHub has blocked this repository for legal reasons (HTTP 451, after a DMCA notice, for instance). It can no longer be downloaded.",
+        ),
+        "goneText_missing" => (
+            "GitHub sagt: Dieses Repository gibt es nicht (mehr) – gelöscht, privat gestellt oder umbenannt. Herunterladen geht nicht.",
+            "GitHub says this repository does not exist (any more): deleted, made private or renamed. It cannot be downloaded.",
+        ),
+        "goneFrom" => ("Das hat der Launcher am {0} erfahren.", "The launcher learned this on {0}."),
+        "goneKeep" => (
+            "Deine Kopie auf diesem PC bleibt voll nutzbar: Starten und Einstellungen gehen weiter. Nur Herunterladen geht nicht mehr.",
+            "Your copy on this PC stays fully usable: starting it and its settings still work. Only downloading does not any more.",
+        ),
+        "goneGet" => ("⬇ Fertige Version holen – nicht mehr verfügbar", "⬇ Get the ready-made version – no longer available"),
+        "goneLookAgain" => ("Noch einmal nachsehen", "Look again"),
+        "goneNoFetch" => (
+            "{0} ist nicht mehr verfügbar, {1}. Es wird nichts heruntergeladen. Eine Kopie auf diesem PC lässt sich weiter starten.",
+            "{0} is no longer available, {1}. Nothing is downloaded. A copy on this PC can still be started.",
+        ),
+        "goneSaid" => (
+            "{0} ist nicht mehr verfügbar, {1}. Die Liste zeigt das ab jetzt an; Herunterladen wird dafür nicht mehr angeboten.",
+            "{0} is no longer available, {1}. The list shows this from now on; downloading is no longer offered for it.",
+        ),
         "repoEmpty" => ("{0} ist leer: kein Release und kein Quellcode.", "{0} is empty: no release and no source."),
         "repoNothing" => (
             "{0} hat kein Release und keinen Quellcode, nur eine Beschreibung (oder Bilder). Hier lässt sich nichts davon starten.",
