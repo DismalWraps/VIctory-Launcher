@@ -104,8 +104,12 @@ impl App {
                 self.reports.asked = true;
             } else if self.ask.is_none() {
                 // (Asked once: the answer is no until the player says yes, also where the window
-                // is closed over the question.)
+                // is closed over the question. Only where a server is named: without one nothing
+                // is asked, looked at once a start, and the question comes at a later start.)
                 self.reports.asked = true;
+                if self.soc_url().is_err() {
+                    return;
+                }
                 self.cfg.log_reports = "off".into();
                 self.save_cfg();
                 self.ask = Some(Ask::LogReports);

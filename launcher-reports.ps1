@@ -5,7 +5,8 @@
 # settings and functions; it is not run by itself).
 #
 # The player's choice (launcher.json, logReports): '' not asked yet, 'on', 'off'. Asked once, at the
-# first start of a window after this part came (no question with -Shot, -Poke, -Start and the
+# first start of a window where a server is named (see Get-ReportServer; without one nothing is
+# asked and the question comes at a later start) (no question with -Shot, -Poke, -Start and the
 # other ways of running without the player); closing the question is "no". It can be changed on
 # the first tab under Settings, LOGS. Off, nothing is packed for a report and no report is sent:
 # the launcher makes no call for reports at all. The choice is its own: Social need not be on.
@@ -503,9 +504,10 @@ $script:reportTimer.Interval = [TimeSpan]::FromSeconds(1)
 $script:reportTimer.Add_Tick({ try { Step-Reports } catch { } })
 if (-not ($Shot -or $PrintStart -or $PrintBuild -or $SelfUpdate)) {
     $script:reportTimer.Start()
-    # (Asked once, when the window is there, and not while the launcher runs for something else.)
+    # (Asked once, when the window is there, and not while the launcher runs for something else;
+    # only where a server is named: without one the question waits for a later start.)
     if ($config.logReports -eq '' -and -not ($Poke -or $Prepare -or $Verify -or $MakeList -or $Install -or $Run -or $Start)) {
-        $window.Add_ContentRendered({ if ($script:reportAsked) { return }; $script:reportAsked = $true; Show-ReportAsk })
+        $window.Add_ContentRendered({ if ($script:reportAsked) { return }; $script:reportAsked = $true; if (Get-ReportServer) { Show-ReportAsk } })
     }
     # (The window closes while a report is packed or sent: the work is stopped; a part of a zip is
     # removed at the next start, and the report waits.)
