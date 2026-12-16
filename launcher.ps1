@@ -518,7 +518,9 @@ if ("$($config.language)" -notin 'de', 'en') { $config.language = if ([Globaliza
 # Set-ProgramRecord); `lastMedian`, `lastLow` and `lastWorst`: the figures of its last session
 # (and of each of its `runs`, of the last session with those settings); `lastMore`: that
 # session's figures without its warm-up and its peaks of memory, the seven values as its entry
-# in the history has them (Get-SessionMore).
+# in the history has them (Get-SessionMore); `gone` and `goneAt`: that a download of it failed
+# because its repository cannot be read ('takedown' or 'missing'), and when (launcher-forks.ps1,
+# "A project that can no longer be downloaded").
 function ConvertTo-Table($o) {
     $t = @{}
     if ($o -is [Collections.IDictionary]) { foreach ($k in @($o.Keys)) { $t["$k"] = $o[$k] } }
@@ -530,6 +532,8 @@ function New-Fork($from = @{}) {
         pinTag = ''; pinAsset = ''; pinSha256 = ''; pinCommit = ''; pinOff = $false
         programFile = ''; programSize = 0; programTime = ''; programSha256 = ''; lastMedian = 0.0; lastLow = 0.0; lastWorst = 0.0; lastMore = @()
         translated = ''; warmed = ''; prepared = ''; release = ''; releaseOld = ''; releaseSeen = $null; sourceDir = ''; shaderCount = 0; driverCache = ''; data = ''; samples = 0; mean = 0.0; last = 0.0; seconds = 0; played = ''; runs = @{}
+        # (That a download of it failed because its repository cannot be read, and when: launcher-forks.ps1, Set-ForkGone.)
+        gone = ''; goneAt = ''
         # (Its options set in "All options": 'env:<NAME>' or 'cli:--<flag>' and the value. launcher-lab.ps1.)
         options = @{}
         # (Started through the fork's own start script although its program has a start the launcher
@@ -5871,6 +5875,12 @@ $timer.Add_Tick({
         # (What a failed download or build probably is, where its last lines say something known:
         # one line under its code, and the row's key with its entry. It is only said.)
         if (-not $ok -and -not $stopped -and $s.kind -eq 'tool') { $s.fault = Get-StepFault $s; if ($s.fault) { Say "⚠ $(Get-BuildFaultText $s.fault)" } }
+        # (A step that fetches from a project's repository and found it cannot be read: kept with the
+        # project, so that its lists mark it as no longer available; one that went through clears that.
+        # launcher-forks.ps1, Set-ForkGone.)
+        if ("$($s.goneKey)" -and (Get-Command Set-ForkGone -ErrorAction SilentlyContinue)) {
+            if ($ok) { Clear-ForkGone $s } elseif (-not $stopped -and $s.fault -and "$($s.fault.key)" -ceq 'faultGone') { Set-ForkGone $s }
+        }
         # (A preparation the runtime ended for want of a card to run on: why in plain words, and its line.)
         if (-not $ok -and -not $stopped -and $s.kind -in 'shaders', 'warm') {
             $why = Get-PrepCause $s $s.process.ExitCode

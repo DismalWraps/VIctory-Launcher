@@ -130,6 +130,15 @@ foreach ($language in 'de', 'en') {
             host_gitea = 'Gitea/Forgejo'; host_gitlab = 'GitLab'
             dGone = 'GitHub sagt: Dieses Repository gibt es nicht (mehr) – gelöscht, privat gestellt oder umbenannt. Herunterladen geht nicht; der Launcher fragt nach keiner Anmeldung.'
             dTakedown = 'GitHub hat dieses Repository aus rechtlichen Gründen gesperrt (HTTP 451, etwa nach einer DMCA-Meldung). Herunterladen geht nicht mehr.'
+            stGone_takedown = '✕ gesperrt'; stGone_missing = '✕ gelöscht'; tagGone = 'nicht mehr verfügbar'; goneRowKept = 'deine Kopie hier bleibt nutzbar'
+            goneWhy_takedown = 'gesperrt (DMCA, HTTP 451)'; goneWhy_missing = 'gelöscht, privat oder umbenannt (HTTP 404)'
+            goneFrom_check = 'Das hat der Launcher beim letzten Nachsehen erfahren ({0}).'; goneFrom_fetch = 'Das hat der Launcher gemerkt, als das Herunterladen am {0} fehlschlug.'
+            goneFrom_portwatch = 'Das sagt die Liste von PortWatch.'; goneFrom_list = 'Das sagt die eigene Liste des Launchers.'
+            goneKeep = 'Deine Kopie auf diesem PC bleibt voll nutzbar: Starten, Einstellungen und Neu bauen aus der Kopie gehen weiter. Nur Herunterladen und Aktualisieren gehen nicht mehr.'
+            goneOff = 'Nicht mehr verfügbar: {0}'
+            goneNoFetch = '{0} ist nicht mehr verfügbar, {1}. Es wird nichts heruntergeladen oder aktualisiert. Eine Kopie auf diesem PC lässt sich weiter starten und neu bauen.'
+            goneSkip = '{0}: nicht mehr verfügbar, {1}. Nicht nach Updates gefragt.'
+            goneSaid = '{0} ist nicht mehr verfügbar, {1}. Die Liste zeigt das ab jetzt an; Herunterladen und Aktualisieren werden dafür nicht mehr angeboten.'
             bMovedOff = 'Beim GitHub-Repository bleiben'; bMovedOffTip = 'Holt Quelltext und fertige Versionen wieder von {0} auf GitHub statt von dem Ort, den die README nennt.'
             bMovedOn = 'Zu {0} folgen'; bMovedOnTip = 'Holt Quelltext und fertige Versionen von {0}, wie es die README des GitHub-Repositorys sagt.'
             movedStay = '{0}: Quelltext und fertige Versionen kommen wieder von {1} auf GitHub.'; movedFollow = '{0}: Quelltext und fertige Versionen kommen von {1}.'
@@ -345,6 +354,15 @@ foreach ($language in 'de', 'en') {
             host_gitea = 'Gitea/Forgejo'; host_gitlab = 'GitLab'
             dGone = 'GitHub says this repository does not exist (any more): deleted, made private or renamed. It cannot be downloaded; the launcher asks for no sign-in.'
             dTakedown = 'GitHub has blocked this repository for legal reasons (HTTP 451, after a DMCA notice, for instance). It can no longer be downloaded.'
+            stGone_takedown = '✕ blocked'; stGone_missing = '✕ deleted'; tagGone = 'no longer available'; goneRowKept = 'your copy here stays usable'
+            goneWhy_takedown = 'blocked (DMCA, HTTP 451)'; goneWhy_missing = 'deleted, private or renamed (HTTP 404)'
+            goneFrom_check = 'The launcher learned this when it last looked ({0}).'; goneFrom_fetch = 'The launcher noticed this when a download failed on {0}.'
+            goneFrom_portwatch = 'PortWatch''s list says so.'; goneFrom_list = 'The launcher''s own list says so.'
+            goneKeep = 'Your copy on this PC stays fully usable: starting it, its settings and a new build from the copy all still work. Only downloading and updating do not any more.'
+            goneOff = 'No longer available: {0}'
+            goneNoFetch = '{0} is no longer available, {1}. Nothing is downloaded or updated. A copy on this PC can still be started and built again.'
+            goneSkip = '{0}: no longer available, {1}. Not asked for updates.'
+            goneSaid = '{0} is no longer available, {1}. The list shows this from now on; downloading and updating are no longer offered for it.'
             bMovedOff = 'Stay with the GitHub repository'; bMovedOffTip = 'Fetches the source and ready-made versions from {0} on GitHub again instead of the place its README names.'
             bMovedOn = 'Follow to {0}'; bMovedOnTip = 'Fetches the source and ready-made versions from {0}, as the GitHub repository''s README says.'
             movedStay = '{0}: the source and ready-made versions come from {1} on GitHub again.'; movedFollow = '{0}: the source and ready-made versions come from {1}.'
@@ -503,7 +521,7 @@ foreach ($language in 'de', 'en') {
 
 $script:catalogUrl = 'https://portwatch-vi.xyz/data/tracker.json'
 $script:catalogFile = Join-Path $state 'portwatch.json'
-$script:catalog = @(); $script:catalogAt = ''; $script:catalogError = ''; $script:fetch = $null; $script:fetched = [datetime]::MinValue
+$script:catalog = @(); $script:catalogGone = @{}; $script:catalogAt = '';$script:catalogError = ''; $script:fetch = $null; $script:fetched = [datetime]::MinValue
 $script:pick = ''; $script:tools = $null; $script:forkParts = @{}; $script:forkTab = 'overview'
 # (Looks that run beside the window: the latest release of a project, and the room a folder takes.)
 $script:releaseAsk = $null; $script:sizeAsk = $null; $script:sizes = @{}
@@ -524,6 +542,11 @@ $script:releaseAsk = $null; $script:sizeAsk = $null; $script:sizes = @{}
 #   build       how it is built where its owner typed nothing (cargo ..., a .py, .ps1 or .cmd of
 #               its own; several with ; between), in place of what the launcher would read
 #   pin         the version it is held at: { "tag", "asset", "sha256" } of a release, or { "commit" }
+#   gone        that it can no longer be downloaded: "takedown" (its host blocked it for legal
+#               reasons, HTTP 451) or "missing" (deleted, made private or renamed away, HTTP 404).
+#               The entry stays in the list, so that a copy that is here is still found and
+#               started; it is marked "no longer available", and nothing of it is fetched
+#               (Get-ForkGone). Another word is passed over.
 # Fields it does not know are passed over. An entry that cannot be read as this (no plain
 # repository, a value of another kind, a pin that is not whole) is left out, and how many were
 # is said; a file that is no such table is not taken at all.
@@ -561,9 +584,11 @@ function Read-KnownEntry($f) {
     $has = { param($name) $null -ne $f.PSObject.Properties[$name] -and $null -ne $f.$name }
     # (A text: '' where it is not said, nothing where what is said is not a text.)
     $text = { param($name) if (-not (& $has $name)) { '' } elseif ($f.$name -is [string]) { $f.$name.Trim() } else { $null } }
-    $e = @{ key = ''; name = ''; repo = ''; url = ''; branch = ''; gpu = @(); minVramGb = $null; maxVramGb = $null; minRamGb = $null; minBuild = $null; needs = @(); note = @{ de = ''; en = '' }; build = ''; pin = $null; at = 0 }
-    $repo = & $text 'repo'; $url = & $text 'url'; $name = & $text 'name'; $branch = & $text 'branch'; $build = & $text 'build'
-    if ($null -eq $repo -or $null -eq $url -or $null -eq $name -or $null -eq $branch -or $null -eq $build) { return $null }
+    $e = @{ key = ''; name = ''; repo = ''; url = ''; branch = ''; gpu = @(); minVramGb = $null; maxVramGb = $null; minRamGb = $null; minBuild = $null; needs = @(); note = @{ de = ''; en = '' }; build = ''; pin = $null; gone = ''; at = 0 }
+    $repo = & $text 'repo'; $url = & $text 'url'; $name = & $text 'name'; $branch = & $text 'branch'; $build = & $text 'build'; $gone = & $text 'gone'
+    if ($null -eq $repo -or $null -eq $url -or $null -eq $name -or $null -eq $branch -or $null -eq $build -or $null -eq $gone) { return $null }
+    # (That it can no longer be downloaded: "takedown" or "missing". Another word is passed over.)
+    if ($gone.ToLowerInvariant() -in 'takedown', 'missing') { $e.gone = $gone.ToLowerInvariant() }
     if ($repo) {
         # (As PortWatch's are taken: a plain owner/name, and not a link beside it.)
         if ($url -or $repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or $repo.StartsWith('-') -or $repo.Contains('..')) { return $null }
@@ -711,6 +736,8 @@ function Get-Recommended($entries, $pc) {
     foreach ($e in @($entries)) {
         $k = $e.known
         if (-not $k) { continue }
+        # (Not one that is not here and can no longer be downloaded.)
+        if (-not ($e.rec -and $e.rec.dir) -and (Get-ForkGone $e)) { continue }
         $gpu = @($k.gpu)
         if (-not $gpu.Count -and $null -eq $k.minVramGb -and $null -eq $k.maxVramGb) { continue }
         if ($gpu.Count -and (-not $maker -or $gpu -notcontains $maker)) { continue }
@@ -834,14 +861,30 @@ function New-Field($label, $value, $name) {
 }
 
 # ---- The list: PortWatch's, and what the owner has ----
+# What PortWatch's note on a project that is gone says of its repository: 'takedown' where it
+# names HTTP 451, else 'missing' where it names HTTP 404, else 'takedown' where it speaks of a
+# DMCA notice or a takedown (not "no DMCA notice"), else 'missing'.
+function Get-NoteGone($note) {
+    $n = "$note"
+    if ($n -match '\b451\b') { 'takedown' }
+    elseif ($n -match '\b404\b') { 'missing' }
+    elseif ($n -match '(?i)(?<!\bno\s)\bDMCA\b|\btakedown\b|\btaken\s+down\b') { 'takedown' }
+    else { 'missing' }
+}
 function Read-Catalog($text) {
     $data = $text | ConvertFrom-Json
-    $list = @()
+    $list = @(); $gone = @{}
     foreach ($e in @($data.efforts)) {
         $repo = "$($e.repo)"; $link = ''
         # (A repository named by its link: on GitHub as owner/name, on another host by that link: Get-RepoPlace.)
         if ($repo -match '^https://') { $p = Get-RepoPlace $repo; if (-not $p) { continue }; if ($p.kind -eq 'github') { $repo = "$($p.owner)/$($p.name)" } else { $link = $p.git; $repo = '' } }
         if (-not $link -and ($repo -notmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' -or $repo.StartsWith('-') -or $repo.Contains('..'))) { continue }
+        # (One PortWatch says was taken down or is not there any more is not offered; what it says is
+        # kept by its key, so that a copy that is here is marked as no longer available: Get-ForkGone.)
+        if ($e.nuked -or ($e.stats -and $e.stats.missing)) {
+            $key = if ($link) { ($link -replace '^https://', '' -replace '\.git$', '').ToLowerInvariant() } else { $repo.ToLowerInvariant() }
+            $gone[$key] = Get-NoteGone "$($e.nuked.note)"
+        }
         if ($e.nuked -or ($e.stats -and ($e.stats.missing -or $e.stats.archived))) { continue }
         # (What it says of how far a project is lies under a field named after the title: the one
         # with a frame rate in it.)
@@ -857,8 +900,8 @@ function Read-Catalog($text) {
             basedOn = @($e.basedOn | Where-Object { $_ } | ForEach-Object { "$_" }); assessed = "$($e.assessedAt)"
             forks = $(if ($e.stats) { $e.stats.forks }); issues = $(if ($e.stats) { $e.stats.openIssues }); commits = $(if ($e.stats) { $e.stats.commits7d }) }
     }
-    $script:catalog = $list
-    $script:catalogAt = try { ([datetime]$data.updated).ToLocalTime().ToString((T 'date')) } catch { "$($data.updated)" }
+    $script:catalog = $list; $script:catalogGone = $gone
+    $script:catalogAt =try { ([datetime]$data.updated).ToLocalTime().ToString((T 'date')) } catch { "$($data.updated)" }
 }
 function Start-Fetch {
     # (Not for a picture or a printed line: those show what is kept. Never in the Palmline Launcher,
@@ -928,7 +971,8 @@ function Get-Entries {
     if ($why) { foreach ($e in @($mine) + @($others)) { if ($e.key -eq $why.key) { $e.recommended = $true; $e.why = $why } } }
     $rank = { param($e) $(if ($e.key -eq $script:forkKey) { 0 } elseif ($e.rec.pinned) { 1 } else { 2 }) }
     $score = { param($e) [double]$e.render * 10 + [double]$e.fps + $(if ($e.verified) { 5 } else { 0 }) }
-    @($mine | Sort-Object @{ Expression = { & $rank $_ } }, @{ Expression = { $_.name } }) + @($others | Sort-Object @{ Expression = { [bool]$_.recommended }; Descending = $true }, @{ Expression = { & $score $_ }; Descending = $true }, @{ Expression = { $_.name } })
+    # (Of those not here, one that can no longer be downloaded goes last.)
+    @($mine | Sort-Object @{ Expression = { & $rank $_ } }, @{ Expression = { $_.name } }) + @($others | Sort-Object @{ Expression = { [bool](Get-ForkGone $_) } }, @{ Expression = { [bool]$_.recommended }; Descending = $true },@{ Expression = { & $score $_ }; Descending = $true }, @{ Expression = { $_.name } })
 }
 function Get-Entry($key) { foreach ($e in Get-Entries) { if ($e.key -eq $key) { return $e } }; $null }
 # The record of an entry (made if it has none yet: something of it is to be kept).
@@ -944,7 +988,7 @@ function Get-State($e) {
     if ($r.newer) { return 'Update' }
     if ($r.local) { 'Local' } else { 'Installed' }
 }
-$stateColour = @{ Available = '#9a8aa2'; Used = '#fd8ab4'; NotBuilt = '#ffb27a'; Prep = '#ffd166'; Update = '#ffd166'; Local = '#7ef0b0'; Installed = '#7ef0b0' }
+$stateColour = @{ Available = '#9a8aa2'; Gone = '#ff6a8a';Used = '#fd8ab4'; NotBuilt = '#ffb27a'; Prep = '#ffd166'; Update = '#ffd166'; Local = '#7ef0b0'; Installed = '#7ef0b0' }
 
 function Show-Forks {
     if ($script:tab -ne 'forks') { return }
@@ -962,6 +1006,7 @@ function Show-Forks {
         $second = New-Object Windows.Controls.DockPanel; $second.Margin = New-Edge 0 1 8 0
         # (First: that it is the one recommended for this PC, and the version it is held at.)
         $pin = Get-Pin $e; $tags = @()
+        $gone = Get-ForkGone $e
         if ($e.recommended) { $tags += , (New-Tag (T 'tagRec') '#9df0c0' (T 'tagRecTip' @((Get-RecommendedText $e)))) }
         if ($pin) { $tags += , (New-Tag (T 'tagPin' @((Get-Short $pin.short 16))) $(if ($pin.bad) { '#ff6a8a' } else { '#8aecff' }) $(if ($pin.bad) { T 'dPinBad' } else { T 'tagPinTip' @($pin.short) })) }
         foreach ($tag in $tags) { $tag.Margin = New-Edge 0 0 6 0; [Windows.Controls.DockPanel]::SetDock($tag, 'Left'); [void]$second.Children.Add($tag) }
@@ -970,11 +1015,22 @@ function Show-Forks {
         [void]$names.Children.Add($second)
         Add-Cell $g 0 $names
         $st = Get-State $e
-        Add-Cell $g 1 (New-Text (T "st$st") 12 1 $stateColour[$st])
+        # (One that is not here and can no longer be downloaded is not "available": why, in a word.)
+        if ($st -eq 'Available' -and $gone) { Add-Cell $g 1 (New-Text (T "stGone_$($gone.why)") 12 1 $stateColour.Gone) }
+        else { Add-Cell $g 1 (New-Text (T "st$st") 12 1 $stateColour[$st]) }
         Add-Cell $g 2 (New-Text $(if ($null -ne $e.fps) { "$(Format-Decimal $e.fps) fps$(if ($e.verified) { ' ✓' })" } else { '–' }) 12 0.85)
         $r = $e.rec
         Add-Cell $g 3 (New-Text $(if ($r -and [int]$r.samples) { (T 'fpsOnly' @([double]$r.mean)) } else { '–' }) 13 1 $(if ($r -and [int]$r.samples) { '#ffb27a' }) -Bold)
         Add-Cell $g 4 (New-Text $(if ($r -and [int]$r.seconds) { Format-Time $r.seconds } else { '–' }) 12 0.85)
+        # (That it can no longer be downloaded: a line of its own under the row, as wide as the row,
+        # with the reason; that a copy here stays usable; the whole of it for whoever points at it.)
+        if ($gone) {
+            foreach ($i in 0, 1) { $g.RowDefinitions.Add((New-Object Windows.Controls.RowDefinition -Property @{ Height = [Windows.GridLength]::Auto })) }
+            $said = "✕ $((T 'tagGone').ToUpperInvariant())  ·  $(Get-GoneShort $gone)$(if ($st -ne 'Available') { '  ·  ' + (T 'goneRowKept') })"
+            $line = New-Text $said 10.5 1 '#ff6a8a' -Bold; $line.Margin = New-Edge 0 3 0 0
+            $line.ToolTip = New-Tip "$(Get-GoneText $gone) $(Get-GoneFrom $gone)"
+            [Windows.Controls.Grid]::SetRow($line, 1); [Windows.Controls.Grid]::SetColumnSpan($line, 5); [void]$g.Children.Add($line)
+        }
         $row.Child = $g
         [void]$ui.FList.Children.Add($row)
     }
@@ -1031,8 +1087,13 @@ function Show-Fork {
             if ($moved -and -not $moved.off) { & $add (New-Text (T 'dMoved' @($e.repo, $moved.url, $moved.line)) 12 1 '#8aecff' -Wrap) 6 }
             elseif ($moved) { & $add (New-Text (T 'dMovedOff' @($moved.url)) 11.5 0.75 $null -Wrap) 6 }
             else { $place = Get-ReleasePlace $e $r; if ($place -and $place.kind -ne 'github') { & $add (New-Text (T 'dHost' @($place.web, (T "host_$($place.kind)"))) 11.5 0.8 '#8aecff' -Wrap) 6 } }
-            $gone = Get-RepoGone $e $r
-            if ($gone) { & $add (New-Text (T $(if ($gone -eq 'takedown') { 'dTakedown' } else { 'dGone' })) 12 1 '#ff6a8a' -Wrap) 6 }
+            # (That it can no longer be downloaded, why, where that is known from, and that a copy here stays usable.)
+            $gone = Get-ForkGone $e
+            if ($gone) {
+                & $add (New-Text "✕ $((T 'tagGone').ToUpperInvariant())  ·  $(Get-GoneShort $gone)" 12.5 1 '#ff6a8a' -Bold -Wrap) 2
+                & $add (New-Text "$(Get-GoneText $gone) $(Get-GoneFrom $gone)" 12 1 '#ff6a8a' -Wrap) 2
+                if ($st -ne 'Available') { & $add (New-Text (T 'goneKeep') 11.5 0.85 $null -Wrap) 6 } else { $gap = New-Object Windows.Controls.Border; $gap.Height = 4; [void]$panel.Children.Add($gap) }
+            }
         }
         # What the launcher's own list says of it: whether it is the one recommended for this PC
         # (and by which of its hints), its note, what it needs; and the version it is held at.
@@ -1405,6 +1466,15 @@ function Show-ForkButtons {
     $e = if ($script:pick) { Get-Entry $script:pick } else { $null }
     $b = $script:forkParts['b:build']
     if ($b -and $e -and $e.rec -and @(Get-BuildNeeds $e.rec).Count) { $b.IsEnabled = $false; $b.ToolTip = T 'needsTip' }
+    # (A project that can no longer be downloaded: what would fetch from its repository is shown,
+    # not offered, and says why. What is here stays as it is: start, settings, a build from the copy.)
+    $gone = if ($e) { Get-ForkGone $e } else { $null }
+    if ($gone) {
+        foreach ($tag in 'install', 'download', 'release', 'retry', 'fork') {
+            $b = $script:forkParts["b:$tag"]
+            if ($b) { $b.IsEnabled = $false; $b.ToolTip = New-Tip ((T 'goneOff' @((Get-GoneShort $gone))) + ' ' + (Get-GoneText $gone)); [Windows.Controls.ToolTipService]::SetShowOnDisabled($b, $true) }
+        }
+    }
     $b = $script:forkParts['b:play']; if ($b) { $b.IsEnabled = -not $busy -and -not $runs }
     $b = $script:forkParts['b:remove']; if ($b) { $b.IsEnabled = $script:pick -ne $script:forkKey; if (-not $b.IsEnabled) { $b.ToolTip = T 'inUse' } }
     $b = $script:forkParts['b:uninstall']; if ($b -and $script:pick -eq $script:forkKey -and $runs) { $b.IsEnabled = $false }
@@ -1691,6 +1761,9 @@ function Add-Build($e, $r) {
         } })
 }
 function Install-Fork($e, [switch]$BuildOnly, [switch]$DownloadOnly) {
+    # (Nothing is fetched of a project that can no longer be downloaded; a build of the copy here goes on.)
+    $gone = if (-not $BuildOnly) { Get-ForkGone $e } else { $null }
+    if ($gone) { Say (T 'goneNoFetch' @($e.name, (Get-GoneShort $gone))); return }
     Find-Tools; Show-Tools
     $r = Get-Record $e
     $need = @(Get-Missing)
@@ -1730,14 +1803,15 @@ function Install-Fork($e, [switch]$BuildOnly, [switch]$DownloadOnly) {
             New-Item -ItemType Directory -Force (Get-InstallDir) | Out-Null
             # (A branch named for the GitHub repository is not asked of the host it moved to: that host's own is taken.)
             $a = @('clone', '--depth', '1', '--progress'); if ($r.branch -and -not ($moved -and -not $moved.off)) { $a += '--branch', $r.branch }; $a += '--', $from, $r.dir
-            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepClone' @($e.name); exe = $script:tools.git; args = $a; dir = (Get-InstallDir) })
+            # (`goneKey`: a failure that says the repository cannot be read is kept with the project: Set-ForkGone.)
+            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepClone' @($e.name); exe = $script:tools.git; args = $a; dir = (Get-InstallDir); goneKey = $e.key; name = $e.name })
         } elseif (-not $commit) {
             # (An update of a copy that is here: the fetch asks for as many commits as what is new can
             # be named of (Set-FetchDepth), and the copy is set with `reset --keep`, which throws
             # nothing of its owner's away (Protect-Checkout). Each step is queued with the command it
             # runs; at its turn it is looked at once more, by what the copy holds then. What came is
             # said afterwards (Complete-Checkout). "A safety net when a checkout is updated", below.)
-            $fetch = @{ kind = 'tool'; title = T 'stepFetch' @($e.name); exe = $script:tools.git; args = @('fetch', '--progress', 'origin', $(if ($r.branch) { $r.branch } else { 'HEAD' })); dir = $r.dir; rec = $r
+            $fetch = @{ kind = 'tool'; title = T 'stepFetch' @($e.name); exe = $script:tools.git; args = @('fetch', '--progress', 'origin', $(if ($r.branch) { $r.branch } else { 'HEAD' })); dir = $r.dir; rec = $r; goneKey = $e.key; name = $e.name
                 ready = { param($s) Set-FetchDepth $s } }
             $null = Set-FetchDepth $fetch
             $script:queue.Enqueue($fetch)
@@ -1748,7 +1822,7 @@ function Install-Fork($e, [switch]$BuildOnly, [switch]$DownloadOnly) {
             # (The pinned commit is asked of the repository by its whole checksum, and the copy set to it:
             # with the same care for what its owner has in it. A copy that was only just downloaded has no
             # commit from before to remember: `fresh`.)
-            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepPinFetch' @($e.name); exe = $script:tools.git; args = @('fetch', '--depth', '1', '--progress', 'origin', $commit); dir = $r.dir; name = $e.name; commit = $commit
+            $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepPinFetch' @($e.name); exe = $script:tools.git; args = @('fetch', '--depth', '1', '--progress', 'origin', $commit); dir = $r.dir; name = $e.name; commit = $commit; goneKey = $e.key
                 fail = { param($s) Say (T 'pinNoFetch' @($s.name, $s.commit.Substring(0, 7))) } })
             $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepPinReset' @($e.name); exe = $script:tools.git; args = @('reset', '--keep', $commit); dir = $r.dir; rec = $r; key = $e.key; name = $e.name; to = $commit; fresh = (-not $there)
                 ready = { param($s) Protect-Checkout $s }; then = { param($s) Complete-Checkout $s }; fail = { param($s) Stop-Checkout $s } })
@@ -2418,6 +2492,79 @@ function Get-RepoGone($e, $r = $null) {
     if (-not $place) { return '' }
     "$((Get-ReleaseSeen $e $r $place).gone)"
 }
+# ---- A project that can no longer be downloaded ----
+# A repository its host blocked (HTTP 451, after a DMCA notice) or that is not there any more
+# (deleted, made private, renamed away: HTTP 404) stays in the lists, marked "no longer
+# available" with the reason, and nothing of it is fetched: "Download", "Update", the ready-made
+# version and "Fork on GitHub" are shown disabled with the reason (Show-ForkButtons), Install-Fork
+# and Install-Release say so and do nothing, and the look for updates passes it over. A copy that
+# is here stays fully usable: started, set, and built again from the copy (a build fetches
+# nothing). Where it is known from, first that which says the most recent:
+#   check      the look at its latest release (Step-Release, Get-RepoGone): what the host said
+#              when last asked, not asked again for six hours;
+#   fetch      a download, an update or a look for updates of it that failed with what Git says
+#              of a repository it cannot read (the row faultGone, launcher.ps1): kept with its
+#              record (`gone`, `goneAt`; Set-ForkGone) until a later download of it or a look
+#              that found it says otherwise;
+#   portwatch  PortWatch's list, which says it was taken down or is missing (Read-Catalog);
+#   list       the launcher's own list (launcher-forks.json, `gone`).
+# A look that found the repository there, after the last time one of the others said it is gone,
+# goes before them. Nothing here asks the network.
+# What is known: `why` ('takedown' or 'missing'), `from` (one of the four) and `at`; nothing
+# where it is not known to be gone, and for a folder of the owner's own.
+function Get-ForkGone($e) {
+    if (-not $e) { return $null }
+    $r = $e.rec
+    if ($r -and $r.local) { return $null }
+    $place = Get-ReleasePlace $e $r
+    $seen = if ($place) { Get-ReleaseSeen $e $r $place } else { @{} }
+    $when = { param($t) $d = [datetime]::MinValue; if ("$t") { try { $d = [datetime]"$t" } catch { } }; $d }
+    if ("$($seen.gone)" -in 'takedown', 'missing') { return @{ why = "$($seen.gone)"; from = 'check'; at = "$($seen.at)" } }
+    # (The host answered for it: it is there, as of then.)
+    $there = [bool]($seen.there -or $seen.url -or $seen.tag)
+    if ($r -and "$($r.gone)" -in 'takedown', 'missing' -and -not ($there -and (& $when $seen.at) -gt (& $when $r.goneAt))) { return @{ why = "$($r.gone)"; from = 'fetch'; at = "$($r.goneAt)" } }
+    if ($there) { return $null }
+    $said = $script:catalogGone["$($e.key)"]
+    if ($said) { return @{ why = $said; from = 'portwatch'; at = '' } }
+    $known = if ($e.known) { $e.known } else { Get-KnownOf $r }
+    if ($known -and $known.gone) { return @{ why = "$($known.gone)"; from = 'list'; at = '' } }
+    $null
+}
+# The reason in a few words ('gesperrt (DMCA)'), and whole (dTakedown or dGone).
+function Get-GoneShort($gone) { T "goneWhy_$($gone.why)" }
+function Get-GoneText($gone) { T $(if ($gone.why -eq 'takedown') { 'dTakedown' } else { 'dGone' }) }
+# Where it is known from, as a sentence.
+function Get-GoneFrom($gone) {
+    $at = if ($gone.at) { try { ([datetime]$gone.at).ToString((T 'date')) } catch { "$($gone.at)" } } else { '' }
+    T "goneFrom_$($gone.from)" @($at)
+}
+# A step that fetches from a project's repository (its download, its update, the look for a
+# newer commit: they carry `goneKey`) failed with what Git says of a repository it cannot read
+# (launcher.ps1, where a step ends): kept with its record, so that the lists say it from then on
+# without asking the network again. HTTP 451 in its last lines: blocked; else not there.
+function Set-ForkGone($s) {
+    $r = $config.forks["$($s.goneKey)"]
+    if (-not $r -or $r.local) { return }
+    $lines = @(if ($s.tail) { $s.tail.ToArray() }) -join "`n"
+    $r.gone = if ($lines -match '(?i)\b451\b|repository\s+has\s+been\s+disabled|access\s+to\s+this\s+repository') { 'takedown' } else { 'missing' }
+    $r.goneAt = (Get-Date).ToString('o')
+    Save-Config
+    Say (T 'goneSaid' @($(if ("$($s.name)") { "$($s.name)" } elseif ("$($r.name)") { "$($r.name)" } else { "$($s.goneKey)" }), (T "goneWhy_$($r.gone)")))
+    # (Git says the same of a blocked repository as of a deleted one: which of the two it is, is
+    # asked once of the host, by the look at its latest release (Step-Release: 451 or 404), whose
+    # answer goes before this one from then on.)
+    $e = Get-Entry "$($s.goneKey)"
+    $place = if ($e) { Get-ReleasePlace $e $r } else { $null }
+    if ($place -and -not $script:releaseAsk -and $keep -and -not $Shot) { $script:releaseAsk = @{ key = $e.key; repo = "$($e.repo)"; place = $place; phase = 'release'; web = Start-Web $place.api } }
+    Show-Forks; Show-Fork
+}
+# Such a step that went through: what was kept of a failure before is no longer so.
+function Clear-ForkGone($s) {
+    $r = $config.forks["$($s.goneKey)"]
+    if (-not $r -or -not "$($r.gone)") { return }
+    $r.gone = ''; $r.goneAt = ''
+    Save-Config
+}
 $script:releaseOf = @{}
 # The HTTP status an answer that did not come names ("(404)", "(451)"); 0 where it names none.
 function Get-WebStatus($w) { if ("$($w.error)" -match '\((\d{3})\)') { [int]$matches[1] } else { 0 } }
@@ -2444,6 +2591,8 @@ function Step-Release {
             $found.from = $a.place.api
             $status = if ($null -eq $a.web.text) { Get-WebStatus $a.web } else { 0 }
             if ($status -eq 451) { $found.gone = 'takedown' }
+            # (An answer of the host: the repository is there. Get-ForkGone.)
+            if ($null -ne $a.web.text) { $found.there = $true }
             $a.found = $found
             if ($a.place.kind -eq 'github' -and -not $found.gone) {
                 if ($status -eq 404) { $next = 'repo' }
@@ -2453,7 +2602,7 @@ function Step-Release {
         'repo' {
             $status = if ($null -eq $a.web.text) { Get-WebStatus $a.web } else { 0 }
             if ($status -eq 451) { $a.found.gone = 'takedown' } elseif ($status -eq 404) { $a.found.gone = 'missing' }
-            elseif ($null -ne $a.web.text) { $next = 'readme' }
+            elseif ($null -ne $a.web.text) { $a.found.there = $true; $next = 'readme' }
         }
         'readme' {
             $said = if ($null -ne $a.web.text -and "$($a.web.text)".Length -lt 2MB) { Find-MovedLine "$($a.web.text)" } else { $null }
@@ -2495,7 +2644,9 @@ function Step-Release {
         if ($r.release -and $found.tag -and $found.url -and $r.release -ne $found.tag -and -not (Get-Pin (Get-Entry $a.key))) { $r.newer = $found.tag }
         Save-Config
     } else { $script:releaseOf[$a.key] = $found }
-    if ($script:pick -eq $a.key -and ($found.url -or $found.gone)) { Show-Fork }
+    # (Whether it is there or gone shows in the list too: Get-ForkGone.)
+    if ($found.gone -or $found.there) { Show-Forks }
+    if ($script:pick -eq $a.key -and ($found.url -or $found.gone -or $found.there)) { Show-Fork }
 }
 # A ready-made version lies in a folder of its own, <key>-release, and is put there in one step:
 # it is unpacked into a folder beside it (<folder>.new; an archive that wraps everything in one
@@ -2709,6 +2860,8 @@ function Restore-Release($e) {
 # last, it is fetched without the questions, which were answered for it then; it is checked as
 # ever.
 function Install-Release($e, [switch]$Again) {
+    $gone = Get-ForkGone $e
+    if ($gone) { Say (T 'goneNoFetch' @($e.name, (Get-GoneShort $gone))); return }
     $r = Get-Record $e
     $pin = Get-Pin $e
     if ($pin -and $pin.bad) { Say (T 'pinUnreadable' @($e.name)); return }
@@ -2907,7 +3060,10 @@ function Find-Updates {
         # (A project pinned to a commit stays at it: there is nothing to look for.)
         $pin = Get-Pin $e
         if ($pin -and $pin.kind -eq 'commit') { Say (T 'pinKept' @($e.name, $pin.short)); continue }
-        $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepLs' @($e.name); exe = $script:tools.git; args = @('ls-remote', '--', $r.url, $(if ($r.branch) { $r.branch } else { 'HEAD' })); dir = $r.dir; rec = $r; name = $e.name
+        # (Nor one that can no longer be downloaded.)
+        $gone = Get-ForkGone $e
+        if ($gone) { Say (T 'goneSkip' @($e.name, (Get-GoneShort $gone))); continue }
+        $script:queue.Enqueue(@{ kind = 'tool'; title = T 'stepLs' @($e.name); exe = $script:tools.git; args = @('ls-remote', '--', $r.url, $(if ($r.branch) { $r.branch } else { 'HEAD' })); dir = $r.dir; rec = $r; name = $e.name; goneKey = $e.key
             then = {
                 param($s)
                 $r = $s.rec

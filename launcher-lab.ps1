@@ -305,13 +305,26 @@ function Show-LabLists($panel) {
     $d = $script:labData
     if (-not $d) { return }
     & $add (New-Text (T 'labLoaded' @($d.builds.Count, $d.tracker.Count)) 11.5 0.7) 4
+    # Whether a project of the lists can no longer be downloaded (launcher-forks.ps1, Get-ForkGone:
+    # what the look at it, a failed download of it, PortWatch's list or the launcher's own list
+    # said; nothing is asked of the network for this); of one on the tracker, also what the tracker
+    # itself says (taken down, or missing). Nothing where it is not known to be gone.
+    $goneOf = {
+        param($repo, $x)
+        $l = Get-LabRepo $repo
+        $g = if ($l -and (Get-Command Get-ForkGone -ErrorAction SilentlyContinue)) { Get-ForkGone @{ key = $l.key; repo = $l.repo; url = $l.url; rec = $config.forks[$l.key]; known = $script:knownOf[$l.key] } } else { $null }
+        if (-not $g -and $x -and ($x.nuked -or ($x.stats -and $x.stats.missing))) { $g = @{ why = (Get-NoteGone "$($x.nuked.note)"); from = 'portwatch'; at = '' } }
+        $g
+    }
     $row = {
-        param($title, $sub, $repo, $branch, $name)
+        param($title, $sub, $repo, $branch, $name, $gone = $null)
         $g = New-Object Windows.Controls.Grid; $g.Margin = New-Edge 0 0 0 5
         foreach ($w in 0, 120) { $cd = New-Object Windows.Controls.ColumnDefinition; $cd.Width = if ($w) { New-Object Windows.GridLength $w } else { New-Object Windows.GridLength 1, ([Windows.GridUnitType]::Star) }; $g.ColumnDefinitions.Add($cd) }
         $t = New-Object Windows.Controls.StackPanel
         [void]$t.Children.Add((New-Text $title 12.5 1 $null -Bold))
         if ($sub) { [void]$t.Children.Add((New-Text $sub 11 0.65 $null -Wrap)) }
+        # (That it can no longer be downloaded, and why: its whole reason for whoever points at it.)
+        if ($gone) { $said = New-Text "✕ $(T 'tagGone') · $(Get-GoneShort $gone)" 11 1 '#ff6a8a' -Bold -Wrap; $said.ToolTip = New-Tip "$(Get-GoneText $gone) $(Get-GoneFrom $gone)"; [void]$t.Children.Add($said) }
         Add-Cell $g 0 $t
         $l = Get-LabRepo $repo
         if ($l) {
@@ -331,7 +344,7 @@ function Show-LabLists($panel) {
         # in its own words and whole; that there is nothing to fetch from here, where it says nothing.)
         $source = ("$($x.source)" -replace '\s+', ' ').Trim()
         $sub = @($(if ($l) { $(if ($l.repo) { $l.repo } else { $l.url -replace '^https://', '' -replace '\.git$', '' }) } elseif ($source) { T 'labNoRepo' @((Get-Short $source 600)) } else { T 'labNoSource' })) + @(T 'labStatus' @("$($x.status)", "$($x.endorsements)"))
-        & $row "$($x.name)" ($sub -join '  ·  ') $repo '' "$($x.name)"
+        & $row "$($x.name)" ($sub -join '  ·  ') $repo '' "$($x.name)" (& $goneOf $repo $null)
     }
     & $head (T 'labTracker' @($d.tracker.Count))
     foreach ($x in $d.tracker) {
@@ -340,7 +353,7 @@ function Show-LabLists($panel) {
         if ($x.nuked -and "$($x.nuked.note)") { $flags += T 'labGoneNote' @((Get-Short ("$($x.nuked.note)" -replace '\s+', ' ').Trim() 300)) }
         $place = if ("$($x.repo)") { "$($x.repo)$(if ($x.branch) { " @ $($x.branch)" })" } elseif ("$($x.byline)") { T 'labNoRepo' @((Get-Short "$($x.byline)" 200)) } else { T 'labNoSource' }
         $sub = @($place) + @("$($x.tier)") + @($(if ($x.gpu) { @($x.gpu) -join ', ' })) + $flags | Where-Object { $_ }
-        & $row "$($x.name)" ($sub -join '  ·  ') "$($x.repo)" "$($x.branch)" "$($x.name)"
+        & $row "$($x.name)" ($sub -join '  ·  ') "$($x.repo)" "$($x.branch)" "$($x.name)" (& $goneOf "$($x.repo)" $x)
     }
 }
 
