@@ -271,10 +271,10 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
         ),
         "radioKeyPeriod" => ("Punkt ( . )", "Period ( . )"),
         "radioKeyComma" => ("Komma ( , )", "Comma ( , )"),
-        "radioGame" => ("Auch bei eingeschaltetem Spielradio", "Also while the game's radio is on"),
+        "radioGame" => ("Immer (ersetzt das Spielradio)", "Always (replaces the game's radio)"),
         "radioGameTag" => (
-            "Spielt deinen Sender in jedem Fahrzeug, egal was das Radio des Spiels macht (PALMLINE_RADIO_GAME_RADIO=any); das Radio des Spiels dann selbst ausschalten. Für den Fall, dass sein Schalter nicht richtig erkannt wird.",
-            "Plays your station in any vehicle, whatever the game's radio does (PALMLINE_RADIO_GAME_RADIO=any); switch the game's radio off yourself then. For when its switch is not read right.",
+            "Spielt deinen Sender in jedem Fahrzeug, egal was das Radio des Spiels macht (PALMLINE_RADIO_GAME_RADIO=any). Seit Palmline 2026.12.19 schaltet die Laufzeit das Radio des Spiels dabei selbst aus; du musst das nicht mehr tun (bei älteren Builds noch von Hand).",
+            "Plays your station in any vehicle, whatever the game's radio does (PALMLINE_RADIO_GAME_RADIO=any). Since Palmline 2026.12.19 the runtime switches the game's radio off itself then; you need not do that any more (with older builds still by hand).",
         ),
         "radioDefault" => ("{0} (Standard)", "{0} (default)"),
         "radioPassed" => ("Der nächste Start gibt mit: {0}", "The next start passes: {0}"),
