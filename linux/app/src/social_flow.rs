@@ -314,9 +314,6 @@ impl App {
     /// Before a start: the sync runs first, and the start goes on once it is done (true: the
     /// start waits).
     pub fn soc_hold_start(&mut self) -> bool {
-        if !crate::social_ui::social_shown() {
-            return false;
-        }
         if let Some(p) = &self.social.flow.pre {
             if p.done {
                 self.social.flow.pre = None;
@@ -362,9 +359,6 @@ impl App {
     }
     /// After the game: what changed in it goes up.
     pub fn social_after_game(&mut self, hub: bool) {
-        if !crate::social_ui::social_shown() {
-            return;
-        }
         if self.soc_flag("settings") {
             self.soc_sync_settings("after");
         }

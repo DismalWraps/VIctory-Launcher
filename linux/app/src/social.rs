@@ -5,8 +5,9 @@
 // Off unless the player turns it on (the question at the first start, or the switch in the Social
 // tab): while off, nothing is asked of the social server at all.
 //
-// The server: the player's own address (settings), else the package's social-source.txt (one
-// line; '#' lines are notes). No address is built in. https only, http only for this PC itself.
+// The server: VICTORY_SOCIAL_SERVER in the environment (tests, one's own server), else the
+// player's own address (settings), else the package's social-source.txt (one line; '#' lines are
+// notes), else the project's server (PROJECT_SERVER). https only, http only for this PC itself.
 //
 // Signing in gives an access token (kept in memory, 15 minutes) and a refresh token (in memory;
 // kept only with "Stay signed in": in the desktop's keyring through secret-tool, else in a file
@@ -29,6 +30,20 @@ use std::time::{Duration, Instant};
 const AGENT: &str = concat!("VIctory-Launcher-Linux/", env!("CARGO_PKG_VERSION"));
 
 // ---- The server's address ----
+
+/// The project's server for Social and the log reports, taken where nothing names another.
+pub const PROJECT_SERVER: &str = "https://palmline.eu";
+
+/// The server VICTORY_SOCIAL_SERVER names (for tests, or one's own server), before all others.
+pub fn env_server() -> Option<String> {
+    std::env::var("VICTORY_SOCIAL_SERVER").ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// A page of the project's website (/account/, /reports/): only where `url` is the project's
+/// server (another server need not have these pages).
+pub fn web_page(url: &str, path: &str) -> Option<String> {
+    (url == PROJECT_SERVER).then(|| format!("{}{}", PROJECT_SERVER, path))
+}
 
 /// The address typed or read, checked and made plain: `https://host[:port][/path]` without a
 /// trailing slash; `http://` only for localhost, 127.0.0.1 and [::1].
@@ -740,6 +755,9 @@ mod tests {
         assert_eq!(server_url("http://social.example.org"), Err("socialUrlHttp"));
         assert_eq!(server_url("ftp://x"), Err("socialUrlBad"));
         assert_eq!(server_url(""), Err("socialUrlEmpty"));
+        assert_eq!(server_url(PROJECT_SERVER), Ok(PROJECT_SERVER.to_string()));
+        assert_eq!(web_page(PROJECT_SERVER, "/account/"), Some("https://palmline.eu/account/".to_string()));
+        assert_eq!(web_page("https://social.example.org", "/account/"), None);
         assert_eq!(host_key("http://127.0.0.1:8080"), "127.0.0.1_8080");
         assert_eq!(host_key("https://[::1]:9/x"), "___1__9");
         assert_eq!(source_of("# the server\n\nhttps://s.example.org\n"), Some("https://s.example.org".to_string()));

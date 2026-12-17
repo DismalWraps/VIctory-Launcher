@@ -19,13 +19,6 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Social is hidden for now: no tab, no question at the start, no sync, no channel, no switches
-/// for the game. VICTORY_SOCIAL_PREVIEW=1 in the environment shows it (for our own tests).
-pub fn social_shown() -> bool {
-    static SHOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *SHOWN.get_or_init(|| std::env::var("VICTORY_SOCIAL_PREVIEW").map(|v| v.trim() == "1").unwrap_or(false))
-}
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Part {
     #[default]
@@ -85,6 +78,9 @@ pub struct SocialView {
     /// The server in use ('' none), and why there is none (a text key).
     pub url: String,
     pub url_fault: Option<&'static str>,
+    /// The server's /v1/meta did not answer (said calmly in the tab; asked again once a minute).
+    pub meta_down: bool,
+    pub meta_at: Option<Instant>,
     /// The server for this run only (--poke social=server:<url>).
     pub url_poke: Option<String>,
     pub tx: Sender<Reply>,
@@ -142,6 +138,8 @@ impl Default for SocialView {
             client: None,
             url: String::new(),
             url_fault: None,
+            meta_down: false,
+            meta_at: None,
             url_poke: None,
             tx,
             rx,
@@ -283,21 +281,36 @@ impl App {
         self.soc_note(t, true);
     }
 
-    /// The server: the player's own (or this run's), else what the package names.
+    /// The server: this run's, VICTORY_SOCIAL_SERVER, the player's own, what the package names,
+    /// else the project's (one that is named but not usable is not passed over).
     pub fn soc_url(&self) -> Result<String, &'static str> {
+        Ok(self.soc_url_from()?.0)
+    }
+    /// The server and where it comes from (a text key for the settings card).
+    pub fn soc_url_from(&self) -> Result<(String, &'static str), &'static str> {
         if let Some(u) = &self.social.url_poke {
-            return social::server_url(u);
+            return social::server_url(u).map(|u| (u, "socServerOwn"));
+        }
+        if let Some(u) = social::env_server() {
+            return social::server_url(&u).map(|u| (u, "socServerEnv"));
         }
         if !self.cfg.social_server.trim().is_empty() {
-            return social::server_url(&self.cfg.social_server);
+            return social::server_url(&self.cfg.social_server).map(|u| (u, "socServerOwn"));
         }
         let dirs = self.package().into_iter().chain(crate::app::package_dir());
         for d in dirs {
             if let Some(u) = social::package_source(&d) {
-                return Ok(u);
+                return Ok((u, "socServerPackage"));
             }
         }
-        Err("socNoPackageServer")
+        Ok((social::PROJECT_SERVER.to_string(), "socServerProject"))
+    }
+    /// A page of the project's website in the browser (xdg-open).
+    pub fn soc_open_web(&self, url: &str) {
+        let mut cmd = std::process::Command::new("xdg-open");
+        cmd.arg(url);
+        crate::session::clean_env(&mut cmd);
+        let _ = cmd.spawn();
     }
 
     /// A call beside the window, kept as under way until it answers.
@@ -347,6 +360,8 @@ impl App {
         if self.shot_mode() {
             return;
         }
+        self.social.meta_down = false;
+        self.social.meta_at = Some(Instant::now());
         self.soc_get("meta", "/meta");
         // (The keyring asked, and the token kept with "Stay signed in" read: beside the window,
         // secret-tool may take a moment.)
@@ -445,9 +460,6 @@ impl App {
     // ================= Each frame =================
 
     pub fn social_step(&mut self, ctx: &egui::Context) {
-        if !social_shown() {
-            return;
-        }
         if !self.social.started {
             self.social.started = true;
             if !self.shot_mode() {
@@ -468,6 +480,11 @@ impl App {
         let Some(cl) = self.social.client.clone() else { return };
         if self.social.fake {
             return;
+        }
+        // (A server that did not answer is asked again once a minute.)
+        if self.social.meta_down && !self.soc_busy("meta") && self.social.meta_at.map(|t| t.elapsed() >= Duration::from_secs(60)).unwrap_or(true) {
+            self.social.meta_at = Some(Instant::now());
+            self.soc_get("meta", "/meta");
         }
         if cl.take_ended() {
             self.soc_sign_out(false);
@@ -542,6 +559,7 @@ impl App {
             }
             ("stored", _) => {}
             ("meta", Ok(v)) => {
+                self.social.meta_down = false;
                 self.social.data.insert("meta".into(), v);
                 self.soc_joinable();
             }
@@ -641,7 +659,8 @@ impl App {
                 self.soc_get("friends", "/friends");
                 self.soc_note(self.t("socRequestSent"), false);
             }
-            ("meta", Err(_)) | ("devices", Err(_)) | ("achievements", Err(_)) => {}
+            ("meta", Err(_)) => self.social.meta_down = true,
+            ("devices", Err(_)) | ("achievements", Err(_)) => {}
             (_, Err(e)) => {
                 if what == "discord-poll" || what == "discord-begin" {
                     if what == "discord-begin" {
@@ -723,9 +742,6 @@ impl App {
 
     /// --poke social=fake:<file>|tab:<part>|ask|codes|conflict|server:<url>
     pub fn social_poke(&mut self, v: &str) {
-        if !social_shown() {
-            return;
-        }
         self.social.started = true;
         let (verb, arg) = v.split_once(':').unwrap_or((v, ""));
         match verb {
@@ -916,6 +932,13 @@ impl App {
     fn soc_door_signin(&mut self, ui: &mut Ui, x: f32, mut y: f32, w: f32) {
         y += self.look.head(ui, x, y, &self.t("socSignInHead"));
         y += self.look.para(ui, x, y + 2.0, w, &self.t("socSignInText"), look::regular(12.0), fade(c(look::FG), 0.8)) + 14.0;
+        // (Whether the server answers, said calmly; the form stays.)
+        let want = self.social.data.get("meta").map(|m| js(m, "min_launcher")).unwrap_or_default();
+        if !want.is_empty() && crate::net::newer(&want, crate::app::LAUNCHER_VERSION) {
+            y += self.look.para(ui, x, y, w, &self.tf("socServerOld", &[&want]), look::regular(12.0), c("#ffd166")) + 10.0;
+        } else if self.social.meta_down {
+            y += self.look.para(ui, x, y, w, &self.t("socServerDown"), look::regular(12.0), c("#ffd166")) + 10.0;
+        }
         let fw = w.min(380.0);
         y += self.soc_field(ui, x, y, fw, "soc-login", &self.t("socLoginId"), 0, false);
         y += self.soc_field(ui, x, y, fw, "soc-pw", &self.t("socPassword"), 1, true);
@@ -1111,7 +1134,7 @@ impl App {
         txt(ui, x, y, &self.t("socServer"), look::semibold(12.0), fade(c(look::FG), 0.85));
         y += 19.0;
         let shown = if self.social.url.is_empty() { self.t("socServerNone") } else { self.social.url.clone() };
-        let from = if self.social.url_poke.is_some() || !self.cfg.social_server.trim().is_empty() { self.t("socServerOwn") } else { self.t("socServerPackage") };
+        let from = self.t(self.soc_url_from().map(|(_, k)| k).unwrap_or("socServerOwn"));
         txt(ui, x, y, &cut(ui, &format!("{} · {}", shown, from), &look::regular(12.0), w), look::regular(12.0), c(look::FG));
         y += 22.0;
         let fr = Rect::from_min_size(pos2(x, y), vec2(w - 190.0, 28.0));
@@ -1188,6 +1211,13 @@ impl App {
         let bw = 130.0;
         if self.look.quiet(ui, Rect::from_min_size(pos2(x + w - bw, r.bottom() - 48.0), vec2(bw, 31.0)), "soc-signout", &self.t("socSignOut"), true).clicked() {
             self.soc_sign_out(!self.social.fake);
+        }
+        // (The project's account page: devices, saves, export and deletion on the web; its own server only.)
+        if let Some(page) = social::web_page(&self.social.url, "/account/") {
+            let aw = (w - bw - 10.0).min(240.0);
+            if self.look.quiet(ui, Rect::from_min_size(pos2(x + w - bw - 10.0 - aw, r.bottom() - 48.0), vec2(aw, 31.0)), "soc-account-web", &self.t("socAccountWeb"), true).on_hover_text(&page).clicked() {
+                self.soc_open_web(&page);
+            }
         }
     }
 
@@ -1440,7 +1470,7 @@ impl App {
     // ================= What opens over the window =================
 
     pub fn social_overlay(&self) -> bool {
-        social_shown() && (self.social.ask || self.social.report.is_some() || self.social_flow_overlay() || self.social_play_overlay())
+        self.social.ask || self.social.report.is_some() || self.social_flow_overlay() || self.social_play_overlay()
     }
     pub fn social_card(&mut self, ui: &mut Ui, r: Rect) {
         if self.social.ask {

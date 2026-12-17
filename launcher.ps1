@@ -257,6 +257,13 @@ $script:gitQuiet = @('-c', 'credential.helper=', '-c', 'core.askPass=', '-c', 'c
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
 $launcherVersion = '1.9.6'
 
+# The project's server for Palmline Social and the log reports, taken where nothing names another.
+# Another one (one's own, or one for tests) is named, first to last: VICTORY_SOCIAL_SERVER in the
+# environment, the address saved in the tab Social, the first line of a package's social-source.txt
+# (launcher-social.ps1, Get-SocialServer; launcher-reports.ps1, Get-ReportServer). Its web pages:
+# /account/ (the account) and /reports/ (log reports), shown only for this server.
+$script:projectServer = 'https://palmline.eu'
+
 # The edition: a file launcher-edition.txt beside the scripts whose first word is `palmline` makes
 # this the Palmline Launcher, which goes with a Palmline package (build.ps1 -Edition palmline
 # writes it). It knows that one runtime only: the palmline.exe in its own folder or the one
@@ -6105,11 +6112,11 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-mods.ps1')) { . (J
 if ((Get-Command Show-Mods -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-visf.ps1'))) { . (Join-Path $PSScriptRoot 'launcher-visf.ps1') }
 # The car radio of a Palmline runtime (the part "Radio" of the first tab), when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-radio.ps1')) { . (Join-Path $PSScriptRoot 'launcher-radio.ps1') }
-# Palmline Social (the tab "Social" and the game's local channel), when that file is there. Hidden
-# for now: read only with VICTORY_SOCIAL_PREVIEW=1 in the environment (for our own tests). Without
-# it there is no tab, no question at the start, no sync, no channel and no switch for the game:
-# every hook below asks for that file's functions first.
-if ("$env:VICTORY_SOCIAL_PREVIEW".Trim() -eq '1' -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-social.ps1'))) { . (Join-Path $PSScriptRoot 'launcher-social.ps1') }
+# Palmline Social (the tab "Social" and the game's local channel), when that file is there. It
+# stays off until the player turns it on (launcher-social.ps1); without the file there is no tab,
+# no question at the start, no sync, no channel and no switch for the game: every hook below asks
+# for that file's functions first.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-social.ps1')) { . (Join-Path $PSScriptRoot 'launcher-social.ps1') }
 # The runtimes' own caches: their sizes in the PC check, and clearing them, when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-caches.ps1')) { . (Join-Path $PSScriptRoot 'launcher-caches.ps1') }
 # Cleaning up the game's folder, when that file is there.
@@ -6211,9 +6218,9 @@ if ($Poke) {
         if ($key -eq 'visf' -and (Get-Command Invoke-VisfPoke -ErrorAction SilentlyContinue)) { Invoke-VisfPoke $value; continue }
         # (radio=dir:<folder>, new:<name>, list, switches: launcher-radio.ps1, Invoke-RadioPoke; playtab=radio shows the part.)
         if ($key -eq 'radio' -and (Get-Command Invoke-RadioPoke -ErrorAction SilentlyContinue)) { Invoke-RadioPoke $value; continue }
-        # (social=fake:<file>, tab:<part>, server:<url>, ask, codes, conflict, preview, report, emblem, channel: launcher-social.ps1, Invoke-SocialPoke.)
+        # (social=fake:<file>, tab:<part>, server:<url>, ask, codes, conflict, preview, report, emblem, channel, meta, resume: launcher-social.ps1, Invoke-SocialPoke.)
         if ($key -eq 'social' -and (Get-Command Invoke-SocialPoke -ErrorAction SilentlyContinue)) { Invoke-SocialPoke $value; continue }
-        if ($key -eq 'social') { throw '-Poke: social needs VICTORY_SOCIAL_PREVIEW=1 in the environment' }
+        if ($key -eq 'social') { throw '-Poke: social needs launcher-social.ps1 beside the launcher' }
         # (reports=ask, on, off, pack, send, delete:<number>, list: launcher-reports.ps1, Invoke-ReportsPoke.)
         if ($key -eq 'reports' -and (Get-Command Invoke-ReportsPoke -ErrorAction SilentlyContinue)) { Invoke-ReportsPoke $value; continue }
         # (lab=view, lab=files:<folder>, lab=search:<words>, lab=preset: launcher-lab.ps1, Invoke-LabPoke.)

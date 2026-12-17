@@ -6,8 +6,11 @@
 # Social is the player's choice: off until it is turned on (the switch in this tab, in the first
 # tab's settings, or the one question at the start while it is undecided). Off, nothing goes to the
 # social server: no address is asked, no token refreshed, no presence, no sync, no channel.
-#   - The server: the package's social-source.txt (one line), or the address the player saves here.
-#     https always; http only for this PC itself (local tests). Nothing is built in.
+#   - The server: VICTORY_SOCIAL_SERVER in the environment (tests, one's own server), else the
+#     address the player saves here, else the package's social-source.txt (one line), else the
+#     project's server ($script:projectServer in launcher.ps1). https always; http only for this
+#     PC itself (local tests). Its /v1/meta is asked while the tab is open and signed out: an
+#     answer that does not come is said calmly in the tab, and sign-in waits for the server.
 #   - Sign-in: the access token lives in memory only; the refresh token too, unless "Stay signed in"
 #     is ticked: then it is kept for this Windows user alone (DPAPI) in social-<server>.bin in the
 #     launcher's folder. Sign-out deletes it. Nothing else is written unless the player acts.
@@ -23,13 +26,11 @@
 #     launcher, the radio, F1's settings.ini and controls.ini), the save slots of the save in use, the
 #     story's achievements. Before a start and after the game exits; a conflict is always asked.
 #
-# Hidden for now: launcher.ps1 reads this file only with VICTORY_SOCIAL_PREVIEW=1 in the
-# environment (for our own tests); without it none of the above runs or shows.
-#
 # For whoever changes it (-Poke social=<verb>): fake:<file.json> shows recorded answers with no
 # network; tab:<profile|friends|sessions|crews|sync|signin|signup|recover|discord|off>; server:<url>
 # (this run only); ask, codes, conflict, preview, report (a dialog or screen as a picture); emblem
-# (the crew editor); channel (prints the channel's name).
+# (the crew editor); channel (prints the channel's name); meta (asks /v1/meta now and prints it);
+# resume (takes up a kept sign-in now and waits for it).
 
 . (Join-Path $PSScriptRoot 'launcher-social-net.ps1')
 $script:socNet = Join-Path $PSScriptRoot 'launcher-social-net.ps1'
@@ -38,14 +39,18 @@ foreach ($language in 'de', 'en') {
     $more = @{
         en = @{
             tabSocial = 'SOCIAL'; hSocial = 'PALMLINE SOCIAL'
-            socIntro = 'Play online with friends: profile, friends, invites, sessions and crews. Needs an account on the session server. Off until you turn it on; off, the launcher sends nothing to the server.'
+            socIntro = 'Play online with friends: profile, friends, invites, sessions and crews. Needs an account on the session server (made here in the launcher). Off until you turn it on; off, the launcher sends nothing to the server.'
             socOn = 'Palmline Social on'; socOnTag = 'Profile, friends, sessions, crews and the optional sync. Off: no connection to the social server at all.'
             socAskTitle = 'Join Palmline Social?'
             socAskText = 'Profile, friends, invites, sessions and crews; needs an account on the session server.{0}{0}You can change this any time in the Social tab or in the settings.'
             socAskNever = 'Don''t show again'; socAskYes = 'Yes'; socAskNo = 'No'
             socSubProfile = 'Profile'; socSubFriends = 'Friends'; socSubSessions = 'Sessions'; socSubCrews = 'Crews'; socSubSync = 'Sync'
             hSocServer = 'SERVER'; socServerFrom = '{0}   (set by the package)'; socServerOwn = '{0}   (your choice)'; socServerNone = 'The package names no social server (social-source.txt). Type the address of one:'
-            socServerChange = 'Change…'; socServerSave = 'Save'; socServerReset = 'Use the package''s'; socServerBad = 'Not usable: https://… only (http only for this PC itself).'
+            socServerProject = '{0}   (Palmline''s server)'; socServerEnv = '{0}   (set by VICTORY_SOCIAL_SERVER)'
+            socServerDown = 'The server cannot be reached right now. Social waits and tries again by itself; the rest of the launcher works as usual.'
+            socServerOld = 'This server needs a newer launcher ({0} or later). Update the launcher to use Social.'
+            socAccountWeb = 'Manage your account on the web'
+            socServerChange = 'Change…'; socServerSave = 'Save'; socServerReset = 'Use the standard server'; socServerBad = 'Not usable: https://… only (http only for this PC itself).'
             hSocSignIn = 'SIGN IN'; socLogin = 'Login ID'; socPassword = 'Password'; socPassword2 = 'Password again'; socStay = 'Stay signed in on this PC'
             socStayTag = 'Kept for this Windows user only (encrypted by Windows). Off: you sign in again at the next start.'
             socSignIn = 'Sign in'; socOr = '— or —'; socDiscord = 'Sign in with Discord'; socForgot = 'Forgot the password? Use a recovery code →'
@@ -122,14 +127,18 @@ foreach ($language in 'de', 'en') {
         }
         de = @{
             tabSocial = 'SOCIAL'; hSocial = 'PALMLINE SOCIAL'
-            socIntro = 'Online mit Freunden spielen: Profil, Freunde, Einladungen, Sitzungen und Crews. Braucht ein Konto auf dem Sitzungsserver. Aus, bis du es einschaltest; aus schickt der Launcher nichts an den Server.'
+            socIntro = 'Online mit Freunden spielen: Profil, Freunde, Einladungen, Sitzungen und Crews. Braucht ein Konto auf dem Sitzungsserver (hier im Launcher angelegt). Aus, bis du es einschaltest; aus schickt der Launcher nichts an den Server.'
             socOn = 'Palmline Social an'; socOnTag = 'Profil, Freunde, Sitzungen, Crews und der wahlweise Abgleich. Aus: gar keine Verbindung zum Social-Server.'
             socAskTitle = 'Bei Palmline Social mitmachen?'
             socAskText = 'Profil, Freunde, Einladungen, Sitzungen und Crews; braucht ein Konto auf dem Sitzungsserver.{0}{0}Das lässt sich jederzeit im Tab Social oder in den Einstellungen ändern.'
             socAskNever = 'Nicht mehr fragen'; socAskYes = 'Ja'; socAskNo = 'Nein'
             socSubProfile = 'Profil'; socSubFriends = 'Freunde'; socSubSessions = 'Sitzungen'; socSubCrews = 'Crews'; socSubSync = 'Abgleich'
             hSocServer = 'SERVER'; socServerFrom = '{0}   (vom Paket genannt)'; socServerOwn = '{0}   (deine Wahl)'; socServerNone = 'Das Paket nennt keinen Social-Server (social-source.txt). Gib die Adresse eines Servers ein:'
-            socServerChange = 'Ändern…'; socServerSave = 'Speichern'; socServerReset = 'Den des Pakets nehmen'; socServerBad = 'Nicht verwendbar: nur https://… (http nur für diesen PC selbst).'
+            socServerProject = '{0}   (Palmlines Server)'; socServerEnv = '{0}   (von VICTORY_SOCIAL_SERVER)'
+            socServerDown = 'Der Server ist gerade nicht erreichbar. Social wartet und versucht es von selbst wieder; der Rest des Launchers geht wie gewohnt.'
+            socServerOld = 'Dieser Server braucht einen neueren Launcher ({0} oder neuer). Aktualisiere den Launcher, um Social zu nutzen.'
+            socAccountWeb = 'Konto im Web verwalten'
+            socServerChange = 'Ändern…'; socServerSave = 'Speichern'; socServerReset = 'Standardserver nehmen'; socServerBad = 'Nicht verwendbar: nur https://… (http nur für diesen PC selbst).'
             hSocSignIn = 'ANMELDEN'; socLogin = 'Login-ID'; socPassword = 'Passwort'; socPassword2 = 'Passwort noch einmal'; socStay = 'Auf diesem PC angemeldet bleiben'
             socStayTag = 'Nur für diesen Windows-Benutzer aufbewahrt (von Windows verschlüsselt). Aus: Beim nächsten Start meldest du dich neu an.'
             socSignIn = 'Anmelden'; socOr = '— oder —'; socDiscord = 'Mit Discord anmelden'; socForgot = 'Passwort vergessen? Mit einem Wiederherstellungscode →'
@@ -223,7 +232,8 @@ $script:soc = @{ base = ''; access = ''; accessUntil = 0.0; refresh = ''; accoun
     friends = $null; blocks = $null; invites = $null; joinable = $null; crews = $null; crewId = ''; crew = $null; messages = $null; devices = $null; ach = $null; quota = $null
     loaded = @{}; next = 0; polling = $false; beatAt = -1000.0; codes = $null; discord = $null; own = $null; refreshing = $false; refreshAt = 0.0
     fake = $null; pokeServer = ''; search = $null; crewSearch = $null; started = $false; gameState = ''; mpStart = $null; restartWith = $null; preDone = $false; lastSync = ''; syncBusy = $false
-    form = @{}; build = @{}; seen = @{}; held = (New-Object Collections.ArrayList) }
+    form = @{}; build = @{}; seen = @{}; held = (New-Object Collections.ArrayList)
+    meta = $null; metaAt = -1000.0; metaBase = ''; metaBusy = $false }
 $script:socJobs = New-Object Collections.ArrayList
 $script:socChannel = $null
 $script:socEmblem = $null
@@ -242,12 +252,51 @@ function Get-SocialPackageServer {
     foreach ($d in @($dirs | Where-Object { $_ } | Select-Object -Unique)) { $u = Read-SocialSource $d; if ($u) { return $u } }
     ''
 }
-# The server in use: this run's (a poke), the player's, else the package's (each only where usable).
+# The server in use: this run's (a poke), VICTORY_SOCIAL_SERVER, the player's, the package's, else
+# the project's (each only where usable; one that is named but not usable is not passed over).
 function Get-SocialServer {
     if ($script:soc.pokeServer) { return @{ url = (Get-SocialUrl $script:soc.pokeServer); from = 'own' } }
+    if ("$env:VICTORY_SOCIAL_SERVER".Trim()) { return @{ url = (Get-SocialUrl "$env:VICTORY_SOCIAL_SERVER"); from = 'env' } }
     if ($config.socialServer) { return @{ url = (Get-SocialUrl $config.socialServer); from = 'own' } }
-    @{ url = (Get-SocialUrl (Get-SocialPackageServer)); from = 'package' }
+    $package = Get-SocialPackageServer
+    if ($package) { return @{ url = (Get-SocialUrl $package); from = 'package' } }
+    @{ url = (Get-SocialUrl "$script:projectServer"); from = 'project' }
 }
+# A page of the project's website (/account/, /reports/): only where the server in use is the
+# project's own; '' elsewhere (another server need not have these pages).
+function Get-SocialWebPage([string]$path) {
+    $u = "$((Get-SocialServer).url)"
+    if (-not $u -or -not $script:projectServer -or $u -ne (Get-SocialUrl "$script:projectServer")) { return '' }
+    "$u$path"
+}
+# The server's /v1/meta, asked beside the window (at most once a minute while the tab shows the
+# signed-out side, and after a change of server). $script:soc.meta: $null not asked yet, else
+# @{ ok; json; message }.
+function Update-SocialMeta([switch]$Force) {
+    if ($script:soc.fake -or $script:soc.metaBusy -or -not $script:soc.base) { return }
+    $now = Get-SocialNow
+    if (-not $Force -and $script:soc.metaBase -eq $script:soc.base -and $now - $script:soc.metaAt -lt 60) { return }
+    if ($script:soc.metaBase -ne $script:soc.base) { $script:soc.meta = $null }
+    $script:soc.metaBusy = $true; $script:soc.metaAt = $now; $script:soc.metaBase = $script:soc.base
+    Start-SocialCall 'GET' '/meta' $null {
+        param($r, $base)
+        $script:soc.metaBusy = $false
+        if ($base -ne $script:soc.base) { Update-SocialMeta; return }
+        $was = if ($script:soc.meta) { [bool]$script:soc.meta.ok } else { $null }
+        $script:soc.meta = @{ ok = ($r.status -eq 200 -and $null -ne $r.json); json = $r.json; message = "$($r.message)" }
+        if ($was -ne $script:soc.meta.ok -and $script:soc.screen -ne 'in') { Show-Social }
+    } $script:soc.base -NoAuth -seconds 10
+}
+# The launcher's version is below what the server asks for (its min_launcher): that version, else ''.
+function Get-SocialTooOld {
+    $want = if ($script:soc.meta -and $script:soc.meta.json) { "$($script:soc.meta.json.min_launcher)" } else { '' }
+    $a = $null; $b = $null
+    if (-not $want -or -not [Version]::TryParse($want, [ref]$a) -or -not [Version]::TryParse("$launcherVersion", [ref]$b)) { return '' }
+    if ($b -lt $a) { return $want }
+    ''
+}
+# Discord sign-in only where the server has it (meta's discord_enabled; offered while not known).
+function Test-SocialDiscord { -not ($script:soc.meta -and $script:soc.meta.ok -and $script:soc.meta.json -and $script:soc.meta.json.discord_enabled -eq $false) }
 function Get-SocialTokenFile($url) { Join-Path $state "social-$(Get-SocialHostKey $url).bin" }
 function Set-SocialNote($text, $colour = '#ffd166') { $script:soc.note = if ($text) { @{ text = "$text"; colour = $colour } } else { $null } }
 function Get-SocialErrorText($r) { if ($r.status -eq 0) { T 'socOffline' @($r.message) } elseif ($r.error -eq 'crew_look_locked' -and $r.json.retry_at) { T 'socLookLocked' @(Format-SocialWhen $r.json.retry_at) } elseif ($r.message) { "$($r.message)" } else { "$($r.error)" } }
@@ -372,6 +421,10 @@ function Step-Social {
     Step-SocialJobs
     if (-not (Test-SocialOn) -or $script:soc.fake) { return }
     $now = Get-SocialNow
+    # (A server that did not answer is asked again once a minute while the tab shows it.)
+    if (-not $script:soc.access -and $script:tab -eq 'social' -and $script:soc.meta -and -not $script:soc.meta.ok) { Update-SocialMeta }
+    # (A kept sign-in whose refresh found no server at the start: tried again every half minute.)
+    if (-not $script:soc.access -and $script:soc.refresh -and -not $script:soc.refreshing -and $now -gt $script:soc.refreshAt) { Start-SocialRefresh }
     if ($script:soc.access) {
         if (-not $script:soc.refreshing -and $now -gt $script:soc.accessUntil - 120 -and $now -gt $script:soc.refreshAt) { Start-SocialRefresh }
         if ($now - $script:soc.beatAt -ge 60) { $script:soc.beatAt = $now; Send-SocialBeat }
@@ -1262,7 +1315,8 @@ function Show-SocialServer($panel, $server) {
     Add-SocialPart $panel (New-SocialHead (T 'hSocServer'))
     if ($server.url -and -not $script:soc.form.serverEdit) {
         $row = New-SocialRow
-        $t = New-Text (T $(if ($server.from -eq 'own') { 'socServerOwn' } else { 'socServerFrom' }) @($server.url)) 12 0.9; $t.VerticalAlignment = 'Center'; $t.Margin = New-Object Windows.Thickness 0, 0, 10, 0
+        $key = switch ("$($server.from)") { 'own' { 'socServerOwn' } 'env' { 'socServerEnv' } 'project' { 'socServerProject' } default { 'socServerFrom' } }
+        $t = New-Text (T $key @($server.url)) 12 0.9; $t.VerticalAlignment = 'Center'; $t.Margin = New-Object Windows.Thickness 0, 0, 10, 0
         [void]$row.Children.Add($t)
         [void]$row.Children.Add((New-SocialButton (T 'socServerChange') { $script:soc.form.serverEdit = $true; $script:soc.form.server = "$($config.socialServer)"; Show-Social }))
         Add-SocialPart $panel $row 12
@@ -1284,6 +1338,13 @@ function Show-SocialSignedOut($l, $r, $server) {
     Add-SocialPart $l (New-SocialHead (T 'hSocial')) 4
     Add-SocialPart $l (New-Text (T 'socIntro') 12 0.8 $null -Wrap) 10
     Show-SocialServer $l $server
+    # (Whether the server answers: said calmly, the form stays; sign-in waits for the server.)
+    if ($server.url -and -not $script:soc.fake) {
+        Update-SocialMeta
+        $old = Get-SocialTooOld
+        if ($old) { Add-SocialPart $l (New-Text (T 'socServerOld' @($old)) 12 0.9 '#ffd166' -Wrap) 10 }
+        elseif ($script:soc.meta -and -not $script:soc.meta.ok) { Add-SocialPart $l (New-Text (T 'socServerDown') 12 0.85 '#ffd166' -Wrap) 10 }
+    }
     Add-SocialNote $l
     if (-not $server.url -and -not $script:soc.fake) { Show-SocialDirect $r; return }
     switch ($script:soc.screen) {
@@ -1297,8 +1358,11 @@ function Show-SocialSignedOut($l, $r, $server) {
     Add-SocialPart $l (New-SocialLabel (T 'socPassword')) 2; $pw = New-SocialField 'password' -Password; $pw.Add_KeyDown({ param($f, $e) if ($e.Key -eq 'Return') { Invoke-SocialSignIn } }); Add-SocialPart $l $pw 8
     Add-SocialPart $l (New-SocialSwitch (T 'socStay') (T 'socStayTag') $config.socialStay { param($f, $e) $config.socialStay = [bool]$f.IsChecked; Save-Config }) 8
     $row = New-SocialRow; [void]$row.Children.Add((New-SocialButton (T 'socSignIn') { Invoke-SocialSignIn } -Go)); Add-SocialPart $l $row 10
-    Add-SocialPart $l (New-Text (T 'socOr') 11.5 0.6) 6
-    $row = New-SocialRow; [void]$row.Children.Add((New-SocialButton (T 'socDiscord') { Start-SocialDiscord })); Add-SocialPart $l $row 8
+    $discord = Test-SocialDiscord
+    if ($discord) {
+        Add-SocialPart $l (New-Text (T 'socOr') 11.5 0.6) 6
+        $row = New-SocialRow; [void]$row.Children.Add((New-SocialButton (T 'socDiscord') { Start-SocialDiscord })); Add-SocialPart $l $row 8
+    }
     $forgot = New-SocialButton (T 'socForgot') { $script:soc.screen = 'recover'; $script:soc.note = $null; Show-Social }; $forgot.HorizontalAlignment = 'Left'; Add-SocialPart $l $forgot 0
     Add-SocialPart $r (New-SocialHead (T 'hSocNew'))
     Add-SocialPart $r (New-Text (T 'socNewText') 12 0.85 $null -Wrap) 10
@@ -1306,8 +1370,10 @@ function Show-SocialSignedOut($l, $r, $server) {
         Add-SocialPart $r (New-SocialLabel (T $f[1])) 2; Add-SocialPart $r (New-SocialField $f[0] -Password:$f[2]) 6
     }
     $row = New-SocialRow; [void]$row.Children.Add((New-SocialButton (T 'socCreate') { Invoke-SocialSignUp } -Go)); Add-SocialPart $r $row 12
-    $row = New-SocialRow; [void]$row.Children.Add((New-SocialButton (T 'socDiscordNew') { Start-SocialDiscord })); Add-SocialPart $r $row 4
-    Add-SocialPart $r (New-Text (T 'socDiscordOnly') 11.5 0.6) 0
+    if ($discord) {
+        $row = New-SocialRow; [void]$row.Children.Add((New-SocialButton (T 'socDiscordNew') { Start-SocialDiscord })); Add-SocialPart $r $row 4
+        Add-SocialPart $r (New-Text (T 'socDiscordOnly') 11.5 0.6) 0
+    }
 }
 function Invoke-SocialSignIn {
     $f = $script:soc.form
@@ -1521,7 +1587,11 @@ function Show-SocialProfile($l, $r) {
             foreach ($a in $list) { $p = if ($null -ne $a.percent) { $a.percent } else { [math]::Round([double]$a.progress * $(if ([double]$a.progress -le 1) { 100 } else { 1 })) }; Add-SocialPart $r (New-Text (T 'socAchRow' @($(if ($a.name) { $a.name } else { "#$($a.id)" }), $p, (Format-SocialWhen $a.unlocked_at))) 11.5 0.85) 1 }
         }
     }
-    $row = New-SocialRow; [void]$row.Children.Add((New-SocialButton (T 'socSignOut') { Clear-SocialSignIn -Server; Show-Social })); Add-SocialPart $r $row 0
+    $row = New-SocialRow; [void]$row.Children.Add((New-SocialButton (T 'socSignOut') { Clear-SocialSignIn -Server; Show-Social }))
+    # (The project's account page: devices, saves, export and deletion on the web; its own server only.)
+    $web = Get-SocialWebPage '/account/'
+    if ($web) { $b = New-SocialButton (T 'socAccountWeb') { try { Start-Process -FilePath "$($this.Tag)" } catch { } } -tag $web -tip $web; $b.Margin = New-Object Windows.Thickness 8, 0, 0, 0; [void]$row.Children.Add($b) }
+    Add-SocialPart $r $row 0
     $row.Margin = New-Object Windows.Thickness 0, 14, 0, 0
 }
 
@@ -1918,6 +1988,11 @@ function Get-SocialFakeAnswer($method, $path) {
     }
     @{ status = 200; json = $json; error = ''; message = '' }
 }
+# (For -Poke: the calls under way taken in until none is left, at most `$seconds`.)
+function Wait-SocialJobs([int]$seconds = 30) {
+    $until = (Get-SocialNow) + $seconds
+    while ((Get-SocialNow) -lt $until -and ($script:socJobs.Count -or $script:soc.refreshing)) { Start-Sleep -Milliseconds 100; Step-SocialJobs }
+}
 function Use-SocialFake([string]$file) {
     $script:soc.fake = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
     $script:soc.access = 'fake'; $script:soc.account = @{ id = $script:soc.fake.me.id; name = $script:soc.fake.me.name }
@@ -1949,7 +2024,16 @@ function Invoke-SocialPoke($value) {
         'preview' { $null = Show-SocialPreview @((T 'socPreviewRow' @('radio', 'volume', '70', '40')), (T 'socPreviewRow' @('f1', 'hud_scale', '1.0', '0.9')), (T 'socPreviewRow' @('controls', 'move_up', 'W', 'Up'))) $ShotOut; if ($Shot) { exit 0 } }
         'report' { Show-SocialReport @{ id = 'P-0000-0000'; name = 'Leo_77' } 'profile' @{} $ShotOut; if ($Shot) { exit 0 } }
         'channel' { if ($script:socChannel) { "channel: \\.\pipe\$($script:socChannel.name)" } else { 'channel: none (not signed in)' } }
-        default { throw '-Poke: social is fake:<file>, tab:<name>, server:<url>, ask, codes, conflict, preview, report, emblem or channel' }
+        # (The server's /v1/meta asked now and waited for; the tab as it shows it.)
+        'meta' {
+            $script:soc.base = "$((Get-SocialServer).url)"; Update-SocialMeta -Force; Wait-SocialJobs 15
+            $m = $script:soc.meta
+            if ($m -and $m.ok) { "meta: $($script:soc.base) api $($m.json.api_version), min_launcher $($m.json.min_launcher), discord $($m.json.discord_enabled), log_reports $($m.json.log_reports)" } else { "meta: $($script:soc.base) no answer $(if ($m) { $m.message })" }
+            Show-Social
+        }
+        # (A kept sign-in taken up now, as at the window's start, and waited for with what it loads.)
+        'resume' { Start-SocialResume; Wait-SocialJobs 30; "resume: $(if ($script:soc.access) { "signed in as $($script:soc.account.name)" } else { 'not signed in' })"; Show-Social }
+        default { throw '-Poke: social is fake:<file>, tab:<name>, server:<url>, ask, codes, conflict, preview, report, emblem, channel, meta or resume' }
     }
 }
 

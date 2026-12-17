@@ -2581,8 +2581,7 @@ impl eframe::App for App {
                 Tab::Forks => self.forks_tab(ui, r),
                 Tab::Saves => self.saves_tab(ui, r),
                 Tab::Mods => self.mods_tab(ui, r),
-                Tab::Social if crate::social_ui::social_shown() => self.social_tab(ui, r),
-                Tab::Social => self.play_tab(ui, r),
+                Tab::Social => self.social_tab(ui, r),
                 Tab::Pc => self.pc_tab(ui, r),
                 Tab::History => self.history_tab(ui, r),
             }

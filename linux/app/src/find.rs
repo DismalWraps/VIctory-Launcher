@@ -107,10 +107,9 @@ impl App {
             Place::Mods(m) => format!("{} › {}", self.tab_name(Tab::Mods), self.t(if m == 1 { "modsSubKeys" } else { "modsSubList" })),
         }
     }
-    /// The tabs of the sidebar: Palmline Launcher has no list of forks; Social is hidden unless
-    /// it is switched on for tests (social_ui.rs, social_shown).
+    /// The tabs of the sidebar: Palmline Launcher has no list of forks.
     pub(crate) fn tab_shown(&self, t: Tab) -> bool {
-        !(crate::store::palmline_edition() && t == Tab::Forks) && (t != Tab::Social || crate::social_ui::social_shown())
+        !(crate::store::palmline_edition() && t == Tab::Forks)
     }
 
     /// What a place drew, kept for the search.
