@@ -626,6 +626,21 @@ has "$out" 'FAKE umu-run cmd /c' 'its list of controls through the runner'
 batf=$(find "$XDG_DATA_HOME/victory-launcher/logs" -name 'start-*.cmd' -printf '%T@ %p\n' | sort -rn | head -n 1 | cut -d' ' -f2-)
 has "$(cat "$batf")" 'palmline.exe" "controls" "--list"' 'the batch file runs <program> controls --list'
 hasnt "$out" "The game's folder is missing" 'no game is asked for it'
+# Its recommended settings for this PC: <program> recommend <game> --lang L, through the runner;
+# written only with -- --apply (the window's click), and no other word after --.
+mkdir -p "$work/recdata"
+out=$(FAKE_EXIT=0 run_layer --program "$pl" --game "$game" --data "$work/recdata" --ask-recommend)
+has "$out" 'asked for its recommended settings for this PC (palmline.exe recommend' 'asked for its recommended settings'
+has "$out" 'FAKE umu-run cmd /c' 'through the runner and the batch file'
+batf=$(find "$XDG_DATA_HOME/victory-launcher/logs" -name 'start-*.cmd' -printf '%T@ %p\n' | sort -rn | head -n 1 | cut -d' ' -f2-)
+has "$(cat "$batf")" 'palmline.exe" "recommend" "Z:' 'the batch file runs <program> recommend <game exe>'
+has "$(cat "$batf")" '"--lang" "en"' 'in the language of the window'
+hasnt "$(cat "$batf")" '"--apply"' 'and writes nothing'
+has "$out" 'ENV VICTORY_DATA_DIR=Z:' 'with the data folder a start is given'
+out=$(FAKE_EXIT=0 run_layer --program "$pl" --game "$game" --lang de --ask-recommend -- --apply)
+batf=$(find "$XDG_DATA_HOME/victory-launcher/logs" -name 'start-*.cmd' -printf '%T@ %p\n' | sort -rn | head -n 1 | cut -d' ' -f2-)
+has "$(cat "$batf")" '"--lang" "de" "--apply"' 'the click adds --apply'
+run_layer --program "$pl" --game "$game" --ask-recommend -- --list >/dev/null 2>&1; same "$?" 64 'no other word after -- is taken'
 
 echo "-- the Proton larp's Linux release would take, by the card's maker"
 # (A home of its own with every kind of Proton: Valve's, GE-Proton with and without the shader

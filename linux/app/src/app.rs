@@ -184,6 +184,8 @@ pub enum Msg {
     CachesCleared(crate::caches::Cleared),
     /// Log reports: packed, sent, deleted; the logs packed by hand.
     Reports(crate::reports_ui::Event),
+    /// Palmline's recommended settings: what they depend on, whether it was told to write, its lines.
+    Recommend(String, bool, Vec<String>),
 }
 
 /// Two actions (or two of the game's pad buttons) want the same binding: which, its side and
@@ -335,6 +337,8 @@ pub struct App {
     pub social: crate::social_ui::SocialView,
     /// Log reports (reports_ui.rs).
     pub reports: crate::reports_ui::ReportsView,
+    /// Palmline's recommended settings on the PC check (recommend.rs).
+    pub rec: crate::recommend::RecView,
 }
 
 pub struct Options {
@@ -463,6 +467,7 @@ impl App {
             photo_poke: None,
             social: Default::default(),
             reports: Default::default(),
+            rec: Default::default(),
         };
         app.ctl_bind = crate::controls::load(&app.controls_dir().join("bindings.json"));
         for b in app.store.broken.clone() {
@@ -1139,7 +1144,7 @@ impl App {
     pub fn ask_help(&mut self) {
         let Some(p) = self.prog.clone() else { return };
         let file = p.file.display().to_string();
-        if self.shot.is_some() || self.help_busy || self.session.is_some() || (p.kin.is_empty() && !p.prep_text) || self.help().is_some() || self.help_failed.contains(&file) {
+        if self.shot.is_some() || self.help_busy || self.session.is_some() || (p.kin.is_empty() && !p.prep_text) || self.help().is_some_and(|h| h.recommend.is_some()) || self.help_failed.contains(&file) {
             return;
         }
         self.help_busy = true;
@@ -2186,6 +2191,7 @@ impl App {
                 Msg::SetupUndo(files, reverts, removed) => self.setup_undone(files, reverts, removed),
                 Msg::Defaults(kind, list) => self.card_defaults = (kind, list),
                 Msg::Reports(ev) => self.reports_event(ev),
+                Msg::Recommend(key, apply, lines) => self.recommend_event(key, apply, lines),
             }
         }
     }

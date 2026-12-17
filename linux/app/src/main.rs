@@ -29,6 +29,7 @@ mod pc;
 mod plan;
 mod radio;
 mod radio_ui;
+mod recommend;
 mod reports;
 mod reports_ui;
 mod saves;

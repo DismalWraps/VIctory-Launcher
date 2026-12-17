@@ -370,6 +370,9 @@ pub struct Help {
     pub controls: bool,
     /// `mods` (`mods list`, `mods check`).
     pub mods: bool,
+    /// `recommend` (Palmline's recommended settings for this PC: recommend.rs); None where the
+    /// answer was kept by a launcher that did not look for it.
+    pub recommend: Option<bool>,
 }
 pub fn read_help(text: &str) -> Help {
     let has = |cmd: &str| {
@@ -378,7 +381,7 @@ pub fn read_help(text: &str) -> Help {
             t.len() < l.len() && t.starts_with(cmd) && t[cmd.len()..].starts_with(char::is_whitespace)
         })
     };
-    Help { at: String::new(), shaders: has("shaders"), warm: has("warm"), controls: has("controls"), mods: has("mods") }
+    Help { at: String::new(), shaders: has("shaders"), warm: has("warm"), controls: has("controls"), mods: has("mods"), recommend: Some(has("recommend")) }
 }
 /// A program's size and time, as its answer is kept by.
 pub fn program_at(file: &Path) -> String {

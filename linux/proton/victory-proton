@@ -314,6 +314,8 @@ Starts a VIctory fork'"'"'s Windows program under Proton. --help says everything
     en:asking_mods) printf '%s' 'The program is asked about its mods (%s mods …, through the runner).' ;;
     de:asking_controls) printf '%s' 'Das Programm wird nach seiner Liste der Steuerung gefragt (%s controls --list, über den Läufer).' ;;
     en:asking_controls) printf '%s' 'The program is asked for its list of controls (%s controls --list, through the runner).' ;;
+    de:asking_recommend) printf '%s' 'Das Programm wird nach seinen empfohlenen Einstellungen für diesen PC gefragt (%s recommend, über den Läufer).' ;;
+    en:asking_recommend) printf '%s' 'The program is asked for its recommended settings for this PC (%s recommend, through the runner).' ;;
     # The setup's plan.
     de:st_needs_root) printf '%s' 'braucht root' ;;
     en:st_needs_root) printf '%s' 'needs root' ;;
@@ -622,6 +624,10 @@ What it does
   --ask-help        ask the program for its commands (`<program> --help` through the same
                      runner and prefix) and print its answer; no game needed
   --ask-controls    the same for its list of controls (`<program> controls --list`)
+  --ask-recommend   the same for its recommended settings for this PC (`<program> recommend
+                     [<game exe>] --lang L`, with the data folder a start is given): what is set
+                     now, what it proposes and why; changes nothing. With `-- --apply` (the
+                     window's click) it writes them into the game's settings.ini
   --ask-mods        the same for its mods: `<program> mods ARGS`, ARGS being the words after
                      `--` (`list --json --dir DIR`, `check DIR --json`); a path is passed as Z:\...
   --direct-stdio    start the program as it is and leave its lines to the runner. By default it
@@ -713,6 +719,7 @@ while [ $# -gt 0 ]; do
     --prepare-arg) [ $# -ge 2 ] || fail_usage needs_value "$1"; [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9_.=-]*$|^--?[a-z][a-z0-9-]*$ ]] || fail_usage bad_option "--prepare-arg $2"; prepare_args+=("$2"); shift 2 ;;
     --ask-help) mode=ask; ask_what=help; shift ;;
     --ask-controls) mode=ask; ask_what=controls; shift ;;
+    --ask-recommend) mode=ask; ask_what=recommend; shift ;;
     --ask-mods) mode=ask; ask_what=mods; shift ;;
     --load) [ $# -ge 2 ] || fail_usage needs_value "$1"; [[ "$2" =~ ^(full|gentle|background)$ ]] || fail_usage bad_option "--load $2"; load=$2; shift 2 ;;
     --again) prepare_force=1; shift ;;
@@ -1920,6 +1927,21 @@ if [ "$mode" = ask ]; then
   elif [ "${ask_what:-help}" = controls ]; then
     args=(controls --list)
     say "ⓘ" asking_controls "$(basename -- "${prog_file:-palmline.exe}")"
+  elif [ "${ask_what:-help}" = recommend ]; then
+    # (Palmline's recommended settings: `<program> recommend [<game exe>] --lang L`, the game as
+    # Windows sees it, so that it reads the settings file of the data folder a start is given.
+    # It writes only with --apply, the one word taken after `--`.)
+    args=(recommend)
+    [ -n "$title_win" ] && args+=("$title_win")
+    args+=(--lang "$ui_lang")
+    for a in ${more[@]+"${more[@]}"}; do
+      case "$a" in
+        --apply) args+=(--apply) ;;
+        *) fail_usage bad_option "$a" ;;
+      esac
+    done
+    more=()
+    say "ⓘ" asking_recommend "$(basename -- "${prog_file:-palmline.exe}")"
   else
     args=(--help)
     say "ⓘ" asking_help "$(basename -- "${prog_file:-victory.exe}")"

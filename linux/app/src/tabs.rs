@@ -2325,6 +2325,8 @@ impl App {
         let tw = self.look.quiet_width(ui, &t);
         if self.look.quiet(ui, Rect::from_min_size(pos2(x + w - tw, y), vec2(tw, 31.0)), "pccheck", &t, !self.facts_busy).clicked() {
             self.check_pc();
+            // (Palmline's proposal asked anew too: the game's own menu may have changed the settings.)
+            self.rec.key.clear();
         }
         let st = self.t("setupButton");
         let sw = self.look.quiet_width(ui, &st);
@@ -2352,6 +2354,11 @@ impl App {
         });
         let (x, w) = (right.left() + 18.0, right.width() - 36.0);
         let mut y = right.top() + 14.0;
+        // (For a runtime of Palmline's, its recommended settings head the card: recommend.rs.)
+        self.rec_step();
+        if self.rec.state != crate::recommend::State::None {
+            y += self.recommend_part(ui, x, y, w, right.height() * 0.62) + 16.0;
+        }
         y += self.look.head(ui, x, y, &self.t("hPcStart"));
         y += self.look.para(ui, x, y, w, &self.t("pcStartSay"), look::regular(11.5), fade(c(look::FG), 0.8)) + 8.0;
         let lines = if self.checks.is_empty() { vec![self.t(if self.prog.is_none() { "pcNoFork" } else if self.checking { "checking" } else { "checkNotYet" })] } else { self.checks.clone() };
