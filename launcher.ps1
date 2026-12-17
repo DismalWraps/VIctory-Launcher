@@ -1728,7 +1728,9 @@ function Set-Runtime($folder, [switch]$Planned) {
 # victory.exe or palmline.exe (two runtimes of the one title at once take each other's card).
 function Test-Running {
     if ($script:session) { return $true }
-    [bool](Get-Process -Name @(@('victory', 'palmline', 'larp', "$($script:procName)") | Where-Object { $_ } | Select-Object -Unique) -ErrorAction SilentlyContinue)
+    # (Not the palmline.exe the PC check asks for its recommended settings: launcher-pc.ps1.)
+    $asked = if ($script:rec -and $script:rec.proc) { try { $script:rec.proc.Id } catch { -1 } } else { -1 }
+    [bool](Get-Process -Name @(@('victory', 'palmline', 'larp', "$($script:procName)") | Where-Object { $_ } | Select-Object -Unique) -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $asked })
 }
 # The folder chosen, else the one this file lies in or under.
 # (Only these folders themselves: a fork that happens to lie beside the launcher is not taken.)
@@ -2497,7 +2499,9 @@ foreach ($g in $script:gpuCards) { if (-not $script:cardVendors["$($g.Name)"] -a
           <TextBlock x:Name="HAdvice" DockPanel.Dock="Top" Style="{StaticResource Head}"/>
           <TextBlock x:Name="PcBasis" DockPanel.Dock="Bottom" FontSize="11" Opacity="0.6" TextWrapping="Wrap" Margin="0,10,0,0"/>
           <Button x:Name="PcApply" DockPanel.Dock="Bottom" Style="{StaticResource Go}" HorizontalAlignment="Left" FontSize="14" Margin="0,12,0,0"/>
-          <StackPanel x:Name="PcAdvice"/>
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+            <StackPanel x:Name="PcAdvice"/>
+          </ScrollViewer>
         </DockPanel>
       </Border>
     </Grid>
@@ -5848,7 +5852,7 @@ $timer.Add_Tick({
         }
         elseif ($ui.Stop.IsEnabled) { Set-Busy $false; Hide-Progress; Show-Ready; if ($Prepare -or $Verify -or $MakeList -or $Install -or $Run) { $window.Close() } }
         # (Buttons clicked from the command line that began no step: done once the PC check's measure is.)
-        elseif ($Run -and -not $script:pcMeasuring) { if ($script:pc) { Say "speed $([int]$script:pc.speed)" }; $window.Close() }
+        elseif ($Run -and -not $script:pcMeasuring -and -not $script:rec.proc -and -not $script:rec.applyAfter) { if ($script:pc) { Say "speed $([int]$script:pc.speed)" }; $window.Close() }
         Show-Start
         return
     }

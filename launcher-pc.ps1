@@ -136,6 +136,23 @@ foreach ($language in 'de', 'en') {
             barStepWindows = 'Für den Teil von Direct3D: Windows 11 24H2 oder neuer.'
             barStepsPart = 'Im Setup des Mainboards (UEFI) nachsehen, ob die Größe für Resizable BAR begrenzt ist. Der Launcher sagt das nur, er ändert nichts.'
             barStepsD3d = 'Dafür braucht es Windows 11 24H2 oder neuer und einen aktuellen Grafiktreiber. Der Launcher sagt das nur, er ändert nichts.'
+            recHead = 'Palmlines Vorschlag für diesen Rechner'; recAsking = 'Palmline wird nach seinem Vorschlag gefragt …'; recWriting = 'Palmline schreibt die Empfehlung …'
+            recMissing = 'Für die gewählte Laufzeit wurde keine palmline.exe gefunden, also gibt es hier keinen Vorschlag von Palmline. Angeboten wird nichts.'
+            recOld = 'Die verwendete palmline.exe ({0}) ist zu alt für die empfohlenen Einstellungen: Sie kennt „recommend“ noch nicht. Ein neueres Palmline hat sie. Angeboten wird nichts.'
+            recNoHelp = 'Die verwendete palmline.exe ({0}) hat nicht gesagt, welche Befehle sie kennt. Angeboten wird nichts.'
+            recFailed = 'Palmlines Vorschlag ließ sich nicht lesen: {0}. Angeboten wird nichts.'; recUnread = 'in seiner Antwort stand keine der erwarteten Zeilen'; recNoAnswer = 'keine Antwort binnen {0} s'; recExit = 'Rückgabewert {0}'
+            recSees = 'Palmline sieht: {0}'; recFile = 'Einstellungsdatei: {0}'
+            recNoFile = 'Palmline hat keine Einstellungsdatei des Spiels gefunden: im Tab SPIELEN das Spiel wählen. Der Vorschlag ist gegen eine neue Installation gerechnet; geschrieben werden kann noch nichts.'
+            recNothing = 'Nichts zu ändern: Die Einstellungen entsprechen schon der Empfehlung für diesen Rechner.'
+            recLine = '{0}: {1} → {2}'; recDefault = 'Standard'; recSource = 'Quelle: {0}'
+            recLauncherFirst = 'Der Launcher gibt beim Start {0} = {1} mit, und das geht vor: Die Zeile wird geschrieben, entscheidend bleibt aber diese Wahl im Tab SPIELEN.'
+            recUpscalerOff = 'Der Launcher startet das Spiel ohne Hochskalierer ({0} = off): Der Modus wirkt erst, wenn im Tab SPIELEN unter Einstellungen ein Hochskalierer gewählt ist.'
+            recConsole = 'Die Konsole nennt der Launcher beim Start selbst (jetzt {0}): „Empfehlung übernehmen“ stellt auch das Profil im Tab SPIELEN auf {1}.'
+            recConsoleSame = 'Im Launcher ist schon {0} gewählt.'
+            recOnClick = 'Geschrieben wird nur mit dem Klick auf „Empfehlung übernehmen“ (palmline recommend --apply), in die Einstellungsdatei, mit der der Launcher das Spiel startet.'
+            recApplied = 'Palmlines Empfehlung geschrieben: {0} Zeile(n) in {1}.'; recApplyFailed = '! Empfehlung nicht geschrieben: {0}'
+            recKey_console = 'Konsole'; recKey_resolution = 'Ausgabegröße'; recKey_upscaler_mode = 'Modus des Hochskalierers'; recKey_texture_detail = 'Texturdetails'
+            recKey_frame_generation = 'Frame Generation'; recKey_stream_budget = 'Streaming-Budget'; recKey_card_budget = 'VRAM-Grenze'; recKey_global_illumination_quality = 'Globale Beleuchtung'
         }
         en = @{
             hPc = 'THIS COMPUTER'; hAdvice = 'RECOMMENDATION'; pcAgain = 'Check again'; pcApply = 'Apply the recommendation'; pcMeasuring = 'Measuring the processor for about a second …'
@@ -250,6 +267,23 @@ foreach ($language in 'de', 'en') {
             barStepWindows = 'For Direct3D''s part: Windows 11 24H2 or newer.'
             barStepsPart = 'Look in the mainboard''s setup (UEFI) whether the size for Resizable BAR is limited. The launcher only says this, it changes nothing.'
             barStepsD3d = 'That takes Windows 11 24H2 or newer and a current graphics driver. The launcher only says this, it changes nothing.'
+            recHead = 'Palmline''s proposal for this PC'; recAsking = 'Palmline is asked for its proposal …'; recWriting = 'Palmline writes the recommendation …'
+            recMissing = 'No palmline.exe was found for the runtime chosen, so there is no proposal of Palmline''s here. Nothing is offered.'
+            recOld = 'The palmline.exe in use ({0}) is too old for the recommended settings: it does not know "recommend" yet. A newer Palmline has them. Nothing is offered.'
+            recNoHelp = 'The palmline.exe in use ({0}) did not say which commands it knows. Nothing is offered.'
+            recFailed = 'Palmline''s proposal could not be read: {0}. Nothing is offered.'; recUnread = 'its answer had none of the lines expected'; recNoAnswer = 'no answer within {0} s'; recExit = 'exit code {0}'
+            recSees = 'Palmline sees: {0}'; recFile = 'Settings file: {0}'
+            recNoFile = 'Palmline found no settings file of the game: choose the game on the PLAY tab. The proposal is reckoned against a new install; nothing can be written yet.'
+            recNothing = 'Nothing to change: the settings match the recommendation for this PC already.'
+            recLine = '{0}: {1} → {2}'; recDefault = 'default'; recSource = 'Source: {0}'
+            recLauncherFirst = 'The launcher passes {0} = {1} at the start, and that goes first: the line is written, but this choice on the PLAY tab decides.'
+            recUpscalerOff = 'The launcher starts the game without an upscaler ({0} = off): the mode takes effect once an upscaler is chosen on the PLAY tab under Settings.'
+            recConsole = 'The launcher names the console at the start itself (now {0}): "Apply the recommendation" also sets the profile on the PLAY tab to {1}.'
+            recConsoleSame = '{0} is chosen in the launcher already.'
+            recOnClick = 'Written only with the click on "Apply the recommendation" (palmline recommend --apply), into the settings file the launcher starts the game with.'
+            recApplied = 'Palmline''s recommendation written: {0} line(s) in {1}.'; recApplyFailed = '! Recommendation not written: {0}'
+            recKey_console = 'Console'; recKey_resolution = 'Output size'; recKey_upscaler_mode = 'Upscaler mode'; recKey_texture_detail = 'Texture detail'
+            recKey_frame_generation = 'Frame generation'; recKey_stream_budget = 'Stream budget'; recKey_card_budget = 'VRAM limit'; recKey_global_illumination_quality = 'Global illumination'
         }
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
@@ -396,6 +430,254 @@ function Get-PcAdvice($pc) {
     $a.scenes = & $range $ref.scenes; $a.world = & $range $ref.world
     $a.label = "$(if ($a.compact) { (T 'pCompact') + ' · ' })$(if ($a.profile -eq 's') { T 'pS' } else { T 'p4k' })$(if ($a.output) { ' · ' + $a.output.Replace('x', '×') })"
     $a
+}
+
+# ---- Palmline's recommended settings (`palmline.exe recommend`) ----
+# Palmline proposes the settings that players with the same kind of hardware report as working
+# best (its docs/recommended-settings.md): `recommend [<game exe>]` prints each line with what is
+# set now, what it proposes and why, and changes nothing; `recommend --apply` writes those lines
+# into settings.ini and the menu's file beside it. For a runtime of Palmline's (the edition's, one
+# named PALMLINE, or one of larp's family whose --help names `recommend`), the RECOMMENDATION card
+# shows that proposal in place of the launcher's own profile, and its one button writes it. It is
+# asked with the game chosen and the data folder a start is given (Get-PathSettings), so it reads
+# and writes the very settings file the game is started with. Nothing is written without the click.
+#
+# Palmline has no machine-readable form of it: its printed lines are read, as it prints them
+#   this PC        <card, memory, ...>          settings       <path> | not found (...); ...
+#   Recommended (now -> recommended):  or  Nothing to change: ...
+#     <key> : <now> -> <proposed>
+#         <reason>
+#         [<source>]
+#   <heading of the advice>
+#     - <advice>
+#   <n> written to <path> and the menu's file beside it. ...      (with --apply)
+# by their shape, not by the words between them (the reasons and the advice are in the language
+# asked for with --lang). An answer with none of these lines is said not to be readable.
+$script:rec = @{ state = ''; key = ''; proc = $null; answer = $null; why = ''; again = $false; applyAfter = $false }
+# How the card asks: '' (not a runtime of Palmline's: the launcher's own profile, as ever), 'ask',
+# 'missing' (no program), 'old' (its --help does not name `recommend`), 'noHelp' (no --help to read).
+function Get-RecMode {
+    $palmline = [bool]$script:edition -or "$($script:kin)" -eq 'PALMLINE'
+    if (-not $palmline -and -not $script:kin) { return '' }
+    $exe = "$($script:victory)"
+    if (-not $exe -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { return $(if ($palmline) { 'missing' } else { '' }) }
+    $help = Get-RecHelp
+    if ($help -match '(?m)^\s+recommend\s') { return 'ask' }
+    if (-not $palmline) { return '' }
+    if (-not "$help".Trim()) { return 'noHelp' }
+    'old'
+}
+# The program's --help (the one the part CONTROLS asked, where that part is there).
+$script:recHelp = @{}
+function Get-RecHelp {
+    if (Get-Command Get-BindHelp -ErrorAction SilentlyContinue) { return "$(Get-BindHelp)" }
+    $exe = "$($script:victory)"; $f = New-Object IO.FileInfo $exe; $key = "$exe|$($f.Length)|$($f.LastWriteTimeUtc.Ticks)"
+    if (-not $script:recHelp.Contains($key)) {
+        $script:recHelp[$key] = ''
+        try {
+            $p = Start-RecProcess @('--help')
+            $out = $p.StandardOutput.ReadToEndAsync(); $null = $p.StandardError.ReadToEndAsync()
+            if ($p.WaitForExit(8000)) { $p.WaitForExit(); $script:recHelp[$key] = "$($out.Result)" } else { try { $p.Kill() } catch { } }
+            $p.Dispose()
+        } catch { }
+    }
+    $script:recHelp[$key]
+}
+# One argument as Windows' programs read their command line: in quotes where it has a space or
+# a quote, a quote escaped, backslashes before a quote doubled.
+function ConvertTo-RecArg([string]$text) {
+    if ($text -and $text -notmatch '[\s"]') { return $text }
+    '"' + ([regex]::Replace($text, '(\\*)("|$)', [Text.RegularExpressions.MatchEvaluator] { param($m) $m.Groups[1].Value + $m.Groups[1].Value + $(if ($m.Groups[2].Value) { '\"' } else { '' }) })) + '"'
+}
+# The runtime's program, started hidden with `$arguments`, its lines read as UTF-8, with the data
+# and cache folders a start is given (the rest of the environment is this window's).
+function Start-RecProcess([string[]]$arguments) {
+    $exe = "$($script:victory)"
+    $info = New-Object Diagnostics.ProcessStartInfo $exe
+    $info.Arguments = (@($arguments | ForEach-Object { ConvertTo-RecArg $_ }) -join ' ')
+    $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+    $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
+    $info.StandardOutputEncoding = New-Object Text.UTF8Encoding $false; $info.StandardErrorEncoding = New-Object Text.UTF8Encoding $false
+    $info.WorkingDirectory = Split-Path $exe
+    $paths = Get-PathSettings
+    foreach ($k in @($paths.Keys | Where-Object { "$_" -like '*_DATA_DIR' -or "$_" -like '*_CACHE_DIR' })) { $info.EnvironmentVariables["$k"] = "$($paths[$k])" }
+    [Diagnostics.Process]::Start($info)
+}
+# What the proposal depends on: the program, the game chosen, the data folder and the language.
+function Get-RecKey {
+    $exe = "$($script:victory)"; $f = if ($exe) { New-Object IO.FileInfo $exe } else { $null }
+    $paths = Get-PathSettings
+    $data = @($paths.Keys | Where-Object { "$_" -like '*_DATA_DIR' } | ForEach-Object { "$_=$($paths[$_])" }) -join ';'
+    "$exe|$(if ($f -and $f.Exists) { "$($f.Length)|$($f.LastWriteTimeUtc.Ticks)" })|$($config.exe)|$data|$($config.language)"
+}
+# Palmline is asked (with -Apply: told to write), on a process of its own; Step-Recommend takes
+# the answer. Asked again where what it depends on changed, or where `$Again` says so.
+function Start-Recommend([switch]$Apply, [switch]$Again) {
+    $r = $script:rec
+    # (While it answers: asked once more after, where that is wanted or what it depends on changed.)
+    if ($r.proc) { if (-not $Apply -and ($Again -or (Get-RecKey) -ne $r.key)) { $r.again = $true }; return }
+    $key = Get-RecKey
+    if (-not $Apply -and -not $Again -and $key -eq $r.key -and $r.state) { return }
+    $r.key = $key; $r.why = ''
+    $mode = Get-RecMode
+    if ($mode -ne 'ask') { $r.state = $(if ($mode) { $mode } else { 'none' }); $r.answer = $null; return }
+    $list = @('recommend')
+    if ("$($config.exe)".Trim()) { $list += "$($config.exe)".Trim() }
+    $list += '--lang', "$($config.language)"
+    if ($Apply) { $list += '--apply' }
+    try {
+        $p = Start-RecProcess $list
+        $r.proc = $p; $r.out = $p.StandardOutput.ReadToEndAsync(); $r.err = $p.StandardError.ReadToEndAsync()
+        $r.began = Get-Date; $r.apply = [bool]$Apply; $r.again = $false
+        $r.state = $(if ($Apply) { 'writing' } else { 'asking' })
+    } catch { $r.proc = $null; $r.state = 'failed'; $r.why = $_.Exception.Message }
+    # (For a picture it is waited for here: no window's timer takes it. The card is drawn by
+    # whoever asked, not from in here: this may be in the middle of drawing it.)
+    if ($Shot -and $r.proc) { [void]$r.proc.WaitForExit(30000); [void]$r.out.Wait(5000); [void]$r.err.Wait(5000); Step-Recommend -Quiet }
+}
+# Palmline's printed proposal, read by the shape of its lines (see above).
+function Read-Recommend([string]$text) {
+    $a = @{ hardware = ''; settings = ''; found = $false; lines = @(); advice = @(); adviceHead = ''; read = $false; written = -1; writtenTo = '' }
+    $last = $null; $head = ''
+    foreach ($l in ($text -split "`r?`n")) {
+        if ($l -match '^this PC\s{2,}(\S.*)$') { $a.hardware = $matches[1].Trim(); $a.read = $true; $last = $null; continue }
+        if ($l -match '^settings\s{2,}(\S.*)$') {
+            $v = $matches[1].Trim(); $a.read = $true; $last = $null
+            if ($v -match '^not found\b') { $a.found = $false } else { $a.found = $true; $a.settings = $v }
+            continue
+        }
+        if ($l -match '^ {2}- (\S.*)$') { if (-not $a.advice.Count) { $a.adviceHead = $head }; $a.advice += $matches[1].Trim(); $last = $null; continue }
+        if ($l -match '^ {2}([A-Za-z0-9_.]+) : (.*?) -> (.*)$') { $last = @{ key = $matches[1]; from = $matches[2].Trim(); to = $matches[3].Trim(); why = ''; source = '' }; $a.lines += $last; continue }
+        if ($last -and $l -match '^ {4,}(\S.*)$') {
+            $t = $matches[1].Trim()
+            if ($t -match '^\[(.*)\]$') { $last.source = $matches[1] }
+            elseif ($t -match '^\(.*\)$') { }
+            elseif ($last.why) { $last.why += ' ' + $t } else { $last.why = $t }
+            continue
+        }
+        if ($l -match '^(\d+) written to (.+?) and the menu') { $a.written = [int]$matches[1]; $a.writtenTo = $matches[2]; $a.read = $true; continue }
+        if ($l -match '^(Recommended \(|Nothing to change)') { $a.read = $true; $last = $null; continue }
+        # (Another line at the left edge: a fact of the head (a name, two spaces, its value), the
+        # closing note, or the heading of the advice that follows.)
+        if ($l -match '^\S') { $last = $null; if ($l -notmatch '^\S+( \S+)?\s{2,}' -and $l -notmatch '^Nothing was changed') { $head = $l.Trim() } }
+    }
+    $a
+}
+# (Each look of the window's timer, through Step-Pc. -Quiet: the card is not drawn anew.)
+function Step-Recommend([switch]$Quiet) {
+    $r = $script:rec; $p = $r.proc
+    if (-not $p) { return }
+    if (-not $p.HasExited) {
+        if (((Get-Date) - $r.began).TotalSeconds -lt 60) { return }
+        try { $p.Kill() } catch { }
+        $r.proc = $null; $r.state = 'failed'; $r.why = T 'recNoAnswer' @(60); try { $p.Dispose() } catch { }
+        if ($r.apply) { Say (T 'recApplyFailed' @($r.why)) }
+        if (-not $Quiet) { Show-Pc }; return
+    }
+    if (-not ($r.out.IsCompleted -and $r.err.IsCompleted)) { return }
+    $p.WaitForExit()
+    $code = $p.ExitCode; $out = "$($r.out.Result)"; $err = "$($r.err.Result)"
+    $r.proc = $null; try { $p.Dispose() } catch { }
+    $a = Read-Recommend $out
+    # (What went wrong, as the program says it: its last line that begins with "Error:".)
+    $said = @($err -split "`r?`n" | Where-Object { $_ -match '^Error:\s*(.+)$' } | ForEach-Object { $_ -replace '^Error:\s*', '' }) | Select-Object -Last 1
+    if ($r.apply) {
+        if ($code -eq 0 -and $a.written -ge 0) {
+            $done = @($r.answer.lines | ForEach-Object { "$(Get-RecLabel $_.key) $(Format-RecValue $_.to)" }) -join ', '
+            Say (T 'recApplied' @($a.written, $a.writtenTo))
+            Add-History 'pc' 'hPcApplied' @("Palmline: $done")
+            # (The console: the launcher names it at the start, so its profile is set to it too.)
+            $console = @($r.answer.lines | Where-Object { $_.key -eq 'console' }) | Select-Object -First 1
+            if ($console -and (Get-RecLauncher).Contains('console')) {
+                $click = New-Object Windows.RoutedEventArgs -ArgumentList ([Windows.Controls.Primitives.ButtonBase]::ClickEvent)
+                $pill = if ($console.to -eq 'series-s') { $ui.PS } else { $ui.P4k }
+                $pill.IsChecked = $true; $pill.RaiseEvent($click)
+                Update-Form; Save-Config
+            }
+        } else {
+            Say (T 'recApplyFailed' @($(if ($said) { $said } else { T 'recExit' @($code) })))
+        }
+        # (What is set now, asked anew.)
+        $r.state = ''; Start-Recommend -Again
+        if (-not $Quiet) { Show-Pc }; return
+    }
+    if ($code -ne 0 -or -not $a.read) { $r.state = 'failed'; $r.why = $(if ($said) { $said } elseif ($code -ne 0) { T 'recExit' @($code) } else { T 'recUnread' }); $r.answer = $null }
+    else { $r.state = 'done'; $r.answer = $a }
+    if ($r.again -or $r.key -ne (Get-RecKey)) { Start-Recommend -Again }
+    # (A click that came while Palmline was being asked (-Run): carried out on its answer.)
+    elseif ($r.applyAfter) {
+        $r.applyAfter = $false
+        if ($a.read -and $a.found -and $a.lines.Count) { Start-Recommend -Apply; Say (T 'recWriting') }
+    }
+    if (-not $Quiet) { Show-Pc }
+}
+# A key of Palmline's (`upscaler_mode`) by its name in the launcher's words, else as it is.
+function Get-RecLabel($key) { $t = $script:texts[$config.language]["recKey_$key"]; if ($t) { $t } else { "$key" } }
+# A value as the card shows it.
+function Format-RecValue($value) {
+    switch ("$value") { 'default' { T 'recDefault' } 'series-s' { 'Xbox Series S' } 'series-x' { 'Xbox Series X' } default { "$value" -replace '^(\d+)x(\d+)$', '$1×$2' } }
+}
+# What the launcher's own start passes of the options Palmline proposes (key: @{ name; value }):
+# that goes before settings.ini (Palmline: "a variable or launcher option that sets the same
+# thing still goes first"). The console by --console, the others by Palmline's variables.
+function Get-RecLauncher {
+    $out = @{}
+    try { $sw = Get-StartSwitches; $m = Convert-Switches $sw.more } catch { return $out }
+    $kin = if ($script:kin) { "$($script:kin)" } else { 'PALMLINE' }
+    foreach ($pair in @('resolution', 'RESOLUTION'), @('upscaler_mode', 'UPSCALER_SCALE'), @('frame_generation', 'FRAME_GENERATION'), @('texture_detail', 'TEXTURE_DETAIL')) {
+        $name = "${kin}_$($pair[1])"
+        if ($m.Contains($name) -and "$($m[$name])" -ne '') { $out[$pair[0]] = @{ name = $name; value = "$($m[$name])" } }
+    }
+    $name = "${kin}_UPSCALER"
+    if ($m.Contains($name) -and "$($m[$name])" -eq 'off') { $out.upscalerOff = @{ name = $name; value = 'off' } }
+    if ($sw.plan.seriesS -and $script:verbHas.console) { $out.console = @{ name = '--console'; value = 'series-s' } }
+    elseif ($script:verbHas.consoleX) { $out.console = @{ name = '--console'; value = 'series-x' } }
+    $out
+}
+# The card's part of it, at its top: Palmline's lines, each with why and its source, what the
+# launcher's start does to it, the advice, the file. Whether the button writes anything: returned.
+function Show-Recommend($panel) {
+    $r = $script:rec
+    $put = { param($text, $size = 12, $opacity = 0.9, $colour = $null, $below = 6, [switch]$Bold) $t = New-Text $text $size $opacity $colour -Wrap -Bold:$Bold; $t.Margin = New-Edge 0 0 0 $below; [void]$panel.Children.Add($t) }
+    & $put (T 'recHead') 15 1 '#ffb27a' 8 -Bold
+    $program = "$($script:victory)"
+    switch ($r.state) {
+        'missing' { & $put (T 'recMissing') 12 0.95 '#ffd166' 12; return $false }
+        'old' { & $put (T 'recOld' @($program)) 12 0.95 '#ffd166' 12; return $false }
+        'noHelp' { & $put (T 'recNoHelp' @($program)) 12 0.95 '#ffd166' 12; return $false }
+        'failed' { & $put (T 'recFailed' @($r.why)) 12 0.95 '#ffd166' 12; return $false }
+        'writing' { & $put (T 'recWriting') 12 0.8 $null 12; return $false }
+        'done' { }
+        default { & $put (T 'recAsking') 12 0.8 $null 12; return $false }
+    }
+    $a = $r.answer
+    if ($a.hardware) { & $put (T 'recSees' @($a.hardware)) 11 0.6 $null 8 }
+    $launcher = Get-RecLauncher
+    if (-not $a.lines.Count) { & $put (T 'recNothing') 12.5 1 '#9df0c0' 10 }
+    foreach ($l in $a.lines) {
+        $from = $l.from
+        $own = $launcher[$l.key]
+        if ($l.key -eq 'console' -and $own) { $from = $own.value }
+        & $put (T 'recLine' @((Get-RecLabel $l.key), (Format-RecValue $from), (Format-RecValue $l.to))) 13 1 $null 2 -Bold
+        if ($l.why) { & $put $l.why 11.5 0.85 $null 2 }
+        if ($l.key -eq 'console' -and $own) {
+            if ($own.value -eq $l.to) { & $put (T 'recConsoleSame' @((Format-RecValue $l.to))) 11.5 0.9 '#9df0c0' 2 }
+            else { & $put (T 'recConsole' @((Format-RecValue $own.value), (Format-RecValue $l.to))) 11.5 0.95 '#ffd166' 2 }
+        } elseif ($own) { & $put (T 'recLauncherFirst' @($own.name, $own.value)) 11.5 0.95 '#ffd166' 2 }
+        elseif ($l.key -eq 'upscaler_mode' -and $launcher.upscalerOff) { & $put (T 'recUpscalerOff' @($launcher.upscalerOff.name)) 11.5 0.95 '#ffd166' 2 }
+        if ($l.source) { & $put (T 'recSource' @($l.source)) 10.5 0.5 $null 2 }
+        $panel.Children[$panel.Children.Count - 1].Margin = New-Edge 0 0 0 10
+    }
+    if ($a.advice.Count) {
+        if ($a.adviceHead) { & $put $a.adviceHead 12 0.95 $null 4 -Bold }
+        foreach ($x in $a.advice) { & $put "•  $x" 11.5 0.85 $null 4 }
+        $panel.Children[$panel.Children.Count - 1].Margin = New-Edge 0 0 0 10
+    }
+    if (-not $a.found) { & $put (T 'recNoFile') 11.5 0.95 '#ffd166' 6 }
+    else { & $put (T 'recFile' @($a.settings)) 10.5 0.55 $null 4 }
+    $can = $a.found -and $a.lines.Count -gt 0
+    if ($can) { & $put (T 'recOnClick') 10.5 0.55 $null 12 }
+    $can
 }
 
 # ---- Resizable BAR: whether the processor reaches a card's memory as a whole ----
@@ -788,6 +1070,12 @@ function Show-Pc {
     $script:pcBar = $null
     if (-not $ui.PcWhen) { $ui.PcWhen = $window.FindName('PcWhen') }
     $ui.PcWhen.Text = ''
+    # (For a runtime of Palmline's, its own proposal heads the card, whether or not this PC was
+    # checked here: Palmline looks at the PC itself. Its button writes that, and only that.)
+    Start-Recommend
+    $palmline = $script:rec.state -ne 'none'
+    $script:recCan = $false
+    if ($palmline) { $script:recCan = [bool](Show-Recommend $advice) }
     if ($script:pcWorking) {
         # How far the check is: what it looks at, and a bar (Step-Pc moves it).
         $what = New-Text (T 'pcWorking') 13 1 $null -Bold; $what.Margin = New-Edge 0 4 0 4
@@ -798,14 +1086,14 @@ function Show-Pc {
         foreach ($e in $what, $stage, $track) { [void]$facts.Children.Add($e) }
         $script:pcBar = @{ track = $track; fill = $fill; stage = $stage; shown = -1.0 }
         Show-PcProgress
-        [void]$advice.Children.Add((New-Text (T 'adviceNone') 12.5 0.7 $null -Wrap))
-        $ui.PcApply.IsEnabled = $false
+        if (-not $palmline) { [void]$advice.Children.Add((New-Text (T 'adviceNone') 12.5 0.7 $null -Wrap)) }
+        $ui.PcApply.IsEnabled = $script:recCan
         return
     }
     if (-not $pc) {
         [void]$facts.Children.Add((New-Text $(if ($script:pcFailed) { T 'pcFailed' @($script:pcFailed) } else { T 'pcNotYet' }) 12.5 0.85 $null -Wrap))
-        [void]$advice.Children.Add((New-Text (T 'adviceNone') 12.5 0.7 $null -Wrap))
-        $ui.PcApply.IsEnabled = $false
+        if (-not $palmline) { [void]$advice.Children.Add((New-Text (T 'adviceNone') 12.5 0.7 $null -Wrap)) }
+        $ui.PcApply.IsEnabled = $script:recCan
         return
     }
     # One fact: what it is, what this computer has, and what that means (✓, !, ✗).
@@ -959,10 +1247,13 @@ function Show-Pc {
     }
 
     $say = { param($text, $size = 12.5, $opacity = 0.95, $colour = $null, $below = 8, [switch]$Bold) $t = New-Text $text $size $opacity $colour -Wrap -Bold:$Bold; $t.Margin = New-Edge 0 0 0 $below; [void]$advice.Children.Add($t) }
-    & $say (T 'adviceProfile' @($a.label)) 20 1 $null 2 -Bold
-    & $say (T 'adviceRt' @($(if ($a.rayTracing) { T 'adviceOn' } else { T 'adviceOff' }))) 15 1 '#ffb27a' 10 -Bold
+    # (The launcher's own profile, where Palmline's proposal does not stand in its place.)
+    if (-not $palmline) {
+        & $say (T 'adviceProfile' @($a.label)) 20 1 $null 2 -Bold
+        & $say (T 'adviceRt' @($(if ($a.rayTracing) { T 'adviceOn' } else { T 'adviceOff' }))) 15 1 '#ffb27a' 10 -Bold
+    }
     if ($a.rtWhy) { & $say (T $a.rtWhy) 12.5 0.95 }
-    & $say (T $a.why @($(if ($a.compact) { [math]::Round($a.gb) } else { 0 }))) 12.5 $(if ($a.compact) { 1 } else { 0.95 }) $(if ($a.compact) { '#ffd166' })
+    if (-not $palmline) { & $say (T $a.why @($(if ($a.compact) { [math]::Round($a.gb) } else { 0 }))) 12.5 $(if ($a.compact) { 1 } else { 0.95 }) $(if ($a.compact) { '#ffd166' }) }
     if ($pc.speed) { & $say (T 'adviceFps' @($a.scenes, $a.world)) 13.5 1 $null 4 -Bold; & $say (T 'adviceFpsNote') 11.5 0.7 }
     if ($a.rayTracing) { & $say (T 'adviceRtCost') 12 0.85 }
     if (-not $script:edition -and ((Test-Row 'dlss') -or (Test-Row 'frameGen'))) { & $say (T 'adviceDlss') 12 1 '#9df0c0' }
@@ -982,7 +1273,7 @@ function Show-Pc {
         & $say (T 'adviceMine' @($(if ($f.name) { $f.name } else { $script:root }))) 12.5 1 '#fd8ab4' 4 -Bold
         foreach ($k in $runs | Select-Object -First 4) { $run = $f.runs[$k]; & $say (T 'adviceMineRun' @([double]$run.mean, (Format-Time $run.seconds), $(try { Get-SummaryOf $run.set } catch { $k }))) 11.5 0.9 $null 3 }
     }
-    $ui.PcApply.IsEnabled = [bool]$pc.card
+    $ui.PcApply.IsEnabled = $(if ($palmline) { $script:recCan } else { [bool]$pc.card })
 }
 function Set-PcTexts {
     foreach ($n in 'HPc', 'HAdvice', 'PcBasis') { $ui[$n].Text = T ($n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)) }
@@ -1244,6 +1535,7 @@ function Show-PcProgress {
 }
 # (Each look of the window's timer.)
 function Step-Pc {
+    Step-Recommend
     $w = $script:pcWorking
     if (-not $w) { return }
     if (-not $w.handle.IsCompleted) { Show-PcProgress; return }
@@ -1293,11 +1585,20 @@ function Open-Pc {
     if (-not $script:pc -and $config.pcFacts) { $script:pc = Use-PcResult $config.pcFacts }
     # (For a picture the check is made, with the measure given.)
     if (-not $script:pc -and $PcSpeed) { Start-PcCheck; return }
+    # (Palmline's proposal is asked anew each time the tab is shown: the game's own menu may have
+    # changed the settings since.)
+    Start-Recommend -Again
     Show-Pc
 }
-$ui.PcAgain.Add_Click({ Start-PcCheck })
-# The recommendation, set as the mouse would set it on the first tab.
+$ui.PcAgain.Add_Click({ Start-Recommend -Again; Start-PcCheck })
+# The recommendation: Palmline's written by Palmline (Start-Recommend -Apply; Step-Recommend says
+# what came of it); else the launcher's own, set as the mouse would set it on the first tab.
 $ui.PcApply.Add_Click({
+    if ($script:rec.state -ne 'none') {
+        if ($script:rec.state -eq 'done' -and $script:recCan) { Start-Recommend -Apply; Say (T 'recWriting'); Show-Pc }
+        elseif ($script:rec.state -eq 'asking') { $script:rec.applyAfter = $true }
+        return
+    }
     $a = $script:pcAdvice; if (-not $a) { return }
     $click = New-Object Windows.RoutedEventArgs -ArgumentList ([Windows.Controls.Primitives.ButtonBase]::ClickEvent)
     $pill = if ($a.profile -eq 's') { $ui.PS } else { $ui.P4k }
