@@ -145,10 +145,11 @@ foreach ($language in 'de', 'en') {
             recNoFile = 'Palmline hat keine Einstellungsdatei des Spiels gefunden: im Tab SPIELEN das Spiel wählen. Der Vorschlag ist gegen eine neue Installation gerechnet; geschrieben werden kann noch nichts.'
             recNothing = 'Nichts zu ändern: Die Einstellungen entsprechen schon der Empfehlung für diesen Rechner.'
             recLine = '{0}: {1} → {2}'; recDefault = 'Standard'; recSource = 'Quelle: {0}'
-            recLauncherFirst = 'Der Launcher gibt beim Start {0} = {1} mit, und das geht vor: Die Zeile wird geschrieben, entscheidend bleibt aber diese Wahl im Tab SPIELEN.'
-            recUpscalerOff = 'Der Launcher startet das Spiel ohne Hochskalierer ({0} = off): Der Modus wirkt erst, wenn im Tab SPIELEN unter Einstellungen ein Hochskalierer gewählt ist.'
-            recConsole = 'Die Konsole nennt der Launcher beim Start selbst (jetzt {0}): „Empfehlung übernehmen“ stellt auch das Profil im Tab SPIELEN auf {1}.'
-            recConsoleSame = 'Im Launcher ist schon {0} gewählt.'
+            recAlso = '„Empfehlung übernehmen“ stellt das auch im Tab SPIELEN ein, damit der Start es mitgibt: {0}.'
+            recTyped = '{0} steht in den eigenen Startoptionen des Forks und geht vor: Die Zeile wird geschrieben, wirkt aber erst, wenn diese Option dort geändert oder entfernt ist.'
+            recNoUpscaler = 'Modus und Frame Generation brauchen einen Hochskalierer, und keiner von {0} kann auf diesem PC laufen (seine Dateien fehlen, oder die Karte hat keinen): Die Zeile wird geschrieben, wirkt aber erst, wenn einer laufen kann.'
+            recPlayTab = 'Tab SPIELEN: {0}'
+            recSizeFile = 'keine eigene Ausgabegröße ({0} aus der Datei zählt; diese Größe bietet der Launcher nicht an)'
             recOnClick = 'Geschrieben wird nur mit dem Klick auf „Empfehlung übernehmen“ (palmline recommend --apply), in die Einstellungsdatei, mit der der Launcher das Spiel startet.'
             recApplied = 'Palmlines Empfehlung geschrieben: {0} Zeile(n) in {1}.'; recApplyFailed = '! Empfehlung nicht geschrieben: {0}'
             recKey_console = 'Konsole'; recKey_resolution = 'Ausgabegröße'; recKey_upscaler_mode = 'Modus des Hochskalierers'; recKey_texture_detail = 'Texturdetails'
@@ -276,10 +277,11 @@ foreach ($language in 'de', 'en') {
             recNoFile = 'Palmline found no settings file of the game: choose the game on the PLAY tab. The proposal is reckoned against a new install; nothing can be written yet.'
             recNothing = 'Nothing to change: the settings match the recommendation for this PC already.'
             recLine = '{0}: {1} → {2}'; recDefault = 'default'; recSource = 'Source: {0}'
-            recLauncherFirst = 'The launcher passes {0} = {1} at the start, and that goes first: the line is written, but this choice on the PLAY tab decides.'
-            recUpscalerOff = 'The launcher starts the game without an upscaler ({0} = off): the mode takes effect once an upscaler is chosen on the PLAY tab under Settings.'
-            recConsole = 'The launcher names the console at the start itself (now {0}): "Apply the recommendation" also sets the profile on the PLAY tab to {1}.'
-            recConsoleSame = '{0} is chosen in the launcher already.'
+            recAlso = '"Apply the recommendation" also sets this on the PLAY tab, so that the start passes it: {0}.'
+            recTyped = '{0} is among the fork''s own start options and goes first: the line is written, but takes effect only once that option is changed or taken out there.'
+            recNoUpscaler = 'The mode and frame generation need an upscaler, and none of {0}''s can run on this PC (its files are missing, or the card has none): the line is written, but takes effect only once one can.'
+            recPlayTab = 'PLAY tab: {0}'
+            recSizeFile = 'no output size of its own ({0} from the file counts; the launcher does not offer that size)'
             recOnClick = 'Written only with the click on "Apply the recommendation" (palmline recommend --apply), into the settings file the launcher starts the game with.'
             recApplied = 'Palmline''s recommendation written: {0} line(s) in {1}.'; recApplyFailed = '! Recommendation not written: {0}'
             recKey_console = 'Console'; recKey_resolution = 'Output size'; recKey_upscaler_mode = 'Upscaler mode'; recKey_texture_detail = 'Texture detail'
@@ -585,15 +587,11 @@ function Step-Recommend([switch]$Quiet) {
         if ($code -eq 0 -and $a.written -ge 0) {
             $done = @($r.answer.lines | ForEach-Object { "$(Get-RecLabel $_.key) $(Format-RecValue $_.to)" }) -join ', '
             Say (T 'recApplied' @($a.written, $a.writtenTo))
-            Add-History 'pc' 'hPcApplied' @("Palmline: $done")
-            # (The console: the launcher names it at the start, so its profile is set to it too.)
-            $console = @($r.answer.lines | Where-Object { $_.key -eq 'console' }) | Select-Object -First 1
-            if ($console -and (Get-RecLauncher).Contains('console')) {
-                $click = New-Object Windows.RoutedEventArgs -ArgumentList ([Windows.Controls.Primitives.ButtonBase]::ClickEvent)
-                $pill = if ($console.to -eq 'series-s') { $ui.PS } else { $ui.P4k }
-                $pill.IsChecked = $true; $pill.RaiseEvent($click)
-                Update-Form; Save-Config
-            }
+            # (What the launcher's own start passes of it follows: the PLAY tab's choices are set to
+            # the lines written, so that the next start passes them and not its own: Use-RecPlan.)
+            $also = Use-RecPlan (Get-RecPlan $r.answer.lines)
+            if ($also.Count) { Say (T 'recAlso' @($also -join ', ')) }
+            Add-History 'pc' 'hPcApplied' @("Palmline: $done$(if ($also.Count) { ' · ' + (T 'recPlayTab' @($also -join ', ')) })")
         } else {
             Say (T 'recApplyFailed' @($(if ($said) { $said } else { T 'recExit' @($code) })))
         }
@@ -617,23 +615,97 @@ function Get-RecLabel($key) { $t = $script:texts[$config.language]["recKey_$key"
 function Format-RecValue($value) {
     switch ("$value") { 'default' { T 'recDefault' } 'series-s' { 'Xbox Series S' } 'series-x' { 'Xbox Series X' } default { "$value" -replace '^(\d+)x(\d+)$', '$1×$2' } }
 }
-# What the launcher's own start passes of the options Palmline proposes (key: @{ name; value }):
-# that goes before settings.ini (Palmline: "a variable or launcher option that sets the same
-# thing still goes first"). The console by --console, the others by Palmline's variables.
-function Get-RecLauncher {
-    $out = @{}
-    try { $sw = Get-StartSwitches; $m = Convert-Switches $sw.more } catch { return $out }
+# What the launcher's own start passes of the options Palmline proposes goes before settings.ini
+# (Palmline: "a variable or launcher option that sets the same thing still goes first"). So the
+# lines are said to the launcher's choices too, by the variables a start passes them by: the
+# launcher takes them by those names as it takes back what Palmline's menu changed in the start
+# file (Use-StartChanges, launcher-startfile.ps1). The option of Palmline's `run` for the budgets,
+# which the launcher passes only where it is typed among the fork's own start options.
+$script:recVars = @{ console = 'PALMLINE_CONSOLE'; resolution = 'PALMLINE_RESOLUTION'; upscaler_mode = 'PALMLINE_UPSCALER_SCALE'; frame_generation = 'PALMLINE_FRAME_GENERATION'; texture_detail = 'PALMLINE_TEXTURE_DETAIL' }
+$script:recFlags = @{ stream_budget = '--stream-budget'; card_budget = '--card-budget' }
+# The fork's own start options that set what line `$key` proposes, as they are typed ('' none): a
+# switch (NAME = value, in "All options" or the switches), or an option of its command (in "All
+# options" or the arguments typed). These go after everything the launcher sets, so it cannot follow.
+function Get-RecTyped($key) {
     $kin = if ($script:kin) { "$($script:kin)" } else { 'PALMLINE' }
-    foreach ($pair in @('resolution', 'RESOLUTION'), @('upscaler_mode', 'UPSCALER_SCALE'), @('frame_generation', 'FRAME_GENERATION'), @('texture_detail', 'TEXTURE_DETAIL')) {
-        $name = "${kin}_$($pair[1])"
-        if ($m.Contains($name) -and "$($m[$name])" -ne '') { $out[$pair[0]] = @{ name = $name; value = "$($m[$name])" } }
+    $names = @(); if ($script:recVars[$key]) { $names += $script:recVars[$key] -replace '^PALMLINE_', "$($kin)_" }
+    $sw = try { Get-Switches } catch { @{} }
+    foreach ($n in $names) { if ($sw.Contains($n)) { return "$n = $($sw[$n])" } }
+    # (The upscaler typed off: the mode and frame generation need one.)
+    $n = "$($kin)_UPSCALER"
+    if ($key -in 'upscaler_mode', 'frame_generation' -and $sw.Contains($n) -and "$($sw[$n])".Trim() -in 'off', '0', '') { return "$n = $($sw[$n])" }
+    $flag = $script:recFlags[$key]
+    if (-not $flag) { return '' }
+    $opts = try { ConvertTo-Table $script:fork.options } catch { @{} }
+    if ($opts -and "$($opts["cli:$flag"])".Trim()) { return "$flag $("$($opts["cli:$flag"])".Trim())" }
+    $typed = @(try { Split-Arguments "$($script:fork.args)" } catch { })
+    for ($i = 0; $i -lt $typed.Count; $i++) {
+        if ("$($typed[$i])" -eq $flag) { return "$flag $(if ($i + 1 -lt $typed.Count) { $typed[$i + 1] })".Trim() }
+        if ("$($typed[$i])" -like "$flag=*") { return "$($typed[$i])" }
     }
-    $name = "${kin}_UPSCALER"
-    if ($m.Contains($name) -and "$($m[$name])" -eq 'off') { $out.upscalerOff = @{ name = $name; value = 'off' } }
-    if ($sw.plan.seriesS -and $script:verbHas.console) { $out.console = @{ name = '--console'; value = 'series-s' } }
-    elseif ($script:verbHas.consoleX) { $out.console = @{ name = '--console'; value = 'series-x' } }
-    $out
+    ''
 }
+# What following Palmline's lines comes to in the launcher's choices: by line, what the PLAY tab
+# then shows differently (`notes.<key>.also`, its words) or why the launcher cannot follow
+# (`notes.<key>.why`), and the variables with their values to take (`sw`, `changed`). Nothing is
+# set here: the choices are worked on a copy. A size the launcher does not offer is taken as none
+# of its own, so that the file's counts. The mode and frame generation need one of the runtime's
+# upscalers: where none is chosen or the one chosen cannot run here, the first that can, by the
+# card's maker (DLSS on NVIDIA, XeSS on Intel, else FSR).
+function Get-RecPlan($lines) {
+    $p = @{ sw = [ordered]@{}; changed = @(); notes = @{}; order = @() }
+    $follow = ((-not $script:kin) -or "$($script:kin)" -eq 'PALMLINE') -and [bool](Get-Command Use-StartChanges -ErrorAction SilentlyContinue)
+    $copy = @{}; foreach ($k in @($config.Keys)) { $copy[$k] = $config[$k] }
+    $fit = { $was = $config.windowMax; $config.windowMax = 'screen'; try { (Get-Plan).window } finally { $config.windowMax = $was } }
+    $take = {
+        param($n, $var, $value, $there)
+        $sw = [ordered]@{}; if ($there) { $sw[$var] = $value }
+        $r = Use-StartChanges $copy $sw @($var) $fit
+        if ($there) { $p.sw[$var] = $value }
+        $p.changed += $var
+        foreach ($t in $r.taken) { $n.also += "$(T "startName_$var") $(if ($t.there) { Format-RecValue $t.value } elseif ($var -eq 'PALMLINE_RESOLUTION' -and $value -ne 'default') { T 'recSizeFile' @((Format-RecValue $value)) } else { T 'recDefault' })" }
+    }
+    $needs = ''
+    # (The console first: the output size is measured by it.)
+    foreach ($l in @(@($lines | Where-Object { $_.key -eq 'console' }) + @($lines | Where-Object { $_.key -ne 'console' }))) {
+        $n = @{ also = @(); why = '' }; $p.notes[$l.key] = $n; $p.order += $l.key
+        $to = "$($l.to)".Trim()
+        $typed = Get-RecTyped $l.key
+        if ($typed) { $n.why = T 'recTyped' @($typed); continue }
+        if (-not $follow) { continue }
+        switch ("$($l.key)") {
+            'console' { if ($script:verbHas.console -or $script:verbHas.consoleX) { & $take $n 'PALMLINE_CONSOLE' $to $true } }
+            'resolution' { if (Test-Row 'output') { & $take $n 'PALMLINE_RESOLUTION' $to ($to -in $modes) } }
+            'upscaler_mode' { if (Test-Row 'dlss') { & $take $n 'PALMLINE_UPSCALER_SCALE' $to ($to -ne 'default'); if ($to -ne 'default' -and -not $needs) { $needs = $l.key } } }
+            'frame_generation' { if (Test-Row 'frameGen') { & $take $n 'PALMLINE_FRAME_GENERATION' $to ($to -ne 'default'); if ($to -notin 'default', 'off' -and -not $needs) { $needs = $l.key } } }
+        }
+    }
+    if ($needs -and (Test-Row 'hostUpscaler')) {
+        $has = Get-UpscaleHas
+        if (-not ("$($copy.hostUpscaler)" -and -not (Get-UpscaleWhy $has 'host' "$($copy.hostUpscaler)"))) {
+            $maker = try { Get-CardMaker (Get-CardInUse) } catch { '' }
+            $order = if ($maker -eq 'nvidia') { 'dlss', 'fsr', 'dittosr', 'xess' } elseif ($maker -eq 'intel') { 'xess', 'fsr', 'dittosr' } else { 'fsr', 'dittosr', 'xess' }
+            $pick = @($order | Where-Object { ($_ -ne 'xess' -or $script:kinXess -or $script:palmline) -and -not (Get-UpscaleWhy $has 'host' $_) }) | Select-Object -First 1
+            $n = $p.notes[$needs]
+            if ($pick) { $was = $n.also; $n.also = @(); & $take $n 'PALMLINE_UPSCALER' $pick $true; $n.also = @($n.also | ForEach-Object { "$(T 'startName_PALMLINE_UPSCALER') $(Get-Label 'hostUpscaler' $pick)" }) + @($was) }
+            else { $n.why = T 'recNoUpscaler' @([IO.Path]::GetFileName("$($script:victory)")) }
+        }
+    }
+    $p
+}
+# The plan taken into the launcher's choices (after Palmline wrote the lines), the PLAY tab shown
+# anew and kept. Back: what it shows differently now, in its words.
+function Use-RecPlan($plan) {
+    $also = @(foreach ($k in @($plan.order)) { $plan.notes[$k].also })
+    if (-not @($plan.changed).Count) { return @() }
+    if ($ui.Exe) { Read-Form }
+    $fit = { $was = $config.windowMax; $config.windowMax = 'screen'; try { (Get-Plan).window } finally { $config.windowMax = $was } }
+    $r = Use-StartChanges $config $plan.sw @($plan.changed) $fit
+    if ($r.taken.Count -and $ui.Exe) { Show-StartSettings }
+    Save-Config
+    @($also | Where-Object { $_ })
+}
+# The card's part of it}
 # The card's part of it, at its top: Palmline's lines, each with why and its source, what the
 # launcher's start does to it, the advice, the file. Whether the button writes anything: returned.
 function Show-Recommend($panel) {
@@ -652,19 +724,18 @@ function Show-Recommend($panel) {
     }
     $a = $r.answer
     if ($a.hardware) { & $put (T 'recSees' @($a.hardware)) 11 0.6 $null 8 }
-    $launcher = Get-RecLauncher
+    $plan = Get-RecPlan $a.lines
     if (-not $a.lines.Count) { & $put (T 'recNothing') 12.5 1 '#9df0c0' 10 }
     foreach ($l in $a.lines) {
         $from = $l.from
-        $own = $launcher[$l.key]
-        if ($l.key -eq 'console' -and $own) { $from = $own.value }
+        # (The console as the launcher names it at its start, where it does.)
+        if ($l.key -eq 'console' -and ($script:verbHas.console -or $script:verbHas.consoleX)) { $from = $(if ($config.profile -eq 's') { 'series-s' } else { 'series-x' }) }
+        $n = $plan.notes[$l.key]
         & $put (T 'recLine' @((Get-RecLabel $l.key), (Format-RecValue $from), (Format-RecValue $l.to))) 13 1 $null 2 -Bold
         if ($l.why) { & $put $l.why 11.5 0.85 $null 2 }
-        if ($l.key -eq 'console' -and $own) {
-            if ($own.value -eq $l.to) { & $put (T 'recConsoleSame' @((Format-RecValue $l.to))) 11.5 0.9 '#9df0c0' 2 }
-            else { & $put (T 'recConsole' @((Format-RecValue $own.value), (Format-RecValue $l.to))) 11.5 0.95 '#ffd166' 2 }
-        } elseif ($own) { & $put (T 'recLauncherFirst' @($own.name, $own.value)) 11.5 0.95 '#ffd166' 2 }
-        elseif ($l.key -eq 'upscaler_mode' -and $launcher.upscalerOff) { & $put (T 'recUpscalerOff' @($launcher.upscalerOff.name)) 11.5 0.95 '#ffd166' 2 }
+        # (What "Apply the recommendation" also sets on the PLAY tab, and why the launcher cannot follow.)
+        if ($n -and @($n.also).Count) { & $put (T 'recAlso' @((@($n.also) -join ', '))) 11.5 0.9 '#9df0c0' 2 }
+        if ($n -and $n.why) { & $put $n.why 11.5 0.95 '#ffd166' 2 }
         if ($l.source) { & $put (T 'recSource' @($l.source)) 10.5 0.5 $null 2 }
         $panel.Children[$panel.Children.Count - 1].Margin = New-Edge 0 0 0 10
     }

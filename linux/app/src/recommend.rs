@@ -23,6 +23,7 @@
 
 use crate::app::{App, Msg};
 use crate::look::{self, c, fade};
+use crate::store::Config;
 use eframe::egui::{self, pos2, vec2, Rect, Ui};
 use std::time::Duration;
 
@@ -171,6 +172,71 @@ fn change(l: &str) -> Option<Line> {
     Some(Line { key: key.to_string(), from: from.trim().to_string(), to: to.trim().to_string(), ..Default::default() })
 }
 
+/// What following a line comes to in the launcher's settings: what PLAY then shows differently
+/// (its words), or why the launcher cannot follow.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Take {
+    pub key: String,
+    pub also: Vec<String>,
+    pub why: String,
+}
+
+/// What of the launcher's settings a line can change, to see whether it did.
+fn shown(c: &Config) -> [String; 9] {
+    [c.profile.clone(), c.output.clone(), c.render_scale.clone(), c.upscaler.clone(), c.host_upscaler.clone(), c.dlss.clone(), c.frame_gen.clone(), c.stream_budget.clone(), c.card_budget.clone()]
+}
+
+/// One line taken into the launcher's settings `c`, so that a start passes what Palmline wrote and
+/// not its own (a variable or option a start passes goes before settings.ini). By the variables a
+/// start passes them by, as what Palmline's F1 menu changed is taken back (plan::take_switch);
+/// the budgets as the options the window passes, where the program has them (`budgets`). Back:
+/// what PLAY then shows differently, and whether the line needs one of Palmline's upscalers to
+/// take effect (the mode and frame generation). A line the launcher passes nothing for changes
+/// nothing.
+pub fn follow(c: &mut Config, l: &Line, lang: &str, screen: &str, budgets: (bool, bool)) -> (Vec<String>, bool) {
+    let mut also = Vec::new();
+    let to = l.to.trim();
+    let value = if to == "default" { None } else { Some(to) };
+    let var = match l.key.as_str() {
+        "console" => "PALMLINE_CONSOLE",
+        "resolution" => "PALMLINE_RESOLUTION",
+        "upscaler_mode" => "PALMLINE_UPSCALER_SCALE",
+        "frame_generation" => "PALMLINE_FRAME_GENERATION",
+        _ => "",
+    };
+    if !var.is_empty() {
+        let before = shown(c);
+        if let Ok(Some(what)) = crate::plan::take_switch(c, var, value, lang, screen, &[]) {
+            if shown(c) != before {
+                also.push(what);
+            }
+        }
+    }
+    let de = lang == "de";
+    let budget = match l.key.as_str() {
+        "stream_budget" if budgets.0 => Some((&mut c.stream_budget, if de { "Streaming-Budget" } else { "stream budget" })),
+        "card_budget" if budgets.1 => Some((&mut c.card_budget, if de { "VRAM-Grenze" } else { "VRAM limit" })),
+        _ => None,
+    };
+    if let Some((b, name)) = budget {
+        let v = match value {
+            None => String::new(),
+            Some(n) if !n.is_empty() && n.chars().all(|ch| ch.is_ascii_digit()) => n.to_string(),
+            Some(_) => b.clone(),
+        };
+        if *b != v {
+            also.push(format!("{} {}", name, if v.is_empty() { if de { "Standard" } else { "default" } } else { v.as_str() }));
+            *b = v;
+        }
+    }
+    let needs = match l.key.as_str() {
+        "upscaler_mode" => value.is_some(),
+        "frame_generation" => value.is_some() && to != "off",
+        _ => false,
+    };
+    (also, needs)
+}
+
 /// Where the card stands.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum State {
@@ -290,19 +356,21 @@ impl App {
                     let done: Vec<String> = self.rec.last.lines.iter().map(|l| format!("{} {}", self.rec_label(&l.key), self.rec_value(&l.to))).collect();
                     let line = self.tf("recApplied", &[&n.to_string(), to]);
                     self.say(&line);
-                    self.add_history("pc", "hPcApplied", vec![format!("Palmline: {}", done.join(", "))]);
-                    // (The console: the launcher names it at the start, so its profile is set to it too.)
-                    if let Some(l) = self.rec.last.lines.iter().find(|l| l.key == "console").cloned() {
-                        if l.to == "series-s" {
-                            self.cfg.profile = "s".into();
-                        } else {
-                            self.cfg.profile = "x4k".into();
-                            self.cfg.output.clear();
-                            self.cfg.render_scale.clear();
-                            self.cfg.upscaler.clear();
-                        }
+                    // (What the launcher's own start passes of it follows: PLAY's choices are set to
+                    // the lines written, so that the next start passes them and not its own.)
+                    let lines = self.rec.last.lines.clone();
+                    let (cfg, plan) = self.rec_plan(&lines);
+                    let also: Vec<String> = plan.iter().flat_map(|t| t.also.clone()).collect();
+                    let mut said = format!("Palmline: {}", done.join(", "));
+                    if !also.is_empty() {
+                        self.cfg = cfg;
+                        self.cfg.fix_light();
                         self.save_cfg();
+                        let line = self.tf("recAlso", &[&also.join(", ")]);
+                        self.say(&line);
+                        said = format!("{} · {}", said, self.tf("recPlayTab", &[&also.join(", ")]));
                     }
+                    self.add_history("pc", "hPcApplied", vec![said]);
                 }
                 None => {
                     let why = if !a.error.is_empty() { a.error.clone() } else { self.t("recUnread") };
@@ -350,26 +418,111 @@ impl App {
             },
         }
     }
-    /// What the launcher's own start passes of the options Palmline proposes (key: name, value):
-    /// that goes before settings.ini. The console by --console (the profile), the others by
-    /// Palmline's variables.
-    fn rec_launcher(&self) -> Vec<(String, String, String)> {
-        let mut out = Vec::new();
-        let Some(p) = self.prog.clone() else { return out };
+    /// The fork's own start options that set what line `key` proposes, as typed ('' none): a switch
+    /// (NAME=value) or an option of its command among the arguments typed. These come after
+    /// everything the launcher sets, so it cannot follow.
+    fn rec_typed(&self, key: &str, kin: &str) -> String {
         let f = self.fork().cloned().unwrap_or_default();
-        let own = self.own_settings(&p, &f);
-        let kin = if p.kin.is_empty() { "PALMLINE".to_string() } else { p.kin.clone() };
-        for (key, name) in [("resolution", "RESOLUTION"), ("upscaler_mode", "UPSCALER_SCALE"), ("frame_generation", "FRAME_GENERATION"), ("texture_detail", "TEXTURE_DETAIL"), ("upscalerOff", "UPSCALER")] {
-            let n = format!("{}_{}", kin, name);
-            if let Some((_, v)) = own.iter().find(|(k, _)| *k == n) {
-                if key == "upscalerOff" && v != "off" || v.is_empty() {
-                    continue;
-                }
-                out.push((key.to_string(), n, v.clone()));
+        let sw = crate::plan::own_switches(&f.switches);
+        let find = |n: &str| sw.iter().find(|(k, _)| k == n).cloned();
+        let var = match key {
+            "resolution" => "RESOLUTION",
+            "upscaler_mode" => "UPSCALER_SCALE",
+            "frame_generation" => "FRAME_GENERATION",
+            "texture_detail" => "TEXTURE_DETAIL",
+            _ => "",
+        };
+        if !var.is_empty() {
+            if let Some((k, v)) = find(&format!("{}_{}", kin, var)) {
+                return format!("{} = {}", k, v);
             }
         }
-        out.push(("console".into(), "--console".into(), if self.cfg.profile == "s" { "series-s" } else { "series-x" }.into()));
-        out
+        // (The upscaler typed off: the mode and frame generation need one.)
+        if key == "upscaler_mode" || key == "frame_generation" {
+            if let Some((k, v)) = find(&format!("{}_UPSCALER", kin)) {
+                if matches!(v.trim().to_ascii_lowercase().as_str(), "" | "off" | "0") {
+                    return format!("{} = {}", k, v);
+                }
+            }
+        }
+        let flag = match key {
+            "stream_budget" => "--stream-budget",
+            "card_budget" => "--card-budget",
+            _ => return String::new(),
+        };
+        let a = crate::plan::split_args(&f.args);
+        let with = format!("{}=", flag);
+        for (i, w) in a.iter().enumerate() {
+            if w == flag {
+                return format!("{} {}", flag, a.get(i + 1).map(String::as_str).unwrap_or("")).trim().to_string();
+            }
+            if w.starts_with(&with) {
+                return w.clone();
+            }
+        }
+        String::new()
+    }
+    /// What following Palmline's lines comes to in the launcher's settings (the Windows launcher's
+    /// Get-RecPlan): the settings as they would be (nothing is set here), and by line what PLAY then
+    /// shows differently or why the launcher cannot follow. The console first: the output size is
+    /// measured by it. The mode and frame generation need one of Palmline's upscalers: where none
+    /// is chosen or the one chosen cannot run here, the first that can, by the card's maker (DLSS on
+    /// NVIDIA, XeSS on Intel, else FSR).
+    pub fn rec_plan(&self, lines: &[Line]) -> (Config, Vec<Take>) {
+        let mut c = self.cfg.clone();
+        let mut out: Vec<Take> = Vec::new();
+        let Some(p) = self.prog.clone() else { return (c, out) };
+        let kin = if p.kin.is_empty() { "PALMLINE".to_string() } else { p.kin.clone() };
+        let follows = p.palmline || kin == "PALMLINE";
+        let mut needs: Option<usize> = None;
+        for l in lines.iter().filter(|l| l.key == "console").chain(lines.iter().filter(|l| l.key != "console")) {
+            let mut t = Take { key: l.key.clone(), ..Default::default() };
+            let typed = self.rec_typed(&l.key, &kin);
+            if !typed.is_empty() {
+                t.why = self.tf("recTyped", &[&typed]);
+            } else if follows {
+                let (also, need) = follow(&mut c, l, &self.lang, &self.screen, (p.stream_budget, p.card_budget));
+                t.also = also;
+                if need && needs.is_none() {
+                    needs = Some(out.len());
+                }
+            }
+            out.push(t);
+        }
+        if let Some(i) = needs {
+            let h = self.host();
+            let runs = |c: &Config| crate::plan::host_switches(c, &h).0.iter().any(|(k, v)| k == "PALMLINE_UPSCALER" && v != "off");
+            if !runs(&c) {
+                let order: &[&str] = match h.kind.as_str() {
+                    "nvidia" => &["dlss", "fsr", "dittosr", "xess"],
+                    "intel" => &["xess", "fsr", "dittosr"],
+                    _ => &["fsr", "dittosr", "xess"],
+                };
+                let pick = order.iter().find(|u| {
+                    let mut t = c.clone();
+                    t.host_upscaler = u.to_string();
+                    runs(&t)
+                });
+                match pick {
+                    Some(u) => {
+                        crate::plan::pick_scaler(&mut c, u);
+                        let name = if self.lang == "de" { "Hochskalierer" } else { "upscaler" };
+                        let label = match *u {
+                            "dlss" => "DLSS",
+                            "fsr" => "FSR",
+                            "dittosr" => "DittoSR",
+                            _ => "XeSS",
+                        };
+                        out[i].also.insert(0, format!("{} {}", name, label));
+                    }
+                    None => {
+                        let exe = p.file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                        out[i].why = self.tf("recNoUpscaler", &[&exe]);
+                    }
+                }
+            }
+        }
+        (c, out)
     }
     /// The card's part: Palmline's lines, each with why and its source, what the launcher's start
     /// does to it, the advice, the file, and the one button. From `y`, at most `room` high; the
@@ -395,31 +548,25 @@ impl App {
                 if !a.hardware.is_empty() {
                     rows.push((self.tf("recSees", &[&a.hardware]), look::regular(11.0), fade(c(look::FG), 0.6), 8.0));
                 }
-                let launcher = self.rec_launcher();
-                let own = |k: &str| launcher.iter().find(|(key, _, _)| key == k).cloned();
+                let (_, plan) = self.rec_plan(&a.lines);
                 if a.lines.is_empty() {
                     rows.push((self.t("recNothing"), look::regular(12.5), c("#9df0c0"), 10.0));
                 }
                 for l in &a.lines {
-                    let fixed = own(&l.key);
-                    let from = match (&fixed, l.key.as_str()) {
-                        (Some((_, _, v)), "console") => v.clone(),
-                        _ => l.from.clone(),
-                    };
+                    // (The console as the launcher names it at its start: by the profile.)
+                    let from = if l.key == "console" { if self.cfg.profile == "s" { "series-s".to_string() } else { "series-x".to_string() } } else { l.from.clone() };
                     rows.push((self.tf("recLine", &[&self.rec_label(&l.key), &self.rec_value(&from), &self.rec_value(&l.to)]), look::semibold(13.0), c(look::FG), 2.0));
                     if !l.why.is_empty() {
                         rows.push((l.why.clone(), look::regular(11.5), fade(c(look::FG), 0.85), 2.0));
                     }
-                    match (&fixed, l.key.as_str()) {
-                        (Some((_, _, v)), "console") if *v == l.to => rows.push((self.tf("recConsoleSame", &[&self.rec_value(&l.to)]), look::regular(11.5), c("#9df0c0"), 2.0)),
-                        (Some((_, _, v)), "console") => rows.push((self.tf("recConsole", &[&self.rec_value(v), &self.rec_value(&l.to)]), look::regular(11.5), yellow, 2.0)),
-                        (Some((_, n, v)), _) => rows.push((self.tf("recLauncherFirst", &[n, v]), look::regular(11.5), yellow, 2.0)),
-                        (None, "upscaler_mode") => {
-                            if let Some((_, n, _)) = own("upscalerOff") {
-                                rows.push((self.tf("recUpscalerOff", &[&n]), look::regular(11.5), yellow, 2.0));
-                            }
+                    // (What "Apply the recommendation" also sets on PLAY, and why the launcher cannot follow.)
+                    if let Some(t) = plan.iter().find(|t| t.key == l.key) {
+                        if !t.also.is_empty() {
+                            rows.push((self.tf("recAlso", &[&t.also.join(", ")]), look::regular(11.5), c("#9df0c0"), 2.0));
                         }
-                        _ => {}
+                        if !t.why.is_empty() {
+                            rows.push((t.why.clone(), look::regular(11.5), yellow, 2.0));
+                        }
                     }
                     if !l.source.is_empty() {
                         rows.push((self.tf("recSource", &[&l.source]), look::regular(10.5), fade(c(look::FG), 0.5), 2.0));
@@ -500,10 +647,10 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
         "recLine" => ("{0}: {1} → {2}", "{0}: {1} → {2}"),
         "recDefault" => ("Standard", "default"),
         "recSource" => ("Quelle: {0}", "Source: {0}"),
-        "recLauncherFirst" => ("Der Launcher gibt beim Start {0} = {1} mit, und das geht vor: Die Zeile wird geschrieben, entscheidend bleibt aber diese Wahl im Tab SPIELEN.", "The launcher passes {0} = {1} at the start, and that goes first: the line is written, but this choice on the PLAY tab decides."),
-        "recUpscalerOff" => ("Der Launcher startet das Spiel ohne Hochskalierer ({0} = off): Der Modus wirkt erst, wenn im Tab SPIELEN unter Einstellungen ein Hochskalierer gewählt ist.", "The launcher starts the game without an upscaler ({0} = off): the mode takes effect once an upscaler is chosen on the PLAY tab under Settings."),
-        "recConsole" => ("Die Konsole nennt der Launcher beim Start selbst (jetzt {0}): „Empfehlung übernehmen“ stellt auch das Profil im Tab SPIELEN auf {1}.", "The launcher names the console at the start itself (now {0}): \"Apply the recommendation\" also sets the profile on the PLAY tab to {1}."),
-        "recConsoleSame" => ("Im Launcher ist schon {0} gewählt.", "{0} is chosen in the launcher already."),
+        "recAlso" => ("„Empfehlung übernehmen“ stellt das auch im Tab SPIELEN ein, damit der Start es mitgibt: {0}.", "\"Apply the recommendation\" also sets this on the PLAY tab, so that the start passes it: {0}."),
+        "recTyped" => ("{0} steht in den eigenen Startoptionen des Forks und geht vor: Die Zeile wird geschrieben, wirkt aber erst, wenn diese Option dort geändert oder entfernt ist.", "{0} is among the fork's own start options and goes first: the line is written, but takes effect only once that option is changed or taken out there."),
+        "recNoUpscaler" => ("Modus und Frame Generation brauchen einen Hochskalierer, und keiner von {0} kann auf diesem PC laufen (seine Dateien fehlen, oder die Karte hat keinen): Die Zeile wird geschrieben, wirkt aber erst, wenn einer laufen kann.", "The mode and frame generation need an upscaler, and none of {0}'s can run on this PC (its files are missing, or the card has none): the line is written, but takes effect only once one can."),
+        "recPlayTab" => ("Tab SPIELEN: {0}", "PLAY tab: {0}"),
         "recOnClick" => ("Geschrieben wird nur mit dem Klick auf „Empfehlung übernehmen“ (palmline recommend --apply), in die Einstellungsdatei, mit der der Launcher das Spiel startet.", "Written only with the click on \"Apply the recommendation\" (palmline recommend --apply), into the settings file the launcher starts the game with."),
         "recApplied" => ("Palmlines Empfehlung geschrieben: {0} Zeile(n) in {1}.", "Palmline's recommendation written: {0} line(s) in {1}."),
         "recApplyFailed" => ("! Empfehlung nicht geschrieben: {0}", "! Recommendation not written: {0}"),
@@ -597,8 +744,42 @@ Nicht von palmline gesetzt, deine Entscheidung:
     }
 
     #[test]
+    fn lines_followed_by_the_launcher() {
+        let line = |key: &str, from: &str, to: &str| Line { key: key.into(), from: from.into(), to: to.into(), ..Default::default() };
+        let mut c = Config { profile: "x4k".into(), stream_budget: "6000".into(), ..Default::default() };
+        // (The console first; then the size is Series S's own, and nothing is passed for it.)
+        let (also, needs) = follow(&mut c, &line("console", "series-x", "series-s"), "en", "", (true, true));
+        assert_eq!((c.profile.as_str(), also.len(), needs), ("s", 1, false));
+        let (also, _) = follow(&mut c, &line("resolution", "3840x2160", "1920x1080"), "en", "", (true, true));
+        assert!(also.is_empty() && c.output.is_empty());
+        let (also, needs) = follow(&mut c, &line("upscaler_mode", "default", "ultra quality"), "en", "", (true, true));
+        assert_eq!((c.dlss.as_str(), also, needs), ("ultraquality", vec!["upscaler mode ultra quality".to_string()], true));
+        let (_, needs) = follow(&mut c, &line("frame_generation", "default", "2x"), "en", "", (true, true));
+        assert_eq!((c.frame_gen.as_str(), needs), ("2", true));
+        let (also, needs) = follow(&mut c, &line("frame_generation", "2x", "off"), "de", "", (true, true));
+        assert_eq!((c.frame_gen.as_str(), also.len(), needs), ("", 1, false));
+        let (also, _) = follow(&mut c, &line("stream_budget", "6000", "default"), "de", "", (true, true));
+        assert_eq!((c.stream_budget.as_str(), also), ("", vec!["Streaming-Budget Standard".to_string()]));
+        // (A budget the program has no option for, and a line the launcher passes nothing for: unchanged.)
+        let (also, _) = follow(&mut c, &line("card_budget", "default", "4096"), "en", "", (true, false));
+        assert!(also.is_empty() && c.card_budget.is_empty());
+        let before = c.clone();
+        let (also, needs) = follow(&mut c, &line("texture_detail", "default", "1 level down"), "en", "", (true, true));
+        assert!(also.is_empty() && !needs && shown(&c) == shown(&before));
+        // (The same value again: nothing to say.)
+        let (also, _) = follow(&mut c, &line("upscaler_mode", "default", "ultra quality"), "en", "", (true, true));
+        assert!(also.is_empty());
+        // (A size of its own and back to the console's.)
+        c.profile = "x4k".into();
+        follow(&mut c, &line("resolution", "default", "2560x1440"), "en", "", (true, true));
+        assert_eq!(c.output, "2560x1440");
+        follow(&mut c, &line("resolution", "2560x1440", "default"), "en", "", (true, true));
+        assert_eq!(c.output, "");
+    }
+
+    #[test]
     fn every_text_in_both_languages() {
-        for k in ["recHeadCaps", "recHead", "pcApply", "recAsking", "recWriting", "recMissing", "recOld", "recNoHelp", "recFailed", "recUnread", "recNoAnswer", "recSees", "recFile", "recNoFile", "recNothing", "recLine", "recDefault", "recSource", "recLauncherFirst", "recUpscalerOff", "recConsole", "recConsoleSame", "recOnClick", "recApplied", "recApplyFailed", "hPcApplied"] {
+        for k in ["recHeadCaps", "recHead", "pcApply", "recAsking", "recWriting", "recMissing", "recOld", "recNoHelp", "recFailed", "recUnread", "recNoAnswer", "recSees", "recFile", "recNoFile", "recNothing", "recLine", "recDefault", "recSource", "recAlso", "recTyped", "recNoUpscaler", "recPlayTab", "recOnClick", "recApplied", "recApplyFailed", "hPcApplied"] {
             let (de, en) = pair(k).unwrap_or(("", ""));
             assert!(!de.is_empty() && !en.is_empty(), "{}", k);
         }
