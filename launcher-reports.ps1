@@ -20,8 +20,9 @@
 #   - at most 1,000,000 bytes: each file at most its last 4 MB at first; where the zip is still
 #     larger, the largest file is cut to half of what was taken of it (its end stays), and it is
 #     packed again (ten times at most; then it is not sent, and the history says so).
-# Sent to the server Social uses (the player's own address, else the package's social-source.txt;
-# https only, http only for this PC itself): POST /v1/log-reports with the zip, and in headers the
+# Sent to the server Social uses (VICTORY_SOCIAL_SERVER, the player's own address, the package's
+# social-source.txt, else the project's server https://palmline.eu; https only, http only for this
+# PC itself), which keeps a report 30 days: POST /v1/log-reports with the zip, and in headers the
 # report's number, the launcher's version, the runtime's build, the graphics card, the exit code
 # and the session's length. Nothing else: no account, no token, no cookie. Answered with the
 # report's id and a token to delete it, both kept with the report. While no server is named or
@@ -45,6 +46,7 @@ foreach ($language in 'de', 'en') {
             lrAskYes = 'Ja, Logs senden'; lrAskNo = 'Nein, danke'
             lrHead = 'LOGS'
             lrOn = 'Nach jeder Sitzung senden'; lrOff = 'Nicht senden'
+            lrWeb = 'Deine Log-Berichte im Web'
             lrShowLast = 'Letzten Bericht ansehen'; lrShowLastTip = 'Zeigt die Zip-Datei des letzten Berichts im Explorer: {0}'
             lrWaiting = 'Berichte warten: kein Server erreichbar.'
             lrState_packing = 'Bericht {0} wird gepackt …'
@@ -67,6 +69,7 @@ foreach ($language in 'de', 'en') {
             lrAskYes = 'Yes, send logs'; lrAskNo = 'No, thanks'
             lrHead = 'LOGS'
             lrOn = 'Send after every session'; lrOff = 'Do not send'
+            lrWeb = 'Your log reports on the web'
             lrShowLast = 'View the last report'; lrShowLastTip = 'Shows the last report''s zip file in Explorer: {0}'
             lrWaiting = 'Reports are waiting: no server reachable.'
             lrState_packing = 'Report {0} is being packed …'
@@ -149,11 +152,12 @@ function Get-ReportUrl([string]$url) {
     ''
 }
 # The server Social uses: its own choice where launcher-social.ps1 is read (Get-SocialServer),
-# else the same order without it: the player's address, else the first line of a package's
-# social-source.txt (the runtime's package, the runtime's folder and the one above, the
-# launcher's folder and the one above). '' where there is none.
+# else the same order without it: VICTORY_SOCIAL_SERVER, the player's address, the first line of a
+# package's social-source.txt (the runtime's package, the runtime's folder and the one above, the
+# launcher's folder and the one above), else the project's server ($script:projectServer).
 function Get-ReportServer {
     if (Get-Command Get-SocialServer -ErrorAction SilentlyContinue) { return (Get-ReportUrl "$((Get-SocialServer).url)") }
+    if ("$env:VICTORY_SOCIAL_SERVER".Trim()) { return (Get-ReportUrl "$env:VICTORY_SOCIAL_SERVER") }
     if ("$($config.socialServer)".Trim()) { return (Get-ReportUrl "$($config.socialServer)") }
     $dirs = @()
     if ($script:kinPackage) { $dirs += $script:kinPackage }
@@ -165,7 +169,13 @@ function Get-ReportServer {
         $line = @(Get-Content -LiteralPath $file -ErrorAction SilentlyContinue | ForEach-Object { "$_".Trim() } | Where-Object { $_ -and -not $_.StartsWith('#') }) | Select-Object -First 1
         if ($line) { return (Get-ReportUrl $line) }
     }
-    ''
+    Get-ReportUrl "$script:projectServer"
+}
+# The project's page for log reports (/reports/), only where reports go to the project's server.
+function Get-ReportWebPage {
+    $u = Get-ReportServer
+    if (-not $u -or -not $script:projectServer -or $u -ne (Get-ReportUrl "$script:projectServer")) { return '' }
+    "$u/reports/"
 }
 
 # ---- The work beside the window ----
@@ -449,6 +459,15 @@ function Show-ReportRow {
     if ($last) { $open.Tag = Get-ReportZip $last.number; $open.ToolTip = T 'lrShowLastTip' @($open.Tag) }
     $open.Add_Click({ param($from, $e) try { Start-Process explorer.exe -ArgumentList "/select,`"$($from.Tag)`"" } catch { } })
     [void]$p.Children.Add($open)
+    # (The project's page about log reports, where they go to its server.)
+    $web = Get-ReportWebPage
+    if ($web) {
+        $go = New-Object Windows.Controls.Button
+        $go.Style = $window.FindResource('Quiet'); $go.Content = T 'lrWeb'; $go.FontSize = 11.5; $go.HorizontalAlignment = 'Left'; $go.Margin = New-Edge 0 6 0 0
+        $go.Tag = $web; $go.ToolTip = $web
+        $go.Add_Click({ param($from, $e) try { Start-Process -FilePath "$($from.Tag)" } catch { } })
+        [void]$p.Children.Add($go)
+    }
 }
 function Set-ReportChoice($choice) {
     if ($choice -notin 'on', 'off') { return }

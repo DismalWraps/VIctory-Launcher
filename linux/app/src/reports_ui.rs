@@ -420,6 +420,14 @@ impl App {
         if self.look.quiet(ui, Rect::from_min_size(pos2(x, y), vec2(bw, 29.0)), "lr-view", &label, any).clicked() {
             crate::tabs::open_folder(&dir);
         }
+        // (The project's page about log reports, where they go to its server.)
+        if let Some(page) = self.soc_url().ok().and_then(|u| crate::social::web_page(&u, "/reports/")) {
+            let web = self.t("lrWeb");
+            let ww = self.look.quiet_width(ui, &web);
+            if self.look.quiet(ui, Rect::from_min_size(pos2(x + bw + 8.0, y), vec2(ww, 29.0)), "lr-web", &web, true).on_hover_text(&page).clicked() {
+                self.soc_open_web(&page);
+            }
+        }
         y += 35.0;
         y - top
     }
@@ -440,6 +448,7 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
         "lrSend" => ("Nach jeder Sitzung senden", "Send after every session"),
         "lrNoSend" => ("Nicht senden", "Do not send"),
         "lrView" => ("Letzten Bericht ansehen", "View the last report"),
+        "lrWeb" => ("Deine Log-Berichte im Web", "Your log reports on the web"),
         "lrNoServerWaiting" => ("Berichte warten: kein Server erreichbar.", "Reports are waiting: no server reachable."),
         "lrSent" => ("Bericht {0} gesendet", "Report {0} sent"),
         "lrWaiting" => ("Bericht {0} wartet auf den Server", "Report {0} is waiting for the server"),
