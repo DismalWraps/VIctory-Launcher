@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, Instant};
 
-pub const LAUNCHER_VERSION: &str = "1.9.6";
+pub const LAUNCHER_VERSION: &str = "1.9.7";
 pub const SELF_REPO: &str = "DismalWraps/VIctory-Launcher";
 
 /// The parts of PLAY, each a tab of its own: playing itself first, then the settings by kind.
