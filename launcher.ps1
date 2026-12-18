@@ -1019,7 +1019,7 @@ $script:texts = @{
         'threadPriority.title' = 'Thread-Prioritäten'
         'threadPriority.text' = 'Hebt die Threads der Laufzeit, auf die ein Bild wartet, und die untersten Threads des Spiels an (VICTORY_HELPER_PRIORITY, VICTORY_TITLE_PRIORITIES). Hilft auf Intel-Karten und Prozessoren mit wenigen Kernen; auf dem 8-Kern-Rechner mit NVIDIA-Karte kostete es etwa 3 Bilder/s. „Automatisch“: an mit einer Intel-Karte, sonst aus.'
         prioAuto = 'Automatisch'; prioOn = 'An'; prioHereOn = 'hier: an (Intel-Karte)'; prioHereOff = 'hier: aus (keine Intel-Karte)'
-        upNoNvidia = 'nur mit einer NVIDIA-Karte'; upNoDlss = 'nvngx_dlss.dll fehlt (darunter: „DLSS-/XeSS-DLL suchen“)'; upNoDlssg = 'nvngx_dlssg.dll fehlt (darunter: „DLSS-/XeSS-DLL suchen“)'
+        upNoNvidia = 'nur mit einer NVIDIA-Karte'; upNoDlss = 'nvngx_dlss.dll fehlt. Klicken: suchen oder bei NVIDIA herunterladen (oder darunter „DLSS-/XeSS-DLL suchen“)'; upNoDlssg = 'nvngx_dlssg.dll fehlt. Klicken: suchen oder bei NVIDIA herunterladen (oder darunter „DLSS-/XeSS-DLL suchen“)'
         upNoFsr = 'amd_fidelityfx_loader_dx12.dll fehlt (Ordner fsr\ neben {0})'; upNoDitto = 'amd_fidelityfx_dx12.dll fehlt (Ordner dittosr\ neben {0})'
         upNoXess = 'libxess.dll fehlt (darunter: „DLSS-/XeSS-DLL suchen“)'
         upNoXessFg = 'libxess.dll, libxess_fg.dll und libxell.dll müssen in einem Ordner liegen (darunter: „DLSS-/XeSS-DLL suchen“)'
@@ -1238,7 +1238,7 @@ $script:texts = @{
         'threadPriority.title' = 'Thread priorities'
         'threadPriority.text' = 'Raises the runtime''s threads a frame waits for, and the game''s lowest threads (VICTORY_HELPER_PRIORITY, VICTORY_TITLE_PRIORITIES). Helps on Intel cards and processors with few cores; on the 8-core computer with an NVIDIA card it cost about 3 frames a second. "Automatic": on with an Intel card, else off.'
         prioAuto = 'Automatic'; prioOn = 'On'; prioHereOn = 'here: on (Intel card)'; prioHereOff = 'here: off (no Intel card)'
-        upNoNvidia = 'NVIDIA cards only'; upNoDlss = 'nvngx_dlss.dll is missing (below: "Find DLSS/XeSS DLL")'; upNoDlssg = 'nvngx_dlssg.dll is missing (below: "Find DLSS/XeSS DLL")'
+        upNoNvidia = 'NVIDIA cards only'; upNoDlss = 'nvngx_dlss.dll is missing. Click: find it or download it from NVIDIA (or below: "Find DLSS/XeSS DLL")'; upNoDlssg = 'nvngx_dlssg.dll is missing. Click: find it or download it from NVIDIA (or below: "Find DLSS/XeSS DLL")'
         upNoFsr = 'amd_fidelityfx_loader_dx12.dll is missing (folder fsr\ beside {0})'; upNoDitto = 'amd_fidelityfx_dx12.dll is missing (folder dittosr\ beside {0})'
         upNoXess = 'libxess.dll is missing (below: "Find DLSS/XeSS DLL")'
         upNoXessFg = 'libxess.dll, libxess_fg.dll and libxell.dll must lie in one folder (below: "Find DLSS/XeSS DLL")'
@@ -1717,6 +1717,8 @@ function Set-Runtime($folder, [switch]$Planned) {
         $known = if (Get-Command Get-SrcNames -ErrorAction SilentlyContinue) { $n = Get-SrcNames $checkout; if ($n) { @($n.count.Keys) } else { @() } } else { @() }
         # (A switch for the folder of nvngx_dlss.dll alone: there the DLSS DLL the launcher finds on this PC can stand in. launcher-dlss.ps1.)
         $script:dllPathName = "$(@($known | Where-Object { $nm = "$_"; @($pfx | Where-Object { $nm -ceq "$($_)_DLSS_PATH" }).Count }) | Select-Object -First 1)"
+        # (Palmline as a package, without its source to read: it reads PALMLINE_DLSS_PATH.)
+        if (-not $script:dllPathName -and $script:palmline) { $script:dllPathName = 'PALMLINE_DLSS_PATH' }
         foreach ($kind in @($script:dllDirs.Keys)) {
             $d = $script:dllDirs[$kind]
             $names = @($known | Where-Object { $nm = "$_"; @($pfx | Where-Object { $nm.StartsWith("$($_)_") }).Count -and $nm -cmatch $script:srcDllKinds[$kind].names })
@@ -2951,7 +2953,9 @@ function Get-ChipLabel($key, $value) {
 function Add-Chip($row, $value) {
     $c = New-Object Windows.Controls.RadioButton
     $c.Style = $chipStyle; $c.GroupName = "choice-$($row.key)"; $c.Content = Get-ChipLabel $row.key $value; $c.Tag = "$value"
-    $c.Add_Click({ Update-Form })
+    # (A chip of NVIDIA's DLSS that only lacks its file (Show-UpscaleOffer marks it) offers the file:
+    # the download's own question, which names the source, or, where it lies fetched, takes it.)
+    $c.Add_Click({ Update-Form; if ("$($this.Uid)" -eq 'needsDll' -and (Get-Command Request-DllGet -ErrorAction SilentlyContinue)) { Request-DllGet } })
     [void]$row.wrap.Children.Add($c); $c
 }
 function Add-Choice($place, $key, $options) {
@@ -3366,7 +3370,9 @@ function Show-UpscaleOffer($plan) {
     foreach ($pair in @('scaler', 'host'), @('frameGenerator', 'fg'), @('reflex', 'reflex')) {
         foreach ($c in $rows[$pair[0]].wrap.Children) {
             $w = if ($script:kin -and "$($c.Tag)") { & $why $pair[1] "$($c.Tag)" } else { '' }
-            $c.IsEnabled = -not $w; $c.ToolTip = $(if ($w) { $w } else { $null })
+            # (Only the file missing, on a card that is or may be NVIDIA's: clickable, it offers the file.)
+            $fileOnly = $w -and $pair[1] -in 'host', 'fg' -and "$($c.Tag)" -eq 'dlss' -and (Get-UpscaleWhy $has $pair[1] 'dlss') -in 'upNoDlss', 'upNoDlssg'
+            $c.IsEnabled = -not $w -or $fileOnly; $c.Uid = $(if ($fileOnly) { 'needsDll' } else { '' }); $c.ToolTip = $(if ($w) { $w } else { $null })
         }
     }
     if (-not $script:kin) { return }
@@ -3584,7 +3590,12 @@ function Get-StartSwitches {
             # libxess.dll. launcher-dlss.ps1.)
             if ($p -eq 'DLSS' -and "$($config.dlssDir)" -and (Test-Path -LiteralPath (Join-Path "$($config.dlssDir)" 'nvngx_dlss.dll') -PathType Leaf)) { $dir = "$($config.dlssDir)" }
             if ($p -eq 'XESS' -and "$($config.xessDir)" -and (Test-Path -LiteralPath (Join-Path "$($config.xessDir)" 'libxess.dll') -PathType Leaf)) { $dir = "$($config.xessDir)" }
-            if (($script:palmline -or $script:kinHas[$n]) -and (Test-Path -LiteralPath $dir -PathType Container) -and -not [Environment]::GetEnvironmentVariable($n)) { $more[$n] = $dir }
+            # (A Windows variable of that name counts only where its folder has the file; else the folder
+            # found here is given in its place.)
+            $key = @{ DLSS = 'nvngx_dlss.dll'; FSR = 'amd_fidelityfx_loader_dx12.dll'; XESS = 'libxess.dll' }[$p]
+            $set = [Environment]::GetEnvironmentVariable($n)
+            $setHas = $set -and (Test-Path -LiteralPath (Join-Path $set $key) -PathType Leaf)
+            if (($script:palmline -or $script:kinHas[$n]) -and (Test-Path -LiteralPath $dir -PathType Container) -and -not $setHas -and (-not $set -or (Test-Path -LiteralPath (Join-Path $dir $key) -PathType Leaf))) { $more[$n] = $dir }
         }
     }
     # (The fork's keyboard and mouse bindings made on the Forks tab, once it has any: only to a
