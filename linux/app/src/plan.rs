@@ -69,6 +69,9 @@ pub struct Program {
     /// The car radio (PLAY › Radio): a runtime of a name of its own whose program names
     /// <NAME>_RADIO_DJ_EVERY.
     pub radio: bool,
+    /// The player's stations as one entry on the car's radio wheel, where told so: its program
+    /// names <NAME>_RADIO_IN_MENU.
+    pub radio_in_menu: bool,
     /// Palmline with native 16-bit shader operations: its program names the switch of its
     /// shader passes and the pass's own check of the card (PALMLINE_SHADER_OPT and
     /// PALMLINE_HOST_NATIVE16). A program from before that pass is given nothing.
@@ -357,6 +360,7 @@ pub fn scan(file: &Path) -> Program {
     p.lang = p.palmline || (!p.kin.is_empty() && memmem::find(&bytes, format!("{}_LANGUAGE", p.kin).as_bytes()).is_some());
     p.prep_text = memmem::find(&bytes, b"pipelines known").is_some() || memmem::find(&bytes, b"shaders in the cache").is_some();
     p.radio = !p.kin.is_empty() && memmem::find(&bytes, format!("{}_RADIO_DJ_EVERY", p.kin).as_bytes()).is_some();
+    p.radio_in_menu = p.radio && memmem::find(&bytes, format!("{}_RADIO_IN_MENU", p.kin).as_bytes()).is_some();
     p.native16 = p.palmline && memmem::find(&bytes, b"PALMLINE_SHADER_OPT").is_some() && memmem::find(&bytes, b"PALMLINE_HOST_NATIVE16").is_some();
     p
 }
@@ -1599,6 +1603,14 @@ mod tests {
         assert_eq!(p.kin, "PALMLINE");
         assert!(p.has("VICTORY_OUTPUT") && p.has("VICTORY_AMBIENT") && !p.has("VICTORY_PIPELINE_BOOK"));
         assert_eq!(root_of(&f), pkg);
+        assert!(!p.radio && !p.radio_in_menu);
+        // (One with the car radio, then also with its entry on the radio wheel.)
+        std::fs::write(pkg.join("palmline.exe"), pe(2, b"\0PALMLINE_DATA_DIR\0PALMLINE_CACHE_DIR\0PALMLINE_RESOLUTION\0PALMLINE_RADIO_DJ_EVERY\0")).unwrap();
+        let p = scan(&f);
+        assert!(p.radio && !p.radio_in_menu);
+        std::fs::write(pkg.join("palmline.exe"), pe(2, b"\0PALMLINE_DATA_DIR\0PALMLINE_CACHE_DIR\0PALMLINE_RESOLUTION\0PALMLINE_RADIO_DJ_EVERY\0PALMLINE_RADIO_IN_MENU\0")).unwrap();
+        let p = scan(&f);
+        assert!(p.radio && p.radio_in_menu);
         // larp's: bin/larp.exe, its root above bin/.
         let larp = t.join("larp-pkg");
         std::fs::create_dir_all(larp.join("bin")).unwrap();

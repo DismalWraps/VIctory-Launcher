@@ -179,6 +179,12 @@ pub fn switches(c: &Config, kin: &str) -> Vec<(String, String)> {
     out
 }
 
+/// <kin>_RADIO_IN_MENU=1: the stations as one entry at the end of the car's radio wheel. Only
+/// where chosen, with the radio on, and where the runtime's program knows it (`has`).
+pub fn menu_switch(c: &Config, kin: &str, has: bool) -> Option<(String, String)> {
+    (has && c.radio_on && c.radio_in_menu).then(|| (format!("{}_RADIO_IN_MENU", kin), "1".to_string()))
+}
+
 /// <kin>_RADIO_DIR = `dir` (the player's radio folder) where a start passes a save profile's
 /// folder as the data folder (`save_data`): the stations are the same for every save. Only for a
 /// runtime with the radio (`has`), with the radio on, and where no <kin>_RADIO_DIR is set
@@ -275,6 +281,11 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
         "radioGameTag" => (
             "Spielt deinen Sender in jedem Fahrzeug, egal was das Radio des Spiels macht (PALMLINE_RADIO_GAME_RADIO=any). Seit Palmline 2026.12.19 schaltet die Laufzeit das Radio des Spiels dabei selbst aus; du musst das nicht mehr tun (bei älteren Builds noch von Hand).",
             "Plays your station in any vehicle, whatever the game's radio does (PALMLINE_RADIO_GAME_RADIO=any). Since Palmline 2026.12.19 the runtime switches the game's radio off itself then; you need not do that any more (with older builds still by hand).",
+        ),
+        "radioInMenu" => ("Eigenes Radio im Radiorad des Autos (Test)", "Own radio on the car's radio wheel (test)"),
+        "radioInMenuTag" => (
+            "Deine Sender erscheinen als ein Eintrag am Ende des Radiorads im Auto, wie Spotify. Mit der Taste . wechselst du den Sender. Noch im Test: klappt es nicht, läuft das Radio wie bisher.",
+            "Your stations appear as one entry at the end of the car's radio wheel, like Spotify. Press . to switch station. Still in test: if it does not work, the radio plays as before.",
         ),
         "radioDefault" => ("{0} (Standard)", "{0} (default)"),
         "radioPassed" => ("Der nächste Start gibt mit: {0}", "The next start passes: {0}"),
@@ -373,6 +384,23 @@ mod tests {
             assert!(key_ok(k), "{}", k);
         }
         assert!(key_ok("0xBE") && key_ok(",") && !key_ok("0xBEE") && !key_ok("") && !key_ok("1a"));
+    }
+
+    #[test]
+    fn the_radio_wheel() {
+        let mut c = Config::default();
+        // (Off by default, also in settings from before the switch.)
+        assert!(!c.radio_in_menu);
+        assert!(!serde_json::from_str::<Config>("{}").unwrap().radio_in_menu);
+        assert_eq!(menu_switch(&c, "PALMLINE", true), None);
+        c.radio_in_menu = true;
+        assert_eq!(menu_switch(&c, "PALMLINE", true), Some(("PALMLINE_RADIO_IN_MENU".to_string(), "1".to_string())));
+        // (Not for a runtime that does not know it, nor with the radio off.)
+        assert_eq!(menu_switch(&c, "PALMLINE", false), None);
+        c.radio_on = false;
+        assert_eq!(menu_switch(&c, "PALMLINE", true), None);
+        let back: Config = serde_json::from_str(r#"{"radioInMenu":true}"#).unwrap();
+        assert!(back.radio_in_menu);
     }
 
     #[test]

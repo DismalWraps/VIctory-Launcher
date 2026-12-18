@@ -53,6 +53,8 @@ pub struct Session {
     pub counts: crate::summary::Counts,
     /// The runtime's own Safe Mode, where it said it chose it (`Safe::read`).
     pub safe: Safe,
+    /// The card the runtime drew with, as its own line says it (perf.rs, gpu_line).
+    pub gpu_ran: Option<(String, u32, u64)>,
 }
 
 /// What a runtime said of its own Safe Mode: Palmline's and larp's block at the start, "SAFE MODE:
@@ -235,6 +237,7 @@ impl Session {
         save: String::new(),
         counts: Default::default(),
         safe: Default::default(),
+            gpu_ran: None,
         }
     }
     #[cfg(test)]
@@ -358,6 +361,9 @@ impl Session {
         if !plain.starts_with("[victory-proton]") {
             self.counts.take(&plain);
             self.safe.read(&plain);
+            if self.gpu_ran.is_none() {
+                self.gpu_ran = crate::perf::gpu_line(&plain);
+            }
         }
         self.tail.push(plain.chars().take(300).collect());
         if self.tail.len() > 60 {

@@ -13,6 +13,7 @@ use crate::app::{App, Ask, Msg};
 use crate::logpack::{self, Hide, Hiding, Piece};
 use crate::look::{self, c, fade};
 use crate::reports::{self, Meta, Report};
+use crate::plan;
 use crate::store;
 use eframe::egui::{self, pos2, vec2, Rect, Ui};
 use std::path::{Path, PathBuf};
@@ -28,6 +29,12 @@ pub enum Event {
     Deleted(String, Result<(), String>),
     /// "Pack the logs": the zip, how many files, how many replacements; or why not.
     Manual(Result<(PathBuf, usize, u64), String>),
+    /// A round of asking for the team's messages (the server asked, what it said).
+    Replies(String, crate::replies::Round),
+    /// A performance sample sent (the server's status), or why not.
+    PerfSent(Result<u16, String>),
+    /// The performance overview fetched (none: no answer).
+    Overview(Option<crate::perf::Overview>),
 }
 
 #[derive(Default)]
@@ -49,6 +56,13 @@ pub struct ReportsView {
     pub note: Option<String>,
     /// "Pack the logs" under way.
     pub manual: bool,
+    /// The team's messages: to be asked (at the start, after a session), a round under way.
+    pub replies_due: bool,
+    pub replies_busy: bool,
+    /// The performance overview as fetched, when; a fetch under way, the last try.
+    pub overview: Option<(Instant, crate::perf::Overview)>,
+    pub overview_busy: bool,
+    pub overview_tried: Option<Instant>,
 }
 
 /// Everything a pack needs, taken from the window before the work goes beside it.
@@ -95,10 +109,12 @@ impl App {
             reports::clear_parts(&self.reports_dir());
             self.reports_reload();
             self.reports.due = true;
+            self.reports.replies_due = true;
         }
         if self.shot_mode() {
             return;
         }
+        self.replies_step();
         if !self.reports.asked {
             if !self.cfg.log_reports.is_empty() {
                 self.reports.asked = true;
@@ -170,6 +186,18 @@ impl App {
                         crate::tabs::open_folder(zip.parent().unwrap_or(Path::new(".")));
                     }
                     Err(e) => self.say(&self.tf("lrPackFailed", &[&e])),
+                }
+            }
+            Event::Replies(server, round) => self.replies_taken(server, round),
+            Event::PerfSent(r) => {
+                if r.is_ok_and(|s| (200..300).contains(&s)) {
+                    self.say(&self.t("pfSent"));
+                }
+            }
+            Event::Overview(o) => {
+                self.reports.overview_busy = false;
+                if let Some(o) = o {
+                    self.reports.overview = Some((Instant::now(), o));
                 }
             }
         }
@@ -455,6 +483,306 @@ impl App {
         }
         y += 35.0;
         y - top
+    }
+}
+
+
+// ---- Performance values shared anonymously (perf.rs) ----
+impl App {
+    /// The project's page of the overview, where the samples go to its server.
+    fn perf_page(&self) -> Option<String> {
+        self.soc_url().ok().and_then(|u| crate::social::web_page(&u, "/performance/"))
+    }
+    /// PLAY › Settings, below Logs: the choice, "View the overview", "Reset".
+    pub fn perf_row(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
+        let top = y;
+        let (resp, h) = self.look.switch(ui, x, y, w, "perf-share", &self.t("pfTitle"), &self.t("pfText"), self.cfg.perf_share, true);
+        if resp.clicked() {
+            self.cfg.perf_share = !self.cfg.perf_share;
+            if self.cfg.perf_share && !crate::perf::is_install(&self.cfg.perf_install) {
+                self.cfg.perf_install = crate::perf::new_install();
+            }
+            self.save_cfg();
+        }
+        let mut y = y + h + 4.0;
+        let mut bx = x;
+        if let Some(page) = self.perf_page() {
+            let web = self.t("pfWeb");
+            let ww = self.look.quiet_width(ui, &web);
+            if self.look.quiet(ui, Rect::from_min_size(pos2(bx, y), vec2(ww, 29.0)), "pf-web", &web, true).on_hover_text(&page).clicked() {
+                self.soc_open_web(&page);
+            }
+            bx += ww + 8.0;
+        }
+        let reset = self.t("pfReset");
+        let rw = self.look.quiet_width(ui, &reset);
+        if self.look.quiet(ui, Rect::from_min_size(pos2(bx, y), vec2(rw, 29.0)), "pf-reset", &reset, true).on_hover_text(self.t("pfResetTip")).clicked() {
+            self.cfg.perf_install = crate::perf::new_install();
+            self.save_cfg();
+            self.say(&self.t("pfResetDone"));
+        }
+        y += 35.0;
+        y - top
+    }
+    /// What a session's sample is made of (taken before its entry goes to the history; `values`:
+    /// that entry's values).
+    pub fn perf_input(&self, s: &crate::session::Session, secs: f64, fig: Option<(f64, f64, f64, f64)>, values: &[String]) -> crate::perf::Input {
+        let v = |i: usize| values.get(i).cloned().unwrap_or_default();
+        let pl = plan::plan(&self.cfg, self.prog.as_ref(), &self.screen);
+        let palm = self.prog.as_ref().map(|p| p.palmline).unwrap_or(false);
+        let host = if palm { plan::host_switches(&self.cfg, &self.host()).0.into_iter().find(|(k, _)| k == "PALMLINE_UPSCALER").map(|(_, v)| v).filter(|v| v != "off").unwrap_or_default() } else { String::new() };
+        let legacy = !palm && !self.cfg.dlss.is_empty() && plan::has_row(self.prog.as_ref(), "dlss");
+        let f = self.facts.clone();
+        let card = crate::perf::pick_card(s.gpu_ran.as_ref(), f.as_ref().map(|f| f.cards.as_slice()).unwrap_or(&[]), &self.cfg.card);
+        crate::perf::Input {
+            install: self.cfg.perf_install.clone(),
+            launcher: env!("CARGO_PKG_VERSION").to_string(),
+            package: self.package().and_then(|p| crate::update::package_version(&p)).unwrap_or_default(),
+            fork: v(0),
+            build: v(18),
+            os_build: f.as_ref().map(|f| f.kernel.clone()).unwrap_or_default(),
+            card,
+            cpu: f.as_ref().map(|f| f.cpu.clone()).unwrap_or_default(),
+            cpu_threads: f.as_ref().map(|f| f.cores as u32).unwrap_or(0),
+            ram_gb: f.as_ref().map(|f| f.ram_gb.round() as u32).unwrap_or(0),
+            series_s: pl.series_s,
+            output: pl.output.clone(),
+            drawn: pl.drawn.clone(),
+            host,
+            mode: self.cfg.dlss.clone(),
+            legacy_dlss: legacy,
+            game_upscaler: pl.upscaler,
+            frame_gen: if plan::has_row(self.prog.as_ref(), "frameGen") { self.cfg.frame_gen.clone() } else { String::new() },
+            rt: self.cfg.ray_tracing,
+            safe: self.cfg.safe || v(22) == "runtime",
+            frame_interval: self.cfg.frame_interval.clone(),
+            secs,
+            median: fig.map(|f| f.1),
+            low5: fig.map(|f| f.2),
+            steady: v(11).parse().ok(),
+            over: v(14).parse().ok(),
+        }
+    }
+    /// Sends a session's sample where the player ticked it (beside the window; nothing is said
+    /// where it does not arrive); else, once, the line that it can be.
+    pub fn perf_send(&mut self, mut i: crate::perf::Input) {
+        if self.shot_mode() {
+            return;
+        }
+        if !self.cfg.perf_share {
+            if i.secs >= crate::perf::LEAST_SECS && i.median.is_some() && !self.cfg.perf_hinted {
+                self.cfg.perf_hinted = true;
+                self.save_cfg();
+                self.say(&self.t("pfHint"));
+            }
+            return;
+        }
+        if !crate::perf::is_install(&self.cfg.perf_install) {
+            self.cfg.perf_install = crate::perf::new_install();
+            self.save_cfg();
+            i.install = self.cfg.perf_install.clone();
+        }
+        let Ok(server) = self.soc_url() else { return };
+        // (Not one to send: nothing is asked of the PC either.)
+        if crate::perf::sample(&i).is_none() {
+            return;
+        }
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            // (The PC not checked yet: what it has, asked now, beside the window.)
+            if i.cpu.is_empty() {
+                let f = crate::pc::gather();
+                i.cpu = f.cpu.clone();
+                i.cpu_threads = f.cores as u32;
+                i.ram_gb = f.ram_gb.round() as u32;
+                i.os_build = f.kernel.clone();
+                if i.card.name.is_empty() {
+                    i.card = crate::perf::pick_card(None, &f.cards, "");
+                }
+            }
+            let Some(s) = crate::perf::sample(&i) else { return };
+            let r = crate::perf::send(&server, &s);
+            let _ = tx.send(Msg::Reports(Event::PerfSent(r)));
+        });
+    }
+    /// The PC check's rows of what other players with this card got (the overview kept an hour,
+    /// fetched beside the window where it is older); none without a server or an answer.
+    pub fn perf_rows(&mut self, f: &crate::pc::Facts) -> Vec<(String, String, egui::Color32)> {
+        let Ok(server) = self.soc_url() else { return Vec::new() };
+        let fresh = self.reports.overview.as_ref().is_some_and(|(at, _)| at.elapsed().as_secs() < 3600);
+        let tried = self.reports.overview_tried.is_some_and(|t| t.elapsed().as_secs() < 600);
+        if !fresh && !tried && !self.reports.overview_busy && !self.shot_mode() {
+            self.reports.overview_busy = true;
+            self.reports.overview_tried = Some(Instant::now());
+            let tx = self.tx.clone();
+            std::thread::spawn(move || {
+                let o = crate::perf::fetch_overview(&server);
+                let _ = tx.send(Msg::Reports(Event::Overview(o)));
+            });
+        }
+        let Some((_, o)) = &self.reports.overview else { return Vec::new() };
+        let card = f.card_for(&self.cfg.card).map(|c| if c.vk_name.is_empty() { c.name.clone() } else { c.vk_name.clone() }).unwrap_or_default();
+        if card.is_empty() {
+            return Vec::new();
+        }
+        let de = self.lang == "de";
+        let g = crate::perf::groups(o, &card);
+        let label = self.t("pfOthers");
+        if g.is_empty() {
+            return vec![(label, self.t("pfNone"), fade(c(look::FG), 0.75))];
+        }
+        let text = g.iter().map(|g| crate::perf::group_text(g, &card, de)).collect::<Vec<_>>().join("\n");
+        vec![(label, text, c(look::FG))]
+    }
+    /// "View the overview" under those rows, where the samples go to the project's server.
+    pub fn perf_web_button(&mut self, ui: &mut Ui, x: f32, y: f32) -> f32 {
+        let Some(page) = self.perf_page() else { return 0.0 };
+        let web = self.t("pfWeb");
+        let ww = self.look.quiet_width(ui, &web);
+        if self.look.quiet(ui, Rect::from_min_size(pos2(x, y), vec2(ww, 29.0)), "pf-web-pc", &web, true).on_hover_text(&page).clicked() {
+            self.soc_open_web(&page);
+        }
+        37.0
+    }
+}
+
+// ---- Messages of the project's team about a report (replies.rs) ----
+impl App {
+    /// The host of the project's website: the one links in a message may go to.
+    fn reply_site(&self) -> String {
+        crate::social::PROJECT_SERVER.split("://").nth(1).unwrap_or("").split('/').next().unwrap_or("").to_ascii_lowercase()
+    }
+    /// Asks the server (beside the window), where log reports are on, a server is named, and the
+    /// last time is 30 minutes ago.
+    pub fn replies_step(&mut self) {
+        if !self.reports.replies_due || self.reports.replies_busy || !self.log_reports_on() || self.shot_mode() {
+            return;
+        }
+        self.reports.replies_due = false;
+        let now = store::now_secs();
+        if now - self.cfg.report_replies_at < crate::replies::EVERY_SECS {
+            return;
+        }
+        let list: Vec<Report> = self.reports.list.iter().filter(|r| crate::replies::asked(r, now)).cloned().collect();
+        if list.is_empty() {
+            return;
+        }
+        let Ok(server) = self.soc_url() else { return };
+        self.cfg.report_replies_at = now;
+        self.save_cfg();
+        self.reports.replies_busy = true;
+        let (tx, site, gone) = (self.tx.clone(), self.reply_site(), self.t("replyLinkGone"));
+        std::thread::spawn(move || {
+            let round = crate::replies::round(&server, &list, now, &site, &gone);
+            let _ = tx.send(Msg::Reports(Event::Replies(server, round)));
+        });
+    }
+    /// What a round found: kept with the reports, the new messages in the history and said read.
+    pub fn replies_taken(&mut self, server: String, round: crate::replies::Round) {
+        self.reports.replies_busy = false;
+        let mut new = Vec::new();
+        let _ = reports::change(&self.reports_dir(), |l| new = crate::replies::take(l, round));
+        self.reports_reload();
+        for (number, id, token, m) in &new {
+            self.add_history("launcher", "hReply", vec![number.clone(), m.at.clone(), m.text.clone()]);
+            self.say(&self.tf("replyHead", &[number]));
+            let (server, id, token, reply) = (server.clone(), id.clone(), token.clone(), m.id.clone());
+            std::thread::spawn(move || {
+                crate::replies::mark_read(&server, &id, &reply, &token);
+            });
+        }
+    }
+    /// The Play page's bar of the messages not hidden yet; its height.
+    pub fn replies_banner(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
+        let open: Vec<(String, crate::replies::Shown)> = self.reports.list.iter().flat_map(|r| r.replies.iter().filter(|m| !m.hidden).map(move |m| (r.number.clone(), m.clone()))).collect();
+        if open.is_empty() {
+            return 0.0;
+        }
+        let top = y;
+        let mut y = y;
+        for (number, m) in open {
+            let start = y;
+            let (ix, iw) = (x + 14.0, w - 28.0);
+            let mut yy = y + 10.0;
+            yy += self.look.para(ui, ix, yy, iw, &self.tf("replyHead", &[&number]), look::semibold(13.0), c("#ffd166")) + 2.0;
+            if !m.at.is_empty() {
+                yy += self.look.para(ui, ix, yy, iw, &m.at, look::regular(11.0), fade(c(look::FG), 0.7)) + 2.0;
+            }
+            yy += self.look.para(ui, ix, yy, iw, &m.text, look::regular(12.5), c(look::FG)) + 6.0;
+            let mut bx = ix;
+            let mut buttons: Vec<(String, String)> = m
+                .actions
+                .iter()
+                .filter(|a| a.as_str() != "tdr_delay" && (a.as_str() != "update_package" || self.package().is_some()) && (a.as_str() != "native16_off" || plan::has_row(self.prog.as_ref(), "native16")))
+                .map(|a| (format!("a:{}", a), self.t(&format!("replyDo_{}", a))))
+                .collect();
+            for l in &m.links {
+                buttons.push((format!("l:{}", l), self.tf("replyLink", &[l])));
+            }
+            buttons.push(("h:".to_string(), self.t("replyHide")));
+            for (k, label) in buttons {
+                let bw = self.look.quiet_width(ui, &label);
+                if bx + bw > ix + iw && bx > ix {
+                    bx = ix;
+                    yy += 34.0;
+                }
+                if self.look.quiet(ui, Rect::from_min_size(pos2(bx, yy), vec2(bw, 29.0)), &format!("reply-{}-{}-{}", number, m.id, k), &label, true).clicked() {
+                    if let Some(a) = k.strip_prefix("a:") {
+                        self.ask = Some(Ask::ReplyAction(a.to_string()));
+                    } else if let Some(l) = k.strip_prefix("l:") {
+                        self.soc_open_web(l);
+                    } else {
+                        let (n, id) = (number.clone(), m.id.clone());
+                        let _ = reports::change(&self.reports_dir(), |list| {
+                            for r in list.iter_mut().filter(|r| r.number == n) {
+                                for x in r.replies.iter_mut().filter(|x| x.id == id) {
+                                    x.hidden = true;
+                                }
+                            }
+                        });
+                        self.reports_reload();
+                    }
+                }
+                bx += bw + 8.0;
+            }
+            yy += 29.0 + 10.0;
+            let r = Rect::from_min_max(pos2(x, start), pos2(x + w, yy));
+            ui.painter().rect_stroke(r, egui::CornerRadius::same(10), egui::Stroke::new(1.0, c("#ffd166")), egui::StrokeKind::Inside);
+            y = yy + 8.0;
+        }
+        y - top + 2.0
+    }
+    /// A suggestion, after its change was confirmed: each changes one setting, which undoes it.
+    pub fn do_reply_action(&mut self, a: &str) {
+        let label = self.t(&format!("replyDo_{}", a));
+        match a {
+            "rt_off" => self.cfg.ray_tracing = false,
+            "rt_on" => self.cfg.ray_tracing = true,
+            "fg_off" => self.cfg.frame_gen.clear(),
+            "upscaler_off" => self.cfg.host_upscaler.clear(),
+            "native16_off" => self.cfg.native16 = false,
+            "safe_mode_next" => {
+                self.cfg.safe = true;
+                self.cfg.safe_once = true;
+            }
+            "pack_logs" => return self.pack_logs(),
+            "update_package" => return self.update_look(),
+            _ => return,
+        }
+        self.save_cfg();
+        self.say(&self.tf("replyDone", &[&label]));
+    }
+    /// (After a session.) Safe Mode for that one start: off again.
+    pub fn safe_once_over(&mut self) {
+        if !self.cfg.safe_once {
+            return;
+        }
+        self.cfg.safe_once = false;
+        if self.cfg.safe {
+            self.cfg.safe = false;
+            self.say(&self.t("replySafeOver"));
+        }
+        self.save_cfg();
     }
 }
 

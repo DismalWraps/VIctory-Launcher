@@ -72,6 +72,11 @@ pub struct Report {
     pub session: String,
     pub fork: String,
     pub meta: Meta,
+    /// The team's messages about it (replies.rs): the server no longer has it (not asked again),
+    /// the messages' ids already taken, and the messages kept to be shown.
+    pub replies_done: bool,
+    pub seen: Vec<String>,
+    pub replies: Vec<crate::replies::Shown>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -165,7 +170,7 @@ pub fn clear_parts(dir: &Path) {
 }
 
 /// Bytes from the system's randomness (/dev/urandom, else getrandom).
-fn random_bytes(n: usize) -> Vec<u8> {
+pub(crate) fn random_bytes(n: usize) -> Vec<u8> {
     let mut b = vec![0u8; n];
     let ok = fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).is_ok();
     if !ok {

@@ -193,6 +193,21 @@ pub struct Config {
     /// runtime's own default is on. Only to a program that has the pass (plan::Program::native16).
     #[serde(rename = "native16")]
     pub native16: bool,
+    /// Performance values shared anonymously after a session (perf.rs): off unless ticked; the
+    /// installation's random number (32 hex digits, only for this); whether the one line that
+    /// says it exists was said.
+    #[serde(rename = "perfShare")]
+    pub perf_share: bool,
+    #[serde(rename = "perfInstall")]
+    pub perf_install: String,
+    #[serde(rename = "perfHinted")]
+    pub perf_hinted: bool,
+    /// When the team's messages about reports were asked for last (seconds since 1970).
+    #[serde(rename = "reportRepliesAt")]
+    pub report_replies_at: i64,
+    /// Safe Mode for the next start alone (a message's suggestion): off again after it.
+    #[serde(rename = "safeOnce")]
+    pub safe_once: bool,
     /// Where the desktop has no inhibitor of its own (X11 without GNOME or KDE): the X server's
     /// screensaver and DPMS switched off while the game runs, and put back afterwards. A change
     /// of the system's settings, so only where ticked.
@@ -248,6 +263,10 @@ pub struct Config {
     pub radio_key: String,
     #[serde(rename = "radioGameRadio")]
     pub radio_game_radio: bool,
+    /// "Own radio on the car's radio wheel (test)": <NAME>_RADIO_IN_MENU=1 at a start, where the
+    /// runtime knows it (radio::menu_switch). Off unless chosen.
+    #[serde(rename = "radioInMenu")]
+    pub radio_in_menu: bool,
     /// Palmline Social (social_ui.rs): on, off, or not decided yet (asked at the start, unless
     /// "Don't show again" was ticked); the player's own server ('' the package's); whether the
     /// sign-in is kept; what the sync knows of this PC.
@@ -307,6 +326,11 @@ impl Default for Config {
             skip_prologue: false,
             no_nudity: false,
             native16: true,
+            perf_share: false,
+            perf_install: String::new(),
+            perf_hinted: false,
+            report_replies_at: 0,
+            safe_once: false,
             screen_awake_xset: false,
             host_upscaler: String::new(),
             frame_generator: String::new(),
@@ -323,6 +347,7 @@ impl Default for Config {
             radio_dj_every: crate::radio::DJ_EVERY,
             radio_key: ".".into(),
             radio_game_radio: false,
+            radio_in_menu: false,
             social_on: None,
             social_ask_never: false,
             social_server: String::new(),

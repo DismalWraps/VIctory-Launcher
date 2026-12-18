@@ -748,7 +748,7 @@ fn pair(key: &str) -> (&'static str, &'static str) {
         "updDone" => ("Palmline-Paket aktualisiert auf {0}; die Version davor liegt in {1}. Den Launcher neu starten, damit auch er die neue Version ist.", "Palmline package updated to {0}; the version before is in {1}. Restart the launcher so that it is the new version too."),
         "updFailed" => ("! Kein Update: {0}. Das Paket ist, wie es war.", "! No update: {0}. The package is as it was."),
         "updRolledBack" => ("Zurück zur Version {0}. Den Launcher neu starten.", "Back to version {0}. Restart the launcher."),
-        _ => return crate::mods_texts::pair(key).or_else(|| crate::texts_extra::pair(key)).or_else(|| crate::radio::pair(key)).or_else(|| crate::social_texts::pair(key)).or_else(|| crate::reports_ui::pair(key)).or_else(|| crate::recommend::pair(key)).unwrap_or(("?", "?")),
+        _ => return crate::mods_texts::pair(key).or_else(|| crate::texts_extra::pair(key)).or_else(|| crate::radio::pair(key)).or_else(|| crate::social_texts::pair(key)).or_else(|| crate::reports_ui::pair(key)).or_else(|| crate::perf::pair(key)).or_else(|| crate::replies::pair(key)).or_else(|| crate::recommend::pair(key)).unwrap_or(("?", "?")),
     }
 }
 

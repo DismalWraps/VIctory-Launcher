@@ -138,6 +138,8 @@ pub enum Ask {
     LogReports,
     /// Before a start on a processor without AVX2 (asked once a fork).
     Avx2,
+    /// Before a suggestion of a message about a report is taken (its key, replies.rs).
+    ReplyAction(String),
 }
 
 pub enum Msg {
@@ -806,7 +808,7 @@ impl App {
         // (And, with a save profile chosen, the player's radio folder: the stations are the same for
         // every save. radio_ui.rs, radio_dir_switch.)
         if p.radio {
-            for (k, v) in crate::radio::switches(&self.cfg, &p.kin).into_iter().chain(self.radio_dir_switch()) {
+            for (k, v) in crate::radio::switches(&self.cfg, &p.kin).into_iter().chain(crate::radio::menu_switch(&self.cfg, &p.kin, p.radio_in_menu)).chain(self.radio_dir_switch()) {
                 if !own.iter().any(|(o, _)| o == &k) {
                     own.push((k, v));
                 }
@@ -2375,9 +2377,16 @@ impl App {
             if safe_by && s.safe.fg_off { "off".to_string() } else { String::new() },
         ]);
         let played = !s.readings.is_empty();
+        // (Its performance values, shared anonymously where the player ticked it: perf.rs.)
+        let perf_in = self.perf_input(&s, secs, fig, &values);
         self.add_history("session", "histSession", values);
+        self.perf_send(perf_in);
         // (Its report, where the player said yes to sending the logs.)
         self.report_session(&s.log);
+        // (Safe Mode for that one start, a suggestion of a message: off again. The messages about
+        // reports are asked for again.)
+        self.safe_once_over();
+        self.reports.replies_due = true;
         if played {
             self.summary_of = crate::summary::last(&self.history, "");
         }
@@ -3005,6 +3014,7 @@ impl App {
             Ask::DllGet(ids) => (self.t("dllAskTitle"), self.dll_ask_text(ids), self.t("dllAskYes")),
             Ask::LogReports => (self.t("lrAskTitle"), format!("{}\n\n{}", self.t("lrAskText"), self.t("lrAskNote")), self.t("lrAskYes")),
             Ask::Avx2 => (self.t("avx2Title"), self.tf("avx2Ask", &["\n\n"]), self.t("avx2Yes")),
+            Ask::ReplyAction(a) => (self.t("replyAskTitle"), self.t(&format!("replyAsk_{}", a)), self.t("replyAskYes")),
         };
         // (A third button: the next copy found.)
         let next = match &self.ask {
@@ -3085,6 +3095,7 @@ impl App {
                     self.save_cfg();
                     self.start_title();
                 }
+                Some(Ask::ReplyAction(a)) => self.do_reply_action(&a),
                 Some(Ask::RemoveFork(k)) => {
                     self.cfg.forks.remove(&k);
                     if self.fork_key == k {

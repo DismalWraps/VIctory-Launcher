@@ -356,6 +356,8 @@ impl App {
         let (l, rc) = self.two_cards(ui, body, left_w);
         let (x, w) = (l.left() + 22.0, l.width() - 44.0);
         let mut y = l.top() + 16.0;
+        // (Messages of the project's team about a log report: reports_ui.rs.)
+        y += self.replies_banner(ui, x, y, w);
         // SAVE, with "Manage…" at its right.
         let manage = self.t("saveManage");
         let mw = self.look.quiet_width(ui, &manage);
@@ -682,6 +684,8 @@ impl App {
         let (resp, h) = self.look.switch(ui, x, y, w, "safe", &self.t("safe"), &tag, self.cfg.safe, can_safe);
         if resp.clicked() && can_safe {
             self.cfg.safe = !self.cfg.safe;
+            // (Set by hand: the player's again, not for the next start alone.)
+            self.cfg.safe_once = false;
             self.save_cfg();
         }
         y += h + 4.0;
@@ -695,8 +699,9 @@ impl App {
             y += h + 4.0;
         }
         y += 8.0;
-        // (Whether the logs go to the server after each session.)
-        self.logs_section(ui, x, y, w);
+        // (Whether the logs go to the server after each session, and the performance values.)
+        let h = self.logs_section(ui, x, y, w);
+        self.perf_row(ui, x, y + h + 4.0, w);
     }
 
     /// Palmline's upscalers, frame generation, Reflex and DLSS's preset (off unless chosen; DLSS
@@ -2436,9 +2441,16 @@ impl App {
                 rows.push((self.t("pcFd"), f.fd_hard.clone(), if fd_ok { c(look::FG) } else { c("#ffd166") }));
                 let protons = if self.protons.is_empty() { self.t("pcNoProton") } else { self.protons.iter().map(|p| p.0.clone()).collect::<Vec<_>>().join(", ") };
                 rows.push(("Proton".into(), protons, if self.protons.is_empty() { c("#ffd166") } else { c(look::FG) }));
+                // (What other players with this card got: perf.rs; nothing without a server.)
+                let others = self.perf_rows(&f);
+                let has_others = !others.is_empty();
+                rows.extend(others);
                 for (k, v, col) in rows {
                     ui.painter().text(pos2(x, *y), Align2::LEFT_TOP, k, look::semibold(12.0), fade(c(look::FG), 0.8));
                     *y += self.look.para(ui, x + 150.0, *y, w - 150.0, &v, look::regular(12.0), col) + 8.0;
+                }
+                if has_others {
+                    *y += self.perf_web_button(ui, x + 150.0, *y);
                 }
                 *y += 6.0;
                 *y += self.look.para(ui, x, *y, w, &self.t("pcSaysOnly"), look::regular(11.0), fade(c(look::FG), 0.6)) + 6.0;

@@ -338,9 +338,20 @@ impl App {
             changed = true;
         }
         y += h + 6.0;
+        // (The stations on the car's radio wheel: only where the runtime knows the switch.)
+        let in_menu = self.prog.as_ref().is_some_and(|p| p.radio_in_menu);
+        if in_menu {
+            let (resp, h) = self.look.switch(ui, x, y, w, "radio-in-menu", &self.t("radioInMenu"), &self.t("radioInMenuTag"), self.cfg.radio_in_menu, true);
+            if resp.clicked() {
+                self.cfg.radio_in_menu = !self.cfg.radio_in_menu;
+                changed = true;
+            }
+            y += h + 6.0;
+        }
         // What the next start passes for it, and what the fork's own switches set.
         let kin = self.radio_kin();
-        let sw = radio::switches(&self.cfg, &kin);
+        let mut sw = radio::switches(&self.cfg, &kin);
+        sw.extend(radio::menu_switch(&self.cfg, &kin, in_menu));
         let mut passed = if sw.is_empty() {
             self.t("radioPassedNone")
         } else {
