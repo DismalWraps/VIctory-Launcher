@@ -487,7 +487,12 @@ impl App {
     pub fn picture_key(&self) -> String {
         let cfg = &self.cfg;
         let lit = if cfg.ray_tracing { "rt".to_string() } else { format!("{}/{}", cfg.ambient, cfg.ambient_air) };
-        [cfg.profile.clone(), cfg.output.clone(), cfg.render_scale.clone(), cfg.upscaler.clone(), cfg.frame_interval.clone(), cfg.window_max.clone(), lit, cfg.safe.to_string(), cfg.dlss.clone(), cfg.frame_gen.clone(), cfg.card.clone()].join("|")
+        let key = [cfg.profile.clone(), cfg.output.clone(), cfg.render_scale.clone(), cfg.upscaler.clone(), cfg.frame_interval.clone(), cfg.window_max.clone(), lit, cfg.safe.to_string(), cfg.dlss.clone(), cfg.frame_gen.clone(), cfg.card.clone()].join("|");
+        // (Native 16-bit shaders only where they ran: the keys of sessions without them stay what they were.)
+        if cfg.native16 && crate::plan::has_row(self.prog.as_ref(), "native16") {
+            return key + "|n16";
+        }
+        key
     }
 }
 

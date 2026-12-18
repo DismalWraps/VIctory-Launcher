@@ -25,7 +25,8 @@
 # written where the launcher sets them, and never taken back. PALMLINE_HELPER_PRIORITY and
 # PALMLINE_TITLE_PRIORITIES are one choice of the launcher's (threadPriority): written as the start
 # passes them (both 1 on an Intel card with "Automatic"), taken back as on, off, or automatic where
-# the key is gone.
+# the key is gone. PALMLINE_SHADER_OPT is the launcher's "Native 16-bit shaders" (native16): written as
+# the start passes it (1151) and only where on, taken back as on where its value has bit 1024.
 
 foreach ($language in 'de', 'en') {
     $more = @{
@@ -42,7 +43,7 @@ foreach ($language in 'de', 'en') {
             startName_PALMLINE_UPSCALER_SCALE = 'Stufe des Hochskalierers'; startName_PALMLINE_FRAME_GENERATION = 'Frame Generation'; startName_PALMLINE_FRAME_GENERATOR = 'Erzeuger der Zwischenbilder'
             startName_PALMLINE_REFLEX = 'NVIDIA Reflex'; startName_PALMLINE_DLSS_PRESET = 'DLSS-Modell'
             startName_PALMLINE_HELPER_PRIORITY = 'Thread-Prioritäten'; startName_PALMLINE_TITLE_PRIORITIES = 'Thread-Prioritäten'
-            startName_PALMLINE_NO_NUDITY = 'Keine Nacktheit'
+            startName_PALMLINE_NO_NUDITY = 'Keine Nacktheit'; startName_PALMLINE_SHADER_OPT = 'Native 16-Bit-Shader'
         }
         en = @{
             startChanged = 'Changed in the game: {0}.'; startIgnored = 'Not taken over from the game: {0} = "{1}" (not a value the launcher knows).'
@@ -57,7 +58,7 @@ foreach ($language in 'de', 'en') {
             startName_PALMLINE_UPSCALER_SCALE = 'upscaler mode'; startName_PALMLINE_FRAME_GENERATION = 'frame generation'; startName_PALMLINE_FRAME_GENERATOR = 'frame generator'
             startName_PALMLINE_REFLEX = 'NVIDIA Reflex'; startName_PALMLINE_DLSS_PRESET = 'DLSS model'
             startName_PALMLINE_HELPER_PRIORITY = 'thread priorities'; startName_PALMLINE_TITLE_PRIORITIES = 'thread priorities'
-            startName_PALMLINE_NO_NUDITY = 'no nudity'
+            startName_PALMLINE_NO_NUDITY = 'no nudity'; startName_PALMLINE_SHADER_OPT = 'native 16-bit shaders'
         }
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
@@ -67,7 +68,7 @@ foreach ($language in 'de', 'en') {
 $script:startKeys = @('PALMLINE_CONSOLE', 'PALMLINE_RESOLUTION', 'PALMLINE_WINDOW_MAX', 'PALMLINE_RENDER_SCALE', 'PALMLINE_TITLE_UPSCALER', 'PALMLINE_FRAME_RATE',
     'PALMLINE_PERF_OVERLAY', 'PALMLINE_SKIP_INTRO', 'PALMLINE_SKIP_PROLOGUE', 'PALMLINE_BVH_BUILDER', 'PALMLINE_AMBIENT', 'PALMLINE_AMBIENT_AIR',
     'PALMLINE_D3D12_ADAPTER', 'PALMLINE_SAFE', 'PALMLINE_UPSCALER', 'PALMLINE_UPSCALER_SCALE', 'PALMLINE_FRAME_GENERATION', 'PALMLINE_FRAME_GENERATOR',
-    'PALMLINE_REFLEX', 'PALMLINE_DLSS_PRESET', 'PALMLINE_HELPER_PRIORITY', 'PALMLINE_TITLE_PRIORITIES', 'PALMLINE_DLSS_PATH', 'PALMLINE_XESS_PATH', 'PALMLINE_NO_NUDITY')
+    'PALMLINE_REFLEX', 'PALMLINE_DLSS_PRESET', 'PALMLINE_HELPER_PRIORITY', 'PALMLINE_TITLE_PRIORITIES', 'PALMLINE_DLSS_PATH', 'PALMLINE_XESS_PATH', 'PALMLINE_NO_NUDITY', 'PALMLINE_SHADER_OPT')
 # The sections the launcher writes key by key; every other one is kept line by line.
 $script:startSections = @('palmline-start', 'switches', 'changed', 'choices')
 
@@ -133,6 +134,14 @@ function Format-StartIni($ini) {
 function ConvertFrom-StartBool($v) {
     switch -regex ("$v".Trim()) { '^(1|on|true|yes)$' { return $true } '^(0|off|false|no)?$' { return $false } }
     $null
+}
+# Whether the shader passes of PALMLINE_SHADER_OPT (decimal or 0x hex, as the runtime reads it)
+# have native 16-bit operations (bit 1024; $null for a value that is no number).
+function ConvertFrom-ShaderOpt($v) {
+    $t = "$v".Trim(); $n = [uint64]0
+    $ok = if ($t -match '^0[xX]([0-9A-Fa-f]{1,16})$') { [uint64]::TryParse($matches[1], [Globalization.NumberStyles]::AllowHexSpecifier, [Globalization.CultureInfo]::InvariantCulture, [ref]$n) } else { $t -match '^\d{1,20}$' -and [uint64]::TryParse($t, [ref]$n) }
+    if (-not $ok) { return $null }
+    [bool]($n -band 1024)
 }
 # The keys of [changed] taken into `$cfg` (the launcher's settings) from `$switches` ([switches]),
 # each by what the launcher keeps for it; a key listed there and not under [switches] is the
@@ -216,6 +225,8 @@ function Use-StartChanges($cfg, $switches, $changed, [scriptblock]$fit) {
                 if (-not $there -or -not $v) { $set.threadPriority = '' }
                 else { $b = ConvertFrom-StartBool $v; if ($null -eq $b) { $ok = $false } else { $set.threadPriority = $(if ($b) { 'on' } else { 'off' }) } }
             }
+            # (Native 16-bit shaders: on where the passes have bit 1024, off where the key is gone.)
+            'PALMLINE_SHADER_OPT' { $b = if ($there) { ConvertFrom-ShaderOpt $v } else { $false }; if ($null -eq $b) { $ok = $false } else { $set.native16 = $b } }
             default { $ok = $false }
         }
         if (-not $ok) { [void]$r.bad.Add(@{ key = $k; value = $v }); continue }
@@ -302,7 +313,7 @@ function Read-StartFile {
     Save-Config
     if ($r.taken.Count) {
         $said = @($r.taken | ForEach-Object {
-                $v = if (-not $_.there) { T 'startDefault' } elseif ($_.key -in 'PALMLINE_PERF_OVERLAY', 'PALMLINE_SKIP_INTRO', 'PALMLINE_SKIP_PROLOGUE', 'PALMLINE_SAFE', 'PALMLINE_BVH_BUILDER', 'PALMLINE_NO_NUDITY') { $(if (ConvertFrom-StartBool $_.value) { T 'startOn' } else { T 'startOff' }) } else { $_.value }
+                $v = if (-not $_.there) { T 'startDefault' } elseif ($_.key -in 'PALMLINE_PERF_OVERLAY', 'PALMLINE_SKIP_INTRO', 'PALMLINE_SKIP_PROLOGUE', 'PALMLINE_SAFE', 'PALMLINE_BVH_BUILDER', 'PALMLINE_NO_NUDITY') { $(if (ConvertFrom-StartBool $_.value) { T 'startOn' } else { T 'startOff' }) } elseif ($_.key -eq 'PALMLINE_SHADER_OPT') { $(if (ConvertFrom-ShaderOpt $_.value) { T 'startOn' } else { T 'startOff' }) } else { $_.value }
                 "$(T "startName_$($_.key)") $v"
             })
         Say (T 'startChanged' @($said -join ', '))

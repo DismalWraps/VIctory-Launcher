@@ -684,7 +684,17 @@ impl App {
             self.cfg.safe = !self.cfg.safe;
             self.save_cfg();
         }
-        y += h + 12.0;
+        y += h + 4.0;
+        // (Palmline's native 16-bit shader operations: shown only where its program has them.)
+        if plan::has_row(self.prog.as_ref(), "native16") {
+            let (resp, h) = self.look.switch(ui, x, y, w, "native16", &self.t("native16"), &self.t("native16Tag"), self.cfg.native16, true);
+            if resp.clicked() {
+                self.cfg.native16 = !self.cfg.native16;
+                self.save_cfg();
+            }
+            y += h + 4.0;
+        }
+        y += 8.0;
         // (Whether the logs go to the server after each session.)
         self.logs_section(ui, x, y, w);
     }

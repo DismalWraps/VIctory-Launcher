@@ -323,6 +323,9 @@ $config = @{
     skipIntro = $true; skipPrologue = $false
     # (Palmline's "no nudity": the trainer keeps the player dressed (PALMLINE_NO_NUDITY; Show-Startup).)
     noNudity = $false
+    # (Palmline's native 16-bit shader operations (PALMLINE_SHADER_OPT=1151): off unless chosen,
+    # and nothing passed while off. Test-Native16, Get-StartSwitches.)
+    native16 = $false
     language = ''; installDir = ''; save = ''; forks = @{}; pcSeen = $false; pcFacts = $null; readyOpen = $false; lossless = $false; load = 'full'; adapter = ''
     # (Whether Start makes what is missing of the preparation first: Start-Play.)
     prepareFirst = $true
@@ -498,6 +501,7 @@ if ($config.prepareFirst -isnot [bool]) { $config.prepareFirst = $true }
 if ($config.skipIntro -isnot [bool]) { $config.skipIntro = $true }
 if ($config.skipPrologue -isnot [bool]) { $config.skipPrologue = $false }
 if ($config.noNudity -isnot [bool]) { $config.noNudity = $false }
+if ($config.native16 -isnot [bool]) { $config.native16 = $false }
 $config.adapter = "$($config.adapter)"
 $config.tdrBefore = "$($config.tdrBefore)"; if ($config.tdrBefore -notmatch '^(?:-|\d{1,6}),(?:-|\d{1,6})$') { $config.tdrBefore = '' }
 # (The saves' backup: on unless turned off; so many copies a fork, 1 to 50.)
@@ -840,6 +844,8 @@ $script:texts = @{
         sessionTooLong = 'Diese Sitzung lief länger als {0} am Stück: ihre Zeit wird nicht zur Spielzeit gezählt.'
         sessionUnseen = 'Die Startzeile kam sofort zurück, während ihr Programm weiterläuft ({0}): der Launcher sieht das Ende dieser Sitzung nicht und zählt für sie keine Spielzeit.'
         safe = 'Sicherer Modus'; safeTag = 'Ohne die neueren, schnelleren Wege. Das Erste, was man probiert, wenn etwas falsch aussieht.'
+        native16 = 'Native 16-Bit-Shader (experimentell)'
+        native16Tag = 'Experimentell: Die übersetzten Shader rechnen mit nativen 16-Bit-Operationen (Shader Model 6.2, PALMLINE_SHADER_OPT=1151), schnellerer Shader-Code auf Karten, die das können. Die Laufzeit prüft die Karte und behält sonst den normalen Code. Für Karten von NVIDIA, AMD und Intel. Umschalten baut die Pipelines einmal neu (einige Minuten).'
         start = '▶  Spiel starten'; running = 'Die Laufzeit läuft gerade.'
         'output.title' = 'Ausgabegröße'
         'output.text' = 'Die Größe, in der das Spiel sein fertiges Bild rendert (VICTORY_OUTPUT). Kleiner ist schneller und weicher.'
@@ -862,7 +868,7 @@ $script:texts = @{
         pace30 = '30 (Takt des Spiels)'; upTo60 = 'Bis 60'; upTo120 = 'Bis 120'; uncapped = 'Ohne Grenze'; sumUncapped = 'Bildrate ohne Grenze'; sumHost = 'Hochskalierer {0}'; modeDefault = 'Wie die Laufzeit'; noteWindowFit = 'in der Form der Ausgabe: {0}'; noteRtNotHere = 'Raytracing hat dieser Fork nicht: es läuft das Ersatzlicht'; dlssUltraQuality = 'Ultra Quality (77 %)'; dlssUltraPerformance = 'Ultra Performance (33 %)'; screenSize = 'Bildschirm ({0})'; off = 'Aus'
         drawn = 'gezeichnet {0}'; sumUpscaler = 'Hochskalierer des Spiels'; sumUpTo = 'bis {0} Bilder/s'; sum30 = '30 Bilder/s'; sumWindow = 'Fenster bis {0}'
         sumRtOn = 'Raytracing an'; sumRtOffDark = 'Raytracing aus, kein Ersatzlicht'; sumRtOff = 'Raytracing aus, Ersatzlicht {0}'
-        sumNoPanel = 'ohne Leistungsanzeige'; sumSafe = 'sicherer Modus'; sumLog = 'mit Protokoll'
+        sumNoPanel = 'ohne Leistungsanzeige'; sumSafe = 'sicherer Modus'; sumNative16 = 'native 16-Bit-Shader'; sumLog = 'mit Protokoll'
         noteConsole = 'die der Konsole: {0}'; noteXOnly = 'nur Series X  ·  {0}'; noteNotFidelity = 'nicht mit FidelityFX  ·  {0}'
         noteFidelityS = '⚠ als Series S nur bei 1920×1080: sonst endet das Spiel beim Laden der Welt'; noteAsBefore = 'wie bisher'; noteNoRt = 'nur ohne Raytracing'
         noBuildFound = '● Keine Laufzeit gefunden: bitte unter „Vorbereitung“ den Ordner eines VIctory-Forks wählen (darin target\…\victory.exe, oder victory.exe selbst). Ein Palmline-Ordner oder ein larp-Paket geht auch (palmline.exe, target\…\palmline.exe oder bin\larp.exe darin).'
@@ -1059,6 +1065,8 @@ $script:texts = @{
         sessionTooLong = 'This session ran for more than {0} in one go: its time is not added to the time played.'
         sessionUnseen = 'The start line came back at once while its program runs on ({0}): the launcher cannot see this session''s end and counts no time played for it.'
         safe = 'Safe mode'; safeTag = 'Without the newer, faster paths. The first thing to try when something looks wrong.'
+        native16 = 'Native 16-bit shaders (experimental)'
+        native16Tag = 'Experimental: the translated shaders compute with native 16-bit operations (Shader Model 6.2, PALMLINE_SHADER_OPT=1151), faster shader code on cards that support it. The runtime checks the card and keeps the normal code otherwise. For cards by NVIDIA, AMD and Intel. Switching it rebuilds the pipelines once (a few minutes).'
         start = '▶  Start game'; running = 'The runtime is running.'
         'output.title' = 'Output size'
         'output.text' = 'The size at which the game renders its finished picture (VICTORY_OUTPUT). Smaller is faster and softer.'
@@ -1081,7 +1089,7 @@ $script:texts = @{
         pace30 = '30 (the game''s pace)'; upTo60 = 'Up to 60'; upTo120 = 'Up to 120'; uncapped = 'Uncapped'; sumUncapped = 'frame rate uncapped'; sumHost = 'upscaler {0}'; modeDefault = 'As the runtime does'; noteWindowFit = 'in the output''s shape: {0}'; noteRtNotHere = 'this fork has no ray tracing: the substitute light runs'; dlssUltraQuality = 'Ultra quality (77 %)'; dlssUltraPerformance = 'Ultra performance (33 %)'; screenSize = 'Screen ({0})'; off = 'Off'
         drawn = 'drawn {0}'; sumUpscaler = 'the game''s upscaler'; sumUpTo = 'up to {0} frames/s'; sum30 = '30 frames/s'; sumWindow = 'window up to {0}'
         sumRtOn = 'ray tracing on'; sumRtOffDark = 'ray tracing off, no substitute light'; sumRtOff = 'ray tracing off, substitute light {0}'
-        sumNoPanel = 'no performance overlay'; sumSafe = 'safe mode'; sumLog = 'with log'
+        sumNoPanel = 'no performance overlay'; sumSafe = 'safe mode'; sumNative16 = 'native 16-bit shaders'; sumLog = 'with log'
         noteConsole = 'the console''s: {0}'; noteXOnly = 'Series X only  ·  {0}'; noteNotFidelity = 'not with FidelityFX  ·  {0}'
         noteFidelityS = '⚠ as Series S only at 1920×1080: else the game ends when it loads the world'; noteAsBefore = 'as before'; noteNoRt = 'only without ray tracing'
         noBuildFound = '● No runtime found: please pick the folder of a VIctory fork under “Preparation” (with target\…\victory.exe in it, or victory.exe itself). A Palmline folder or a larp package works too (palmline.exe, target\…\palmline.exe or bin\larp.exe in it).'
@@ -1425,6 +1433,12 @@ function Test-KinHas($name) {
     $as = Get-KinName $name
     [bool]$as -and ($script:kin -eq 'PALMLINE' -or [bool]$script:kinHas[$as])
 }
+# Whether "Native 16-bit shaders" is offered: Palmline started by itself, whose program has the
+# switch of its shader passes and the pass's own check of the card (PALMLINE_SHADER_OPT and
+# PALMLINE_HOST_NATIVE16 in its text). A program from before that pass is given nothing.
+function Test-Native16 { [bool]($script:victory -and $script:kin -eq 'PALMLINE' -and $script:starter -eq 'direct' -and $script:kinHas['PALMLINE_SHADER_OPT'] -and $script:kinHas['PALMLINE_HOST_NATIVE16']) }
+# The value of PALMLINE_SHADER_OPT with it on: the runtime's default passes (127) and bit 1024.
+$native16Value = '1151'
 # The names a program reads its folders from, as what stands before _DATA_DIR in it: VICTORY in a
 # fork that kept the upstream's names, a name of its own in a project that was renamed (its cache
 # folder is then <NAME>_CACHE_DIR). In a program one name follows the other without a gap
@@ -1572,7 +1586,7 @@ function Set-Runtime($folder, [switch]$Planned) {
             # one its program is named by first.)
             if (-not $script:kin) { foreach ($name in @(@($script:folderNames | Where-Object { $_ -eq $script:procName.ToUpperInvariant() }) + @($script:folderNames | Where-Object { $_ -ne 'VICTORY' -and $_ -ne $script:procName.ToUpperInvariant() }))) { if (-not $script:kin -and @('RESOLUTION', 'UPSCALER', 'PERF_OVERLAY' | Where-Object { Test-Word $text "${name}_$_" }).Count -ge 2) { $script:kin = $name } } }
             if ($script:kin) {
-                foreach ($k in @($switchNames) + @('VICTORY_HOST_UPSCALER', 'VICTORY_DLSS_MODE', 'VICTORY_SAFE', 'VICTORY_DLSS_PATH', 'VICTORY_FSR_PATH', 'VICTORY_XESS_PATH')) { $as = Get-KinName $k; if ($as -and -not $script:kinHas[$as] -and (Test-Word $text $as)) { $script:kinHas[$as] = $true } }
+                foreach ($k in @($switchNames) + @('VICTORY_HOST_UPSCALER', 'VICTORY_DLSS_MODE', 'VICTORY_SAFE', 'VICTORY_DLSS_PATH', 'VICTORY_FSR_PATH', 'VICTORY_XESS_PATH', 'VICTORY_SHADER_OPT', 'VICTORY_HOST_NATIVE16')) { $as = Get-KinName $k; if ($as -and -not $script:kinHas[$as] -and (Test-Word $text $as)) { $script:kinHas[$as] = $true } }
                 if (-not $script:kinXess -and $text.IndexOf('xess', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $script:kinXess = $true }
             }
             # (A fork of the upstream's kind that renamed its switches, DARNER_OUTPUT for VICTORY_OUTPUT:
@@ -2304,6 +2318,8 @@ foreach ($g in $script:gpuCards) { if (-not $script:cardVendors["$($g.Name)"] -a
               <CheckBox x:Name="Panel" Style="{StaticResource Switch}"/>
               <CheckBox x:Name="Log" Style="{StaticResource Switch}"/>
               <CheckBox x:Name="Safe" Style="{StaticResource Switch}"/>
+              <!-- Palmline's native 16-bit shader operations: shown only where its program has them (Test-Native16). -->
+              <CheckBox x:Name="Native16" Style="{StaticResource Switch}" Visibility="Collapsed"/>
               <!-- What the memory guard does when memory runs out during a session (Step-Guard). -->
               <WrapPanel Margin="0,4,-6,0">
                 <TextBlock x:Name="GuardSay" FontSize="12" Opacity="0.7" VerticalAlignment="Center" Margin="0,0,8,6"/>
@@ -2637,7 +2653,7 @@ foreach ($n in 'PlayMainPick', 'PlayPicturePick', 'PlaySettingsPick', 'PlayPrepP
     'PlaySaveManage', 'PlaySave', 'HProgress', 'PlayProgSay', 'PlayProgDone', 'PlayProgLeft', 'PlayProgNote', 'HPlayTime', 'PlayTime', 'PlayTimeNote', 'HPlayFps', 'PlayFps', 'PlayFpsNote',
     'PlayLastBox', 'HPlayLast', 'PlayLast', 'PlayLastNote', 'PlayLastOpen',
     'HPlayReady', 'PlayPrepOpen', 'PlayReady', 'Prog3', 'ProgNote3', 'ProgText3', 'ProgTrack3', 'ProgFill3', 'HPlayLines', 'Out3', 'HPerf', 'HCard', 'PlayCardSay', 'PlayCard', 'PlayCardNote', 'PlayCardPc',
-    'HSteps', 'PrepFirst', 'HStartup', 'SkipIntro', 'SkipPrologue', 'NoNudity') { $ui[$n] = $window.FindName($n) }
+    'HSteps', 'PrepFirst', 'HStartup', 'SkipIntro', 'SkipPrologue', 'NoNudity', 'Native16') { $ui[$n] = $window.FindName($n) }
 # (The Palmline Launcher: its own name, no Forks tab, and the runtime is the package's: shown, not chosen.)
 if ($script:edition) {
     $window.Title = $script:appName
@@ -3130,7 +3146,7 @@ function Set-Texts {
     foreach ($n in 'HGame', 'HRuntime', 'HProfile', 'HPrep', 'HPicture', 'HLight', 'HSession', 'HSave', 'NoDlss', 'Running') { $ui[$n].Text = T ($n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)) }
     # (The link "end it" beside the line that says a runtime runs: in the language chosen, too.)
     $end = $window.FindName('EndRuntime'); if ($end) { $end.Text = T 'endRuntime' }
-    foreach ($n in 'P4k', 'PSmall', 'PS', 'PCustom', 'Rt', 'Panel', 'Log', 'Safe') {
+    foreach ($n in 'P4k', 'PSmall', 'PS', 'PCustom', 'Rt', 'Panel', 'Log', 'Safe', 'Native16') {
         $key = $n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)
         $ui[$n].Content = T $key; $ui[$n].Tag = T "${key}Tag"
     }
@@ -3463,6 +3479,7 @@ function Get-Plan {
         console = (-not $script:victory) -or ($script:starterHas -contains 'SeriesS') -or ($script:starterHas -contains 'Console') -or ($script:starter -eq 'direct' -and $script:verbHas.console)
         host = $hostPick; dlss = $(if ((Test-Row 'dlss') -and ($script:kin -or $config.dlss -notin 'ultraquality', 'ultraperformance')) { $config.dlss } else { '' }); frameGen = $(if ((Test-Row 'frameGen') -and -not ((Test-Row 'hostUpscaler') -and -not $hostPick)) { $config.frameGen } else { '' })
         fgBy = $fgBy; reflex = $reflex; preset = $preset; prio = $prio
+        native16 = [bool]$config.native16 -and (Test-Native16)
         rayTracing = $rt
         drawn = ('{0}x{1}' -f [int][math]::Round([int]$w * $scale), [int][math]::Round([int]$h * $scale)) }
 }
@@ -3559,6 +3576,10 @@ function Get-StartSwitches {
         if ($plan.reflex) { $more.VICTORY_REFLEX = $plan.reflex }
         if ($plan.preset) { $more.VICTORY_DLSS_PRESET = $plan.preset }
         if ($plan.prio) { $more.VICTORY_HELPER_PRIORITY = $plan.prio; $more.VICTORY_TITLE_PRIORITIES = $plan.prio }
+        # (Native 16-bit shader operations: Palmline's shader passes with bit 1024, where chosen and
+        # its program has them (Test-Native16); nothing passed while off. Its preparation is given
+        # the same (Get-StepSettings): the value is part of the key its pipelines are kept under.)
+        if ($plan.native16) { $more.VICTORY_SHADER_OPT = $native16Value }
     }
     if ($plan.frameGen -and -not ($script:kin -and -not $script -and $plan.fgBy -eq 'xess')) {
         if ($script -and (& $has 'FrameGen')) { $said += ' -FrameGen'; if (& $has 'FrameGenX') { $said += " -FrameGenX $($plan.frameGen)" } }
@@ -3713,6 +3734,8 @@ function Get-StartLine($a) { "Set-Location -LiteralPath $(Get-Quoted $script:roo
 function Get-RunSet {
     $set = @{}
     foreach ($k in 'profile', 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'rayTracing', 'panel', 'safe', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority', 'lossless', 'adapter') { $set[$k] = $config[$k] }
+    # (Native 16-bit shaders as they ran: chosen, and the program had them.)
+    $set.native16 = [bool]$config.native16 -and (Test-Native16)
     $opts = ConvertTo-Table $script:fork.options
     $optText = (@($opts.Keys | Sort-Object | Where-Object { "$($opts[$_])".Trim() -ne '' } | ForEach-Object { "$($_ -replace '^(env|cli):', '')=$($opts[$_])" }) -join ' ')
     $set.switches = (@("$($script:fork.args)".Trim(), "$($script:fork.switches)".Trim(), $optText) | Where-Object { $_ }) -join '  '; $set.log = $false
@@ -3725,12 +3748,16 @@ function Get-RunKey($set) {
     # from before them stay what they were.)
     if ("$($set.frameGenerator)$($set.reflex)$($set.dlssPreset)") { $key += "|$($set.frameGenerator)/$($set.reflex)/$($set.dlssPreset)" }
     if ("$($set.threadPriority)") { $key += "|prio:$($set.threadPriority)" }
+    # (Native 16-bit shaders only where on: the keys of runs without them stay what they were.)
+    if ($set.native16 -eq $true) { $key += '|n16' }
     $key
 }
 # The summary of settings kept with a run, in the language shown now.
 function Get-SummaryOf($set) {
     $now = @{}
     foreach ($k in @($set.Keys)) { if ($k -ne 'switches') { $now[$k] = $config[$k]; $config[$k] = $set[$k] } }
+    # (A run from before native 16-bit shaders ran without them.)
+    if (@($set.Keys) -notcontains 'native16') { $now.native16 = $config.native16; $config.native16 = $false }
     try { $text = Get-Summary } finally { foreach ($k in $now.Keys) { $config[$k] = $now[$k] } }
     if ($set.switches) { $text += "  ·  $($set.switches)" }
     $text
@@ -3765,6 +3792,7 @@ function Get-Summary {
     if ($config.adapter -and ((-not $script:victory) -or (Get-AdapterSwitch))) { $parts += T 'sumCard' @("$($config.adapter)") }
     if (-not $config.panel) { $parts += T 'sumNoPanel' }
     if ($config.safe) { $parts += T 'sumSafe' }
+    if ($plan.native16) { $parts += T 'sumNative16' }
     if ($config.log) { $parts += T 'sumLog' }
     # (Which start is used: the program itself or the fork's own script; a research toolkit none.)
     if ($script:victory) { $parts += T 'sumStart' @($(if ($script:starter -ne 'direct') { Get-StarterName } else { "$($script:procName).exe $($script:verb)".Trim() })) }
@@ -3820,6 +3848,8 @@ function Update-Form {
         $on = $can[$n] -or -not $script:victory
         $ui[$n].IsEnabled = $on; $ui[$n].Opacity = $(if ($on) { 1 } else { 0.5 }); $ui[$n].ToolTip = $(if ($on) { $null } else { T 'noSwitch' })
     }
+    # (Native 16-bit shaders: only with Palmline whose program has them; else not shown at all.)
+    if ($ui.Native16) { $ui.Native16.Visibility = $(if (Test-Native16) { 'Visible' } else { 'Collapsed' }); $ui.Native16.IsChecked = [bool]$config.native16 }
     # (The game's start, as the runtime chosen has it: launcher-saves.ps1, read in after this.)
     if ($ui.SkipIntro -and (Get-Command Show-Startup -ErrorAction SilentlyContinue)) { Show-Startup }
 }
@@ -4025,7 +4055,13 @@ function Test-PipelineBook {
 }
 # (What a preparation was made with, as one text: kept with the fork, so that a preparation made
 # with other switches counts as not made.)
-function Get-PreparedKey { $s = Get-StarterSettings; @($s.Keys | Sort-Object | ForEach-Object { "$_=$($s[$_])" }) -join ';' }
+# (Native 16-bit shaders on changes the shaders Palmline translates: a preparation without them is
+# not this one's, and the other way round. Off, the key is what it was before the setting.)
+function Get-PreparedKey {
+    $s = Get-StarterSettings; $key = @($s.Keys | Sort-Object | ForEach-Object { "$_=$($s[$_])" }) -join ';'
+    if ([bool]$config.native16 -and (Test-Native16)) { $key += "|native16" }
+    $key
+}
 # Files in the fork's folder that hold settings of its own (lines `VICTORY_X = value`): a fork
 # with a menu of its own may keep there what was chosen in it, and take that over what it is
 # started with.
@@ -6090,6 +6126,7 @@ $ui.PrepFirst.Add_Click({ $config.prepareFirst = [bool]$ui.PrepFirst.IsChecked; 
 $ui.SkipIntro.Add_Click({ $config.skipIntro = [bool]$ui.SkipIntro.IsChecked; Save-Config; Update-Form })
 $ui.SkipPrologue.Add_Click({ $config.skipPrologue = [bool]$ui.SkipPrologue.IsChecked; Save-Config })
 if ($ui.NoNudity) { $ui.NoNudity.Add_Click({ $config.noNudity = [bool]$ui.NoNudity.IsChecked; Save-Config; Update-Form }) }
+if ($ui.Native16) { $ui.Native16.Add_Click({ $config.native16 = [bool]$ui.Native16.IsChecked; Save-Config; Update-Form; Show-Ready }) }
 $window.Add_Closing({ $timer.Stop(); Read-Form; Complete-Session; Stop-Pack; Save-Config })
 
 # The second tab's part of the launcher.

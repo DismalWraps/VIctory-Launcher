@@ -488,6 +488,8 @@ fn pair(key: &str) -> (&'static str, &'static str) {
         "scriptsClose" => ("Schließen", "Close"),
         "safe" => ("Sicherer Modus", "Safe mode"),
         "safeTag" => ("Ohne die neueren, schnelleren Wege (das -Safe der Startskripte). Das Erste, was man probiert, wenn etwas falsch aussieht.", "Without the newer, faster paths (the start scripts' -Safe). The first thing to try when something looks wrong."),
+        "native16" => ("Native 16-Bit-Shader (experimentell)", "Native 16-bit shaders (experimental)"),
+        "native16Tag" => ("Experimentell: Die übersetzten Shader rechnen mit nativen 16-Bit-Operationen (Shader Model 6.2, PALMLINE_SHADER_OPT=1151), schnellerer Shader-Code auf Karten, die das können. Die Laufzeit prüft die Karte und behält sonst den normalen Code. Für Karten von NVIDIA, AMD und Intel. Umschalten baut die Pipelines einmal neu (einige Minuten).", "Experimental: the translated shaders compute with native 16-bit operations (Shader Model 6.2, PALMLINE_SHADER_OPT=1151), faster shader code on cards that support it. The runtime checks the card and keeps the normal code otherwise. For cards by NVIDIA, AMD and Intel. Switching it rebuilds the pipelines once (a few minutes)."),
         "cardSay" => ("Karte:", "Card:"),
         "cardAuto" => ("Automatisch ({0})", "Automatic ({0})"),
         "pcGameCard" => ("Für das Spiel", "For the game"),
