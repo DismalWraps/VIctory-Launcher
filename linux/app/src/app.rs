@@ -852,7 +852,7 @@ impl App {
         });
     }
     /// The kinds "Download …" offers: DLSS where the card is (or may be) NVIDIA's and its
-    /// nvngx_dlss.dll or nvngx_dlssg.dll is missing; XeSS where libxess.dll is missing, or its
+    /// nvngx_dlss.dll, nvngx_dlssg.dll or nvngx_dlssd.dll (Ray Reconstruction) is missing; XeSS where libxess.dll is missing, or its
     /// frame generation's files beside it.
     pub fn dlls_wanted(&self) -> Vec<&'static crate::dllget::Kind> {
         if !self.prog.as_ref().map(|p| p.palmline).unwrap_or(false) {
@@ -860,7 +860,7 @@ impl App {
         }
         let h = self.host();
         let mut out = Vec::new();
-        if (h.kind == "nvidia" || h.kind.is_empty()) && (h.dlss.is_none() || h.dlssg.is_none()) {
+        if (h.kind == "nvidia" || h.kind.is_empty()) && (h.dlss.is_none() || h.dlssg.is_none() || h.dlssd.is_none()) {
             out.push(&crate::dllget::DLSS);
         }
         if h.xess.is_none() || !h.xess_fg {

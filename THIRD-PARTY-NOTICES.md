@@ -89,7 +89,7 @@ A second idea of it is followed the same way, with no line of its code: that the
 
 Neither is in this repository or in the launcher's files. Where no game on the computer brings them, the button "Download …" under the upscaler (`launcher-dlss.ps1`, `linux/app/src/dllget.rs`) fetches them from their makers' own repositories on GitHub, only after a question that names the source, the licence, the size and the folder is answered with yes:
 
-- NVIDIA DLSS SDK (https://github.com/NVIDIA/DLSS), v310.9.16 at commit `9981c6350dc58c0ce21f024fd65e31e851c31689`: `nvngx_dlss.dll`, `nvngx_dlssg.dll` and its `LICENSE.txt` (the NVIDIA RTX SDKs licence). The copyright is NVIDIA's.
+- NVIDIA DLSS SDK (https://github.com/NVIDIA/DLSS), v310.9.16 at commit `9981c6350dc58c0ce21f024fd65e31e851c31689`: `nvngx_dlss.dll`, `nvngx_dlssg.dll`, `nvngx_dlssd.dll` and its `LICENSE.txt` (the NVIDIA RTX SDKs licence). The copyright is NVIDIA's.
 - Intel XeSS SDK (https://github.com/intel/xess), v3.0.2 at commit `8fe81bdbbaf00b3c1b733fd0d830c333dc84e6f0`: `libxess.dll`, `libxess_fg.dll`, `libxell.dll` and its `LICENSE.txt` (Intel Simplified Software License). The copyright is Intel's.
 
 Each file is taken only if its size and SHA-256 are the ones written into the launcher; the files stay under their makers' licences, which are placed beside them.

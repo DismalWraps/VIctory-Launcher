@@ -29,6 +29,7 @@ foreach ($language in 'de', 'en') {
             dlssForgetTip = 'Die gemerkten Ordner vergessen. Danach nimmt die Laufzeit nur, was neben ihr liegt.'
             dlssNone = 'DLSS: keine nvngx_dlss.dll. NVIDIA erlaubt nicht, sie mit Palmline mitzuliefern; viele Spiele bringen sie mit. „DLSS-/XeSS-DLL suchen“ sucht sie dort (nur lesend), nichts wird kopiert; „Herunterladen …“ holt sie nach Rückfrage bei NVIDIA.'
             dlssHave = 'DLSS: nvngx_dlss.dll {0} aus {1}.'; dlssHaveG = ' Frame Generation: nvngx_dlssg.dll {0}.'; dlssNoG = ' Keine nvngx_dlssg.dll dort: keine DLSS Frame Generation.'
+            dlssHaveR = ' Ray Reconstruction: nvngx_dlssd.dll {0}.'; dlssNoR = ' Keine nvngx_dlssd.dll dort: keine DLSS Ray Reconstruction („Herunterladen …“ holt sie).'
             dlssLooking = 'Suche nvngx_dlss.dll und libxess.dll … {0:n0} Ordner durchgesehen.'
             dlssFound = 'DLSS: genommen wird nvngx_dlss.dll {0} aus {1} ({2} gefunden).'; dlssNothing = 'Keine nvngx_dlss.dll und keine libxess.dll gefunden ({0:n0} Ordner durchgesehen).'
             dlssNoPlaces = 'Keine Spielebibliothek gefunden (Steam, Epic, GOG, XboxGames). Mit „Ordner wählen …“ geht es von Hand.'
@@ -63,6 +64,7 @@ foreach ($language in 'de', 'en') {
             dlssForgetTip = 'Forget the folders kept. Then the runtime only takes what lies beside it.'
             dlssNone = 'DLSS: no nvngx_dlss.dll. NVIDIA does not allow it to be shipped with Palmline; many games bring it. "Find DLSS/XeSS DLL" looks for it there (only reading); nothing is copied. "Download …" fetches it from NVIDIA after a question.'
             dlssHave = 'DLSS: nvngx_dlss.dll {0} from {1}.'; dlssHaveG = ' Frame generation: nvngx_dlssg.dll {0}.'; dlssNoG = ' No nvngx_dlssg.dll there: no DLSS frame generation.'
+            dlssHaveR = ' Ray Reconstruction: nvngx_dlssd.dll {0}.'; dlssNoR = ' No nvngx_dlssd.dll there: no DLSS Ray Reconstruction ("Download …" fetches it).'
             dlssLooking = 'Looking for nvngx_dlss.dll and libxess.dll … {0:n0} folders looked at.'
             dlssFound = 'DLSS: nvngx_dlss.dll {0} from {1} is taken ({2} found).'; dlssNothing = 'No nvngx_dlss.dll and no libxess.dll found ({0:n0} folders looked at).'
             dlssNoPlaces = 'No game library found (Steam, Epic, GOG, XboxGames). "Choose folder …" does it by hand.'
@@ -97,7 +99,7 @@ foreach ($language in 'de', 'en') {
 # Each kind looked for: its file, the file of its frame generation, the setting its folder is kept
 # in, its folder beside the runtime's program, and the runtime's switch for it.
 $script:dllKinds = [ordered]@{
-    dlss = @{ file = 'nvngx_dlss.dll'; g = 'nvngx_dlssg.dll'; setting = 'dlssDir'; sub = 'dlss'; switch = 'DLSS_PATH' }
+    dlss = @{ file = 'nvngx_dlss.dll'; g = 'nvngx_dlssg.dll'; rr = 'nvngx_dlssd.dll'; setting = 'dlssDir'; sub = 'dlss'; switch = 'DLSS_PATH' }
     xess = @{ file = 'libxess.dll'; g = 'libxess_fg.dll'; also = 'libxell.dll'; setting = 'xessDir'; sub = 'xess'; switch = 'XESS_PATH' }
 }
 $script:dlssWork = $null
@@ -160,7 +162,8 @@ $script:dlssSearch = {
                         $g = [IO.Path]::Combine($dir, $kinds[$kind].g)
                         # (XeSS's frame generation needs Intel's latency library beside it too: without it, none.)
                         $whole = [IO.File]::Exists($g) -and (-not $kinds[$kind].also -or [IO.File]::Exists([IO.Path]::Combine($dir, $kinds[$kind].also)))
-                        [void]$found.Add(@{ kind = $kind; dir = $dir; version = (& $ver $dll); g = $(if ($whole) { & $ver $g } else { $null }) })
+                        $rr = $kinds[$kind].rr -and [IO.File]::Exists([IO.Path]::Combine($dir, $kinds[$kind].rr))
+                        [void]$found.Add(@{ kind = $kind; dir = $dir; version = (& $ver $dll); g = $(if ($whole) { & $ver $g } else { $null }); rr = $rr })
                     }
                 }
                 if ($depth -ge 10) { continue }
@@ -178,14 +181,14 @@ $script:dlssSearch = {
 function Select-DlssBest($found, $kind = 'dlss') {
     $zero = New-Object Version 0, 0, 0, 0
     $whole = @{ Expression = { if ($kind -eq 'xess') { [bool]$_.g } else { $true } }; Descending = $true }
-    @($found | Where-Object { "$($_.kind)" -eq $kind -or (-not $_.kind -and $kind -eq 'dlss') } | Sort-Object $whole, @{ Expression = { if ($_.version) { $_.version } else { $zero } }; Descending = $true }, @{ Expression = { [bool]$_.g }; Descending = $true }, @{ Expression = { if ($_.g) { $_.g } else { $zero } }; Descending = $true }) | Select-Object -First 1
+    @($found | Where-Object { "$($_.kind)" -eq $kind -or (-not $_.kind -and $kind -eq 'dlss') } | Sort-Object $whole, @{ Expression = { if ($_.version) { $_.version } else { $zero } }; Descending = $true }, @{ Expression = { [bool]$_.g }; Descending = $true }, @{ Expression = { [bool]$_.rr }; Descending = $true }, @{ Expression = { if ($_.g) { $_.g } else { $zero } }; Descending = $true }) | Select-Object -First 1
 }
 function Start-DlssSearch($roots) {
     if ($script:dlssWork) { return }
     $roots = @($roots | Where-Object { $_ })
     if (-not $roots.Count) { Say (T 'dlssNoPlaces'); return }
     $say = [hashtable]::Synchronized(@{ seen = 0; stop = $false })
-    $kinds = @{}; foreach ($k in $script:dllKinds.Keys) { $kinds[$k] = @{ file = $script:dllKinds[$k].file; g = $script:dllKinds[$k].g; also = $script:dllKinds[$k].also } }
+    $kinds = @{}; foreach ($k in $script:dllKinds.Keys) { $kinds[$k] = @{ file = $script:dllKinds[$k].file; g = $script:dllKinds[$k].g; also = $script:dllKinds[$k].also; rr = $script:dllKinds[$k].rr } }
     $shell = [PowerShell]::Create()
     [void]$shell.AddScript($script:dlssSearch).AddArgument($roots).AddArgument($say).AddArgument($kinds)
     $script:dlssWork = @{ shell = $shell; handle = $shell.BeginInvoke(); say = $say; began = $script:clock.Elapsed.TotalSeconds; timeUp = $false }
@@ -227,7 +230,8 @@ function Get-DlssNow($kind = 'dlss') {
         if (Test-Path -LiteralPath $f -PathType Leaf) {
             $g = Join-Path $d $k.g
             $whole = (Test-Path -LiteralPath $g -PathType Leaf) -and (-not $k.also -or (Test-Path -LiteralPath (Join-Path $d $k.also) -PathType Leaf))
-            return @{ dir = $d; version = (Get-DlssVersion $f); g = $(if ($whole) { Get-DlssVersion $g } else { $null }) }
+            $rr = $null; if ($k.rr) { $r = Join-Path $d $k.rr; if (Test-Path -LiteralPath $r -PathType Leaf) { $rr = Get-DlssVersion $r; if (-not $rr) { $rr = '?' } } }
+            return @{ dir = $d; version = (Get-DlssVersion $f); g = $(if ($whole) { Get-DlssVersion $g } else { $null }); rr = $rr }
         }
     }
     $null
@@ -253,7 +257,7 @@ function Show-Dlss {
     if ($has.nvidia -ne $false) {
         $now = Get-DlssNow 'dlss'; $kept = "$($config.dlssDir)"
         $lines += if ($now) {
-            (T 'dlssHave' @("$(if ($now.version) { $now.version } else { '?' })", $now.dir)) + $(if ($now.g) { T 'dlssHaveG' @("$($now.g)") } else { T 'dlssNoG' })
+            (T 'dlssHave' @("$(if ($now.version) { $now.version } else { '?' })", $now.dir)) + $(if ($now.g) { T 'dlssHaveG' @("$($now.g)") } else { T 'dlssNoG' }) + $(if ($now.rr) { T 'dlssHaveR' @("$($now.rr)") } else { T 'dlssNoR' })
         } elseif ($kept) { (T 'dlssGone' @($kept)) + ' ' + (T 'dlssNone') } else { T 'dlssNone' }
     }
     $now = Get-DlssNow 'xess'; $kept = "$($config.xessDir)"
@@ -273,14 +277,15 @@ function Show-Dlss {
 # taken only if its size and SHA-256 are the ones written down; if one of a kind is not, nothing of
 # that kind is kept. They go to dll\<kind>-<version> in the launcher's own folder (%LOCALAPPDATA%,
 # so an update of the launcher or of the runtime leaves them), and that folder is kept as dlssDir or
-# xessDir, as a folder found would be. nvngx_dlssd.dll (ray reconstruction) is not fetched: the
-# runtime does not load it.
+# xessDir, as a folder found would be. With DLSS comes nvngx_dlssd.dll, which DLSS Ray Reconstruction
+# needs. Of a kind fetched before, only the files missing or not as written down are fetched again.
 $script:dllGet = [ordered]@{
     dlss = @{ who = 'NVIDIA DLSS'; version = '310.9.16'; page = 'https://github.com/NVIDIA/DLSS/tree/v310.9.16'; licence = 'https://github.com/NVIDIA/DLSS/blob/v310.9.16/LICENSE.txt'
         base = 'https://raw.githubusercontent.com/NVIDIA/DLSS/9981c6350dc58c0ce21f024fd65e31e851c31689/'
         files = @(
             @{ path = 'lib/Windows_x86_64/rel/nvngx_dlss.dll'; size = 58956912; sha = 'd00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e' }
             @{ path = 'lib/Windows_x86_64/rel/nvngx_dlssg.dll'; size = 7506544; sha = '8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7' }
+            @{ path = 'lib/Windows_x86_64/rel/nvngx_dlssd.dll'; size = 48343664; sha = 'b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee' }
             @{ path = 'LICENSE.txt'; size = 26620; sha = 'd4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0' }
         ) }
     xess = @{ who = 'Intel XeSS'; version = '3.0.2'; page = 'https://github.com/intel/xess/tree/v3.0.2'; licence = 'https://github.com/intel/xess/blob/v3.0.2/LICENSE.txt'
@@ -314,14 +319,15 @@ function Test-DllGot($kind) {
     $dir = Get-DllGetDir $kind
     -not @($script:dllGet[$kind].files | Where-Object { Test-DllFile (Join-Path $dir (Split-Path -Leaf $_.path)) $_ }).Count
 }
-# The kinds that are missing, or whole without their frame generation: what "Download …" offers.
+# The kinds that are missing, or whole without their frame generation (DLSS: or without ray
+# reconstruction's file): what "Download …" offers.
 function Get-DllWanted {
     if (-not $script:victory -or -not $script:kin) { return @() }
     $has = Get-UpscaleHas
     @(foreach ($kind in $script:dllGet.Keys) {
             if ($kind -eq 'dlss' -and $has.nvidia -eq $false) { continue }
             $now = Get-DlssNow $kind
-            if (-not $now -or -not $now.g) { $kind }
+            if (-not $now -or -not $now.g -or ($script:dllKinds[$kind].rr -and -not $now.rr)) { $kind }
         })
 }
 # The button pressed: what is missing and lies fetched already is taken; for the rest the question,
@@ -339,7 +345,12 @@ function Request-DllGet {
     if ($kinds.Count -ne $left.Count) { Save-Config; Update-Form }
     if (-not $left.Count) { Show-Dlss; return }
     if (-not (Show-Ask (T 'dllGetTitle') (Get-DllAskText $left) (T 'dllGetYes') (T 'askNo'))) { return }
-    $jobs = foreach ($kind in $left) { foreach ($f in $script:dllGet[$kind].files) { @{ kind = $kind; want = $f; url = $script:dllGet[$kind].base + $f.path; name = (Split-Path -Leaf $f.path) } } }
+    $jobs = foreach ($kind in $left) {
+        $have = Get-DllGetDir $kind
+        foreach ($f in $script:dllGet[$kind].files) {
+            if (Test-DllFile (Join-Path $have (Split-Path -Leaf $f.path)) $f) { @{ kind = $kind; want = $f; url = $script:dllGet[$kind].base + $f.path; name = (Split-Path -Leaf $f.path) } }
+        }
+    }
     $script:dllFetch = @{ jobs = @($jobs); at = -1; bad = @{}; began = Get-Date; total = [double](@($jobs | ForEach-Object { $_.want.size }) | Measure-Object -Sum).Sum; done = 0.0 }
     Start-DllNext
     Show-Dlss
@@ -349,7 +360,8 @@ function Get-DllAskText($kinds) {
     $parts = foreach ($kind in $kinds) {
         $g = $script:dllGet[$kind]
         $names = (@($g.files | Where-Object { $_.path -like '*.dll' } | ForEach-Object { Split-Path -Leaf $_.path }) -join ', ')
-        $mb = 0.0; foreach ($x in $g.files) { $mb += $x.size }; $mb /= 1MB
+        $have = Get-DllGetDir $kind
+        $mb = 0.0; foreach ($x in $g.files) { if (Test-DllFile (Join-Path $have (Split-Path -Leaf $x.path)) $x) { $mb += $x.size } }; $mb /= 1MB
         T 'dllGetKind' @($g.who, $g.version, $names, $mb, $g.page, $g.licence, "`n")
     }
     T 'dllGetAsk' @(($parts -join "`n`n"), (Join-Path $state 'dll'), "`n")
@@ -368,6 +380,12 @@ function Start-DllNext {
         if ($f.at -eq 0 -or $f.jobs[$f.at - 1].kind -ne $j.kind) {
             foreach ($old in @(Get-ChildItem -LiteralPath (Split-Path $stage) -Directory -Filter "$(Split-Path -Leaf (Get-DllGetDir $j.kind)).new-*" -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction SilentlyContinue }
             [void][IO.Directory]::CreateDirectory($stage)
+            # (The kind's files fetched before and as written down go into the new folder as they are.)
+            $have = Get-DllGetDir $j.kind
+            foreach ($w in $script:dllGet[$j.kind].files) {
+                $leaf = Split-Path -Leaf $w.path
+                if (-not @($f.jobs | Where-Object { $_.kind -eq $j.kind -and $_.name -eq $leaf }).Count) { Copy-Item -LiteralPath (Join-Path $have $leaf) -Destination (Join-Path $stage $leaf) -Force -ErrorAction Stop }
+            }
         }
         $j.part = Join-Path $stage "$($j.name).part"
         if (Test-Path -LiteralPath $j.part) { Remove-Item -LiteralPath $j.part -Force -ErrorAction Stop }

@@ -54,6 +54,8 @@ pub const DLSS: Kind = Kind {
     files: &[
         File { path: "lib/Windows_x86_64/rel/nvngx_dlss.dll", size: 58956912, sha: "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e" },
         File { path: "lib/Windows_x86_64/rel/nvngx_dlssg.dll", size: 7506544, sha: "8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7" },
+        // (DLSS Ray Reconstruction.)
+        File { path: "lib/Windows_x86_64/rel/nvngx_dlssd.dll", size: 48343664, sha: "b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee" },
         File { path: "LICENSE.txt", size: 26620, sha: "d4216e39ebef5f9b50a6712ebb37beeb5379862a67733a9999c651f21592aaf0" },
     ],
 };
@@ -192,7 +194,7 @@ mod tests {
                 assert!(f.size > 0);
             }
         }
-        assert_eq!(DLSS.dlls(), "nvngx_dlss.dll, nvngx_dlssg.dll");
+        assert_eq!(DLSS.dlls(), "nvngx_dlss.dll, nvngx_dlssg.dll, nvngx_dlssd.dll");
         assert_eq!(XESS.dlls(), "libxess.dll, libxess_fg.dll, libxell.dll");
         // (What the launcher looks for beside libxess.dll for XeSS's frame generation is fetched.)
         for n in crate::plan::XESS_FG_DLLS {
