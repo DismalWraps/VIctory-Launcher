@@ -20,6 +20,9 @@
 #     radioGameRadio) and passed by Get-StartSwitches as <NAME>_RADIO, _RADIO_VOLUME,
 #     _RADIO_DJ_EVERY, _RADIO_KEY and _RADIO_GAME_RADIO, each only where it is not the default
 #     (and _RADIO_DIR with a save chosen, as above, unless one is set already).
+#   - and, where the runtime's program names <NAME>_RADIO_IN_MENU, the switch "Own radio on the
+#     car's radio wheel (test)" (radioInMenu, off by default): on passes <NAME>_RADIO_IN_MENU=1 at
+#     a start (with the radio on; the preparation needs nothing of it).
 #     What the fork's own switches say has the last word.
 # Nothing is written by looking: the radio folder and a station's folders (with _dj and _jingles)
 # are made only by a click on "Open radio folder" or "New station".
@@ -70,6 +73,7 @@ foreach ($language in 'de', 'en') {
             radioDj = 'DJ-Ansage oder Jingle nach so vielen Liedern'; radioDjTip = '0: nie. Standard 2. Eine Ansage aus _dj läuft über den Anfang des nächsten Lieds, ein Jingle aus _jingles allein zwischen zwei Liedern; hat ein Sender beides, wechseln sie sich ab.'
             radioKey = 'Taste für den nächsten Sender'; radioKeyTip = 'Schaltet weiter: Sender 1, Sender 2, …, aus, wieder Sender 1. Das Spiel bekommt diese Taste nicht. Die Steuerung hat keinen Radio-Knopf.'
             radioKeyPeriod = 'Punkt ( . )'; radioKeyComma = 'Komma ( , )'
+            radioInMenu = 'Eigenes Radio im Radiorad des Autos (Test)'; radioInMenuTag = 'Deine Sender erscheinen als ein Eintrag am Ende des Radiorads im Auto, wie Spotify. Mit der Taste . wechselst du den Sender. Noch im Test: klappt es nicht, läuft das Radio wie bisher.'
             radioGame = 'Immer (ersetzt das Spielradio)'; radioGameTag = 'Spielt deinen Sender in jedem Fahrzeug, egal was das Radio des Spiels macht (PALMLINE_RADIO_GAME_RADIO=any). Seit Palmline 2026.12.19 schaltet die Laufzeit das Radio des Spiels dabei selbst aus; du musst das nicht mehr tun (bei älteren Builds noch von Hand).'
             radioDefault = '{0} (Standard)'
             radioPassed = 'Der nächste Start gibt mit: {0}'
@@ -118,6 +122,7 @@ foreach ($language in 'de', 'en') {
             radioDj = 'DJ clip or jingle after this many songs'; radioDjTip = '0: never. Default 2. A clip from _dj plays over the next song''s start, a jingle from _jingles alone between two songs; a station with both takes turns.'
             radioKey = 'Key for the next station'; radioKeyTip = 'Steps on: station 1, station 2, …, off, station 1 again. The game is not given this key. The controller has no radio button.'
             radioKeyPeriod = 'Period ( . )'; radioKeyComma = 'Comma ( , )'
+            radioInMenu = 'Own radio on the car''s radio wheel (test)'; radioInMenuTag = 'Your stations appear as one entry at the end of the car''s radio wheel, like Spotify. Press . to switch station. Still in test: if it does not work, the radio plays as before.'
             radioGame = 'Always (replaces the game''s radio)'; radioGameTag = 'Plays your station in any vehicle, whatever the game''s radio does (PALMLINE_RADIO_GAME_RADIO=any). Since Palmline 2026.12.19 the runtime switches the game''s radio off itself then; you need not do that any more (with older builds still by hand).'
             radioDefault = '{0} (default)'
             radioPassed = 'The next start passes: {0}'
@@ -136,6 +141,7 @@ foreach ($language in 'de', 'en') {
 # (Taken from launcher.json as they were written; anything else is the default.)
 if ($config.radioOn -isnot [bool]) { $config.radioOn = $true }
 if ($config.radioGameRadio -isnot [bool]) { $config.radioGameRadio = $false }
+if ($config.radioInMenu -isnot [bool]) { $config.radioInMenu = $false }
 $n = 0
 $config.radioVolume = if ([int]::TryParse("$($config.radioVolume)", [ref]$n)) { [math]::Max(0, [math]::Min(100, $n)) } else { 70 }
 $config.radioDjEvery = if ([int]::TryParse("$($config.radioDjEvery)", [ref]$n)) { [math]::Max(0, [math]::Min(100, $n)) } else { 2 }
@@ -162,6 +168,10 @@ function Test-RadioIn {
     }
     [bool]$script:radioSeen[$key]
 }
+# Whether the runtime chosen shows the player's radio on the car's radio wheel when told so: its
+# program names <NAME>_RADIO_IN_MENU (Set-Runtime reads that into kinHas). A program from before
+# it is offered nothing.
+function Test-RadioInMenu { [bool]($script:victory -and $script:kin -and $script:kinHas -and $script:kinHas["$($script:kin)_RADIO_IN_MENU"]) }
 # A variable the fork's own switches set, else Windows' environment: its value and who set it, or $null.
 function Get-RadioVariable($name) {
     $extra = Get-Switches
@@ -260,6 +270,8 @@ function Get-RadioSwitches {
     if ([int]$config.radioDjEvery -ne 2) { $out["$($kin)_RADIO_DJ_EVERY"] = "$([int]$config.radioDjEvery)" }
     if ("$($config.radioKey)" -ne '.') { $out["$($kin)_RADIO_KEY"] = "$($config.radioKey)" }
     if ($config.radioGameRadio) { $out["$($kin)_RADIO_GAME_RADIO"] = 'any' }
+    # (The stations on the car's radio wheel: only where chosen and the runtime knows the switch.)
+    if ($config.radioInMenu -and (Test-RadioInMenu)) { $out["$($kin)_RADIO_IN_MENU"] = '1' }
     # (The stations are the same for every save: where the start gives the runtime a save's folder
     # as its data folder, it is told the player's radio folder, unless one is named already. The
     # folder is not made for it.)
@@ -479,6 +491,12 @@ function Show-Radio {
         $game.Style = $window.FindResource('Switch'); $game.Content = T 'radioGame'; $game.Tag = T 'radioGameTag'; $game.IsChecked = [bool]$config.radioGameRadio
         $game.Add_Click({ param($from, $e) Set-RadioSetting 'radioGameRadio' ([bool]$from.IsChecked) })
         Add-RadioPart $r $game 8
+        if (Test-RadioInMenu) {
+            $menu = New-Object Windows.Controls.CheckBox
+            $menu.Style = $window.FindResource('Switch'); $menu.Content = T 'radioInMenu'; $menu.Tag = T 'radioInMenuTag'; $menu.IsChecked = [bool]$config.radioInMenu
+            $menu.Add_Click({ param($from, $e) Set-RadioSetting 'radioInMenu' ([bool]$from.IsChecked) })
+            Add-RadioPart $r $menu 8
+        }
         $script:radioPassedText = New-Text '' 11.5 0.7 $null -Wrap
         Add-RadioPart $r $script:radioPassedText 4
         Show-RadioPassed
@@ -506,7 +524,7 @@ function Invoke-RadioPoke($value) {
         'dir' { $script:radioPokeDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath("$arg"); Show-Radio }
         'new' { $ok = New-RadioStation "$arg" -NoOpen; Show-Radio; "radio new $arg -> $(if ($ok) { 'made' } else { $script:radioNote.text })" }
         'list' { $p = Get-RadioPlace; "radio folder: $($p.dir) ($($p.from))"; foreach ($s in @(Get-RadioStations $p.dir)) { "  $($s.name): $($s.songs) songs, $($s.dj) dj, $($s.jingles) jingles" } }
-        'switches' { "radio in the runtime: $(Test-RadioIn)"; $sw = Get-RadioSwitches; foreach ($k in $sw.Keys) { "  $k=$($sw[$k])" } }
+        'switches' { "radio in the runtime: $(Test-RadioIn), on the radio wheel: $(Test-RadioInMenu)"; $sw = Get-RadioSwitches; foreach ($k in $sw.Keys) { "  $k=$($sw[$k])" } }
         default { throw '-Poke: radio is dir:<folder>, new:<name>, list or switches' }
     }
 }

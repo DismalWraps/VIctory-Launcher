@@ -1614,7 +1614,7 @@ function Set-Runtime($folder, [switch]$Planned) {
             # one its program is named by first.)
             if (-not $script:kin) { foreach ($name in @(@($script:folderNames | Where-Object { $_ -eq $script:procName.ToUpperInvariant() }) + @($script:folderNames | Where-Object { $_ -ne 'VICTORY' -and $_ -ne $script:procName.ToUpperInvariant() }))) { if (-not $script:kin -and @('RESOLUTION', 'UPSCALER', 'PERF_OVERLAY' | Where-Object { Test-Word $text "${name}_$_" }).Count -ge 2) { $script:kin = $name } } }
             if ($script:kin) {
-                foreach ($k in @($switchNames) + @('VICTORY_HOST_UPSCALER', 'VICTORY_DLSS_MODE', 'VICTORY_SAFE', 'VICTORY_DLSS_PATH', 'VICTORY_FSR_PATH', 'VICTORY_XESS_PATH', 'VICTORY_SHADER_OPT', 'VICTORY_HOST_NATIVE16')) { $as = Get-KinName $k; if ($as -and -not $script:kinHas[$as] -and (Test-Word $text $as)) { $script:kinHas[$as] = $true } }
+                foreach ($k in @($switchNames) + @('VICTORY_HOST_UPSCALER', 'VICTORY_DLSS_MODE', 'VICTORY_SAFE', 'VICTORY_DLSS_PATH', 'VICTORY_FSR_PATH', 'VICTORY_XESS_PATH', 'VICTORY_SHADER_OPT', 'VICTORY_HOST_NATIVE16', 'VICTORY_RADIO_IN_MENU')) { $as = Get-KinName $k; if ($as -and -not $script:kinHas[$as] -and (Test-Word $text $as)) { $script:kinHas[$as] = $true } }
                 if (-not $script:kinXess -and $text.IndexOf('xess', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $script:kinXess = $true }
             }
             # (A fork of the upstream's kind that renamed its switches, DARNER_OUTPUT for VICTORY_OUTPUT:
