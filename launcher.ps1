@@ -341,9 +341,10 @@ $config = @{
     skipIntro = $true; skipPrologue = $false
     # (Palmline's "no nudity": the trainer keeps the player dressed (PALMLINE_NO_NUDITY; Show-Startup).)
     noNudity = $false
-    # (Palmline's native 16-bit shader operations (PALMLINE_SHADER_OPT=1151): off unless chosen,
-    # and nothing passed while off. Test-Native16, Get-StartSwitches.)
-    native16 = $false
+    # (Palmline's native 16-bit shader operations (PALMLINE_SHADER_OPT=1151): on unless turned
+    # off, also in settings from before it was on by default; off passes 127, the passes without
+    # them, as the runtime's own default is 1151 now. Test-Native16, Get-StartSwitches.)
+    native16 = $true
     language = ''; installDir = ''; save = ''; forks = @{}; pcSeen = $false; pcFacts = $null; readyOpen = $false; lossless = $false; load = 'full'; adapter = ''
     # (Whether Start makes what is missing of the preparation first: Start-Play.)
     prepareFirst = $true
@@ -519,7 +520,7 @@ if ($config.prepareFirst -isnot [bool]) { $config.prepareFirst = $true }
 if ($config.skipIntro -isnot [bool]) { $config.skipIntro = $true }
 if ($config.skipPrologue -isnot [bool]) { $config.skipPrologue = $false }
 if ($config.noNudity -isnot [bool]) { $config.noNudity = $false }
-if ($config.native16 -isnot [bool]) { $config.native16 = $false }
+if ($config.native16 -isnot [bool]) { $config.native16 = $true }
 $config.adapter = "$($config.adapter)"
 $config.tdrBefore = "$($config.tdrBefore)"; if ($config.tdrBefore -notmatch '^(?:-|\d{1,6}),(?:-|\d{1,6})$') { $config.tdrBefore = '' }
 # (The saves' backup: on unless turned off; so many copies a fork, 1 to 50.)
@@ -862,8 +863,8 @@ $script:texts = @{
         sessionTooLong = 'Diese Sitzung lief länger als {0} am Stück: ihre Zeit wird nicht zur Spielzeit gezählt.'
         sessionUnseen = 'Die Startzeile kam sofort zurück, während ihr Programm weiterläuft ({0}): der Launcher sieht das Ende dieser Sitzung nicht und zählt für sie keine Spielzeit.'
         safe = 'Sicherer Modus'; safeTag = 'Ohne die neueren, schnelleren Wege. Das Erste, was man probiert, wenn etwas falsch aussieht.'
-        native16 = 'Native 16-Bit-Shader (experimentell)'
-        native16Tag = 'Experimentell: Die übersetzten Shader rechnen mit nativen 16-Bit-Operationen (Shader Model 6.2, PALMLINE_SHADER_OPT=1151), schnellerer Shader-Code auf Karten, die das können. Die Laufzeit prüft die Karte und behält sonst den normalen Code. Für Karten von NVIDIA, AMD und Intel. Umschalten baut die Pipelines einmal neu (einige Minuten).'
+        native16 = 'Native 16-Bit-Shader'
+        native16Tag = 'Das Bild kommt dem der Konsole näher: Die übersetzten Shader rechnen mit nativen 16-Bit-Operationen (Shader Model 6.2). Beim ersten Start nach dem Umschalten baut die Laufzeit ihre Pipelines einmal neu (einige Minuten). Karten ohne native 16-Bit-Unterstützung nehmen von selbst den bisherigen Weg. Für Karten von NVIDIA, AMD und Intel.'
         start = '▶  Spiel starten'; running = 'Die Laufzeit läuft gerade.'
         'output.title' = 'Ausgabegröße'
         'output.text' = 'Die Größe, in der das Spiel sein fertiges Bild rendert (VICTORY_OUTPUT). Kleiner ist schneller und weicher.'
@@ -886,7 +887,7 @@ $script:texts = @{
         pace30 = '30 (Takt des Spiels)'; upTo60 = 'Bis 60'; upTo120 = 'Bis 120'; uncapped = 'Ohne Grenze'; sumUncapped = 'Bildrate ohne Grenze'; sumHost = 'Hochskalierer {0}'; modeDefault = 'Wie die Laufzeit'; noteWindowFit = 'in der Form der Ausgabe: {0}'; noteRtNotHere = 'Raytracing hat dieser Fork nicht: es läuft das Ersatzlicht'; dlssUltraQuality = 'Ultra Quality (77 %)'; dlssUltraPerformance = 'Ultra Performance (33 %)'; screenSize = 'Bildschirm ({0})'; off = 'Aus'
         drawn = 'gezeichnet {0}'; sumUpscaler = 'Hochskalierer des Spiels'; sumUpTo = 'bis {0} Bilder/s'; sum30 = '30 Bilder/s'; sumWindow = 'Fenster bis {0}'
         sumRtOn = 'Raytracing an'; sumRtOffDark = 'Raytracing aus, kein Ersatzlicht'; sumRtOff = 'Raytracing aus, Ersatzlicht {0}'
-        sumNoPanel = 'ohne Leistungsanzeige'; sumSafe = 'sicherer Modus'; sumNative16 = 'native 16-Bit-Shader'; sumLog = 'mit Protokoll'
+        sumNoPanel = 'ohne Leistungsanzeige'; sumSafe = 'sicherer Modus'; sumNative16 = 'native 16-Bit-Shader'; sumShader32 = 'ohne native 16-Bit-Shader'; sumLog = 'mit Protokoll'
         sumSafeRuntime = 'sicherer Modus durch die Laufzeit'; sumFgOffSafe = 'Frame Generation aus (sicherer Modus der Laufzeit)'
         sessionNotStarted = 'Das Spiel wurde nicht gestartet: Die Startzeile lief, aber kein Programm wurde ausgeführt.'
         safeByRuntime = 'Die Laufzeit hat diese Sitzung von sich aus im sicheren Modus gestartet. Grund: {0}'
@@ -1087,8 +1088,8 @@ $script:texts = @{
         sessionTooLong = 'This session ran for more than {0} in one go: its time is not added to the time played.'
         sessionUnseen = 'The start line came back at once while its program runs on ({0}): the launcher cannot see this session''s end and counts no time played for it.'
         safe = 'Safe mode'; safeTag = 'Without the newer, faster paths. The first thing to try when something looks wrong.'
-        native16 = 'Native 16-bit shaders (experimental)'
-        native16Tag = 'Experimental: the translated shaders compute with native 16-bit operations (Shader Model 6.2, PALMLINE_SHADER_OPT=1151), faster shader code on cards that support it. The runtime checks the card and keeps the normal code otherwise. For cards by NVIDIA, AMD and Intel. Switching it rebuilds the pipelines once (a few minutes).'
+        native16 = 'Native 16-bit shaders'
+        native16Tag = 'The picture comes closer to the console''s: the translated shaders compute with native 16-bit operations (Shader Model 6.2). The first start after switching it rebuilds the runtime''s pipelines once (a few minutes). Cards without native 16-bit support take the previous way by themselves. For cards by NVIDIA, AMD and Intel.'
         start = '▶  Start game'; running = 'The runtime is running.'
         'output.title' = 'Output size'
         'output.text' = 'The size at which the game renders its finished picture (VICTORY_OUTPUT). Smaller is faster and softer.'
@@ -1111,7 +1112,7 @@ $script:texts = @{
         pace30 = '30 (the game''s pace)'; upTo60 = 'Up to 60'; upTo120 = 'Up to 120'; uncapped = 'Uncapped'; sumUncapped = 'frame rate uncapped'; sumHost = 'upscaler {0}'; modeDefault = 'As the runtime does'; noteWindowFit = 'in the output''s shape: {0}'; noteRtNotHere = 'this fork has no ray tracing: the substitute light runs'; dlssUltraQuality = 'Ultra quality (77 %)'; dlssUltraPerformance = 'Ultra performance (33 %)'; screenSize = 'Screen ({0})'; off = 'Off'
         drawn = 'drawn {0}'; sumUpscaler = 'the game''s upscaler'; sumUpTo = 'up to {0} frames/s'; sum30 = '30 frames/s'; sumWindow = 'window up to {0}'
         sumRtOn = 'ray tracing on'; sumRtOffDark = 'ray tracing off, no substitute light'; sumRtOff = 'ray tracing off, substitute light {0}'
-        sumNoPanel = 'no performance overlay'; sumSafe = 'safe mode'; sumNative16 = 'native 16-bit shaders'; sumLog = 'with log'
+        sumNoPanel = 'no performance overlay'; sumSafe = 'safe mode'; sumNative16 = 'native 16-bit shaders'; sumShader32 = 'without native 16-bit shaders'; sumLog = 'with log'
         sumSafeRuntime = 'safe mode by the runtime'; sumFgOffSafe = 'frame generation off (the runtime''s safe mode)'
         sessionNotStarted = 'The game was not started: the start line ran, but no program was run.'
         safeByRuntime = 'The runtime started this session in its safe mode by itself. Reason: {0}'
@@ -1463,8 +1464,9 @@ function Test-KinHas($name) {
 # switch of its shader passes and the pass's own check of the card (PALMLINE_SHADER_OPT and
 # PALMLINE_HOST_NATIVE16 in its text). A program from before that pass is given nothing.
 function Test-Native16 { [bool]($script:victory -and $script:kin -eq 'PALMLINE' -and $script:starter -eq 'direct' -and $script:kinHas['PALMLINE_SHADER_OPT'] -and $script:kinHas['PALMLINE_HOST_NATIVE16']) }
-# The value of PALMLINE_SHADER_OPT with it on: the runtime's default passes (127) and bit 1024.
-$native16Value = '1151'
+# The value of PALMLINE_SHADER_OPT with it on: the runtime's default passes (127) and bit 1024;
+# with it off the passes without that bit, passed as such (the runtime's own default is 1151).
+$native16Value = '1151'; $native16OffValue = '127'
 # The names a program reads its folders from, as what stands before _DATA_DIR in it: VICTORY in a
 # fork that kept the upstream's names, a name of its own in a project that was renamed (its cache
 # folder is then <NAME>_CACHE_DIR). In a program one name follows the other without a gap
@@ -3506,6 +3508,7 @@ function Get-Plan {
         host = $hostPick; dlss = $(if ((Test-Row 'dlss') -and ($script:kin -or $config.dlss -notin 'ultraquality', 'ultraperformance')) { $config.dlss } else { '' }); frameGen = $(if ((Test-Row 'frameGen') -and -not ((Test-Row 'hostUpscaler') -and -not $hostPick)) { $config.frameGen } else { '' })
         fgBy = $fgBy; reflex = $reflex; preset = $preset; prio = $prio
         native16 = [bool]$config.native16 -and (Test-Native16)
+        native16Off = (-not $config.native16) -and (Test-Native16)
         rayTracing = $rt
         drawn = ('{0}x{1}' -f [int][math]::Round([int]$w * $scale), [int][math]::Round([int]$h * $scale)) }
 }
@@ -3602,10 +3605,11 @@ function Get-StartSwitches {
         if ($plan.reflex) { $more.VICTORY_REFLEX = $plan.reflex }
         if ($plan.preset) { $more.VICTORY_DLSS_PRESET = $plan.preset }
         if ($plan.prio) { $more.VICTORY_HELPER_PRIORITY = $plan.prio; $more.VICTORY_TITLE_PRIORITIES = $plan.prio }
-        # (Native 16-bit shader operations: Palmline's shader passes with bit 1024, where chosen and
-        # its program has them (Test-Native16); nothing passed while off. Its preparation is given
-        # the same (Get-StepSettings): the value is part of the key its pipelines are kept under.)
-        if ($plan.native16) { $more.VICTORY_SHADER_OPT = $native16Value }
+        # (Native 16-bit shader operations: Palmline's shader passes with bit 1024 where on, without
+        # it where turned off (said, as the runtime's own default has it), where its program has them
+        # (Test-Native16). Its preparation is given the same (Get-StepSettings): the value is part of
+        # the key its pipelines are kept under.)
+        if ($plan.native16) { $more.VICTORY_SHADER_OPT = $native16Value } elseif ($plan.native16Off) { $more.VICTORY_SHADER_OPT = $native16OffValue }
     }
     if ($plan.frameGen -and -not ($script:kin -and -not $script -and $plan.fgBy -eq 'xess')) {
         if ($script -and (& $has 'FrameGen')) { $said += ' -FrameGen'; if (& $has 'FrameGenX') { $said += " -FrameGenX $($plan.frameGen)" } }
@@ -3770,8 +3774,10 @@ function Get-StartLine($a) { "Set-Location -LiteralPath $(Get-Quoted $script:roo
 function Get-RunSet {
     $set = @{}
     foreach ($k in 'profile', 'output', 'renderScale', 'upscaler', 'frameInterval', 'windowMax', 'rayTracing', 'panel', 'safe', 'ambient', 'ambientAir', 'hostUpscaler', 'dlss', 'frameGen', 'frameGenerator', 'reflex', 'dlssPreset', 'threadPriority', 'lossless', 'adapter') { $set[$k] = $config[$k] }
-    # (Native 16-bit shaders as they ran: chosen, and the program had them.)
+    # (Native 16-bit shaders as they ran: chosen, and the program had them; `shader32` where the
+    # program had them and they were turned off.)
     $set.native16 = [bool]$config.native16 -and (Test-Native16)
+    if ((-not $config.native16) -and (Test-Native16)) { $set.shader32 = $true }
     $opts = ConvertTo-Table $script:fork.options
     $optText = (@($opts.Keys | Sort-Object | Where-Object { "$($opts[$_])".Trim() -ne '' } | ForEach-Object { "$($_ -replace '^(env|cli):', '')=$($opts[$_])" }) -join ' ')
     $set.switches = (@("$($script:fork.args)".Trim(), "$($script:fork.switches)".Trim(), $optText) | Where-Object { $_ }) -join '  '; $set.log = $false
@@ -3784,8 +3790,9 @@ function Get-RunKey($set) {
     # from before them stay what they were.)
     if ("$($set.frameGenerator)$($set.reflex)$($set.dlssPreset)") { $key += "|$($set.frameGenerator)/$($set.reflex)/$($set.dlssPreset)" }
     if ("$($set.threadPriority)") { $key += "|prio:$($set.threadPriority)" }
-    # (Native 16-bit shaders only where on: the keys of runs without them stay what they were.)
-    if ($set.native16 -eq $true) { $key += '|n16' }
+    # (Native 16-bit shaders: '|n16' where on, '|f32' where the program had them and they were turned
+    # off; runs of programs without them keep the keys they had.)
+    if ($set.native16 -eq $true) { $key += '|n16' } elseif ($set.shader32 -eq $true) { $key += '|f32' }
     $key
 }
 # The summary of settings kept with a run, in the language shown now.
@@ -3795,7 +3802,7 @@ function Get-RunKey($set) {
 $script:ranAs = $null
 function Get-SummaryOf($set) {
     $now = @{}
-    foreach ($k in @($set.Keys)) { if ($k -notin 'switches', 'safeBy', 'safeWhy', 'fgOff') { $now[$k] = $config[$k]; $config[$k] = $set[$k] } }
+    foreach ($k in @($set.Keys)) { if ($k -notin 'switches', 'safeBy', 'safeWhy', 'fgOff', 'shader32') { $now[$k] = $config[$k]; $config[$k] = $set[$k] } }
     # (A run from before native 16-bit shaders ran without them.)
     if (@($set.Keys) -notcontains 'native16') { $now.native16 = $config.native16; $config.native16 = $false }
     $script:ranAs = if ("$($set.safeBy)" -eq 'runtime') { @{ safeBy = 'runtime'; fgOff = [bool]$set.fgOff } }
@@ -3833,7 +3840,7 @@ function Get-Summary {
     if ($config.adapter -and ((-not $script:victory) -or (Get-AdapterSwitch))) { $parts += T 'sumCard' @("$($config.adapter)") }
     if (-not $config.panel) { $parts += T 'sumNoPanel' }
     if ($config.safe) { $parts += T 'sumSafe' } elseif ($script:ranAs -and $script:ranAs.safeBy -eq 'runtime') { $parts += T 'sumSafeRuntime' }
-    if ($plan.native16) { $parts += T 'sumNative16' }
+    if ($plan.native16) { $parts += T 'sumNative16' } elseif ($plan.native16Off) { $parts += T 'sumShader32' }
     if ($config.log) { $parts += T 'sumLog' }
     # (Which start is used: the program itself or the fork's own script; a research toolkit none.)
     if ($script:victory) { $parts += T 'sumStart' @($(if ($script:starter -ne 'direct') { Get-StarterName } else { "$($script:procName).exe $($script:verb)".Trim() })) }
@@ -4096,11 +4103,12 @@ function Test-PipelineBook {
 }
 # (What a preparation was made with, as one text: kept with the fork, so that a preparation made
 # with other switches counts as not made.)
-# (Native 16-bit shaders on changes the shaders Palmline translates: a preparation without them is
-# not this one's, and the other way round. Off, the key is what it was before the setting.)
+# (Native 16-bit shaders change the shaders Palmline translates: a preparation with them on
+# ('|native16') is not one with them off ('|f32'), and the other way round. With a program without
+# them the key is what it was before the setting.)
 function Get-PreparedKey {
     $s = Get-StarterSettings; $key = @($s.Keys | Sort-Object | ForEach-Object { "$_=$($s[$_])" }) -join ';'
-    if ([bool]$config.native16 -and (Test-Native16)) { $key += "|native16" }
+    if (Test-Native16) { $key += $(if ([bool]$config.native16) { '|native16' } else { '|f32' }) }
     $key
 }
 # Files in the fork's folder that hold settings of its own (lines `VICTORY_X = value`): a fork

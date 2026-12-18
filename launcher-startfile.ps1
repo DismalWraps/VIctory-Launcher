@@ -26,7 +26,8 @@
 # PALMLINE_TITLE_PRIORITIES are one choice of the launcher's (threadPriority): written as the start
 # passes them (both 1 on an Intel card with "Automatic"), taken back as on, off, or automatic where
 # the key is gone. PALMLINE_SHADER_OPT is the launcher's "Native 16-bit shaders" (native16): written as
-# the start passes it (1151) and only where on, taken back as on where its value has bit 1024.
+# the start passes it (1151 on, 127 off), taken back as on where its value has bit 1024 and where the
+# key is gone (the runtime's own default is on).
 
 foreach ($language in 'de', 'en') {
     $more = @{
@@ -225,8 +226,9 @@ function Use-StartChanges($cfg, $switches, $changed, [scriptblock]$fit) {
                 if (-not $there -or -not $v) { $set.threadPriority = '' }
                 else { $b = ConvertFrom-StartBool $v; if ($null -eq $b) { $ok = $false } else { $set.threadPriority = $(if ($b) { 'on' } else { 'off' }) } }
             }
-            # (Native 16-bit shaders: on where the passes have bit 1024, off where the key is gone.)
-            'PALMLINE_SHADER_OPT' { $b = if ($there) { ConvertFrom-ShaderOpt $v } else { $false }; if ($null -eq $b) { $ok = $false } else { $set.native16 = $b } }
+            # (Native 16-bit shaders: on where the passes have bit 1024, and where the key is gone: the
+            # runtime's own default is on.)
+            'PALMLINE_SHADER_OPT' { $b = if ($there) { ConvertFrom-ShaderOpt $v } else { $true }; if ($null -eq $b) { $ok = $false } else { $set.native16 = $b } }
             default { $ok = $false }
         }
         if (-not $ok) { [void]$r.bad.Add(@{ key = $k; value = $v }); continue }
