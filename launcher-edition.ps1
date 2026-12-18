@@ -427,7 +427,11 @@ function Expand-Package($zip, $dir, $version) {
 }
 # What the old package has at its top and the new one lacks, copied into the new one: the names.
 function Copy-PackageLeft($dir, $new) {
+    # (The Linux launcher of the old package stays behind where the new one brings its own: the file
+    # name carries the version, so the old one would sit beside the new one.)
+    $newLinux = @(Get-ChildItem -LiteralPath $new -Filter 'Palmline-Launcher-*.AppImage' -File -ErrorAction SilentlyContinue).Count
     foreach ($item in @(Get-ChildItem -LiteralPath $dir -Force)) {
+        if ($newLinux -and -not $item.PSIsContainer -and $item.Name -like 'Palmline-Launcher-*.AppImage') { continue }
         $to = Join-Path $new $item.Name
         if (Test-Path -LiteralPath $to) {
             # (The player's mods are merged into the ones the new package brings: launcher-mods.ps1.)
