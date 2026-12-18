@@ -31,6 +31,19 @@
 # tried again. "Delete report" in the history sends DELETE with that token (a report still
 # waiting is only removed here).
 #
+# Messages of the project's team about a report (only while the choice is on): at the start of
+# the window and after each session, at most every 30 minutes, each report sent in the last 30
+# days that the server still has is asked for them: GET /v1/log-reports/<id>/replies with its
+# token as the bearer (the same token that deletes it; nothing else goes with it). A new message
+# is shown on the Play page and kept in the history, as plain text (no markup; a link only where
+# it is one of the project's website, else it is taken out), then said to be read: POST
+# .../replies/<reply id>/read with the same token. Messages shown are kept with the report and not
+# shown again. 404: the report is gone, not asked again. No answer, an error: nothing is said.
+# A message may suggest changes (rt_off, rt_on, fg_off, upscaler_off, native16_off,
+# safe_mode_next, tdr_delay, pack_logs, update_package; any other is left out): each is a button
+# that does nothing until it is clicked and its change is confirmed, and each is undone with the
+# setting it changes.
+#
 # For whoever changes it (-Poke): reports=ask with -Shot renders the question to -ShotOut;
 # reports=on and reports=off set the choice; reports=pack packs a report now as after a session;
 # reports=send sends the waiting ones now; reports=delete:<number> deletes one; reports=list prints
@@ -61,6 +74,28 @@ foreach ($language in 'de', 'en') {
             lrDeleteFailed = 'Bericht {0} nicht gelöscht: {1}'
             lrPackFailed = 'Bericht nicht gepackt: {0}'
             lrExpires = 'auf dem Server bis {0}'
+            replyHead = 'Nachricht vom Palmline-Team zu deinem Bericht {0}'
+            hReply = 'Nachricht vom Palmline-Team zu deinem Bericht {0} ({1}): {2}'
+            replyLinkGone = '[Link entfernt]'; replyLink = 'Öffnen: {0}'; replyHide = 'Ausblenden'
+            replyAskTitle = 'Vorschlag des Palmline-Teams übernehmen?'; replyAskYes = 'Übernehmen'; replyAskNo = 'Abbrechen'
+            replyDo_rt_off = 'Raytracing ausschalten'; replyDo_rt_on = 'Raytracing einschalten'; replyDo_fg_off = 'Frame Generation ausschalten'
+            replyDo_upscaler_off = 'Hochskalierer der Laufzeit ausschalten'; replyDo_native16_off = 'Native 16-Bit-Shader ausschalten'
+            replyDo_safe_mode_next = 'Nächsten Start im sicheren Modus'; replyDo_tdr_delay = 'Wartezeit der Grafikkarte (TDR) ansehen'
+            replyDo_pack_logs = 'Logs packen'; replyDo_update_package = 'Nach Updates suchen'
+            replyAsk_rt_off = 'Raytracing wird ausgeschaltet; das Spiel nimmt dann das Ersatzlicht. Zurück geht es unter Einstellungen mit dem Schalter „Raytracing“.'
+            replyAsk_rt_on = 'Raytracing wird eingeschaltet. Zurück geht es unter Einstellungen mit dem Schalter „Raytracing“.'
+            replyAsk_fg_off = 'Frame Generation wird ausgeschaltet. Zurück geht es unter Einstellungen bei „Frame Generation“.'
+            replyAsk_upscaler_off = 'Der Hochskalierer der Laufzeit (DLSS, FSR, XeSS oder DittoSR) wird ausgeschaltet; das Spiel nimmt dann seinen eigenen. Zurück geht es unter Einstellungen bei „Hochskalierer“.'
+            replyAsk_native16_off = 'Die nativen 16-Bit-Shader werden ausgeschaltet; beim nächsten Start baut die Laufzeit ihre Pipelines einmal neu (einige Minuten). Zurück geht es unter Einstellungen mit dem Schalter „Native 16-Bit-Shader“.'
+            replyAsk_safe_mode_next = 'Der nächste Start läuft im sicheren Modus, ohne die neueren, schnelleren Wege; danach ist er wieder aus. Zurück geht es vorher unter Einstellungen mit dem Schalter „Sicherer Modus“.'
+            replyAsk_tdr_delay = 'Der PC-Check öffnet sich bei der Zeile „Wartezeit der Grafikkarte“: Dort steht, was sie bedeutet, und der Knopf, der sie ändert. Von selbst wird nichts geändert.'
+            replyAsk_pack_logs = 'Die Logs werden jetzt in eine Zip-Datei gepackt, wie mit „Logs packen“ im Verlauf; dein Benutzername, PC-Name, Spielordner und IP-Adressen werden dabei ersetzt. Gesendet wird nichts.'
+            replyAsk_update_package = 'Der Launcher sucht jetzt nach einem Update des Pakets. Installiert wird nur, was du danach selbst bestätigst.'
+            replyDone_rt_off = 'Raytracing ausgeschaltet (Vorschlag des Palmline-Teams).'; replyDone_rt_on = 'Raytracing eingeschaltet (Vorschlag des Palmline-Teams).'
+            replyDone_fg_off = 'Frame Generation ausgeschaltet (Vorschlag des Palmline-Teams).'; replyDone_upscaler_off = 'Hochskalierer der Laufzeit ausgeschaltet (Vorschlag des Palmline-Teams).'
+            replyDone_native16_off = 'Native 16-Bit-Shader ausgeschaltet (Vorschlag des Palmline-Teams).'; replyDone_safe_mode_next = 'Der nächste Start läuft im sicheren Modus (Vorschlag des Palmline-Teams).'
+            replyTdrSaid = 'PC-Check: Die Zeile „Wartezeit der Grafikkarte“ sagt, was sie bedeutet; geändert wird sie nur mit ihrem Knopf.'
+            replySafeOver = 'Sicherer Modus wieder aus: Er war nur für diesen einen Start.'
         }
         en = @{
             lrAskTitle = 'May we look at your logs?'
@@ -84,6 +119,28 @@ foreach ($language in 'de', 'en') {
             lrDeleteFailed = 'Report {0} not deleted: {1}'
             lrPackFailed = 'Report not packed: {0}'
             lrExpires = 'on the server until {0}'
+            replyHead = 'Message from the Palmline team about your report {0}'
+            hReply = 'Message from the Palmline team about your report {0} ({1}): {2}'
+            replyLinkGone = '[link removed]'; replyLink = 'Open: {0}'; replyHide = 'Hide'
+            replyAskTitle = 'Take the Palmline team''s suggestion?'; replyAskYes = 'Take it'; replyAskNo = 'Cancel'
+            replyDo_rt_off = 'Turn ray tracing off'; replyDo_rt_on = 'Turn ray tracing on'; replyDo_fg_off = 'Turn frame generation off'
+            replyDo_upscaler_off = 'Turn the runtime''s upscaler off'; replyDo_native16_off = 'Turn native 16-bit shaders off'
+            replyDo_safe_mode_next = 'Next start in safe mode'; replyDo_tdr_delay = 'See the graphics card''s time limit (TDR)'
+            replyDo_pack_logs = 'Pack the logs'; replyDo_update_package = 'Check for updates'
+            replyAsk_rt_off = 'Ray tracing is turned off; the game then takes the substitute light. To undo it, use the "Ray tracing" switch under Settings.'
+            replyAsk_rt_on = 'Ray tracing is turned on. To undo it, use the "Ray tracing" switch under Settings.'
+            replyAsk_fg_off = 'Frame generation is turned off. To undo it, use "Frame generation" under Settings.'
+            replyAsk_upscaler_off = 'The runtime''s upscaler (DLSS, FSR, XeSS or DittoSR) is turned off; the game then takes its own. To undo it, use "Upscaler" under Settings.'
+            replyAsk_native16_off = 'Native 16-bit shaders are turned off; at the next start the runtime rebuilds its pipelines once (a few minutes). To undo it, use the "Native 16-bit shaders" switch under Settings.'
+            replyAsk_safe_mode_next = 'The next start runs in safe mode, without the newer, faster paths; after it, safe mode is off again. To undo it before then, use the "Safe mode" switch under Settings.'
+            replyAsk_tdr_delay = 'The PC check opens at the line "graphics card time limit": it says what it means and has the button that changes it. Nothing is changed by itself.'
+            replyAsk_pack_logs = 'The logs are packed into a zip file now, as "Pack the logs" in the history does; your user name, PC name, game folder and IP addresses are replaced in it. Nothing is sent.'
+            replyAsk_update_package = 'The launcher checks for an update of the package now. Only what you confirm afterwards is installed.'
+            replyDone_rt_off = 'Ray tracing turned off (the Palmline team''s suggestion).'; replyDone_rt_on = 'Ray tracing turned on (the Palmline team''s suggestion).'
+            replyDone_fg_off = 'Frame generation turned off (the Palmline team''s suggestion).'; replyDone_upscaler_off = 'The runtime''s upscaler turned off (the Palmline team''s suggestion).'
+            replyDone_native16_off = 'Native 16-bit shaders turned off (the Palmline team''s suggestion).'; replyDone_safe_mode_next = 'The next start runs in safe mode (the Palmline team''s suggestion).'
+            replyTdrSaid = 'PC check: the line "graphics card time limit" says what it means; it is changed only with its button.'
+            replySafeOver = 'Safe mode off again: it was for that one start only.'
         }
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
@@ -124,7 +181,7 @@ function Save-Reports {
     }
     try {
         if (-not (Test-Path -LiteralPath $script:reportsDir)) { New-Item -ItemType Directory -Force $script:reportsDir | Out-Null }
-        Write-Whole $script:reportsFile ((ConvertTo-Json @($script:reports) -Depth 4) + "`r`n")
+        Write-Whole $script:reportsFile ((ConvertTo-Json @($script:reports) -Depth 8) + "`r`n")
     } catch { }
 }
 function Get-ReportZip($number) { Join-Path $script:reportsDir "$number.zip" }
@@ -221,7 +278,7 @@ $script:reportNetWork = {
             $bytes = [IO.File]::ReadAllBytes($file)
             $req.ContentType = 'application/zip'; $req.ContentLength = $bytes.Length
             $s = $req.GetRequestStream(); try { $s.Write($bytes, 0, $bytes.Length) } finally { $s.Close() }
-        }
+        } elseif ($method -eq 'POST') { $req.ContentLength = 0 }
         $resp = $null
         try { $resp = $req.GetResponse() } catch [Net.WebException] { $resp = $_.Exception.Response; if (-not $resp) { throw } }
         try {
@@ -264,6 +321,7 @@ function Copy-ReportTail($from, $to, $bytes) {
 # `$seconds`: its length.
 function Start-SessionReport($x, $code = '', $seconds = 0, [switch]$Now) {
     if ($config.logReports -ne 'on' -or -not $keep) { return }
+    $script:replyWanted = $true
     if ($script:reportPack) { return }
     $number = ''
     try {
@@ -327,6 +385,8 @@ function Get-ReportNow { $script:clock.Elapsed.TotalSeconds }
 function Step-Reports {
     if ($script:reportPack) { Complete-ReportPack }
     if ($script:reportNet) { Complete-ReportNet }
+    if ($script:replyNet) { Step-Replies }
+    if ($script:replyWanted -and -not $script:reportPack -and -not $script:reportNet) { Start-ReplyCheck }
     if ($script:reportNet -or $config.logReports -ne 'on' -or (Get-ReportNow) -lt $script:reportNextTry) { return }
     $next = @($script:reports | Where-Object { $_.state -eq 'waiting' })[0]
     if (-not $next) { return }
@@ -484,6 +544,180 @@ function Show-ReportAsk([string]$shot = '') {
     if ($yes -eq $true) { Set-ReportChoice 'on' } else { Show-ReportRow }
 }
 
+# ---- Messages of the project's team about a report ----
+# The suggestions a message may make, in the order their buttons stand.
+$script:replyActions = @('rt_off', 'rt_on', 'fg_off', 'upscaler_off', 'native16_off', 'safe_mode_next', 'tdr_delay', 'pack_logs', 'update_package')
+$script:replyNet = $null; $script:replyQueue = New-Object Collections.ArrayList; $script:replyWanted = $false
+# The host of the project's website: the one links in a message may go to.
+function Get-ReplyHost { $u = $null; if ([Uri]::TryCreate("$script:projectServer", [UriKind]::Absolute, [ref]$u)) { $u.Host.ToLowerInvariant() } else { '' } }
+# A message's text as it is shown: plain text, no markup, no control characters, at most 2,000
+# characters, every link that is not one of the website's (`$site`, or a name under it) taken
+# out. `links`: the website's links in it, for their buttons.
+function Get-ReplyText([string]$text, [string]$site) {
+    $t = "$text" -replace '<[^>]*>', ' ' -replace "\r\n?", "`n" -replace '[\x00-\x09\x0B-\x1F\x7F]', ' '
+    $links = New-Object Collections.ArrayList
+    $t = [regex]::Replace($t, '(?i)\b(?:https?|ftp|file|javascript|data)://[^\s<>"'']+|\bwww\.[^\s<>"'']+', {
+            param($m)
+            $u = $null; $s = $m.Value.TrimEnd('.', ',', ';', ':', ')', '!', '?')
+            if ($site -and [Uri]::TryCreate($s, [UriKind]::Absolute, [ref]$u) -and $u.Scheme -eq 'https' -and ($u.Host.ToLowerInvariant() -eq $site -or $u.Host.ToLowerInvariant().EndsWith(".$site")) -and -not $u.UserInfo) { [void]$links.Add($u.AbsoluteUri); return $m.Value }
+            T 'replyLinkGone'
+        })
+    $t = ($t -replace '[ \t]+', ' ' -replace "\n{3,}", "`n`n").Trim()
+    if ($t.Length -gt 2000) { $t = $t.Substring(0, 1999) + '…' }
+    @{ text = $t; links = @($links | Select-Object -Unique | Select-Object -First 3) }
+}
+# The suggestions of a message this launcher knows, each once, in their own order; any other is left out.
+function Get-ReplyActions($list) { $have = @(@($list) | ForEach-Object { "$_".Trim().ToLowerInvariant() }); @($script:replyActions | Where-Object { $have -contains $_ }) }
+# Whether a report is asked for messages: sent, with its id and token, in the last 30 days, and
+# not gone from the server.
+function Test-ReplyAsked($r) {
+    if ($r.state -ne 'sent' -or -not "$($r.id)" -or -not "$($r.token)" -or $r.repliesDone) { return $false }
+    try { $sent = [datetime]::Parse("$($r.sent)", $inv, [Globalization.DateTimeStyles]::RoundtripKind) } catch { return $false }
+    ((Get-Date).ToUniversalTime() - $sent.ToUniversalTime()).TotalDays -le 30
+}
+# Asks the server (beside the window): where the choice is on, a server is named and the last
+# time is 30 minutes ago (`$Now`: whatever the time).
+function Start-ReplyCheck([switch]$Now) {
+    $script:replyWanted = $false
+    if ($config.logReports -ne 'on' -or $script:replyNet -or $script:replyQueue.Count) { return }
+    if (-not $Now) {
+        $last = $null; try { $last = [datetime]::Parse("$($config.reportRepliesAt)", $inv, [Globalization.DateTimeStyles]::RoundtripKind) } catch { }
+        if ($last -and ((Get-Date).ToUniversalTime() - $last.ToUniversalTime()).TotalMinutes -lt 30) { return }
+    }
+    $url = Get-ReportServer
+    if (-not $url) { return }
+    $asked = @($script:reports | Where-Object { Test-ReplyAsked $_ })
+    if (-not $asked.Count) { return }
+    $config.reportRepliesAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', $inv); Save-Config
+    foreach ($r in $asked) { [void]$script:replyQueue.Add(@{ kind = 'ask'; number = $r.number; url = $url }) }
+    Step-Replies -Now:$Now
+}
+# The next call of the queue, and what came of the one before.
+function Step-Replies([switch]$Now) {
+    for (;;) {
+        if ($script:replyNet) {
+            $done = Get-ReportWorkResult $script:replyNet
+            if (-not $done) { return }
+            $w = $script:replyNet; $script:replyNet = $null
+            $res = ConvertTo-Table $done.result
+            if ($w.kind -eq 'ask') { $r = Get-Report $w.number; if ($r) { [void](Use-ReplyAnswer $r ([int]$res.status) "$($res.body)" $w.url) } }
+        }
+        if (-not $script:replyQueue.Count) { return }
+        $next = $script:replyQueue[0]; $script:replyQueue.RemoveAt(0)
+        $r = Get-Report $next.number
+        if (-not $r -or -not "$($r.token)") { continue }
+        $id = [Uri]::EscapeDataString("$($r.id)")
+        if ($next.kind -eq 'ask') { $script:replyNet = Start-ReportWork $script:reportNetWork @('GET', "$($next.url)/v1/log-reports/$id/replies", '', @{}, "$($r.token)") -Now:$Now }
+        else { $script:replyNet = Start-ReportWork $script:reportNetWork @('POST', "$($next.url)/v1/log-reports/$id/replies/$([Uri]::EscapeDataString("$($next.reply)"))/read", '', @{}, "$($r.token)") -Now:$Now }
+        $script:replyNet.kind = $next.kind; $script:replyNet.number = $next.number; $script:replyNet.url = $next.url
+        if (-not $Now) { return }
+    }
+}
+# What the server said of a report's messages (`$status`, `$body`): 404, it is gone and not asked
+# again; 200, each message not shown yet is kept with it, shown, put in the history and said to
+# be read. Anything else: nothing. Gives back the messages new here.
+function Use-ReplyAnswer($r, [int]$status, [string]$body, [string]$url) {
+    if ($status -eq 404) { $r.repliesDone = $true; Save-Reports; return @() }
+    if ($status -ne 200) { return @() }
+    $json = $null; try { $json = ConvertFrom-Json $body } catch { return @() }
+    if (-not $json -or $null -eq $json.replies) { return @() }
+    $seen = @($r.seen | Where-Object { $_ })
+    $kept = @($r.replies | Where-Object { $_ } | ForEach-Object { ConvertTo-Table $_ })
+    $new = @()
+    foreach ($one in @($json.replies)) {
+        $id = "$($one.id)"
+        if ($id -notmatch '^[A-Za-z0-9-]{1,64}$' -or $seen -contains $id) { continue }
+        $shown = Get-ReplyText "$($one.text)" (Get-ReplyHost)
+        if (-not $shown.text) { continue }
+        $at = ''; try { $at = ([datetime]::Parse("$($one.at)", $inv, [Globalization.DateTimeStyles]::RoundtripKind)).ToLocalTime().ToString((T 'date')) } catch { }
+        $m = @{ id = $id; at = $at; text = $shown.text; links = @($shown.links); actions = @(Get-ReplyActions $one.actions); hidden = $false }
+        $new += $m; $kept += $m; $seen += $id
+        Add-History 'launcher' 'hReply' @("$($r.number)", $at, $shown.text)
+        if ($url) { [void]$script:replyQueue.Add(@{ kind = 'read'; number = $r.number; url = $url; reply = $id }) }
+    }
+    if ($new.Count) {
+        $r.seen = $seen; $r.replies = $kept
+        Save-Reports; Show-Replies; Show-History
+        Say (T 'replyHead' @("$($r.number)"))
+    }
+    $new
+}
+# The Play page's bar of messages not hidden yet (launcher.ps1: PlayReplies).
+$ui.PlayReplies = $window.FindName('PlayReplies')
+function Show-Replies {
+    $p = $ui.PlayReplies
+    if (-not $p) { return }
+    $p.Children.Clear()
+    $open = @(foreach ($r in $script:reports) { foreach ($m in @($r.replies | Where-Object { $_ })) { $t = ConvertTo-Table $m; if (-not $t.hidden) { @{ r = $r; m = $t } } } })
+    $p.Visibility = $(if ($open.Count) { 'Visible' } else { 'Collapsed' })
+    foreach ($o in $open) {
+        $box = New-Object Windows.Controls.Border; $box.CornerRadius = New-Object Windows.CornerRadius 10; $box.Background = Get-Brush '#2a1f33'; $box.BorderBrush = Get-Brush '#ffd166'; $box.BorderThickness = New-Edge 1 1 1 1; $box.Padding = New-Edge 14 10 14 10; $box.Margin = New-Edge 0 0 0 8
+        $in = New-Object Windows.Controls.StackPanel
+        $head = New-Text (T 'replyHead' @("$($o.r.number)")) 13 1 '#ffd166' -Bold -Wrap
+        [void]$in.Children.Add($head)
+        if ($o.m.at) { $when = New-Text "$($o.m.at)" 11 0.7; [void]$in.Children.Add($when) }
+        $body = New-Object Windows.Controls.TextBox; $body.Text = "$($o.m.text)"; $body.IsReadOnly = $true; $body.TextWrapping = 'Wrap'; $body.Background = Get-Brush '#00000000'; $body.BorderThickness = New-Edge 0 0 0 0; $body.Foreground = Get-Brush '#f2e9f5'; $body.FontSize = 12.5; $body.Margin = New-Edge 0 6 0 4
+        [void]$in.Children.Add($body)
+        $row = New-Object Windows.Controls.WrapPanel
+        foreach ($a in @(Get-ReplyActions $o.m.actions)) {
+            if ($a -eq 'update_package' -and -not (Get-Command Start-PackageCheck -ErrorAction SilentlyContinue)) { continue }
+            if ($a -eq 'native16_off' -and -not (Test-Native16)) { continue }
+            $b = New-Object Windows.Controls.Button; $b.Style = $window.FindResource('Quiet'); $b.Content = T "replyDo_$a"; $b.FontSize = 11.5; $b.Margin = New-Edge 0 4 10 0; $b.Tag = $a
+            $b.Add_Click({ param($from, $e) Invoke-ReplyAction "$($from.Tag)" })
+            [void]$row.Children.Add($b)
+        }
+        foreach ($l in @($o.m.links)) {
+            $b = New-Object Windows.Controls.Button; $b.Style = $window.FindResource('Quiet'); $b.Content = T 'replyLink' @("$l"); $b.FontSize = 11.5; $b.Margin = New-Edge 0 4 10 0; $b.Tag = "$l"; $b.ToolTip = "$l"
+            $b.Add_Click({ param($from, $e) try { Start-Process -FilePath "$($from.Tag)" } catch { } })
+            [void]$row.Children.Add($b)
+        }
+        $hide = New-Object Windows.Controls.Button; $hide.Style = $window.FindResource('Quiet'); $hide.Content = T 'replyHide'; $hide.FontSize = 11.5; $hide.Margin = New-Edge 0 4 0 0; $hide.Tag = "$($o.r.number)|$($o.m.id)"
+        $hide.Add_Click({ param($from, $e) Hide-Reply "$($from.Tag)" })
+        [void]$row.Children.Add($hide)
+        [void]$in.Children.Add($row)
+        $box.Child = $in
+        [void]$p.Children.Add($box)
+    }
+}
+function Hide-Reply([string]$tag) {
+    $number, $id = $tag -split '\|', 2
+    $r = Get-Report $number
+    if (-not $r) { return }
+    $r.replies = @(@($r.replies | Where-Object { $_ }) | ForEach-Object { $t = ConvertTo-Table $_; if ("$($t.id)" -eq $id) { $t.hidden = $true }; $t })
+    Save-Reports; Show-Replies
+}
+# A suggestion, after its change is confirmed: each changes one setting, which undoes it again.
+function Invoke-ReplyAction([string]$a, [switch]$Yes) {
+    if ($script:replyActions -notcontains $a) { return $false }
+    if (-not $Yes) {
+        $ok = Show-Ask (T 'replyAskTitle') (T "replyAsk_$a") (T 'replyAskYes') (T 'replyAskNo')
+        if ($ok -ne $true) { return $false }
+    }
+    switch ($a) {
+        'rt_off' { $ui.Rt.IsChecked = $false; Update-Form; Save-Config }
+        'rt_on' { $ui.Rt.IsChecked = $true; Update-Form; Save-Config }
+        'fg_off' { Set-Choice 'frameGen' ''; Update-Form; Save-Config }
+        'upscaler_off' { $config.hostUpscaler = ''; Update-Form; Save-Config }
+        'native16_off' { $config.native16 = $false; if ($ui.Native16) { $ui.Native16.IsChecked = $false }; Update-Form; Save-Config }
+        'safe_mode_next' { $ui.Safe.IsChecked = $true; $config.safeOnce = $true; Update-Form; Save-Config }
+        'tdr_delay' { Set-Tab 'pc'; Say (T 'replyTdrSaid') }
+        'pack_logs' { Start-Pack }
+        'update_package' { if (Get-Command Start-PackageCheck -ErrorAction SilentlyContinue) { Start-PackageCheck -Asked } }
+    }
+    if ($a -notin 'tdr_delay', 'pack_logs', 'update_package') { Say (T "replyDone_$a") }
+    if (Get-Command Show-Ready -ErrorAction SilentlyContinue) { try { Show-Ready } catch { } }
+    $true
+}
+# (launcher.ps1, Complete-Session.) Safe Mode for the next start alone: off again after it.
+function Reset-SafeOnce {
+    if (-not $config.safeOnce) { return }
+    $config.safeOnce = $false
+    if ($config.safe) { $ui.Safe.IsChecked = $false; Update-Form; Say (T 'replySafeOver') }
+    Save-Config
+}
+# (Safe Mode set by hand: it is the player's again, not for the next start alone.)
+$ui.Safe.Add_Click({ if ($config.safeOnce) { $config.safeOnce = $false; Save-Config } })
+
 # -Poke reports=... (see the head of this file).
 function Invoke-ReportsPoke($value) {
     $verb, $arg = "$value" -split ':', 2
@@ -511,18 +745,26 @@ function Invoke-ReportsPoke($value) {
             $ui.Root.Measure($size); $ui.Root.Arrange((New-Object Windows.Rect $size)); $ui.Root.UpdateLayout()
             $window.FindName('PlaySettings').ScrollToEnd(); $ui.Root.UpdateLayout()
         }
-        'list' { foreach ($r in $script:reports) { "report $($r.number): $($r.state) id=$($r.id) size=$($r.size) why=$($r.why) made=$($r.made)" } }
-        default { throw '-Poke: reports is ask, on, off, pack, send, delete:<number>, list or show' }
+        'list' { foreach ($r in $script:reports) { "report $($r.number): $($r.state) id=$($r.id) size=$($r.size) why=$($r.why) made=$($r.made) replies=$(@($r.replies | Where-Object { $_ }).Count)$(if ($r.repliesDone) { ' gone' })" } }
+        # (replies: asks the server now for the messages of the reports sent; replyshow with -Shot:
+        # the Play page with the messages kept; replydo:<action> does a suggestion without asking.)
+        'replies' { if ($config.logReports -ne 'on') { 'reports: the choice is not on, nothing is asked'; return }; Start-ReplyCheck -Now; foreach ($r in $script:reports) { foreach ($m in @($r.replies | Where-Object { $_ })) { "reply $($r.number) $($m.id): $($m.text) [$(@($m.actions) -join ',')]" } } }
+        'replyshow' { Set-Tab 'play'; Set-PlayTab 'main'; Show-Replies }
+        'replydo' { "reply action ${arg}: $(Invoke-ReplyAction "$arg" -Yes)" }
+        default { throw '-Poke: reports is ask, on, off, pack, send, delete:<number>, list, replies, replyshow, replydo:<action> or show' }
     }
 }
 
 # ---- The window ----
 Read-Reports
+Show-Replies
 $script:reportTimer = New-Object Windows.Threading.DispatcherTimer
 $script:reportTimer.Interval = [TimeSpan]::FromSeconds(1)
 $script:reportTimer.Add_Tick({ try { Step-Reports } catch { } })
 if (-not ($Shot -or $PrintStart -or $PrintBuild -or $SelfUpdate)) {
     $script:reportTimer.Start()
+    # (The messages about reports sent, asked for once the window is there.)
+    if (-not ($Poke -or $Prepare -or $Verify -or $MakeList -or $Install -or $Run -or $Start)) { $window.Add_ContentRendered({ $script:replyWanted = $true }) }
     # (Asked once, when the window is there, and not while the launcher runs for something else;
     # only where a server is named: without one the question waits for a later start.)
     if ($config.logReports -eq '' -and -not ($Poke -or $Prepare -or $Verify -or $MakeList -or $Install -or $Run -or $Start)) {
@@ -532,6 +774,6 @@ if (-not ($Shot -or $PrintStart -or $PrintBuild -or $SelfUpdate)) {
     # removed at the next start, and the report waits.)
     $window.Add_Closing({
             $script:reportTimer.Stop()
-            foreach ($w in @($script:reportPack, $script:reportNet)) { if ($w -and $w.shell) { try { $w.shell.Stop(); $w.shell.Dispose() } catch { } } }
+            foreach ($w in @($script:reportPack, $script:reportNet, $script:replyNet)) { if ($w -and $w.shell) { try { $w.shell.Stop(); $w.shell.Dispose() } catch { } } }
         })
 }

@@ -1203,6 +1203,8 @@ function Show-Pc {
         $note = @((T $a.memory)) + @($(if ($pc.card.name -notmatch 'NVIDIA|GeForce|RTX|Quadro') { T 'noteAmd' })) | Where-Object { $_ }
         & $fact (T 'pcCard') "$($pc.card.name)  ·  $(T 'pcVram' @([math]::Round($gb)))$(if ($pc.card.driver) { '  ·  ' + (T 'pcDriver' @($pc.card.driver)) })" $(if ($gb -ge 30) { '✓' } elseif ($gb -ge 22) { '!' } else { '✗' }) ($note -join ' ')
     }
+    # What other players with this card got (launcher-perf.ps1): nothing without a server.
+    if ($script:perfReads) { try { Add-PerfFacts $fact $pc } catch { } }
     # NVIDIA's shader heap of the runtime's program, where the card is one of NVIDIA's and the runtime
     # can say it (Get-NvHeap), with the button that takes a larger value back. A larger value the
     # driver takes is marked: it lost the card on RTX 40 cards.

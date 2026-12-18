@@ -2211,6 +2211,8 @@ foreach ($g in $script:gpuCards) { if (-not $script:cardVendors["$($g.Name)"] -a
         <Grid.ColumnDefinitions><ColumnDefinition Width="780*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="596*"/></Grid.ColumnDefinitions>
         <Border Style="{StaticResource Card}" Padding="22,16,22,14">
           <StackPanel>
+            <!-- Messages of the project's team about a log report (launcher-reports.ps1, Show-Replies). -->
+            <StackPanel x:Name="PlayReplies" Visibility="Collapsed" Margin="0,0,0,10"/>
             <DockPanel Margin="0,0,0,8">
               <Button x:Name="PlaySaveManage" DockPanel.Dock="Right" Style="{StaticResource Quiet}" FontSize="11.5" Margin="8,0,0,0"/>
               <TextBlock x:Name="HSave" Style="{StaticResource Head}" VerticalAlignment="Center" Margin="0"/>
@@ -2357,6 +2359,8 @@ foreach ($g in $script:gpuCards) { if (-not $script:cardVendors["$($g.Name)"] -a
               </WrapPanel>
               <!-- The log reports after each session, by the player's choice (launcher-reports.ps1 fills it). -->
               <StackPanel x:Name="RowLogs" Visibility="Collapsed"/>
+              <!-- Performance values shared anonymously, by the player's choice (launcher-perf.ps1 fills it). -->
+              <StackPanel x:Name="RowPerf" Visibility="Collapsed"/>
             </StackPanel>
           </Border>
         </Grid>
@@ -3207,6 +3211,7 @@ function Set-Texts {
     if (Get-Command Set-FindTexts -ErrorAction SilentlyContinue) { Set-FindTexts }
     if (Get-Command Set-CleanTexts -ErrorAction SilentlyContinue) { Set-CleanTexts }
     if (Get-Command Set-ReportTexts -ErrorAction SilentlyContinue) { Set-ReportTexts }
+    if (Get-Command Set-PerfTexts -ErrorAction SilentlyContinue) { Set-PerfTexts }
 }
 # The saves: the fork's own, and those the launcher keeps (folders under saves\, each what the
 # runtime is told to keep its data in).
@@ -5142,6 +5147,8 @@ function Step-Session {
             # over 100 ms and the build it names. launcher-history.ps1, Read-SessionLine.)
             Read-SessionLine $x $plain
             Read-SafeLine $x $plain
+            # (The card the runtime drew with, for the performance values: launcher-perf.ps1.)
+            if ($script:perfReads) { Read-PerfLine $x $plain }
             # (A line of a submission that took long is the freeze watch's to look at: Step-Stall.)
             if ($plain.IndexOf('slow host submission', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $x.heard = @($x.heard) + $plain }
             # (A line that names how much of the card's memory is in use: the most so far is kept.)
@@ -5275,6 +5282,8 @@ function Complete-Session {
         # launcher-history.ps1, Get-SessionLast; the places before them stay empty as above.)
         while ($values.Count -lt 21) { $values += '' }; $values += @(Get-SessionLast $x)
         Add-History 'session' 'hSession' $values $setKept
+        # (Its performance values, shared anonymously where the player ticked it: launcher-perf.ps1.)
+        if ($script:perfReads) { try { Send-PerfSample $x $values $setKept } catch { } }
     }
     elseif ($unseen.Count) { Say (T 'sessionUnseen' @($unseen -join ', ')); Add-History 'session' 'hSessionUnseen' @($x.name, ($unseen -join ', '), "$($x.title)") }
     # (Of a session that said no frame rate the cause's key is the fifth value.)
@@ -5301,6 +5310,8 @@ function Complete-Session {
     }
     # (A log report of the session, where the player said yes to them, packed before its lines are
     # removed: launcher-reports.ps1. Not of a session whose program runs on unseen.)
+    # (Safe Mode for that one start, a suggestion of a message about a report: off again.)
+    if ($config.safeOnce -and (Get-Command Reset-SafeOnce -ErrorAction SilentlyContinue)) { Reset-SafeOnce }
     if ($x.process.HasExited -and -not $unseen.Count -and (Get-Command Start-SessionReport -ErrorAction SilentlyContinue)) { Start-SessionReport $x $(if ($notStarted) { 'not-started' } else { $code }) $whole }
     # (The two files the lines went to are of this session only.)
     if ($x.process.HasExited) { Remove-Item -LiteralPath $x.log, "$($x.log).err", (Join-Path (Split-Path $x.log) 'session.in') -ErrorAction SilentlyContinue }
@@ -6227,6 +6238,8 @@ $window.Add_Closing({ $timer.Stop(); Read-Form; Complete-Session; Stop-Pack; Sav
 . (Join-Path $PSScriptRoot 'launcher-update.ps1')
 # The log reports after each session, by the player's choice, when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-reports.ps1')) { . (Join-Path $PSScriptRoot 'launcher-reports.ps1') }
+# Performance values shared anonymously, by the player's choice (it uses the reports' server and work).
+if ((Get-Command Get-ReportServer -ErrorAction SilentlyContinue) -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-perf.ps1'))) { . (Join-Path $PSScriptRoot 'launcher-perf.ps1') }
 # The Palmline edition's own part: its texts, and the update of its package.
 . (Join-Path $PSScriptRoot 'launcher-edition.ps1')
 # The keys and pad buttons (the part "Controls" of the first tab), when that file is there.
@@ -6356,6 +6369,8 @@ if ($Poke) {
         if ($key -eq 'social') { throw '-Poke: social needs launcher-social.ps1 beside the launcher' }
         # (reports=ask, on, off, pack, send, delete:<number>, list: launcher-reports.ps1, Invoke-ReportsPoke.)
         if ($key -eq 'reports' -and (Get-Command Invoke-ReportsPoke -ErrorAction SilentlyContinue)) { Invoke-ReportsPoke $value; continue }
+        # (perf=on, off, reset, sample, send, overview, show: launcher-perf.ps1, Invoke-PerfPoke.)
+        if ($key -eq 'perf' -and (Get-Command Invoke-PerfPoke -ErrorAction SilentlyContinue)) { Invoke-PerfPoke $value; continue }
         # (lab=view, lab=files:<folder>, lab=search:<words>, lab=preset: launcher-lab.ps1, Invoke-LabPoke.)
         if ($key -eq 'lab' -and (Get-Command Invoke-LabPoke -ErrorAction SilentlyContinue)) { Invoke-LabPoke $value; continue }
         # (part=overview, part=general or part=settings: which part of the project chosen is shown.)
