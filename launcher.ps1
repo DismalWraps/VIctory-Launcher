@@ -241,6 +241,24 @@
 #                          the choice, reports=pack, send, delete:<number> and list do that to the reports and
 #                          wait for it (launcher-reports.ps1))
 param([switch]$Shot, [string]$ShotOut = '', [switch]$Prepare, [switch]$Verify, [string]$MakeList = '', [string]$ListTitle = '', [string]$PcSpeed = '', [string]$Install = '', [switch]$Start, [string]$Run = '', [string]$PrintBuild = '', [switch]$PrintStart, [string]$ConfigFile = '', [string]$Poke = '', [string]$SelfUpdate = '', [string]$ShotSize = '')
+# A Windows PowerShell in Constrained Language Mode (a PC whose rules, AppLocker or Windows
+# Defender Application Control, give full PowerShell only to approved scripts) cannot run the
+# launcher: its window (WPF) and its own parts in C# are refused there. That is said in a few
+# words, in both languages (no language is read yet), instead of a cascade of errors: in the
+# program's box where the launcher runs as its program (the error below), else in Notepad from a
+# text file in the user's temporary folder. With -Shot, -PrintStart and the like only the error.
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    $said = "Der Launcher kann hier nicht laufen: Windows PowerShell ist auf diesem PC eingeschränkt (Constrained Language Mode, durch AppLocker oder Windows Defender Application Control). Darin lassen sich das Fenster des Launchers und seine eigenen Teile nicht laden. Abhilfe: den Launcher in einen Ordner legen, den die Regeln des PCs erlauben, oder den fragen, der den PC verwaltet.`r`n`r`nThe launcher cannot run here: Windows PowerShell is restricted on this PC (Constrained Language Mode, set by AppLocker or Windows Defender Application Control). In it, the launcher's window and its own parts cannot be loaded. What helps: put the launcher in a folder the PC's rules allow, or ask whoever manages the PC."
+    if (-not ($Shot -or $PrintStart -or $PrintBuild -or $MakeList -or $Poke) -and $Host.Name -eq 'ConsoleHost') {
+        try {
+            $file = Join-Path $env:TEMP 'launcher-language-mode.txt'
+            Set-Content -LiteralPath $file -Value $said -Encoding UTF8
+            Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\notepad.exe') -ArgumentList ('"' + $file + '"')
+        } catch { }
+    }
+    Write-Error $said
+    exit 3
+}
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Windows.Forms
 # What is read of a project's source before it is built: its workspace, its program, how it is
 # built and started, the names of its switches (launcher-detect.ps1, which needs nothing else).
@@ -869,6 +887,10 @@ $script:texts = @{
         drawn = 'gezeichnet {0}'; sumUpscaler = 'Hochskalierer des Spiels'; sumUpTo = 'bis {0} Bilder/s'; sum30 = '30 Bilder/s'; sumWindow = 'Fenster bis {0}'
         sumRtOn = 'Raytracing an'; sumRtOffDark = 'Raytracing aus, kein Ersatzlicht'; sumRtOff = 'Raytracing aus, Ersatzlicht {0}'
         sumNoPanel = 'ohne Leistungsanzeige'; sumSafe = 'sicherer Modus'; sumNative16 = 'native 16-Bit-Shader'; sumLog = 'mit Protokoll'
+        sumSafeRuntime = 'sicherer Modus durch die Laufzeit'; sumFgOffSafe = 'Frame Generation aus (sicherer Modus der Laufzeit)'
+        sessionNotStarted = 'Das Spiel wurde nicht gestartet: Die Startzeile lief, aber kein Programm wurde ausgeführt.'
+        safeByRuntime = 'Die Laufzeit hat diese Sitzung von sich aus im sicheren Modus gestartet. Grund: {0}'
+        safeByRuntimeFg = 'Die Laufzeit hat diese Sitzung von sich aus im sicheren Modus gestartet, Frame Generation war dabei aus. Grund: {0}'
         noteConsole = 'die der Konsole: {0}'; noteXOnly = 'nur Series X  ·  {0}'; noteNotFidelity = 'nicht mit FidelityFX  ·  {0}'
         noteFidelityS = '⚠ als Series S nur bei 1920×1080: sonst endet das Spiel beim Laden der Welt'; noteAsBefore = 'wie bisher'; noteNoRt = 'nur ohne Raytracing'
         noBuildFound = '● Keine Laufzeit gefunden: bitte unter „Vorbereitung“ den Ordner eines VIctory-Forks wählen (darin target\…\victory.exe, oder victory.exe selbst). Ein Palmline-Ordner oder ein larp-Paket geht auch (palmline.exe, target\…\palmline.exe oder bin\larp.exe darin).'
@@ -1090,6 +1112,10 @@ $script:texts = @{
         drawn = 'drawn {0}'; sumUpscaler = 'the game''s upscaler'; sumUpTo = 'up to {0} frames/s'; sum30 = '30 frames/s'; sumWindow = 'window up to {0}'
         sumRtOn = 'ray tracing on'; sumRtOffDark = 'ray tracing off, no substitute light'; sumRtOff = 'ray tracing off, substitute light {0}'
         sumNoPanel = 'no performance overlay'; sumSafe = 'safe mode'; sumNative16 = 'native 16-bit shaders'; sumLog = 'with log'
+        sumSafeRuntime = 'safe mode by the runtime'; sumFgOffSafe = 'frame generation off (the runtime''s safe mode)'
+        sessionNotStarted = 'The game was not started: the start line ran, but no program was run.'
+        safeByRuntime = 'The runtime started this session in its safe mode by itself. Reason: {0}'
+        safeByRuntimeFg = 'The runtime started this session in its safe mode by itself, with frame generation off. Reason: {0}'
         noteConsole = 'the console''s: {0}'; noteXOnly = 'Series X only  ·  {0}'; noteNotFidelity = 'not with FidelityFX  ·  {0}'
         noteFidelityS = '⚠ as Series S only at 1920×1080: else the game ends when it loads the world'; noteAsBefore = 'as before'; noteNoRt = 'only without ray tracing'
         noBuildFound = '● No runtime found: please pick the folder of a VIctory fork under “Preparation” (with target\…\victory.exe in it, or victory.exe itself). A Palmline folder or a larp package works too (palmline.exe, target\…\palmline.exe or bin\larp.exe in it).'
@@ -3718,9 +3744,14 @@ function Get-StartCommand {
         # has a blank in it and a backslash at its end: with such a piece the program is started
         # with its command line written out here, by Windows' own rules: Get-Argument. A program
         # without a console is started so too: run by & it would not pass its code on.)
+        # (Started by Start-Process, given that line as one text, which Windows PowerShell passes on
+        # as it is; waited for by its process, and its code passed on. Only cmdlets and properties
+        # are used: the line also runs in a PowerShell in Constrained Language Mode (AppLocker,
+        # Windows Defender Application Control), which refuses New-Object and the methods of
+        # .NET's types. Its working folder is given as Start-Process reads one: Get-Literal.)
         if ($script:windowed -or @($list | Where-Object { $_ -eq '' -or $_.Contains('"') -or ($_ -match '\s' -and $_.EndsWith('\')) }).Count) {
             $line = @($list | ForEach-Object { Get-Argument $_ }) -join ' '
-            $a += "`$p = [Diagnostics.Process]::Start((New-Object Diagnostics.ProcessStartInfo -Property @{ FileName = $(Get-Quoted $script:victory); Arguments = $(Get-Quoted $line); WorkingDirectory = $(Get-Quoted $script:root); UseShellExecute = `$false })); `$p.WaitForExit(); `$global:LASTEXITCODE = `$p.ExitCode"
+            $a += "`$p = Start-Process -FilePath $(Get-Quoted $script:victory)$(if ($line) { " -ArgumentList $(Get-Quoted $line)" }) -WorkingDirectory $(Get-Quoted (Get-Literal $script:root)) -NoNewWindow -PassThru; if (`$p) { `$null = `$p.Handle; Wait-Process -InputObject `$p; `$global:LASTEXITCODE = `$p.ExitCode }"
         } else { $a += "& $(Get-Quoted $script:victory) $($shown -join ' ')".TrimEnd() }
     }
     $a
@@ -3729,7 +3760,12 @@ function Get-StartCommand {
 # the code its last program ended with, the runtime's: PowerShell itself would say no more of it
 # than 0 or 1. And a beginning that goes to the fork's folder: started in a folder with [ or ] in
 # its name, PowerShell goes to its own instead.
-function Get-StartLine($a) { "Set-Location -LiteralPath $(Get-Quoted $script:root); $a; exit `$LASTEXITCODE" }
+# A start in which no program ran at all (PowerShell refused the line, or a start script returned
+# before it ran one) leaves no code: $LASTEXITCODE, emptied first, is still empty then, and the
+# line ends with a code of its own, $script:notStartedCode (the letters LNST), not with 0, which
+# would read as a session that went well. Complete-Session says it as a start that did not happen.
+$script:notStartedCode = 1280201556
+function Get-StartLine($a) { "Set-Location -LiteralPath $(Get-Quoted $script:root); `$global:LASTEXITCODE = `$null; $a; if (`$null -eq `$global:LASTEXITCODE) { exit $($script:notStartedCode) }; exit `$LASTEXITCODE" }
 # The settings a session's frame rates are kept by: those that change what the title has to do.
 function Get-RunSet {
     $set = @{}
@@ -3753,12 +3789,17 @@ function Get-RunKey($set) {
     $key
 }
 # The summary of settings kept with a run, in the language shown now.
+# (What the runtime changed by itself, kept with a session: its own Safe Mode, and frame generation
+# it turned off in it (Complete-Session, Read-SafeLine). Said by Get-Summary through
+# $script:ranAs, never put into the settings.)
+$script:ranAs = $null
 function Get-SummaryOf($set) {
     $now = @{}
-    foreach ($k in @($set.Keys)) { if ($k -ne 'switches') { $now[$k] = $config[$k]; $config[$k] = $set[$k] } }
+    foreach ($k in @($set.Keys)) { if ($k -notin 'switches', 'safeBy', 'safeWhy', 'fgOff') { $now[$k] = $config[$k]; $config[$k] = $set[$k] } }
     # (A run from before native 16-bit shaders ran without them.)
     if (@($set.Keys) -notcontains 'native16') { $now.native16 = $config.native16; $config.native16 = $false }
-    try { $text = Get-Summary } finally { foreach ($k in $now.Keys) { $config[$k] = $now[$k] } }
+    $script:ranAs = if ("$($set.safeBy)" -eq 'runtime') { @{ safeBy = 'runtime'; fgOff = [bool]$set.fgOff } }
+    try { $text = Get-Summary } finally { foreach ($k in $now.Keys) { $config[$k] = $now[$k] }; $script:ranAs = $null }
     if ($set.switches) { $text += "  ·  $($set.switches)" }
     $text
 }
@@ -3776,7 +3817,7 @@ function Get-Summary {
     }
     if ($plan.host) { $parts += T 'sumHost' @(((@((Get-ChipLabel 'hostUpscaler' $plan.host)) + @(if ($plan.dlss) { Get-ChipLabel 'dlss' $plan.dlss })) -join ' ')) }
     elseif ($plan.dlss -and -not $script:kin) { $parts += T 'sumDlss' @((Get-ChipLabel 'dlss' $plan.dlss)) }
-    if ($plan.frameGen) { $parts += T 'sumFg' @($plan.frameGen) }
+    if ($plan.frameGen) { $parts += $(if ($script:ranAs -and $script:ranAs.fgOff) { T 'sumFgOffSafe' } else { T 'sumFg' @($plan.frameGen) }) }
     if ($config.lossless) { $parts += 'Lossless Scaling' }
     if ($config.pad) { $parts += T 'sumPad' }
     # (The title's own pace is said of the fork this was made in; another one may set its own.)
@@ -3791,7 +3832,7 @@ function Get-Summary {
     }
     if ($config.adapter -and ((-not $script:victory) -or (Get-AdapterSwitch))) { $parts += T 'sumCard' @("$($config.adapter)") }
     if (-not $config.panel) { $parts += T 'sumNoPanel' }
-    if ($config.safe) { $parts += T 'sumSafe' }
+    if ($config.safe) { $parts += T 'sumSafe' } elseif ($script:ranAs -and $script:ranAs.safeBy -eq 'runtime') { $parts += T 'sumSafeRuntime' }
     if ($plan.native16) { $parts += T 'sumNative16' }
     if ($config.log) { $parts += T 'sumLog' }
     # (Which start is used: the program itself or the fork's own script; a research toolkit none.)
@@ -4921,6 +4962,8 @@ function Start-Title {
     if (-not $script:victory) { Say (T 'noBuildFound'); return }
     if ($script:research) { Say (T 'startResearch' @($script:research)); return }
     if (Test-Running) { Say (T 'running'); return }
+    # (A processor without AVX2: asked once a fork whether to start all the same. launcher-pc.ps1, Confirm-CpuStart.)
+    if ((Get-Command Confirm-CpuStart -ErrorAction SilentlyContinue) -and -not (Confirm-CpuStart)) { return }
     # (Palmline Social's sync, where it is on: settings and saves before the start; the start follows
     # it by itself. launcher-social.ps1, Invoke-SocialBeforeStart.)
     if ((Get-Command Invoke-SocialBeforeStart -ErrorAction SilentlyContinue) -and -not (Invoke-SocialBeforeStart)) { return }
@@ -5003,6 +5046,12 @@ function Start-Title {
     # started process's environment alone, never into the line shown or said: launcher-social.ps1,
     # Get-SocialSwitches.)
     $socialEnv = if (Get-Command Get-SocialSwitches -ErrorAction SilentlyContinue) { Get-SocialSwitches } else { @{} }
+    # (And where the player said to start without AVX2 all the same: the runtimes' own switch past
+    # their check of the processor, for the started process alone too. launcher-pc.ps1, Get-CpuSkip.)
+    if (Get-Command Get-CpuSkip -ErrorAction SilentlyContinue) {
+        $skip = Get-CpuSkip
+        if ($skip.Count) { $both = @{}; foreach ($k in @($socialEnv.Keys)) { $both[$k] = $socialEnv[$k] }; foreach ($k in $skip.Keys) { $both[$k] = $skip[$k] }; $socialEnv = $both; Say (T 'avx2Skipped') }
+    }
     foreach ($k in @($socialEnv.Keys)) { Set-Item "Env:$k" "$($socialEnv[$k])" }
     # (The whole line, Get-StartLine, is one argument of powershell.exe, written as Windows' command
     # line takes one: a double quote in it would otherwise end it there.)
@@ -5028,6 +5077,9 @@ function Start-Title {
         times = (New-Object Collections.Generic.List[double]); peak = @{ ram = 0.0; said = 0.0; seen = 0.0 }
         # (What its summary counts of its lines: launcher-history.ps1, Read-SessionLine.)
         lines = @{ errors = 0; warnings = 0; exact = 0; counted = $false; least = 0; bounded = $false; build = '' }
+        # (The runtime's own Safe Mode, where it chose it by itself: Read-SafeLine, launcher-history.ps1.
+        # And the first line a start that did not happen wrote to its errors: Complete-Session.)
+        safe = @{ on = $false; open = $false; why = ''; fgOff = $false }; errFirst = ''
         # (For what is said of its end: its last lines, and its program where that is there now.)
         tail = (New-Object Collections.Generic.Queue[string]); program = $(if ("$($script:victory)" -and (Test-Path -LiteralPath $script:victory -PathType Leaf)) { "$($script:victory)" } else { '' })
         # (Of a program without a console: where a log of its own would be, Read-OwnLog.)
@@ -5081,6 +5133,7 @@ function Step-Session {
             # (What the session's summary counts of its lines: its ERROR lines and warnings, its frames
             # over 100 ms and the build it names. launcher-history.ps1, Read-SessionLine.)
             Read-SessionLine $x $plain
+            Read-SafeLine $x $plain
             # (A line of a submission that took long is the freeze watch's to look at: Step-Stall.)
             if ($plain.IndexOf('slow host submission', [StringComparison]::OrdinalIgnoreCase) -ge 0) { $x.heard = @($x.heard) + $plain }
             # (A line that names how much of the card's memory is in use: the most so far is kept.)
@@ -5133,6 +5186,12 @@ function Complete-Session {
     # runtime was ended here): kept with the session, and said if it is not 0.
     $code = ''
     if ($x.process.HasExited -and -not $x.stopped) { try { $code = [int]$x.process.ExitCode } catch { } }
+    # (The start line's own code where no program ran in it (Get-StartLine): a start that did not
+    # happen, said as such with its cause and the first line it wrote to its errors, with no code
+    # of a program. Where the runtime spoke after all, a start script started it in a way that
+    # gives no code back: no code then, and nothing more.)
+    $notStarted = "$code" -ne '' -and "$code" -eq "$($script:notStartedCode)"
+    if ("$code" -eq "$($script:notStartedCode)" -and ($x.runtimeSpoke -or $null -ne $x.firstAt)) { $notStarted = $false; $code = '' }
     # Why it ended, where its last lines, its code or its end here say something known
     # (launcher-history.ps1, Get-SessionCause): kept with the session as the last value of its
     # entry, and said in one line under its code. It is only said: nothing is done about it.
@@ -5145,10 +5204,22 @@ function Complete-Session {
         # successfully recovered"), on every card: asked only of a session that ended with an
         # error, and put among its last lines in a line of the launcher's for causeTdr. Only read.)
         $tail = @($x.tail.ToArray())
-        if ("$code" -and $code -ne 0) {
+        if ("$code" -and $code -ne 0 -and -not $notStarted) {
             try { if (@(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Display'; Id = 4101; StartTime = $x.began } -MaxEvents 1 -ErrorAction Stop).Count) { $tail += 'launcher: Windows reset the display driver during the session (System log, Display 4101)' } } catch { }
         }
         $cause = Get-SessionCause $tail $code "$($x.stoppedBy)" ($null -ne $x.firstAt) $gone
+    }
+    if ($notStarted) {
+        $code = ''
+        if (-not $cause) { $cause = @($script:causes | Where-Object { $_.key -eq 'causeNotStarted' })[0] }
+        $x.errFirst = Get-Short "$(@(Read-Lines "$($x.log).err" @{ seen = 0; rest = '' }) + @(Read-Lines $x.log @{ seen = 0; rest = '' }) | ForEach-Object { "$_".Trim() } | Where-Object { $_ } | Select-Object -First 1)" 300
+    }
+    # (The runtime's own Safe Mode, where it chose it by itself (not asked for here): kept with the
+    # session's settings, a copy of them, so that the run they are counted with stays as it was.)
+    $setKept = $x.set
+    if ($x.safe -and $x.safe.on -and -not $x.set.safe) {
+        $setKept = @{}; foreach ($k in @($x.set.Keys)) { $setKept[$k] = $x.set[$k] }
+        $setKept.safeBy = 'runtime'; $setKept.safeWhy = "$($x.safe.why)"; if ($x.safe.fgOff) { $setKept.fgOff = $true }
     }
     if ($null -ne $x.firstAt) {
         # (The time counts from the first frame rate said: what comes before is start-up. A time of
@@ -5195,11 +5266,13 @@ function Complete-Session {
         # (The twenty-second to the twenty-seventh: what the session's summary says beyond all that,
         # launcher-history.ps1, Get-SessionLast; the places before them stay empty as above.)
         while ($values.Count -lt 21) { $values += '' }; $values += @(Get-SessionLast $x)
-        Add-History 'session' 'hSession' $values $x.set
+        Add-History 'session' 'hSession' $values $setKept
     }
     elseif ($unseen.Count) { Say (T 'sessionUnseen' @($unseen -join ', ')); Add-History 'session' 'hSessionUnseen' @($x.name, ($unseen -join ', '), "$($x.title)") }
     # (Of a session that said no frame rate the cause's key is the fifth value.)
-    else { Say (T 'sessionEndNone' @((Format-Time $whole))); Add-History 'session' 'hSessionNone' (@($x.name, $whole, $code, "$($x.stoppedBy)") + @(if ($cause) { "$($cause.key)" })) }
+    # (A start in which no program ran: an entry of its own, with its cause and the first line of its errors.)
+    elseif ($notStarted) { Say (T 'sessionNotStarted'); Add-History 'session' 'hStartFailed' @($x.name, "$(if ($cause) { $cause.key })", "$($x.errFirst)") }
+    else { Say (T 'sessionEndNone' @((Format-Time $whole))); Add-History 'session' 'hSessionNone' (@($x.name, $whole, $code, "$($x.stoppedBy)") + @(if ($cause) { "$($cause.key)" })) $(if (-not [object]::ReferenceEquals($setKept, $x.set)) { $setKept }) }
     Show-Memory; Show-Game
     # (Where the fork kept its own data in this session is remembered for the saves' backup.)
     if ($x.own) { Find-ForkData $x.fork $x.began }
@@ -5209,6 +5282,8 @@ function Complete-Session {
     if ($cause) { Say "⚠ $(T $cause.key)" }
     # (Of a cause that `show`s it, the runtime's own line that fits, whole: it names what the card refused.)
     if ($cause -and $cause.show) { $own = Get-CauseLine $tail $cause.pattern; if ($own) { Say "   $own" } }
+    if ($notStarted -and $x.errFirst) { Say "   $($x.errFirst)" }
+    if ($setKept.safeBy -eq 'runtime') { Say (T $(if ($setKept.fgOff) { 'safeByRuntimeFg' } else { 'safeByRuntime' }) @($(if ($setKept.safeWhy) { $setKept.safeWhy } else { '-' }))) }
     if ($x.keep -and $x.process.HasExited) {
         try {
             $kept = Join-Path $state ('logs\{0}-{1}.log' -f ($x.name -replace '[^A-Za-z0-9_.-]+', '-'), $x.began.ToString('yyyyMMdd-HHmm'))
@@ -5218,7 +5293,7 @@ function Complete-Session {
     }
     # (A log report of the session, where the player said yes to them, packed before its lines are
     # removed: launcher-reports.ps1. Not of a session whose program runs on unseen.)
-    if ($x.process.HasExited -and -not $unseen.Count -and (Get-Command Start-SessionReport -ErrorAction SilentlyContinue)) { Start-SessionReport $x $code $whole }
+    if ($x.process.HasExited -and -not $unseen.Count -and (Get-Command Start-SessionReport -ErrorAction SilentlyContinue)) { Start-SessionReport $x $(if ($notStarted) { 'not-started' } else { $code }) $whole }
     # (The two files the lines went to are of this session only.)
     if ($x.process.HasExited) { Remove-Item -LiteralPath $x.log, "$($x.log).err", (Join-Path (Split-Path $x.log) 'session.in') -ErrorAction SilentlyContinue }
     # (What was changed in Palmline's in-game menu: its start settings taken over, and its controls
@@ -6098,6 +6173,8 @@ function Start-Play {
     if (-not $missing.Count) { Start-Title; return }
     if (-not (Test-Game)) { return }
     if (Test-Running) { Say (T 'running'); return }
+    # (Asked before the preparation too, which takes long, not only after it: Confirm-CpuStart.)
+    if ((Get-Command Confirm-CpuStart -ErrorAction SilentlyContinue) -and -not (Confirm-CpuStart)) { return }
     foreach ($kind in $missing) { Add-Step $kind }
     $steps = @($script:queue.ToArray())
     if (-not $steps.Count) { Start-Title; return }

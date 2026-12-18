@@ -78,7 +78,10 @@ foreach ($language in 'de', 'en') {
             causeDevice = 'Wahrscheinlich hat der Grafiktreiber die Karte zurückgesetzt, oder sie hat nicht mehr geantwortet (device removed). Den Grafiktreiber aktualisieren, eine Übertaktung zurücknehmen und es mit „Sicherer Modus“ oder ohne „Raytracing“ versuchen.'
             causeTdr = 'Windows hat die Grafikkarte zurückgesetzt, weil ein Bild länger gebraucht hat als das Zeitlimit des Treibers (TDR, ohne Einstellung 2 Sekunden). Mehr Zeit gibt „Zeitlimit auf 10 s anheben …“ in der Zusammenfassung dieser Sitzung oder im Tab PC-CHECK; das gilt nach einem Neustart von Windows. Sonst hilft, was bei „device removed“ hilft: Grafiktreiber aktualisieren, Übertaktung zurücknehmen, „Sicherer Modus“.'
             causeDll = 'Windows konnte die Laufzeit nicht laden: Eine DLL fehlt, passt nicht oder ließ sich nicht starten. Meist fehlen Dateien neben dem Programm (den Fork im Tab FORKS neu installieren oder bauen) oder die Microsoft Visual C++ Runtime (x64); auch ein Schutzprogramm kann eine DLL entfernt haben.'
-            causeCpu = 'Der Prozessor kennt einen Befehl der Laufzeit nicht (0xC000001D). Meist fehlt ihm AVX2, das die Laufzeit voraussetzt; der Tab PC-CHECK zeigt, ob er es hat.'
+            causeCpu = 'Dem Prozessor fehlt AVX2, das die Laufzeit voraussetzt (oder er kennt einen ihrer Befehle nicht, 0xC000001D). Der Tab PC-CHECK zeigt, ob er AVX2 hat; ohne AVX2 läuft das Spiel nicht.'
+            causeNotStarted = 'Das Spiel wurde nicht gestartet: Die Startzeile lief, aber kein Programm wurde ausgeführt. Darunter steht die erste Fehlermeldung des Starts. Meist verhindert eine Regel des PCs den Start (AppLocker, ein Virenschutz, eine eingeschränkte PowerShell), oder das Programm der Laufzeit fehlt.'
+            causeLanguage = 'PowerShell ist auf diesem PC eingeschränkt (Constrained Language Mode, durch AppLocker oder Windows Defender Application Control): Das Startskript des Forks durfte Teile von .NET nicht benutzen. Den Fork ohne sein Startskript starten (Tab FORKS) oder den fragen, der den PC verwaltet.'
+            hStartFailed = '{0}: Das Spiel wurde nicht gestartet'; hSafeRuntime = 'sicherer Modus durch die Laufzeit, Grund: {0}'
             causeNoDevice = 'Die Grafikkarte oder ihr Treiber konnte der Laufzeit kein Direct3D-12-Gerät geben, und sie hat ohne Karte zum Zeichnen aufgehört (Exit 78). Den Grafiktreiber aktualisieren; im Tab PC-CHECK nachsehen, welche Karte gewählt ist (auf Laptops die starke, nicht die eingebaute); und ob D3D12\D3D12Core.dll neben dem Programm die des Pakets ist. Was die Karte abgelehnt hat, steht in der Zeile der Laufzeit.'
             causeGpuUnsupported = 'Der Grafikkarte fehlt etwas, das die Laufzeit braucht (Raytracing DXR 1.1, Mesh-Shader oder SV_Barycentrics). Das ist kein Absturz und keine verlorene Karte: ältere Karten wie GTX 10/16, RX 5000 oder viele eingebaute Grafikchips können es nicht. Ein neuer Treiber hilft nur, wo die Karte es kann; auf Laptops im Tab PC-CHECK die starke Karte wählen.'
             causeUnknown = 'Die Laufzeit hat nicht gesagt, warum. „Logs packen“ im Tab VERLAUF sammelt, was das Projekt des Forks für eine Meldung braucht.'
@@ -149,7 +152,10 @@ foreach ($language in 'de', 'en') {
             causeDevice = 'Probably the graphics driver reset the card, or the card stopped answering (device removed). Update the graphics driver, take back any overclocking and try "Safe mode" or no "Ray tracing".'
             causeTdr = 'Windows reset the graphics card because a frame took longer than the driver''s time limit (TDR, 2 seconds where it is not set). "Raise the time limit to 10 s …" in this session''s summary or on the PC CHECK tab gives more time; it applies after a restart of Windows. Otherwise what helps with "device removed" helps: update the graphics driver, take back overclocking, "Safe mode".'
             causeDll = 'Windows could not load the runtime: a DLL is missing, does not fit or could not start. Mostly files beside the program are missing (install or build the fork again on the FORKS tab) or the Microsoft Visual C++ runtime (x64); a virus scanner may also have removed a DLL.'
-            causeCpu = 'The processor does not know an instruction of the runtime (0xC000001D). Mostly it lacks AVX2, which the runtime needs; the PC CHECK tab shows whether it has it.'
+            causeCpu = 'The processor lacks AVX2, which the runtime needs (or it does not know one of its instructions, 0xC000001D). The PC CHECK tab shows whether it has AVX2; without it the game does not run.'
+            causeNotStarted = 'The game was not started: the start line ran, but no program was run. The start''s first error message is below. Mostly a rule of the PC prevents the start (AppLocker, a virus scanner, a restricted PowerShell), or the runtime''s program is missing.'
+            causeLanguage = 'PowerShell is restricted on this PC (Constrained Language Mode, set by AppLocker or Windows Defender Application Control): the fork''s start script was not allowed to use parts of .NET. Start the fork without its start script (FORKS tab) or ask whoever manages the PC.'
+            hStartFailed = '{0}: the game was not started'; hSafeRuntime = 'safe mode by the runtime, reason: {0}'
             causeNoDevice = 'The graphics card or its driver could not give the runtime a Direct3D 12 device, and it stopped with nothing to draw with (exit 78). Update the graphics driver; on the PC CHECK tab, look which card is chosen (on a laptop the strong one, not the built-in one); and whether D3D12\D3D12Core.dll beside the program is the package''s. The runtime''s line says what the card refused.'
             causeGpuUnsupported = 'The graphics card lacks something the runtime needs (ray tracing DXR 1.1, mesh shaders or SV_Barycentrics). This is no crash and no lost card: older cards such as GTX 10/16, RX 5000 or many built-in graphics chips cannot do it. A new driver helps only where the card can; on a laptop choose the strong card on the PC CHECK tab.'
             causeUnknown = 'The runtime did not say why. "Pack the logs" on the HISTORY tab gathers what the fork''s project needs for a report.'
@@ -272,6 +278,16 @@ $script:causes = @(
     @{ key = 'causeBlocked'; clean = $true; pattern = 'contains\s+a\s+virus\s+or\s+potentially\s+unwanted\s+software|einen\s+Virus\s+oder\s+m.{1,3}glicherweise\s+unerw.{1,3}nschte\s+Software|blocked\s+by\s+group\s+policy|durch\s+eine\s+Gruppenrichtlinie\s+geblockt|Application\s+Control\s+policy\s+has\s+blocked|Anwendungssteuerungsrichtlinie\s+hat\s+diese\s+Datei\s+blockiert|\(os error (?:225|1260|4551)\)' }
     # Windows PowerShell's error for a script the execution policy does not let run (running
     # scripts is disabled; or the script is not signed), in English and German.
+    # A PowerShell in Constrained Language Mode (AppLocker, Windows Defender Application Control)
+    # that refused a start script's .NET types or methods: its errors, in English and German
+    # ("Cannot create type. Only core types are supported in this language mode.", "Die Methode
+    # kann nicht aufgerufen werden. Der Methodenaufruf wird in diesem Sprachmodus nur ...").
+    @{ key = 'causeLanguage'; clean = $true; pattern = 'supported\s+in\s+this\s+language\s+mode|in\s+diesem\s+Sprachmodus' }
+    # The runtimes' own check of the processor before a start, apps/victory/src/main.rs of the
+    # upstream and the same in the forks under their own names (PALMLINE_, LARP_, ...): "this CPU
+    # does not support AVX2, which Xbox Series titles require; set VICTORY_SKIP_CPU_CHECK=1 to
+    # bypass this check". It ends the program with 1.
+    @{ key = 'causeCpu'; pattern = 'CPU\s+does\s+not\s+support\s+AVX2|set\s+[A-Z][A-Z0-9]*_SKIP_CPU_CHECK=1\s+to\s+bypass' }
     @{ key = 'causePolicy'; clean = $true; pattern = 'running\s+scripts\s+is\s+disabled\s+on\s+this\s+system|Ausf.{1,3}hrung\s+von\s+Skripts\s+auf\s+diesem\s+System\s+deaktiviert|is\s+not\s+digitally\s+signed|ist\s+nicht\s+digital\s+signiert|about_Execution_Policies' }
     # scripts/play-foxhound.ps1 (Write-Host: "No <program>, and no cargo to build it with: install
     # Rust (README), then start this again."); Windows PowerShell's error for a command that is not
@@ -373,6 +389,9 @@ $script:causes = @(
     @{ key = 'causeDll'; code = '^(?:C0000135|C000007B|C0000142)$' }
     @{ key = 'causeCpu'; code = '^C000001D$' }
     @{ key = 'causeCrash'; code = '^(?:C0000005|C00000FD|C0000374|C0000409|80000003)$' }
+    # The start line's own code where no program ran in it (launcher.ps1, Get-StartLine,
+    # $script:notStartedCode): last, so that a row above that names why says it first.
+    @{ key = 'causeNotStarted'; code = '^4C4E5354$' }
 )
 # The cause of a session's end: the first row of the table that fits, or nothing. `$lines`: the
 # last lines it wrote; `$code`: what it ended with by itself ('' where it was ended here, or the
@@ -453,6 +472,7 @@ function Get-HistoryText($h) {
                 if ($n.Count -eq 4) { $figures = T 'figures' @($n[0], $n[1], $n[2], (Format-Time $n[3])) }
             }
             if ($h.set) { try { $said += Get-SummaryOf (ConvertTo-Table $h.set) } catch { } }
+            if ($h.set) { $safeSaid = Get-SafeWhy $h.set; if ($safeSaid) { $said += $safeSaid } }
             if ("$($v[4])") { $said += T 'hWithSave' @("$($v[4])") }
             # (The code it ended with by itself, where that was not 0; an entry from before has none.)
             if ("$($v[5])" -and "$($v[5])" -ne '0') { $said += T 'hWithExit' @((Get-Exit $v[5]).text) }
@@ -469,8 +489,11 @@ function Get-HistoryText($h) {
         'hSessionNone' {
             if ($v.Count -ge 5) { $why = "$($v[4])" }
             if ("$($v[2])" -and "$($v[2])" -ne '0') { $more = T 'hWithExit' @((Get-Exit $v[2]).text) } elseif ("$($v[3])" -eq 'guard') { $more = T 'hWithGuard' } elseif ("$($v[3])" -eq 'stall') { $more = T 'hWithStall' }
+            if ($h.set) { $safeSaid = Get-SafeWhy $h.set; if ($safeSaid) { $more = (@($more, $safeSaid) | Where-Object { $_ }) -join '  ·  ' } }
             T 'hSessionNone' @($v[0], (Format-Time $v[1]))
         }
+        # (A start in which no program ran: its cause, and the first line of its errors under it.)
+        'hStartFailed' { if ($v.Count -ge 2) { $why = "$($v[1])" }; if ($v.Count -ge 3 -and "$($v[2])") { $more = Get-Short "$($v[2])" 300 }; T 'hStartFailed' @($v[0]) }
         'hStepDone' { T 'hStepDone' @($v[0], (Format-Time $v[1])) }
         # (When the backup that was brought back was made: kept as its manifest writes it, said as the language shown writes a time.)
         'hSaveRestore' { $when = try { [datetime]::ParseExact("$($v[0])", 'yyyy-MM-dd HH:mm:ss', $inv).ToString((T 'date')) } catch { "$($v[0])" }; T 'hSaveRestore' @($when, $v[1]) }
@@ -602,6 +625,45 @@ $ui.HClear.Add_Click({
 #                      all from that place on: n minus that place. Where only the longest is, one;
 #   build              the build a runtime names of itself (Palmline: "Palmline: palmline build
 #                      <name>" with build="<name>"; "dev", a build of no release, says nothing).
+# The runtime's own Safe Mode, where it chose it by itself: Palmline's and larp's block of lines at
+# the start, "SAFE MODE: crash-recovery overrides for this run only", and under it, indented, the
+# reason ("  reason   the previous run ... ended without a clean exit", or "reason: ...") and the
+# switches it set for the run ("  PALMLINE_FRAME_GENERATION=off ..."). Kept in the session's
+# `safe`: whether it was on, its reason, and whether frame generation was turned off in it. A line
+# of the block may carry the time, level and place of a log line before it.
+function Read-SafeLine($x, $plain) {
+    $s = $x.safe
+    if (-not $s) { return }
+    $text = "$plain" -replace '^\s*\d{4}-\d\d-\d\dT[\d:.]+Z?\s+[A-Z]+\s+[\w:]+:\s+', ''
+    if ($text -cmatch '^\s*SAFE MODE\b') { $s.on = $true; $s.open = $true; return }
+    if (-not $s.open) { return }
+    if ($text -notmatch '^\s' -and $text -notmatch '^(?:reason\b|[A-Z][A-Z0-9_]*=)') { $s.open = $false; return }
+    if (-not $s.why -and $text -match '^\s*reason\s*[:=]?\s+(\S.*)$') { $s.why = Get-Short $matches[1].Trim() 300 }
+    if ($text -match '^\s*[A-Z][A-Z0-9]*_FRAME_?GEN(?:ERATION)?=(?:off|0|false)\b') { $s.fgOff = $true }
+}
+# Of a session's settings (`$set`), the line that the runtime chose its own Safe Mode, with its
+# reason; '' where it did not.
+function Get-SafeWhy($set) {
+    $t = ConvertTo-Table $set
+    if ("$($t.safeBy)" -ne 'runtime') { return '' }
+    T 'hSafeRuntime' @($(if ("$($t.safeWhy)") { Get-Short "$($t.safeWhy)" 200 } else { '-' }))
+}
+# What the runtime changed by itself in the session that runs, or else in the newest session of the
+# fork chosen: its own Safe Mode (`safeBy`, `safeWhy`) and frame generation it turned off in it
+# (`fgOff`); $null where that session had none of it. For system.txt of the log packages.
+function Get-SafeRan {
+    $x = $script:session
+    if ($x -and $x.safe -and $x.safe.on -and -not $x.set.safe) { return @{ safeBy = 'runtime'; safeWhy = "$($x.safe.why)"; fgOff = [bool]$x.safe.fgOff } }
+    $fork = if ($script:fork -and "$($script:fork.name)") { "$($script:fork.name)" } else { 'victory' }
+    for ($k = $script:history.Count - 1; $k -ge 0; $k--) {
+        $h = $script:history[$k]
+        if ($h.key -notin 'hSession', 'hSessionNone' -or "$(@($h.values)[0])" -ne $fork) { continue }
+        $set = if ($h.set) { ConvertTo-Table $h.set } else { @{} }
+        if ("$($set.safeBy)" -eq 'runtime') { return @{ safeBy = 'runtime'; safeWhy = "$($set.safeWhy)"; fgOff = [bool]$set.fgOff } }
+        return $null
+    }
+    $null
+}
 function Read-SessionLine($x, $plain) {
     $l = $x.lines
     if ($null -eq $l) { return }
@@ -971,15 +1033,25 @@ $script:packWork = {
             $folders += @{ key = $pair[0]; with = $pair[1]; long = ($parts -join '\').Length; most = 2 * ($parts -join '').Length + 4 * ($parts.Count - 1)
                 pattern = (@($parts | ForEach-Object { & $plain $_ }) -join '(?:\\{1,4}|/)') + '(?![\p{L}\p{N}])' }
         }
+        # A name of one or two signs, or one without a letter, would be found in every version
+        # number and word (1.9.7 for a user named 7): such a name only where it stands in a path or
+        # as a value of its own, behind \Users\ or /home/ (any \ or / between), behind USERNAME=,
+        # USER=, LOGNAME= (the user's), behind COMPUTERNAME=, HOSTNAME= or \\ (the computer's).
+        $after = @{ user = '(?:[\\/]{1,4}(?:Users|home)[\\/]{1,4}|(?<![\p{L}\p{N}_])(?:USERNAME|USER|LOGNAME)\s*[=:]\s*["'']?)'
+            pc = '(?:\\\\|(?<![\p{L}\p{N}_])(?:COMPUTERNAME|HOSTNAME)\s*[=:]\s*["'']?)' }
         foreach ($pair in @('user', '<user>'), @('pc', '<pc>')) {
             $name = "$($hide[$pair[0]])".Trim()
             if (-not $name) { continue }
-            $names += @{ key = $pair[0]; with = $pair[1]; long = $name.Length; most = 2 * $name.Length; pattern = '(?<![\p{L}\p{N}])' + (& $plain $name) + '(?![\p{L}\p{N}])' }
+            $short = $name.Length -lt 3 -or $name -notmatch '\p{L}'
+            $before = if ($short) { "(?<=$($after[$pair[0]]))" } else { '(?<![\p{L}\p{N}])' }
+            $names += @{ key = $pair[0]; with = $pair[1]; long = $name.Length; most = 2 * $name.Length; pattern = $before + (& $plain $name) + '(?![\p{L}\p{N}])' }
         }
         if ($folders.Count -eq 2 -and $folders[1].long -gt $folders[0].long) { $folders = @($folders[1], $folders[0]) }
         if ($names.Count -eq 2 -and $names[1].long -gt $names[0].long) { $names = @($names[1], $names[0]) }
         # IP addresses, in every file and whatever else is replaced: an IPv4 address with nothing
-        # of a word or a number glued to it (v1.2.3.4 and 10.0.19045.1 stay), an IPv6 address in
+        # of a word or a number glued to it (v1.2.3.4 and 10.0.19045.1 stay), and not behind a word
+        # that makes it a version (driver 10.3.2.12, game build 1.0.2.1, Version: 2.1.0.4: `$ver`)
+        # unless a port follows it (1.2.3.4:27660 is an address whatever stands before), an IPv6 address in
         # any of its written forms (with :: , with an IPv4 address at its end), with no letter,
         # digit or : before it. Of what fits, Hide-Text keeps what is no one's address
         # (Test-KeptIp). A port or a zone behind it stays. `most`: the longest one can be.
@@ -989,8 +1061,9 @@ $script:packWork = {
         $v6 = @("(?:${h}:){6}$v4", "::(?:[Ff]{4}(?::0{1,4})?:)?$v4", "(?:${h}:){1,4}:$v4", "(?:${h}:){7}$h", "(?:${h}:){1,6}:$h",
             "(?:${h}:){1,5}(?::$h){1,2}", "(?:${h}:){1,4}(?::$h){1,3}", "(?:${h}:){1,3}(?::$h){1,4}", "(?:${h}:){1,2}(?::$h){1,5}",
             "${h}:(?::$h){1,6}", "(?:${h}:){1,7}:", ":(?::$h){1,7}", '::') -join '|'
+        $ver = '(?<![\p{L}\p{N}_])(?:driver|drivers|treiber|build|version|versions|ver|v|rev|revision|release|firmware|bios|sdk|agility|package|paket)[\s:=#"''(]{0,4}'
         $ip = @{ key = 'ip'; with = '<ip>'; most = 46
-            pattern = "(?<![\p{L}\p{N}_.])$v4(?!\p{N}|\.\p{N})|(?<![\p{L}\p{N}_:.])(?:$v6)(?![\p{L}\p{N}_:]|\.\p{N})" }
+            pattern = "(?<![\p{L}\p{N}_.])$v4(?=:\d{1,5}(?!\d))|(?<![\p{L}\p{N}_.])(?<!$ver)$v4(?!\p{N}|\.\p{N})|(?<![\p{L}\p{N}_:.])(?:$v6)(?![\p{L}\p{N}_:]|\.\p{N})" }
         $rules = @($folders) + @($names) + @($ip)
         $hiding = @{ keys = @($rules | ForEach-Object { $_.key }); with = @{}; hold = 2; regex = $null }
         foreach ($rule in $rules) { $hiding.with[$rule.key] = $rule.with; $hiding.hold = [math]::Max($hiding.hold, $rule.most + 2) }
@@ -1039,8 +1112,9 @@ $script:packWork = {
     }
     # A text through the replacements, from `$reader` to `$writer`, a block at a time. No
     # replacement is cut in two where one block ends: of what is read, the end that could still
-    # be the beginning of one is held back and looked at again with the next block, and one sign
-    # stays before it to be looked back at. The bytes written.
+    # be the beginning of one is held back and looked at again with the next block, and 40 signs
+    # stay before it to be looked back at (the word before four numbers that makes them a version,
+    # the sign before a name). The bytes written.
     function Copy-Hidden($reader, $writer, $hiding, $counts, $block) {
         $buffer = New-Object char[] ([math]::Max(1, [int]$block))
         $text = ''; $from = 0; $bytes = [long]0
@@ -1052,7 +1126,7 @@ $script:packWork = {
             if ($upTo -gt $from) {
                 $made = Hide-Text $hiding $text $from $upTo $counts
                 $writer.Write($made.text); $bytes += [Text.Encoding]::UTF8.GetByteCount($made.text)
-                $kept = [math]::Max(0, $made.end - 1)
+                $kept = [math]::Max(0, $made.end - 40)
                 $text = $text.Substring($kept); $from = $made.end - $kept
             }
             if ($last) { break }
@@ -1128,9 +1202,9 @@ $script:packWork = {
                 }
                 $result.files += Add-HiddenText $zip 'system.txt' (Get-SystemText $job.system) $hiding $job.block
                 $names = @{ home = 'the user''s folder -> %USERPROFILE%'; game = 'the game''s folder -> <game>'; user = 'the user''s name -> <user>'; pc = 'the computer''s name -> <pc>'
-                    ip = 'IP addresses -> <ip> (127.x.x.x, ::1, 0.0.0.0, :: and fd50:6c6d:: stay)' }
+                    ip = 'IP addresses -> <ip> (127.x.x.x, ::1, 0.0.0.0, :: and fd50:6c6d:: stay; four numbers behind driver, build, version and the like are a version, unless a port follows)' }
                 $list = @("$($job.name) log package", "Made: $($job.made)",
-                    "Replaced in every file, without regard to case: $(@($hiding.keys | ForEach-Object { $names[$_] }) -join '; ') (a name only where it stands as a word of its own).",
+                    "Replaced in every file, without regard to case: $(@($hiding.keys | ForEach-Object { $names[$_] }) -join '; ') (a name only where it stands as a word of its own; a name of one or two signs, or without a letter, only in a path or as a value such as USERNAME=).",
                     'Not in it: files of the game, saves, memory dumps.', '',
                     ('{0,-44} {1,13} {2,7} {3,6} {4,6} {5,6} {6,6}  {7}' -f 'file', 'bytes', 'folder', 'game', 'user', 'pc', 'ip', 'note'))
                 foreach ($f in $result.files) {
@@ -1195,7 +1269,9 @@ function Get-PackJob {
         $system += "Fork: $(if ($script:fork.name) { $script:fork.name } else { Split-Path $script:root -Leaf }) ($(Split-Path $script:victory -Leaf) of $((Get-Item -LiteralPath $script:victory).LastWriteTime.ToString('yyyy-MM-dd HH:mm', $inv)), translator $($script:version))"
         $system += "Started through: $(if ($script:starter -eq 'direct') { "$($script:procName).exe $($script:verb)".Trim() } else { "scripts\$($script:starter).ps1" })"
         $shown = $config.language
-        try { $config.language = 'en'; $system += "Settings: $(Get-Summary)" } catch { } finally { $config.language = $shown }
+        $ran = Get-SafeRan
+        try { $config.language = 'en'; $script:ranAs = $ran; $system += "Settings: $(Get-Summary)" } catch { } finally { $config.language = $shown; $script:ranAs = $null }
+        if ($ran) { $system += "Safe Mode: by the runtime (its last session), reason: $(if ($ran.safeWhy) { $ran.safeWhy } else { 'not said' })$(if ($ran.fgOff) { '; frame generation turned off by it' })" }
     }
     @{ zip = (Join-Path $to "$(if ($script:edition) { 'Palmline' } else { 'VIctory' })-logs-$($now.ToString('yyyyMMdd-HHmmss', $inv)).zip"); files = @($files | Where-Object { $_ }); cap = 200MB; block = 1MB; name = $name
         hide = @{ home = "$env:USERPROFILE"; game = (Get-Game); user = "$env:USERNAME"; pc = "$env:COMPUTERNAME" }; system = $system; made = $now.ToString('yyyy-MM-dd HH:mm:ss', $inv) }

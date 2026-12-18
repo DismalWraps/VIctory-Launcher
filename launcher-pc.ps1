@@ -30,6 +30,9 @@ foreach ($language in 'de', 'en') {
             pcSpeedSaid = '{0:n0} % des Vergleichsrechners (Ryzen 7 9800X3D)'; pcDiskSaid = '{0}  {1:n0} GB frei'
             okWindows = 'Windows 10 oder 11, 64 Bit'; badWindows = 'Die Laufzeit braucht Windows 10 oder 11 mit 64 Bit.'; noteWindows10 = 'Unter Windows 10 fehlen neuere Direct3D-12-Teile, die manche Forks nachladen müssen; Windows 11 ist der einfachere Weg.'
             okAvx2 = 'hat AVX2'; badAvx2 = 'Ohne AVX2 läuft der Code des Spiels nicht (er ist für den Prozessor der Konsole gebaut).'
+            avx2Title = 'Dem Prozessor fehlt AVX2'; avx2Yes = 'Trotzdem starten'
+            avx2Ask = 'Dieser Prozessor hat kein AVX2. Das Spiel ist für den Prozessor der Konsole gebaut und braucht es: Ohne AVX2 startet die Laufzeit meist gar nicht, oder das Spiel stürzt beim ersten solchen Befehl ab.{0}Trotzdem starten? Die Laufzeit wird dann angewiesen, ihre Prüfung des Prozessors zu überspringen. Für diesen Fork kommt die Frage danach nicht wieder.'
+            avx2NotStarted = 'Nicht gestartet: Dem Prozessor fehlt AVX2 (Tab PC-CHECK).'; avx2Skipped = 'Ohne AVX2 gestartet, wie gewünscht: Die Laufzeit überspringt ihre Prüfung des Prozessors.'
             noteThreads = 'Die Laufzeit verteilt ihre Arbeit auf etwa 8 bis 12 Threads; mit weniger wird es enger.'
             okRam = 'reicht'; tightRam = 'knapp: Palmline belegte rund 13 GB im Arbeitsspeicher und ließ sich bis 27 GB zusagen (Series X, 4K, Raytracing). Andere Programme schließen; die Auslagerungsdatei muss wachsen dürfen.'; badRam = 'zu wenig: Palmline allein belegte rund 13 GB im Arbeitsspeicher, dazu kommt Windows.'
             vram32 = 'reicht für Series X in 4K mit Raytracing (gemessen mit Palmline: rund 10 GB, mit einem Hochskalierer bis 11,6 GB).'; vram24 = 'reicht für Series S; Series X in 4K belegte rund 10 GB, mit Hochskalierer bis 11,6 GB. Auf Karten mit 8 bis 10 GB nimmt Palmline die Texturen von selbst eine Stufe gröber.'
@@ -162,6 +165,9 @@ foreach ($language in 'de', 'en') {
             pcSpeedSaid = '{0:n0} % of the reference computer (Ryzen 7 9800X3D)'; pcDiskSaid = '{0}  {1:n0} GB free'
             okWindows = 'Windows 10 or 11, 64-bit'; badWindows = 'The runtime needs 64-bit Windows 10 or 11.'; noteWindows10 = 'Windows 10 lacks newer parts of Direct3D 12 that some forks have to fetch; Windows 11 is the easier way.'
             okAvx2 = 'has AVX2'; badAvx2 = 'Without AVX2 the game''s code does not run (it is built for the console''s processor).'
+            avx2Title = 'The processor lacks AVX2'; avx2Yes = 'Start anyway'
+            avx2Ask = 'This processor has no AVX2. The game is built for the console''s processor and needs it: without AVX2 the runtime mostly does not start at all, or the game crashes at the first such instruction.{0}Start anyway? The runtime is then told to skip its check of the processor. For this fork the question does not come again.'
+            avx2NotStarted = 'Not started: the processor lacks AVX2 (PC CHECK tab).'; avx2Skipped = 'Started without AVX2, as asked: the runtime skips its check of the processor.'
             noteThreads = 'The runtime spreads its work over about 8 to 12 threads; with fewer it gets tight.'
             okRam = 'enough'; tightRam = 'tight: Palmline held about 13 GB of the PC''s memory and had up to 27 GB committed (Series X, 4K, ray tracing). Close other programs; the page file must be allowed to grow.'; badRam = 'too little: Palmline alone held about 13 GB of the PC''s memory, and Windows needs its own.'
             vram32 = 'enough for Series X at 4K with ray tracing (measured with Palmline: about 10 GB, with an upscaler up to 11.6 GB).'; vram24 = 'enough for Series S; Series X at 4K took about 10 GB, with an upscaler up to 11.6 GB. On cards with 8 to 10 GB Palmline makes the textures one step coarser by itself.'
@@ -1562,6 +1568,38 @@ namespace VIctoryLauncher
 }
 '@
 function Add-PcType { if (-not ('VIctoryLauncher.Pc' -as [type])) { Add-Type -TypeDefinition $script:pcTypeText } }
+# Whether the processor has AVX2: what the PC check found (now or kept from before), else asked of
+# Windows at once. $true where it cannot be told: nobody is asked about what is not known.
+$script:avx2Now = $null
+function Test-Avx2 {
+    if ($null -ne $script:avx2Now) { return $script:avx2Now }
+    $has = $null
+    if ($script:pc -and $null -ne $script:pc.avx2) { $has = [bool]$script:pc.avx2 }
+    elseif ($config.pcFacts -and $null -ne $config.pcFacts.avx2) { $has = [bool]$config.pcFacts.avx2 }
+    else { try { Add-PcType; $has = [bool][VIctoryLauncher.Pc]::Has(40) } catch { $has = $true } }
+    $script:avx2Now = $has
+    $has
+}
+# Before a start (Start-Play, Start-Title): on a processor without AVX2 the runtimes refuse to
+# start, or the game ends at its first such instruction. Asked once a fork; "Start anyway" is kept
+# with the fork (`cpuAnyway`) and starts it past the runtimes' own check (Get-CpuSkip). $true: go on.
+function Confirm-CpuStart {
+    if (Test-Avx2) { return $true }
+    if ($script:fork -and $script:fork.cpuAnyway) { return $true }
+    if (-not (Show-Ask (T 'avx2Title') (T 'avx2Ask' @("`n`n")) (T 'avx2Yes') (T 'askNo'))) { Say (T 'avx2NotStarted'); return $false }
+    if ($script:fork) { $script:fork.cpuAnyway = $true; Save-Config }
+    $true
+}
+# The switches past the runtimes' check of the processor, for a start the player said yes to
+# without AVX2: by the upstream's name, Palmline's, larp's and the fork's own (Get-KinName). Empty
+# where the processor has AVX2 or nobody said so.
+function Get-CpuSkip {
+    $skip = @{}
+    if ((Test-Avx2) -or -not ($script:fork -and $script:fork.cpuAnyway)) { return $skip }
+    foreach ($n in 'VICTORY_SKIP_CPU_CHECK', 'PALMLINE_SKIP_CPU_CHECK', 'LARP_SKIP_CPU_CHECK') { $skip[$n] = '1' }
+    if ($script:kin -and (Get-Command Get-KinName -ErrorAction SilentlyContinue)) { try { $own = Get-KinName 'VICTORY_SKIP_CPU_CHECK'; if ($own) { $skip["$own"] = '1' } } catch { } }
+    $skip
+}
 # The check is begun: on a thread of its own, so that the window goes on answering.
 function Start-PcCheck {
     if ($script:pcWorking) { return }
