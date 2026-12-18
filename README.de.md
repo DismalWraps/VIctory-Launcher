@@ -150,7 +150,7 @@ Rückfragen des Launchers (vor einem Download, vor dem Löschen) kommen in seine
 
 ## Linux
 
-Den Launcher gibt es auch für **Linux**: eine Datei, ein AppImage (`VIctory-Launcher-0.5.7-x86_64.AppImage`, für x86-64 mit glibc 2.28 oder neuer), an jedes Release dieses Repositorys angehängt, mit seiner SHA-256. Zum Starten wird nichts installiert. Er hat die Tabs des Windows-Launchers, Deutsch und Englisch, und startet das **unveränderte Windows-Programm eines Forks unter Proton** (umu-launcher, Proton von Steam oder GE-Proton, was er findet), mit einem eigenen Wine-Präfix pro Fork.
+Den Launcher gibt es auch für **Linux**: eine Datei, ein AppImage (`VIctory-Launcher-0.5.8-x86_64.AppImage`, für x86-64 mit glibc 2.28 oder neuer), an jedes Release dieses Repositorys angehängt, mit seiner SHA-256. Zum Starten wird nichts installiert. Er hat die Tabs des Windows-Launchers, Deutsch und Englisch, und startet das **unveränderte Windows-Programm eines Forks unter Proton** (umu-launcher, Proton von Steam oder GE-Proton, was er findet), mit einem eigenen Wine-Präfix pro Fork.
 
 - Vor einem Start prüft er, was fehlt (der Vulkan-Treiber, vkd3d-proton, `d3dcompiler_47.dll`, die Grenze offener Dateien, `vm.max_map_count`, der Spielordner, der Aufbau des Spielstand-Ordners), und sagt, was zu tun ist. Für einen Start installiert er nichts und ändert keine Einstellung des Systems.
 - **Umgebung einrichten** listet, was dieser PC und der Fork brauchen, als Schritte mit den genauen Befehlen, Downloads (mit SHA-256), wohin sie schreiben, ob sie root brauchen und wie man sie rückgängig macht. Nichts läuft ohne dein Häkchen und die Bestätigung unter der Liste.
