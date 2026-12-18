@@ -264,12 +264,37 @@ impl App {
         if self.prog.is_some() {
             let name = self.cfg.forks.get(&self.fork_key).map(|f| f.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| self.fork_key.clone());
             head.push(format!("Fork: {} ({})", name, self.runtime_build()));
+            // (The runtime's own Safe Mode in the session that runs, or else in the fork's newest
+            // one; frame generation said as it ran where the runtime turned it off.)
+            let ran = self.safe_ran();
             let shown = std::mem::replace(&mut self.lang, "en".into());
-            head.push(format!("Settings: {}", self.summary()));
+            let fg = if ran.as_ref().is_some_and(|r| r.1) { std::mem::take(&mut self.cfg.frame_gen) } else { String::new() };
+            let mut sum = self.summary();
+            if !fg.is_empty() {
+                self.cfg.frame_gen = fg;
+                sum.push_str("  ·  frame generation off (the runtime's safe mode)");
+            }
+            head.push(format!("Settings: {}", sum));
             self.lang = shown;
+            if let Some((why, fg_off)) = ran {
+                head.push(format!("Safe Mode: by the runtime (its last session), reason: {}{}", if why.is_empty() { "not said" } else { &why }, if fg_off { "; frame generation turned off by it" } else { "" }));
+            }
         }
         head.push(String::new());
         Job { files: self.log_files(session_log), hide: Hide::here(self.game_dir().as_deref()), head, facts: self.facts.clone(), title, made }
+    }
+
+    /// What the runtime changed by itself in the session that runs, or else in the fork's newest
+    /// session: its own Safe Mode's reason, and whether it turned frame generation off in it.
+    fn safe_ran(&self) -> Option<(String, bool)> {
+        if let Some(s) = &self.session {
+            if !s.preparing && s.safe.on && !self.cfg.safe {
+                return Some((s.safe.why.clone(), s.safe.fg_off));
+            }
+        }
+        let e = self.history.iter().rev().find(|e| e.key == "histSession" && e.values.get(12).map(|k| k == &self.fork_key).unwrap_or(false))?;
+        let v = |i: usize| e.values.get(i).cloned().unwrap_or_default();
+        (v(22) == "runtime").then(|| (v(23), v(24) == "off"))
     }
 
     /// After a session of play: its report packed and queued, where the player said yes.

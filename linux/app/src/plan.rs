@@ -675,12 +675,13 @@ pub fn start_settings_with(c: &Config, p: Option<&Program>, own: &str, screen: &
         if more.iter().any(|(k, v)| k == "PALMLINE_UPSCALER" && v != "off") {
             more.retain(|(k, _)| k != "PALMLINE_TITLE_UPSCALER");
         }
-        // (Native 16-bit shader operations: Palmline's shader passes with bit 1024, where chosen
-        // and its program has them; nothing while off. A preparation is given the same, as the
-        // value is part of the key its pipelines are kept under.)
-        if c.native16 && p.map(|p| p.native16).unwrap_or(false) {
+        // (Native 16-bit shader operations: Palmline's shader passes with bit 1024 where on, without
+        // it where turned off (said, as the runtime's own default is on), where its program has
+        // them. A preparation is given the same, as the value is part of the key its pipelines are
+        // kept under.)
+        if p.map(|p| p.native16).unwrap_or(false) {
             more.retain(|(a, _)| a != "PALMLINE_SHADER_OPT");
-            more.push(("PALMLINE_SHADER_OPT".into(), NATIVE16_VALUE.into()));
+            more.push(("PALMLINE_SHADER_OPT".into(), (if c.native16 { NATIVE16_VALUE } else { NATIVE16_OFF_VALUE }).into()));
         }
     }
     for (k, v) in own_switches(own) {
@@ -698,6 +699,8 @@ pub fn start_settings_with(c: &Config, p: Option<&Program>, own: &str, screen: &
 /// PALMLINE_SHADER_OPT with native 16-bit shaders on: the runtime's default passes (127) and
 /// bit 1024.
 pub const NATIVE16_VALUE: &str = "1151";
+/// PALMLINE_SHADER_OPT with native 16-bit shaders turned off: the passes without bit 1024.
+pub const NATIVE16_OFF_VALUE: &str = "127";
 /// Whether a value of PALMLINE_SHADER_OPT (decimal or 0x hex, as the runtime reads it) has native
 /// 16-bit operations, bit 1024 (`None` for a value that is no number).
 pub fn shader_opt_native16(v: &str) -> Option<bool> {
@@ -1210,8 +1213,9 @@ pub fn take_switch(c: &mut Config, key: &str, value: Option<&str>, lang: &str, s
         "PALMLINE_SKIP_PROLOGUE" => c.skip_prologue = yes_no(v).ok_or(())?,
         "PALMLINE_SAFE" => c.safe = yes_no(v).ok_or(())?,
         "PALMLINE_NO_NUDITY" => c.no_nudity = yes_no(v).ok_or(())?,
-        // (Native 16-bit shaders: on where the passes have bit 1024, off where the key is gone.)
-        "PALMLINE_SHADER_OPT" => c.native16 = if absent { false } else { shader_opt_native16(v).ok_or(())? },
+        // (Native 16-bit shaders: on where the passes have bit 1024, and where the key is gone: the
+        // runtime's own default is on.)
+        "PALMLINE_SHADER_OPT" => c.native16 = if absent { true } else { shader_opt_native16(v).ok_or(())? },
         "PALMLINE_CONSOLE" => match lower.as_str() {
             "series-s" | "s" => c.profile = "s".into(),
             "" | "series-x" | "x" => {
@@ -2014,9 +2018,10 @@ mod tests {
         assert_eq!(take_switch(&mut d, "PALMLINE_NO_NUDITY", Some("1"), "de", "", &[]), Ok(Some("Keine Nacktheit an".into())));
         assert!(d.no_nudity);
     }
-    /// Native 16-bit shaders: off by default and then not passed; on, PALMLINE_SHADER_OPT=1151 to
-    /// a Palmline whose program has the pass, nothing to one without it or to another runtime;
-    /// the fork's own switches have the last word; taken back from the start file by bit 1024.
+    /// Native 16-bit shaders: on by default, PALMLINE_SHADER_OPT=1151 to a Palmline whose program
+    /// has the pass; turned off 127 to it; nothing to one without it or to another runtime either
+    /// way; the fork's own switches have the last word; taken back from the start file by bit
+    /// 1024, a key that is gone as on; settings from before without the value read as on.
     #[test]
     fn native16() {
         let get = |s: &[(String, String)], k: &str| s.iter().rev().find(|(a, _)| a == k).map(|(_, v)| v.clone());
@@ -2024,11 +2029,15 @@ mod tests {
         let palm = Program { kin: "PALMLINE".into(), palmline: true, native16: true, knows: knows.clone(), ..Default::default() };
         let old = Program { kin: "PALMLINE".into(), palmline: true, native16: false, knows, ..Default::default() };
         let mut c = Config::default();
-        assert!(!c.native16);
-        assert!(get(&start_settings(&c, Some(&palm), "", "1920x1080"), "PALMLINE_SHADER_OPT").is_none());
-        c.native16 = true;
+        assert!(c.native16);
+        let before: Config = serde_json::from_str("{}").unwrap();
+        assert!(before.native16);
         assert_eq!(get(&start_settings(&c, Some(&palm), "", "1920x1080"), "PALMLINE_SHADER_OPT").as_deref(), Some("1151"));
         assert!(get(&start_settings(&c, Some(&old), "", "1920x1080"), "PALMLINE_SHADER_OPT").is_none());
+        c.native16 = false;
+        assert_eq!(get(&start_settings(&c, Some(&palm), "", "1920x1080"), "PALMLINE_SHADER_OPT").as_deref(), Some("127"));
+        assert!(get(&start_settings(&c, Some(&old), "", "1920x1080"), "PALMLINE_SHADER_OPT").is_none());
+        c.native16 = true;
         assert_eq!(get(&start_settings(&c, Some(&palm), "PALMLINE_SHADER_OPT=2047", "1920x1080"), "PALMLINE_SHADER_OPT").as_deref(), Some("2047"));
         let fork = Program { knows: [("VICTORY_SKIP_INTRO".to_string(), true)].into(), native16: true, ..Default::default() };
         assert!(!start_settings(&c, Some(&fork), "", "1920x1080").iter().any(|(k, _)| k.ends_with("_SHADER_OPT")));
@@ -2043,8 +2052,10 @@ mod tests {
         let mut d = Config::default();
         assert_eq!(take_switch(&mut d, "PALMLINE_SHADER_OPT", Some("1151"), "en", "", &[]), Ok(Some("native 16-bit shaders on".into())));
         assert!(d.native16);
-        assert_eq!(take_switch(&mut d, "PALMLINE_SHADER_OPT", None, "de", "", &[]), Ok(Some("Native 16-Bit-Shader Standard".into())));
+        assert_eq!(take_switch(&mut d, "PALMLINE_SHADER_OPT", Some("127"), "de", "", &[]), Ok(Some("Native 16-Bit-Shader aus".into())));
         assert!(!d.native16);
+        assert_eq!(take_switch(&mut d, "PALMLINE_SHADER_OPT", None, "de", "", &[]), Ok(Some("Native 16-Bit-Shader Standard".into())));
+        assert!(d.native16);
         assert!(take_switch(&mut d, "PALMLINE_SHADER_OPT", Some("fast"), "de", "", &[]).is_err());
     }
     /// The substitute light goes with ray tracing: always on without it, never with it, for

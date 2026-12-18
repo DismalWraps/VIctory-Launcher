@@ -127,6 +127,16 @@ fn hex4(s: &str) -> String {
     u32::from_str_radix(t, 16).map(|n| format!("{:04x}", n)).unwrap_or_default()
 }
 
+/// Whether the processor has AVX2, by the flags the kernel names in /proc/cpuinfo; None where
+/// that says nothing of it (another kind of processor, or the file not read).
+pub fn has_avx2() -> Option<bool> {
+    avx2_in(&read("/proc/cpuinfo"))
+}
+fn avx2_in(cpuinfo: &str) -> Option<bool> {
+    let flags = cpuinfo.lines().find(|l| l.starts_with("flags"))?.split_once(':')?.1;
+    Some(flags.split_whitespace().any(|f| f == "avx2"))
+}
+
 pub fn gather() -> Facts {
     let mut f = Facts::default();
     let os = read("/etc/os-release");

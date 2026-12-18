@@ -136,6 +136,8 @@ pub enum Ask {
     DllGet(Vec<&'static str>),
     /// Whether the logs may be sent after each session (asked once; closed unanswered: no).
     LogReports,
+    /// Before a start on a processor without AVX2 (asked once a fork).
+    Avx2,
 }
 
 pub enum Msg {
@@ -717,6 +719,18 @@ impl App {
         // (The X server's screensaver and DPMS off while the game runs: only where ticked.)
         if self.cfg.screen_awake_xset {
             a.push("--keep-awake-xset".into());
+        }
+        // (Started without AVX2 where the player said so: the runtimes' switch past their check
+        // of the processor, by the upstream's name, Palmline's, larp's and the program's own.)
+        if f.cpu_anyway && crate::pc::has_avx2() == Some(false) {
+            let mut names: Vec<String> = vec!["VICTORY".into(), "PALMLINE".into(), "LARP".into()];
+            if !p.kin.is_empty() && !names.contains(&p.kin) {
+                names.push(p.kin.clone());
+            }
+            for n in names {
+                a.push("--env".into());
+                a.push(format!("{}_SKIP_CPU_CHECK=1", n));
+            }
         }
         // (The card the game is to take, where one is chosen.)
         if !self.cfg.card.is_empty() {
@@ -1439,6 +1453,13 @@ impl App {
 
     pub fn start_title(&mut self) {
         let ready = self.prog.is_some() && self.game_dir().is_some() && self.session.is_none();
+        // (A processor without AVX2: asked once a fork whether to start all the same, before the
+        // preparation too; "Start anyway" is kept with the fork, and the start passes the
+        // runtimes' switch past their check: start_args.)
+        if ready && crate::pc::has_avx2() == Some(false) && self.fork().is_some_and(|f| !f.cpu_anyway) {
+            self.ask = Some(Ask::Avx2);
+            return;
+        }
         // (What is missing is built first, and the title starts once all is ready: the
         // launcher's work, never the game window's.)
         if ready && self.cfg.prepare_on_play {
@@ -2309,6 +2330,12 @@ impl App {
         if !s.log.is_empty() {
             self.say(&self.tf("sessionLog", &[&s.log]));
         }
+        // (The runtime's own Safe Mode, where it chose it by itself: said, and kept with the entry.)
+        let safe_by = s.safe.on && !self.cfg.safe;
+        if safe_by {
+            let why = if s.safe.why.is_empty() { "-".to_string() } else { s.safe.why.clone() };
+            self.say(&self.tf(if s.safe.fg_off { "safeByRuntimeFg" } else { "safeByRuntime" }, &[&why]));
+        }
         let (mean, median, low, worst) = fig.unwrap_or((0.0, 0.0, 0.0, 0.0));
         let values = vec![
             name,
@@ -2342,6 +2369,10 @@ impl App {
             self.picture_key(),
             self.summary(),
             if plan::has_row(self.prog.as_ref(), "frameGen") { self.cfg.frame_gen.clone() } else { String::new() },
+            // (The runtime's own Safe Mode: "runtime", its reason, "off" where it turned frame generation off.)
+            if safe_by { "runtime".to_string() } else { String::new() },
+            if safe_by { s.safe.why.clone() } else { String::new() },
+            if safe_by && s.safe.fg_off { "off".to_string() } else { String::new() },
         ]);
         let played = !s.readings.is_empty();
         self.add_history("session", "histSession", values);
@@ -2467,6 +2498,7 @@ impl App {
                 "check" => self.run_check(),
                 "ready" => self.ready_open = v == "open",
                 "ask" if v == "d3dc" => self.ask = Some(Ask::D3dc),
+                "ask" if v == "avx2" => self.ask = Some(Ask::Avx2),
                 "ask" if v == "logs" => self.ask = Some(Ask::LogReports),
                 "scripts" => self.scripts_open = v == "open",
                 // (setup=open: the plan; setup=ticked: with every step to do ticked and
@@ -2972,6 +3004,7 @@ impl App {
             Ask::CacheClear(what) => self.cache_ask(what),
             Ask::DllGet(ids) => (self.t("dllAskTitle"), self.dll_ask_text(ids), self.t("dllAskYes")),
             Ask::LogReports => (self.t("lrAskTitle"), format!("{}\n\n{}", self.t("lrAskText"), self.t("lrAskNote")), self.t("lrAskYes")),
+            Ask::Avx2 => (self.t("avx2Title"), self.tf("avx2Ask", &["\n\n"]), self.t("avx2Yes")),
         };
         // (A third button: the next copy found.)
         let next = match &self.ask {
@@ -3045,6 +3078,13 @@ impl App {
                 Some(Ask::CacheClear(what)) => self.clear_cache_asked(what),
                 Some(Ask::DllGet(ids)) => self.fetch_dlls(ids),
                 Some(Ask::LogReports) => self.set_log_reports(true),
+                Some(Ask::Avx2) => {
+                    if let Some(f) = self.cfg.forks.get_mut(&self.fork_key) {
+                        f.cpu_anyway = true;
+                    }
+                    self.save_cfg();
+                    self.start_title();
+                }
                 Some(Ask::RemoveFork(k)) => {
                     self.cfg.forks.remove(&k);
                     if self.fork_key == k {
@@ -3059,6 +3099,9 @@ impl App {
         } else if no_click {
             // (Not prepared first: started without, after the other question there may be.)
             let was_first = matches!(self.ask, Some(Ask::PrepareFirst));
+            if matches!(self.ask, Some(Ask::Avx2)) {
+                self.say(&self.t("avx2NotStarted"));
+            }
             self.ask = None;
             if was_first {
                 self.start_checked();

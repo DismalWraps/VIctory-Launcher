@@ -6,9 +6,14 @@
 //                                    such as Z: before it; not where its last part goes on as a
 //                                    longer word: /home/max does not hide /home/maxine)
 //   the game's folder   -> <game>
-//   the user's name     -> <user>   (only as a word of its own: no letter or digit before or after)
-//   the computer's name -> <pc>     (the same)
-//   every IP address    -> <ip>     (IPv4 and IPv6; a port after it stays: <ip>:27660, [<ip>]:443)
+//   the user's name     -> <user>   (only as a word of its own: no letter or digit before or after;
+//                                    a name of one or two signs, or one without a letter, only in a
+//                                    path behind /home/ or \Users\, or as the value of USER=,
+//                                    USERNAME=, LOGNAME=: else 1.9.7 would hide a user named 7)
+//   the computer's name -> <pc>     (the same; a short one only behind \\ or HOSTNAME=, COMPUTERNAME=)
+//   every IP address    -> <ip>     (IPv4 and IPv6; a port after it stays: <ip>:27660, [<ip>]:443;
+//                                    four numbers behind driver, build, version and the like are a
+//                                    version and stay, unless a port follows them)
 // The longer folder is tried before the shorter, the folders before the names. Kept as they are:
 // this PC's own loopback addresses (127.0.0.0/8, ::1), the unspecified ones (0.0.0.0, ::) and
 // the hub's virtual net fd50:6c6d::/32 (a made-up address that only carries a seat number).
@@ -95,8 +100,8 @@ pub fn host_name() -> String {
 enum Rule {
     /// A folder: its parts (lower case), what it becomes.
     Folder(Kind, Vec<Vec<char>>, &'static str),
-    /// A name (lower case), what it becomes.
-    Name(Kind, Vec<char>, &'static str),
+    /// A name (lower case), what it becomes, and whether it is short (only in a path or as a value).
+    Name(Kind, Vec<char>, &'static str, bool),
 }
 
 /// The replacements, ready to be run over texts.
@@ -134,11 +139,12 @@ impl Hiding {
         let mut names: Vec<(usize, Rule)> = Vec::new();
         for (kind, name, with) in [(Kind::User, &h.user, "<user>"), (Kind::Pc, &h.pc, "<pc>")] {
             let n = name.trim();
-            // (A name of one sign, or the name every PC has for itself, says nothing about anyone.)
-            if n.chars().count() < 2 || n.eq_ignore_ascii_case("localhost") {
+            // (The name every PC has for itself says nothing about anyone.)
+            if n.is_empty() || n.eq_ignore_ascii_case("localhost") {
                 continue;
             }
-            names.push((n.chars().count(), Rule::Name(kind, lower(n), with)));
+            let short = n.chars().count() < 3 || !n.chars().any(|c| c.is_alphabetic());
+            names.push((n.chars().count(), Rule::Name(kind, lower(n), with, short)));
         }
         folders.sort_by(|a, b| b.0.cmp(&a.0));
         names.sort_by(|a, b| b.0.cmp(&a.0));
@@ -163,7 +169,7 @@ impl Hiding {
             for r in &self.rules {
                 let end = match r {
                     Rule::Folder(_, parts, _) => folder_at(&t, i, parts),
-                    Rule::Name(_, name, _) => name_at(&t, i, name),
+                    Rule::Name(kind, name, _, short) => name_at(&t, i, name).filter(|_| !short || name_place(&t, i, *kind)),
                 };
                 if let Some(end) = end {
                     hit = Some((end, r));
@@ -171,7 +177,7 @@ impl Hiding {
                 }
             }
             match hit {
-                Some((end, Rule::Folder(kind, _, with))) | Some((end, Rule::Name(kind, _, with))) => {
+                Some((end, Rule::Folder(kind, _, with))) | Some((end, Rule::Name(kind, _, with, _))) => {
                     out.push_str(with);
                     counts.add(*kind);
                     i = end;
@@ -246,7 +252,82 @@ fn name_at(t: &[char], i: usize, name: &[char]) -> Option<usize> {
     Some(end)
 }
 
+/// Whether a short name at `i` stands where only a name can: behind /home/ or \Users\ (any / or
+/// \ between) or as the value of USER=, USERNAME=, LOGNAME= (the user's); behind \\ or as the
+/// value of HOSTNAME=, COMPUTERNAME= (the computer's). As the Windows launcher's New-Hiding.
+fn name_place(t: &[char], i: usize, kind: Kind) -> bool {
+    let low = |a: usize, b: usize| -> String { t[a..b].iter().map(|c| fold(*c)).collect() };
+    // (NAME=value, NAME: value, NAME="value".)
+    let mut j = i;
+    if j > 0 && (t[j - 1] == '"' || t[j - 1] == '\'') {
+        j -= 1;
+    }
+    while j > 0 && t[j - 1].is_whitespace() {
+        j -= 1;
+    }
+    if j > 0 && (t[j - 1] == '=' || t[j - 1] == ':') {
+        let mut k = j - 1;
+        while k > 0 && t[k - 1].is_whitespace() {
+            k -= 1;
+        }
+        let e = k;
+        while k > 0 && t[k - 1].is_ascii_alphabetic() {
+            k -= 1;
+        }
+        if k < e && !(k > 0 && (word(t[k - 1]) || t[k - 1] == '_')) {
+            let w = low(k, e);
+            let keys: &[&str] = if kind == Kind::Pc { &["computername", "hostname"] } else { &["username", "user", "logname"] };
+            if keys.contains(&w.as_str()) {
+                return true;
+            }
+        }
+    }
+    // (A path: the separators right before it.)
+    let mut j = i;
+    let mut n = 0;
+    while j > 0 && n < 4 && (t[j - 1] == '\\' || t[j - 1] == '/') {
+        j -= 1;
+        n += 1;
+    }
+    if n == 0 {
+        return false;
+    }
+    if kind == Kind::Pc {
+        return n >= 2 && t[j..i].iter().all(|c| *c == '\\');
+    }
+    let e = j;
+    while j > 0 && t[j - 1].is_ascii_alphabetic() {
+        j -= 1;
+    }
+    let w = low(j, e);
+    (w == "users" || w == "home") && (j == 0 || t[j - 1] == '/' || t[j - 1] == '\\')
+}
+
 // ---- IP addresses ----
+
+/// The words that make four numbers behind them a version, not an address (driver 10.3.2.12,
+/// game build 1.0.2.1, Version: 2.1.0.4).
+const VERSION_WORDS: &[&str] = &["driver", "drivers", "treiber", "build", "version", "versions", "ver", "v", "rev", "revision", "release", "firmware", "bios", "sdk", "agility", "package", "paket"];
+
+/// Whether such a word stands right before `i`: as a word of its own, with at most four blanks,
+/// colons, equals signs, #, quotes or an opening bracket between.
+fn version_before(t: &[char], i: usize) -> bool {
+    let mut j = i;
+    let mut n = 0;
+    while j > 0 && n < 4 && (t[j - 1].is_whitespace() || matches!(t[j - 1], ':' | '=' | '#' | '"' | '\'' | '(')) {
+        j -= 1;
+        n += 1;
+    }
+    let e = j;
+    while j > 0 && t[j - 1].is_alphabetic() {
+        j -= 1;
+    }
+    if j == e || (j > 0 && (word(t[j - 1]) || t[j - 1] == '_')) {
+        return false;
+    }
+    let w: String = t[j..e].iter().map(|c| fold(*c)).collect();
+    VERSION_WORDS.contains(&w.as_str())
+}
 
 /// Kept as they are: loopback, unspecified, and the hub's virtual net fd50:6c6d::/32.
 fn keep_v4(a: Ipv4Addr) -> bool {
@@ -265,7 +346,8 @@ fn keep_v6(a: Ipv6Addr) -> bool {
 
 /// An IPv4 address beginning at `i`: where it ends, and whether it is kept. Not glued to a letter,
 /// a digit or a dot before it, nor to a digit or a dot and a digit after it (version numbers
-/// such as 10.0.26300.1 or 1.2.3.4.5 are not addresses).
+/// such as 10.0.26300.1 or 1.2.3.4.5 are not addresses), nor behind a version's word unless a
+/// port follows it (version_before).
 fn v4_at(t: &[char], i: usize) -> Option<(usize, bool)> {
     if i > 0 && (word(t[i - 1]) || t[i - 1] == '.') {
         return None;
@@ -291,6 +373,10 @@ fn v4_at(t: &[char], i: usize) -> Option<(usize, bool)> {
     }
     let s: String = t[i..j].iter().collect();
     let a: Ipv4Addr = s.parse().ok()?;
+    let port = t.get(j) == Some(&':') && t.get(j + 1).is_some_and(|c| c.is_ascii_digit());
+    if !port && version_before(t, i) {
+        return None;
+    }
     Some((j, keep_v4(a)))
 }
 
@@ -649,6 +735,16 @@ mod tests {
         // (A home of one part, a one-sign name and localhost hide nothing.)
         let h = Hiding::new(&Hide { home: "/root".into(), game: String::new(), user: "a".into(), pc: "localhost".into() });
         assert_eq!(h.text("/root a localhost", &mut Counts::default()), "/root a localhost");
+        // (A short name only in a path or as a value: not in version numbers or words.)
+        let h = Hiding::new(&Hide { home: String::new(), game: String::new(), user: "ab".into(), pc: "PC".into() });
+        assert_eq!(
+            h.text("Launcher 1.9.7 ab /home/ab/x C:\\Users\\ab\\y USER=ab LOGNAME: \"ab\" \\\\PC\\share HOSTNAME=pc pc", &mut Counts::default()),
+            "Launcher 1.9.7 ab /home/<user>/x C:\\Users\\<user>\\y USER=<user> LOGNAME: \"<user>\" \\\\<pc>\\share HOSTNAME=<pc> pc"
+        );
+        let h = Hiding::new(&Hide { home: String::new(), game: String::new(), user: "7".into(), pc: String::new() });
+        assert_eq!(h.text("Launcher 1.9.7, blake3 v1.8.7, /home/7/x", &mut Counts::default()), "Launcher 1.9.7, blake3 v1.8.7, /home/<user>/x");
+        let h = Hiding::new(&Hide { home: String::new(), game: String::new(), user: "123".into(), pc: String::new() });
+        assert_eq!(h.text("1.9.123 and 123 and /home/123/x", &mut Counts::default()), "1.9.123 and 123 and /home/<user>/x");
         // (Letters beyond ASCII, without regard to case.)
         let h = Hiding::new(&Hide { home: "/home/jürgen".into(), game: String::new(), user: "Jürgen".into(), pc: String::new() });
         assert_eq!(h.text("/home/JÜRGEN/x jürgen", &mut Counts::default()), "$HOME/x <user>");
@@ -662,8 +758,11 @@ mod tests {
         assert_eq!(ips("127.0.0.1:8080 127.5.5.5 0.0.0.0:0"), "127.0.0.1:8080 127.5.5.5 0.0.0.0:0");
         // (Versions are no addresses: glued before, a fifth part, a part over 255, a long part.)
         assert_eq!(ips("v1.2.3.4 build 10.0.26300.1 at 1.2.3.4.5 or 1.2.3.256 or 1.2.3.4567 x.1.2.3.4"), "v1.2.3.4 build 10.0.26300.1 at 1.2.3.4.5 or 1.2.3.256 or 1.2.3.4567 x.1.2.3.4");
-        // (Four parts of 255 or less with nothing glued are taken for an address.)
-        assert_eq!(ips("version 2.0.1.3"), "version <ip>");
+        // (Four parts of 255 or less with nothing glued are taken for an address, but not behind a
+        // version's word, unless a port follows.)
+        assert_eq!(ips("at 2.0.1.3"), "at <ip>");
+        assert_eq!(ips("version 2.0.1.3, driver 10.3.2.12, game build 1.0.2.1 at 0x7ffa, for build 1.0.2.1 (x), Version: 2.1.0.4, \"version\":\"1.0.2.1\""), "version 2.0.1.3, driver 10.3.2.12, game build 1.0.2.1 at 0x7ffa, for build 1.0.2.1 (x), Version: 2.1.0.4, \"version\":\"1.0.2.1\"");
+        assert_eq!(ips("build 192.0.2.47:5000 server 192.0.2.48 peer 203.0.113.5 address=192.0.2.44 to (192.0.2.45) https://192.0.2.46/x"), "build <ip>:5000 server <ip> peer <ip> address=<ip> to (<ip>) https://<ip>/x");
         let mut c = Counts::default();
         mask_ips("1.1.1.1 8.8.8.8 127.0.0.1", &mut c);
         assert_eq!(c.ip, 2);

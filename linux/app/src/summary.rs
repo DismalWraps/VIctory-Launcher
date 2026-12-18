@@ -21,7 +21,9 @@
 // more: 13 the slow moments, 14 the frames over 100 ms, 15 how they were counted ("count" or
 // "least"), 16 the ERROR lines, 17 the warnings, 18 the build, 19 the picture key (what makes two
 // sessions like for like), 20 the picture and mode as the bottom line said them, 21 the frame
-// generation chosen. An entry from before has none of them and still loads: "not written down".
+// generation chosen; and three more of the runtime's own Safe Mode, where it chose it by itself:
+// 22 "runtime", 23 its reason, 24 "off" where it turned frame generation off in it. An entry from
+// before has none of them and still loads: "not written down".
 
 use crate::app::App;
 use crate::look::{self, c, fade};
@@ -488,9 +490,10 @@ impl App {
         let cfg = &self.cfg;
         let lit = if cfg.ray_tracing { "rt".to_string() } else { format!("{}/{}", cfg.ambient, cfg.ambient_air) };
         let key = [cfg.profile.clone(), cfg.output.clone(), cfg.render_scale.clone(), cfg.upscaler.clone(), cfg.frame_interval.clone(), cfg.window_max.clone(), lit, cfg.safe.to_string(), cfg.dlss.clone(), cfg.frame_gen.clone(), cfg.card.clone()].join("|");
-        // (Native 16-bit shaders only where they ran: the keys of sessions without them stay what they were.)
-        if cfg.native16 && crate::plan::has_row(self.prog.as_ref(), "native16") {
-            return key + "|n16";
+        // (Native 16-bit shaders: '|n16' where on, '|f32' where the program has them and they are
+        // turned off; sessions of programs without them keep the keys they had.)
+        if crate::plan::has_row(self.prog.as_ref(), "native16") {
+            return key + if cfg.native16 { "|n16" } else { "|f32" };
         }
         key
     }

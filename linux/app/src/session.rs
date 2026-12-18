@@ -51,6 +51,57 @@ pub struct Session {
     pub save: String,
     /// What the session's summary counts of its lines (`crate::summary::Counts`).
     pub counts: crate::summary::Counts,
+    /// The runtime's own Safe Mode, where it said it chose it (`Safe::read`).
+    pub safe: Safe,
+}
+
+/// What a runtime said of its own Safe Mode: Palmline's and larp's block at the start, "SAFE MODE:
+/// crash-recovery overrides for this run only", with the reason and the switches it set for the
+/// run indented under it ("  reason   the previous run ... ended without a clean exit", or
+/// "reason: ..."; "  PALMLINE_FRAME_GENERATION=off ..."). Read as the Windows launcher reads it
+/// (launcher-history.ps1, Read-SafeLine).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Safe {
+    pub on: bool,
+    open: bool,
+    /// Its reason, as said ('' where none was).
+    pub why: String,
+    /// It turned frame generation off for the run.
+    pub fg_off: bool,
+}
+
+impl Safe {
+    pub fn read(&mut self, line: &str) {
+        let text = crate::plan::strip_tracing(line);
+        let trimmed = text.trim_start();
+        if trimmed.starts_with("SAFE MODE") && !trimmed[9..].starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+            self.on = true;
+            self.open = true;
+            return;
+        }
+        if !self.open {
+            return;
+        }
+        let indented = text.starts_with(' ') || text.starts_with('\t');
+        let lower = trimmed.to_ascii_lowercase();
+        let key_value = trimmed.split_once('=').map(|(k, _)| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).unwrap_or(false);
+        let reason = lower.starts_with("reason") && trimmed[6..].starts_with(|c: char| c.is_whitespace() || c == ':' || c == '=');
+        if !indented && !reason && !key_value {
+            self.open = false;
+            return;
+        }
+        if reason && self.why.is_empty() {
+            let r = trimmed[6..].trim_start_matches(|c: char| c == ':' || c == '=' || c.is_whitespace()).trim();
+            self.why = r.chars().take(300).collect();
+        }
+        if let Some((k, v)) = trimmed.split_once('=') {
+            let k = k.trim().to_ascii_uppercase();
+            let v = v.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+            if (k.ends_with("_FRAME_GENERATION") || k.ends_with("_FRAMEGEN") || k.ends_with("_FRAME_GEN")) && matches!(v.as_str(), "off" | "0" | "false") {
+                self.fg_off = true;
+            }
+        }
+    }
 }
 
 /// What became of a line.
@@ -183,6 +234,7 @@ impl Session {
         said: Vec::new(),
         save: String::new(),
         counts: Default::default(),
+        safe: Default::default(),
         }
     }
     #[cfg(test)]
@@ -305,6 +357,7 @@ impl Session {
         }
         if !plain.starts_with("[victory-proton]") {
             self.counts.take(&plain);
+            self.safe.read(&plain);
         }
         self.tail.push(plain.chars().take(300).collect());
         if self.tail.len() > 60 {
@@ -396,6 +449,12 @@ pub fn cause(tail: &[String]) -> Option<&'static str> {
         .join("\n");
     let has = |s: &str| all.contains(s);
     let has_i = |s: &str| all.to_ascii_lowercase().contains(&s.to_ascii_lowercase());
+    // (The runtimes' own check of the processor before a start: "this CPU does not support AVX2,
+    // which Xbox Series titles require; set VICTORY_SKIP_CPU_CHECK=1 to bypass this check", by
+    // the upstream's name or a fork's own, PALMLINE_, LARP_, ...)
+    if has("does not support AVX2") || has("_SKIP_CPU_CHECK=1 to bypass") {
+        return Some("causeCpu");
+    }
     if has("0xc000001d") || has("Exception 0xc000001d") {
         return Some("causeCompiler");
     }
@@ -458,6 +517,37 @@ mod tests {
         assert_eq!(t(&["[advisor] out of memory is likely with 8 GB"]), None);
         assert_eq!(t(&["2026-12-06T10:00:00Z  WARN palmline::advisor: device removed happens on old drivers"]), None);
         assert_eq!(t(&["nothing"]), None);
+        assert_eq!(t(&["Error: this CPU does not support AVX2, which Xbox Series titles require; set VICTORY_SKIP_CPU_CHECK=1 to bypass this check"]), Some("causeCpu"));
+        assert_eq!(t(&["Error: this CPU lacks it; set PALMLINE_SKIP_CPU_CHECK=1 to bypass this check"]), Some("causeCpu"));
+        assert_eq!(t(&["launch  --execute; LARP_SKIP_CPU_CHECK=1 LARP_DATA_DIR=<path>"]), None);
+    }
+    #[test]
+    fn the_runtimes_own_safe_mode() {
+        let mut s = Session::test();
+        for l in [
+            "launch         --console series-x --execute; PALMLINE_FRAME_GENERATION=2x",
+            "SAFE MODE: crash-recovery overrides for this run only",
+            "  reason                        the previous run of this executable ended without a clean exit (crash marker)",
+            "  refuse automatic Safe Mode    set PALMLINE_SAFE_MODE=0 before the next start",
+            "  PALMLINE_FRAME_GENERATION=off     frame generation off; its path touches the upscaler",
+            "settings       menu: PALMLINE_RAXU_MENU=0",
+            "  PALMLINE_FRAMEGEN=off later",
+        ] {
+            s.take(l);
+        }
+        assert!(s.safe.on && s.safe.fg_off);
+        assert_eq!(s.safe.why, "the previous run of this executable ended without a clean exit (crash marker)");
+        let mut t = Safe::default();
+        for l in ["2026-12-18T10:00:00.1Z  WARN palmline::safe: SAFE MODE: on", "2026-12-18T10:00:00.1Z  WARN palmline::safe: reason: asked twice", "PALMLINE_FRAME_GENERATION=2x set"] {
+            t.read(l);
+        }
+        assert!(t.on && !t.fg_off);
+        assert_eq!(t.why, "asked twice");
+        let mut u = Safe::default();
+        for l in ["  reason  nothing", "safe mode is a word here", "PALMLINE_FRAME_GENERATION=off"] {
+            u.read(l);
+        }
+        assert_eq!(u, Safe::default());
     }
     #[test]
     fn preparation_lines() {

@@ -2497,6 +2497,10 @@ impl App {
                         if !v(5).is_empty() {
                             more.push(self.t(&v(5)));
                         }
+                        if v(22) == "runtime" {
+                            let why = if v(23).is_empty() { "-".to_string() } else { v(23) };
+                            more.push(self.tf("hSafeRuntime", &[&why]));
+                        }
                         if let Some(r) = self.report_of(&e.at) {
                             more.push(self.report_line(r).0);
                         }

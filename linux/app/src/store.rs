@@ -92,6 +92,11 @@ pub struct Fork {
     pub gone: String,
     #[serde(rename = "goneAt")]
     pub gone_at: String,
+    /// That the player said to start it all the same on a processor without AVX2 (asked once a
+    /// fork); the start then passes the runtimes' switch past their check. As the Windows
+    /// launcher keeps it (`cpuAnyway`).
+    #[serde(rename = "cpuAnyway")]
+    pub cpu_anyway: bool,
 }
 
 impl Fork {
@@ -183,8 +188,9 @@ pub struct Config {
     /// unless chosen, and not passed at all while off.
     #[serde(rename = "noNudity")]
     pub no_nudity: bool,
-    /// Palmline's native 16-bit shader operations (PALMLINE_SHADER_OPT=1151): off unless chosen,
-    /// nothing passed while off, and only to a program that has the pass (plan::Program::native16).
+    /// Palmline's native 16-bit shader operations (PALMLINE_SHADER_OPT=1151): on unless turned off,
+    /// also in settings from before (a missing value is the default, on); off passes 127, as the
+    /// runtime's own default is on. Only to a program that has the pass (plan::Program::native16).
     #[serde(rename = "native16")]
     pub native16: bool,
     /// Where the desktop has no inhibitor of its own (X11 without GNOME or KDE): the X server's
@@ -300,7 +306,7 @@ impl Default for Config {
             skip_intro: true,
             skip_prologue: false,
             no_nudity: false,
-            native16: false,
+            native16: true,
             screen_awake_xset: false,
             host_upscaler: String::new(),
             frame_generator: String::new(),
