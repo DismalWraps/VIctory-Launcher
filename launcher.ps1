@@ -358,6 +358,11 @@ $config = @{
     # folders of the user's own it was asked about, with yes or no. launcher-update.ps1.)
     pad = $false; padDirs = @(); padAsked = @(); padNot = @()
     verified = ''; verifiedState = ''; verifiedDir = ''; verifiedFiles = 0; verifiedBytes = 0; verifiedBad = ''; verifiedList = ''
+    # (The sample check of the game's files: the folder and list of samples last checked whole
+    # ("<folder>|<list>"), the folder and list what was found of each file is kept for, that as
+    # "<path>|<size>|<time>|<result>", and the folder of a session that ended on a damaged file,
+    # checked before the next start. launcher-gamefiles.ps1.)
+    gameSampled = ''; gameSampleDir = ''; gameSampleSeen = @(); gameFilesCrash = ''
     # (Windows' time limit for a card as it was before the launcher raised it, "<TdrDelay>,<TdrDdiDelay>"
     # with - for a value that was not set; '' where it did not raise it. launcher-pc.ps1, Set-Tdr.)
     tdrBefore = ''
@@ -639,6 +644,7 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -680,12 +686,19 @@ namespace VIctoryLauncher
             {
                 Thread worker = new Thread(Work);
                 worker.IsBackground = true;
+                worker.Priority = ThreadPriority.BelowNormal;
                 worker.Start();
             }
         }
 
+        // (Its threads read in the system's background mode, at a low priority for the disk too,
+        // so that what else runs is not slowed by it.)
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentThread();
+        [DllImport("kernel32.dll")] static extern bool SetThreadPriority(IntPtr thread, int priority);
+
         void Work()
         {
+            try { SetThreadPriority(GetCurrentThread(), 0x00010000); } catch { }
             byte[] piece = new byte[4 << 20];
             for (;;)
             {
@@ -5151,6 +5164,10 @@ function Start-Title {
     # (An executable of another version of the game than the runtimes are made for: asked whether to
     # start all the same. launcher-pc.ps1, Confirm-GameBuild.)
     if ((Get-Command Confirm-GameBuild -ErrorAction SilentlyContinue) -and -not (Confirm-GameBuild)) { return }
+    # (The game's files: each there with its size, and where due their samples, which are a step of
+    # their own after which the start goes on. Asked about by name where one is not right.
+    # launcher-gamefiles.ps1, Confirm-GameFiles.)
+    if ((Get-Command Confirm-GameFiles -ErrorAction SilentlyContinue) -and -not (Confirm-GameFiles)) { return }
     # (A newer version of the fork known: asked whether to play anyway, get the update first, or not
     # be asked again. launcher-forks.ps1, Confirm-ForkUpdate.)
     if ((Get-Command Confirm-ForkUpdate -ErrorAction SilentlyContinue) -and -not (Confirm-ForkUpdate)) { return }
@@ -5326,6 +5343,9 @@ function Step-Session {
             # over 100 ms and the build it names. launcher-history.ps1, Read-SessionLine.)
             Read-SessionLine $x $plain
             Read-SafeLine $x $plain
+            # (A line of the runtime's that puts the end down to a damaged file of the game: its
+            # files are checked when the session is over. launcher-gamefiles.ps1.)
+            if ($script:gameFilesOn -and -not $x.filesHint -and (Test-GameFilesLine $plain)) { $x.filesHint = $true }
             # (The card the runtime drew with, for the performance values: launcher-perf.ps1.)
             if ($script:perfReads) { Read-PerfLine $x $plain }
             # (A line of a submission that took long is the freeze watch's to look at: Step-Stall.)
@@ -5514,6 +5534,11 @@ function Complete-Session {
     if ($x.process.HasExited) {
         if (Get-Command Read-StartFile -ErrorAction SilentlyContinue) { Read-StartFile }
         if (Get-Command Reset-BindRead -ErrorAction SilentlyContinue) { Reset-BindRead }
+    }
+    # (A session that ended on a damaged file of the game, as its runtime says: the files are
+    # checked at once and asked about by name. launcher-gamefiles.ps1.)
+    if ($script:gameFilesOn -and $x.process.HasExited -and -not $unseen.Count) {
+        try { Invoke-GameFilesAfterSession $x @(if ($null -ne $x.tail) { $x.tail.ToArray() }) $crash } catch { }
     }
     Save-Config
     Show-Forks; Show-Fork
@@ -5828,7 +5853,8 @@ function Show-Ask($title, $text, $yes, $no, $shot = '', $other = '') {
     $accept = New-Object Windows.Controls.Button
     $accept.Style = $window.FindResource('Go'); $accept.Content = "$yes"; $accept.FontSize = 13.5; $accept.VerticalAlignment = 'Center'
     $accept.Add_Click({ param($from, $e) [Windows.Window]::GetWindow($from).DialogResult = $true })
-    [void]$box.FindName('Buttons').Children.Add($refuse)
+    # (A question with one answer only, no `$no`: its button is the one Escape gives too.)
+    if ("$no") { [void]$box.FindName('Buttons').Children.Add($refuse) } else { $accept.IsCancel = $true }
     if ("$other") {
         $third = New-Object Windows.Controls.Button
         $third.Style = $window.FindResource('Quiet'); $third.Content = "$other"; $third.FontSize = 13; $third.MinWidth = 110; $third.Margin = New-Object Windows.Thickness 0, 0, 10, 0; $third.VerticalAlignment = 'Center'
@@ -5901,6 +5927,8 @@ function Start-Step($step) {
     if ($step.kind -eq 'check') {
         # (On threads of its own; the timer looks at how far it is.)
         $step.unit = T 'unitMb'
+        # (The sample check of the game's files: launcher-gamefiles.ps1.)
+        if ($step.samples) { $step.check = Start-GameSamples $step.samples; return }
         $step.check = New-Object VIctoryLauncher.FileCheck
         $step.check.Start($step.game, [math]::Min(8, (Get-Load).cores))
         return
@@ -6116,6 +6144,9 @@ function Add-Step($kind) {
 function Read-List($file) {
     $list = @{ title = [IO.Path]::GetFileNameWithoutExtension($file); folder = ''; files = @{} }
     foreach ($line in [IO.File]::ReadAllLines($file)) {
+        # (A list of samples beside the lists, <list>.samples.txt, is not one: it names no files
+        # here. launcher-gamefiles.ps1 reads it.)
+        if ($line.StartsWith('# VIctory launcher samples')) { $list.files = @{}; break }
         if ($line.StartsWith('#')) {
             if ($line -match '^# title: (.+)$') { $list.title = $matches[1].Trim() }
             elseif ($line -match '^# folder: (.+)$') { $list.folder = $matches[1].Trim() }
@@ -6150,6 +6181,8 @@ function Find-List($check) {
 }
 # The check has read everything: what it found, said in the lines and kept.
 function Complete-Check($s) {
+    # (The sample check of the game's files: launcher-gamefiles.ps1.)
+    if ($s.samples) { Complete-GameSamples $s; return }
     $c = $s.check; $seconds = [int]((Get-Date) - $s.began).TotalSeconds
     if ($c.Failed) { Say (T 'chkFailed' @($c.Failed)); return }
     $bytes = 0.0; $unreadable = @()
@@ -6196,6 +6229,20 @@ function Complete-Check($s) {
     $config.verifiedFiles = $read; $config.verifiedBytes = $bytes; $config.verifiedBad = "$changed,$missing,$($unreadable.Count)"; $config.verifiedList = $name1
     Save-Config
     Add-History 'check' "hCheck_$state1" @($read, [math]::Round($bytes / 1GB, 1), $name1, $changed, $missing, $unreadable.Count)
+    # (Against a list that comes with the launcher and names the game's program: the files it
+    # found asked about by name, as the quick check's are (launcher-gamefiles.ps1); that all are
+    # right too, where the check was begun from that question.)
+    if ($list -and $script:gameFilesOn -and -not ($Verify -or $Shot -or $Poke)) {
+        $mine = try { Get-GameFilesList } catch { $null }
+        if ($mine -and $mine.list.title -eq $list.title -and $mine.game -eq $s.game) {
+            $full = Compare-GameFilesFull $c $list
+            if (@($full.bad).Count -or $s.popup) {
+                Request-GameFilesAsk @{ kind = 'full'; bad = @($full.bad); facts = @{ gb = (Get-GameFilesBytes $list) / 1GB; game = $s.game; files = $full.files; bytes = $full.bytes; list = $list.title } }
+            }
+            # (All are right: what the sample check or a crash kept of them is over.)
+            if (-not @($full.bad).Count -and "$($config.gameFilesCrash)" -eq $s.game) { $config.gameFilesCrash = ''; Save-Config }
+        }
+    }
 }
 # What a preparation step said since the last look (`$lines`, of its output): how far it is goes
 # to the bar, and every thousandth to the lines. Palmline may say it on its error output, as lines
@@ -6439,6 +6486,7 @@ function Get-PrepMissing {
 # starts at once (Start-Title). Nothing is removed or changed for it: only the steps are run.
 function Start-Play {
     Update-Form; Save-Config
+    $script:gameFilesAnyway = ''
     if (-not $config.prepareFirst -or $script:step -or $script:queue.Count) { Start-Title; return }
     $missing = @(Get-PrepMissing)
     if (-not $missing.Count) { Start-Title; return }
@@ -6449,6 +6497,8 @@ function Start-Play {
     if ((Get-Command Confirm-GameBuild -ErrorAction SilentlyContinue) -and -not (Confirm-GameBuild)) { return }
     # (Before the preparation too: an update would want it anew.)
     if ((Get-Command Confirm-ForkUpdate -ErrorAction SilentlyContinue) -and -not (Confirm-ForkUpdate)) { return }
+    # (The quick check of the game's files too, before the preparation: launcher-gamefiles.ps1.)
+    if ((Get-Command Confirm-GameFiles -ErrorAction SilentlyContinue) -and -not (Confirm-GameFiles -Quick)) { return }
     foreach ($kind in $missing) { Add-Step $kind }
     $steps = @($script:queue.ToArray())
     if (-not $steps.Count) { Start-Title; return }
@@ -6524,6 +6574,9 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-caches.ps1')) { . 
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-cleanup.ps1')) { . (Join-Path $PSScriptRoot 'launcher-cleanup.ps1') }
 # The window's search (Ctrl+K), when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-find.ps1')) { . (Join-Path $PSScriptRoot 'launcher-find.ps1') }
+# The game's files before a start and after a crash (each there with its size, and samples of
+# them), when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-gamefiles.ps1')) { . (Join-Path $PSScriptRoot 'launcher-gamefiles.ps1') }
 # (In the Palmline Launcher every text is said in its words: once all the tables are read.)
 if ($script:edition) { Use-EditionTexts }
 
@@ -6555,6 +6608,9 @@ if ($Poke) {
         if ($key -eq 'background') { if ($value) { Set-OwnBackdrop $value } else { Clear-OwnBackdrop }; continue }
         if ($key -eq 'runtime') { $ui.Runtime.Text = $value; Use-Runtime; continue }
         if ($key -eq 'tab') { Set-Tab $value; continue }
+        # (gamefiles=look, ask, crash or full: the checks of the game's files and their questions,
+        # launcher-gamefiles.ps1, Invoke-GameFilesPoke.)
+        if ($key -eq 'gamefiles') { if (Get-Command Invoke-GameFilesPoke -ErrorAction SilentlyContinue) { Invoke-GameFilesPoke $value } else { 'gamefiles: not in this launcher' }; continue }
         # (pkgnews=<version>: as if a look had found that newer version of the package; nothing is fetched.)
         if ($key -eq 'pkgnews') { $script:pkgFound = @{ version = $value; url = ''; sha256 = ''; size = 0; notes = '' }; Show-Package; continue }
         # (playtab=main, picture, settings or prep: which part of the first tab is shown.)

@@ -270,6 +270,18 @@ pub struct Config {
     pub game_build_seen: String,
     #[serde(rename = "gameBuildAnyway")]
     pub game_build_anyway: String,
+    /// The sample check of the game's files (gamefiles.rs): the folder and list of samples last
+    /// checked whole ("<folder>|<list>"), the folder and list what was found of each file is kept
+    /// for, that as "<path>|<size>|<time>|<result>", and the folder of a session that ended on a
+    /// damaged file, checked before the next start.
+    #[serde(rename = "gameSampled")]
+    pub game_sampled: String,
+    #[serde(rename = "gameSampleDir")]
+    pub game_sample_dir: String,
+    #[serde(rename = "gameSampleSeen")]
+    pub game_sample_seen: Vec<String>,
+    #[serde(rename = "gameFilesCrash")]
+    pub game_files_crash: String,
     /// Whether a start asks where a newer version of the fork in use is known: on unless "Don't
     /// ask again" or the switch under Settings turned it off. app.rs, fork_update_fine.
     #[serde(rename = "forkUpdateAsk")]
@@ -404,6 +416,10 @@ impl Default for Config {
             perf_asked: false,
             game_build_seen: String::new(),
             game_build_anyway: String::new(),
+            game_sampled: String::new(),
+            game_sample_dir: String::new(),
+            game_sample_seen: Vec::new(),
+            game_files_crash: String::new(),
             fork_update_ask: true,
             report_replies_at: 0,
             safe_once: false,

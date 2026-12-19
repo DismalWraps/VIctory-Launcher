@@ -153,6 +153,9 @@ pub enum Ask {
     /// expected (and, where it was just chosen, that it is not taken). "Choose another folder"
     /// opens the choice of the game; there is no "start anyway".
     GameFolder(String),
+    /// The game's files that are not right, before a start, after a session that ended on such a
+    /// file or at the end of the full check (or that they look right): gamefiles_ui.rs.
+    GameFiles(crate::gamefiles_ui::FilesAsk),
 }
 
 pub enum Msg {
@@ -334,6 +337,11 @@ pub struct App {
     pub clean: Option<crate::extras_ui::CleanAsk>,
     pub clean_job: Option<std::sync::Arc<crate::gamefolder::CleanJob>>,
     pub clean_pending: Option<crate::gamefolder::CleanPlan>,
+    /// The checks of the game's files (gamefiles_ui.rs): one under way, the game folder whose
+    /// samples were checked for the start under way, and the one "Start anyway" was said for.
+    pub files_run: Option<crate::gamefiles_ui::FilesRun>,
+    pub files_passed: String,
+    pub files_anyway: String,
     /// The caches as last measured; a measure or a clearing under way (and which).
     pub caches: Option<crate::caches::Measure>,
     pub caches_busy: bool,
@@ -475,6 +483,9 @@ impl App {
             clean: None,
             clean_job: None,
             clean_pending: None,
+            files_run: None,
+            files_passed: String::new(),
+            files_anyway: String::new(),
             caches: None,
             caches_busy: false,
             caches_clearing: false,
@@ -1491,6 +1502,11 @@ impl App {
         if ready && !self.game_build_fine() {
             return;
         }
+        // (The game's files: each there with its size, and where due their samples, after which
+        // the start goes on by itself. Asked about by name where one is not right.)
+        if ready && !self.game_files_fine() {
+            return;
+        }
         // (A newer version of the fork known: asked whether to play anyway, get the update first,
         // or not be asked again; before the preparation, which an update would want anew.)
         if ready && !self.fork_update_fine() {
@@ -1516,7 +1532,7 @@ impl App {
     }
     /// The game's executable as the start passes it: the file chosen, or in the folder chosen the
     /// one the launcher's lists name.
-    fn game_exe(&self, known: &[crate::gamefolder::KnownExe]) -> Option<PathBuf> {
+    pub fn game_exe(&self, known: &[crate::gamefolder::KnownExe]) -> Option<PathBuf> {
         let p = PathBuf::from(self.cfg.exe.trim());
         if p.is_file() {
             return Some(p);
@@ -2577,6 +2593,11 @@ impl App {
             self.summary_of = crate::summary::last(&self.history, "");
         }
         self.save_cfg();
+        // (A session that ended on a damaged file of the game, as its runtime says: the files are
+        // checked at once and asked about by name. gamefiles_ui.rs.)
+        if s.stopping.is_none() {
+            self.files_after_session(&tail, played);
+        }
         // (What the player changed in Palmline's F1 menu: its start settings and its bindings.)
         self.take_from_game();
         self.reread_controls();
@@ -2706,6 +2727,9 @@ impl App {
                     let p = PathBuf::from(self.cfg.exe.trim());
                     self.picked(Pick::Game, p);
                 }
+                // (gamefiles=look, ask, crash, full or progress: the checks of the game's files and
+                // their questions, gamefiles_ui.rs.)
+                "gamefiles" => self.files_poke(&v),
                 "gamefolder" if v == "look" => {
                     let c = crate::gamefolder::check_folder(&self.cfg.exe);
                     self.say(&format!("gamefolder {:?} runtime={} found={} more={}", c.why, c.runtime, c.found.join("|"), c.more));
@@ -2808,6 +2832,7 @@ impl eframe::App for App {
         self.reports_step();
         self.step_session();
         self.clean_step();
+        self.files_step();
         if self.photo_due {
             self.photo_due = false;
             self.load_photo(ctx);
@@ -2820,7 +2845,7 @@ impl eframe::App for App {
             }
         }
         // (The search: Ctrl+K or Ctrl+F, not while a question or a key to take is open.)
-        let overlay = self.ctl_clash.is_some() || self.ctl_capture.is_some() || self.browser.is_some() || self.ask.is_some() || self.clean.is_some() || self.mods.ask.is_some() || self.setup.is_some() || self.scripts_open || self.summary_of.is_some() || self.social_overlay();
+        let overlay = self.ctl_clash.is_some() || self.ctl_capture.is_some() || self.browser.is_some() || self.ask.is_some() || self.files_run.is_some() || self.clean.is_some() || self.mods.ask.is_some() || self.setup.is_some() || self.scripts_open || self.summary_of.is_some() || self.social_overlay();
         if self.find.is_none() && !overlay && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K) || i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
             self.open_find("");
         }
@@ -2889,6 +2914,8 @@ impl eframe::App for App {
                 self.browser_card(ui, r);
             } else if self.ask.is_some() {
                 self.ask_card(ui, r);
+            } else if self.files_run.is_some() {
+                self.files_card(ui, r);
             } else if self.clean.is_some() {
                 self.clean_card(ui, r);
             } else if self.mods.ask.is_some() {
@@ -2929,7 +2956,7 @@ impl eframe::App for App {
             }
             ctx.request_repaint();
         }
-        if self.session.is_some() || self.checking || self.facts_busy || self.caches_busy || self.finding_game || self.clean_job.is_some() || self.find.is_some() || self.help_busy || self.ctl_busy || self.mods.busy || self.mods.planning || self.lab.busy || !self.net_busy.is_empty() || self.setup.as_ref().map(|v| v.loading || v.undo_busy).unwrap_or(false) || self.social.wants_repaint() {
+        if self.session.is_some() || self.checking || self.facts_busy || self.caches_busy || self.finding_game || self.clean_job.is_some() || self.files_run.is_some() || self.find.is_some() || self.help_busy || self.ctl_busy || self.mods.busy || self.mods.planning || self.lab.busy || !self.net_busy.is_empty() || self.setup.as_ref().map(|v| v.loading || v.undo_busy).unwrap_or(false) || self.social.wants_repaint() {
             ctx.request_repaint_after(Duration::from_millis(250));
         } else {
             ctx.request_repaint_after(Duration::from_secs(2));
@@ -3267,11 +3294,17 @@ impl App {
             ),
             Ask::ReplyAction(a) => (self.t("replyAskTitle"), self.t(&format!("replyAsk_{}", a)), self.t("replyAskYes")),
             Ask::GameFolder(text) => (self.t("gameBadTitle"), text.clone(), self.t("gameBadYes")),
+            Ask::GameFiles(a) => {
+                let (title, text, yes, _, _) = self.files_card_texts(a);
+                (title, text, yes)
+            }
         };
-        // (A third button: the next copy found; "Don't ask again" of the question of an update.)
+        // (A third button: the next copy found; "Don't ask again" of the question of an update;
+        // "Start anyway" of damaged game files.)
         let next = match &self.ask {
             Some(Ask::FindGame(list, i)) if i + 1 < list.len() => Some(self.t("findGameNext")),
             Some(Ask::ForkUpdate { .. }) => Some(self.t("updAskNever")),
+            Some(Ask::GameFiles(a)) => self.files_card_texts(a).4,
             _ => None,
         };
         let p = ui.painter().clone();
@@ -3285,17 +3318,22 @@ impl App {
         p.rect_stroke(card, egui::CornerRadius::same(16), egui::Stroke::new(1.0, c("#99e2cce8")), egui::StrokeKind::Inside);
         p.text(card.min + vec2(24.0, 20.0), Align2::LEFT_TOP, &title, look::semibold(17.0), c(look::FG));
         self.look.para(ui, card.left() + 24.0, card.top() + 56.0, 572.0, &text, look::regular(12.5), fade(c(look::FG), 0.85));
-        let no = self.t(match self.ask {
-            Some(Ask::D3dc) => "askD3dcNo",
-            Some(Ask::PrepareFirst) => "askPrepareFirstNo",
-            Some(Ask::LogReports) => "lrAskNo",
-            Some(Ask::PerfShare) => "pfAskNo",
-            Some(Ask::GameBuild { .. }) => "buildNo",
-            Some(Ask::ForkUpdate { .. }) => "updAskPlay",
-            _ => "askNo",
-        });
+        let no = match &self.ask {
+            Some(Ask::GameFiles(a)) => self.files_card_texts(a).3,
+            _ => self.t(match self.ask {
+                Some(Ask::D3dc) => "askD3dcNo",
+                Some(Ask::PrepareFirst) => "askPrepareFirstNo",
+                Some(Ask::LogReports) => "lrAskNo",
+                Some(Ask::PerfShare) => "pfAskNo",
+                Some(Ask::GameBuild { .. }) => "buildNo",
+                Some(Ask::ForkUpdate { .. }) => "updAskPlay",
+                _ => "askNo",
+            }),
+        };
+        // (A question with one answer only, no "no": its button stands at the right.)
+        let only = no.is_empty();
         let wy = self.look.quiet_width(ui, &yes).max(90.0);
-        let wn = self.look.quiet_width(ui, &no).max(90.0);
+        let wn = if only { -8.0 } else { self.look.quiet_width(ui, &no).max(90.0) };
         let yr = Rect::from_min_size(pos2(card.right() - 24.0 - wy - wn - 8.0, card.bottom() - 52.0), vec2(wy, 32.0));
         let nr = Rect::from_min_size(pos2(card.right() - 24.0 - wn, card.bottom() - 52.0), vec2(wn, 32.0));
         let yes_click = {
@@ -3304,7 +3342,7 @@ impl App {
             p.text(yr.center(), Align2::CENTER_CENTER, &yes, look::semibold(12.5), Color32::WHITE);
             resp.clicked()
         };
-        let no_click = self.look.quiet(ui, nr, "ask-no", &no, true).clicked();
+        let no_click = !only && self.look.quiet(ui, nr, "ask-no", &no, true).clicked();
         let next_click = match &next {
             Some(n) => {
                 let wx = self.look.quiet_width(ui, n).max(90.0);
@@ -3323,6 +3361,7 @@ impl App {
                     self.say(&self.t("updNever"));
                     self.start_title();
                 }
+                Some(Ask::GameFiles(a)) => self.files_answer(a, "next"),
                 _ => {}
             }
             return;
@@ -3374,6 +3413,7 @@ impl App {
                     let from = self.cfg.exe.clone();
                     self.open_browser(Pick::Game, &from);
                 }
+                Some(Ask::GameFiles(a)) => self.files_answer(a, "yes"),
                 Some(Ask::RemoveFork(k)) => {
                     self.cfg.forks.remove(&k);
                     if self.fork_key == k {
@@ -3394,6 +3434,9 @@ impl App {
             if let Some(Ask::GameBuild { version, .. }) = &self.ask {
                 let l = self.tf("buildNotStarted", &[version]);
                 self.say(&l);
+            }
+            if let Some(Ask::GameFiles(a)) = self.ask.take() {
+                self.files_answer(a, "no");
             }
             // ("Play anyway": for that newer version the question does not come again; the start goes on.)
             let anyway = match &self.ask {

@@ -310,6 +310,8 @@ Welches Projekt als empfohlen markiert wird: von den Einträgen, die sagen, für
 
 In `checksums\*.txt` liegt je bekanntem Exemplar des Spiels eine Liste: je Datei eine Zeile `<sha256> <Bytes> <Pfad>`, dazu eine Titelzeile. Die Prüfung nimmt die Liste, die zum Exemplar passt (die meisten Dateien mit gleichen Namen und Größen). Passt keine, hält die erste Prüfung den Stand des Exemplars im Ordner des Launchers fest, und spätere Prüfungen vergleichen damit.
 
+Neben einer Liste kann ihre Liste der Stichproben liegen, `<Liste>.samples.txt`: je Stichprobe eine Zeile `<sha256> <Versatz> <Länge> <Pfad>`, drei zu 1 MiB je Datei (Anfang, Mitte und Ende; eine, wo eine Datei kleiner als 3 MiB ist). Ist das Programm des Spiels das, das eine Liste nennt, sieht der Launcher vor jedem Start nach, ob jede Datei dieser Liste mit ihrer Größe da ist (wenige Millisekunden). Einmal für einen neu gewählten Ordner des Spiels und gleich nach einer Sitzung, deren Ende die Laufzeit einer beschädigten .rpf-Datei zuschreibt, liest er auch die Stichproben (etwa 240 MB). Dateien, die nicht stimmen, nennt er sofort in der Frage „Spieldateien sind beschädigt“, mit dem, was nicht stimmt (fehlt, zu klein oder zu groß, Nullen gefunden), und dem, was hilft, und mit „Dateien genau prüfen“ (die genaue Prüfung, mit niedriger Priorität, lässt sich abbrechen) und „Trotzdem starten“. In den Ordner des Spiels wird nichts geschrieben.
+
 Eine Liste aus einem Exemplar erzeugen, dem man traut:
 
 ```powershell

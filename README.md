@@ -309,6 +309,8 @@ Which project is marked as recommended: of the entries that say whose cards they
 
 `checksums\*.txt` holds one list per known copy of the game: a line `<sha256> <bytes> <path>` per file, and a title line. The check picks the list that fits your copy (most files with the same names and sizes). If none fits, the first check writes down the state of your copy in the launcher's own folder and later checks compare with that.
 
+Beside a list may lie its list of samples, `<list>.samples.txt`: a line `<sha256> <offset> <length> <path>` per sample, three of 1 MiB per file (its start, middle and end; one where a file is under 3 MiB). Where the game's program is the one a list names, the launcher looks before every start whether each file of that list is there with its size (a few milliseconds). Once for a newly chosen game folder, and right after a session the runtime says ended on a damaged .rpf file, it also reads the samples (about 240 MB). Files that are not right are named at once in the question "Game files are damaged", with what is wrong (missing, too small or too large, zeros found) and what helps, and with "Check files fully" (the full check, at a low priority, which can be stopped) and "Start anyway". Nothing in the game's folder is written.
+
 To make a list from a copy you trust:
 
 ```powershell

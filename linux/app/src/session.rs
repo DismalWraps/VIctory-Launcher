@@ -655,6 +655,12 @@ pub fn cause(tail: &[String]) -> Option<&'static str> {
     if has("error: choose the game folder with game_scarlett_master.exe") {
         return Some("causeNoShaders");
     }
+    // (A file of the game cut short or filled with zeros: the runtime's "an extracted .rpf file may
+    // be smaller than expected or contain zeros ...", or its breakpoint where 1.0.2.1 reads a
+    // package. Its files are checked then: gamefiles.rs.)
+    if has_i("an extracted .rpf file may be smaller") || tail.iter().any(|l| crate::gamefiles::read_breakpoint(l)) {
+        return Some("causeRpfDamaged");
+    }
     // (The runtime's own words in its crash log when the title's packages, the .rpf files, do not
     // fit the executable: "the title could not mount its packages".)
     if has_i("could not mount its packages") {
@@ -729,6 +735,9 @@ mod tests {
         assert_eq!(t(&["Error: this CPU lacks it; set PALMLINE_SKIP_CPU_CHECK=1 to bypass this check"]), Some("causeCpu"));
         assert_eq!(t(&["launch  --execute; LARP_SKIP_CPU_CHECK=1 LARP_DATA_DIR=<path>"]), None);
         assert_eq!(t(&["palmline: unhandled exception 0x80000003 at x", "  known cause: the title could not mount its packages: appdata0.rpf is missing"]), Some("causeMount"));
+        assert_eq!(t(&["palmline: unhandled exception 0x80000003 at palmline-image-b99f876b74d4a77f.dll+0x1ce6e13", "  known cause: an extracted .rpf file may be smaller than expected or contain zeros at its expected size after an interrupted copy or extraction"]), Some("causeRpfDamaged"));
+        assert_eq!(t(&["palmline: first-chance exception 0x80000003 at palmline-image-0123.dll+0x29defb1"]), Some("causeRpfDamaged"));
+        assert_eq!(t(&["palmline: unhandled exception 0x80000003 at palmline-image-0123.dll+0x1ce6e14"]), None);
         assert_eq!(t(&["Error: no table of the pieces' functions for this build (pieces): streamed buffers cannot be bound"]), Some("causeVersion"));
         assert_eq!(t(&["error: no shader of the game was found in /games/pack", "error: choose the game folder with game_scarlett_master.exe and its .rpf files, of the supported version"]), Some("causeNoShaders"));
     }

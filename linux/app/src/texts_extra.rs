@@ -335,6 +335,10 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
         "sessionCrashed" => ("Das Spiel ist abgestürzt: {0}", "The game crashed: {0}"),
         "hCrashed" => ("abgestürzt: {0}", "crashed: {0}"),
         "lsCrashed" => ("Abgestürzt", "Crashed"),
+        "causeRpfDamaged" => (
+            "Wahrscheinlich: Eine Datei des Spiels ist beschädigt: Die Laufzeit nennt eine .rpf-Datei, die kleiner ist als erwartet oder an ihrer erwarteten Größe Nullen enthält, wie nach einem abgebrochenen Kopieren oder Entpacken. Der Launcher prüft die Spieldateien dann gleich und nennt die beschädigten; was hilft: genau diese Dateien noch einmal vom Original kopieren oder entpacken, oder im Store „Überprüfen“ wählen.",
+            "Likely: a file of the game is damaged: the runtime names an .rpf file that is smaller than expected or holds zeros at its expected size, as after an interrupted copy or extraction. The launcher then checks the game's files at once and names the damaged ones; what helps: copy or extract exactly those files again from the original, or choose \"Verify\" in the store.",
+        ),
         "causeMount" => (
             "Wahrscheinlich: Die Spieldateien passen nicht zur ausführbaren Datei des Spiels: Das Spiel konnte seine Pakete (die .rpf-Dateien) nicht einbinden. Meist stammen sie von einer anderen Version, fehlen, sind beschädigt oder umbenannt, oder die .exe liegt nicht im selben Ordner wie die .rpf-Dateien. Die Spieldateien über den Store prüfen oder neu herunterladen, sodass alle zur selben Version gehören wie die .exe.",
             "Likely: the game's files do not match its executable: the game could not mount its packages (the .rpf files). Mostly they are of another version, missing, damaged or renamed, or the .exe is not in the same folder as the .rpf files. Verify or download the game's files again through the store, so that all of them belong to the same version as the .exe.",

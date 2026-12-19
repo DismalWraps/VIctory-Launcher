@@ -236,6 +236,11 @@ pub struct List {
 
 pub fn read_list(text: &str, title: &str) -> List {
     let mut l = List { title: title.to_string(), ..Default::default() };
+    // (A list of samples beside the lists, <list>.samples.txt, is not one: it names no files
+    // here. gamefiles.rs reads it.)
+    if crate::gamefiles::is_samples(text) {
+        return l;
+    }
     for line in text.lines() {
         let line = line.trim_end_matches('\r');
         if let Some(rest) = line.strip_prefix('#') {
@@ -263,7 +268,7 @@ pub fn lists() -> Vec<List> {
     let mut out = vec![read_list(include_str!("../../assets/checksums/xbox-1.0.2.1.txt"), "xbox-1.0.2.1")];
     if let Some(dir) = crate::app::package_dir().map(|d| d.join("checksums")) {
         if let Ok(rd) = std::fs::read_dir(&dir) {
-            let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|x| x == "txt").unwrap_or(false)).collect();
+            let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().map(|x| x == "txt").unwrap_or(false) && !p.to_string_lossy().ends_with(".samples.txt")).collect();
             files.sort();
             for f in files {
                 let Ok(text) = std::fs::read_to_string(&f) else { continue };

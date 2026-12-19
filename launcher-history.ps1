@@ -84,6 +84,7 @@ foreach ($language in 'de', 'en') {
             hStartFailed = '{0}: Das Spiel wurde nicht gestartet'; hSafeRuntime = 'sicherer Modus durch die Laufzeit, Grund: {0}'
             hCrash = '{0}: Das Spiel ist abgestürzt: {1}'
             causeMount = 'Die Spieldateien passen nicht zur ausführbaren Datei des Spiels: Das Spiel konnte seine Pakete (die .rpf-Dateien) nicht einbinden. Meist stammen sie von einer anderen Version, fehlen, sind beschädigt oder umbenannt, oder die .exe liegt nicht im selben Ordner wie die .rpf-Dateien. „Spieldateien prüfen“ im Tab SPIELEN zeigt, welche Dateien abweichen; die Spieldateien dann über den Store prüfen oder neu herunterladen, sodass alle zur selben Version gehören wie die .exe.'
+            causeRpfDamaged = 'Eine Datei des Spiels ist wahrscheinlich beschädigt: Die Laufzeit nennt eine .rpf-Datei, die kleiner ist als erwartet oder an ihrer erwarteten Größe Nullen enthält, wie nach einem abgebrochenen Kopieren oder Entpacken. Der Launcher prüft die Spieldateien dann gleich und nennt die beschädigten; was hilft: genau diese Dateien noch einmal vom Original kopieren oder entpacken, oder im Store „Überprüfen“ wählen.'
             causeNoDevice = 'Die Grafikkarte oder ihr Treiber konnte der Laufzeit kein Direct3D-12-Gerät geben, und sie hat ohne Karte zum Zeichnen aufgehört (Exit 78). Den Grafiktreiber aktualisieren; im Tab PC-CHECK nachsehen, welche Karte gewählt ist (auf Laptops die starke, nicht die eingebaute); und ob D3D12\D3D12Core.dll neben dem Programm die des Pakets ist. Was die Karte abgelehnt hat, steht in der Zeile der Laufzeit.'
             causeGpuUnsupported = 'Der Grafikkarte fehlt etwas, das die Laufzeit braucht (Raytracing DXR 1.1, Mesh-Shader oder SV_Barycentrics). Das ist kein Absturz und keine verlorene Karte: ältere Karten wie GTX 10/16, RX 5000 oder viele eingebaute Grafikchips können es nicht. Ein neuer Treiber hilft nur, wo die Karte es kann; auf Laptops im Tab PC-CHECK die starke Karte wählen.'
             causeNoShaders = 'Im gewählten Ordner des Spiels liegen die Shader des Spiels nicht (Exit 80): Das ist nicht der Ordner des Spiels (etwa der von Palmline), oder darin liegen die Dateien einer anderen Version. Im Tab SPIELEN den Ordner mit game_scarlett_master.exe und seinen .rpf-Dateien wählen, dann erneut übersetzen.'
@@ -161,6 +162,7 @@ foreach ($language in 'de', 'en') {
             hStartFailed = '{0}: the game was not started'; hSafeRuntime = 'safe mode by the runtime, reason: {0}'
             hCrash = '{0}: the game crashed: {1}'
             causeMount = 'The game''s files do not match its executable: the game could not mount its packages (the .rpf files). Mostly they are of another version, missing, damaged or renamed, or the .exe is not in the same folder as the .rpf files. "Verify game files" on the PLAY tab shows which files differ; then verify or download the game''s files again through the store, so that all of them belong to the same version as the .exe.'
+            causeRpfDamaged = 'A file of the game is probably damaged: the runtime names an .rpf file that is smaller than expected or holds zeros at its expected size, as after an interrupted copy or extraction. The launcher then checks the game''s files at once and names the damaged ones; what helps: copy or extract exactly those files again from the original, or choose "Verify" in the store.'
             causeNoDevice = 'The graphics card or its driver could not give the runtime a Direct3D 12 device, and it stopped with nothing to draw with (exit 78). Update the graphics driver; on the PC CHECK tab, look which card is chosen (on a laptop the strong one, not the built-in one); and whether D3D12\D3D12Core.dll beside the program is the package''s. The runtime''s line says what the card refused.'
             causeGpuUnsupported = 'The graphics card lacks something the runtime needs (ray tracing DXR 1.1, mesh shaders or SV_Barycentrics). This is no crash and no lost card: older cards such as GTX 10/16, RX 5000 or many built-in graphics chips cannot do it. A new driver helps only where the card can; on a laptop choose the strong card on the PC CHECK tab.'
             causeNoShaders = 'The game folder chosen does not contain the game''s shaders (exit 80): it is not the game''s folder (Palmline''s own, for one), or it holds another version''s files. On the PLAY tab, choose the folder with game_scarlett_master.exe and its .rpf files, then translate again.'
@@ -331,6 +333,12 @@ $script:causes = @(
     # mount its packages: appdata0.rpf is missing, damaged or renamed, or game_scarlett_master.exe is
     # not in the folder of the .rpf files": the game's files are not those of its executable. Before
     # the row of a crash's code (0x80000003), which fits it too.
+    # Before it the classifier's "known cause: an extracted .rpf file may be smaller than expected
+    # or contain zeros at its expected size after an interrupted copy or extraction", and its
+    # breakpoint 0x80000003 at the two places of 1.0.2.1 where a package is read (+0x1ce6e13,
+    # +0x29defb1): a file of the game cut short or filled with zeros. Its files are checked then
+    # and named (launcher-gamefiles.ps1).
+    @{ key = 'causeRpfDamaged'; pattern = 'an\s+extracted\s+\.rpf\s+file\s+may\s+be\s+smaller|exception\s+0x80000003\s+at\s+\S+\+0x(?:1ce6e13|29defb1)\b' }
     @{ key = 'causeMount'; pattern = 'could\s+not\s+mount\s+its\s+packages' }
     @{ key = 'causeGpuUnsupported'; show = $true; pattern = 'host\s+device:\s+unsupported\s+GPU' }
     @{ key = 'causeNoDevice'; show = $true; pattern = 'host\s+device:\s+(?:no\s+usable\s+D3D12\s+device|the\s+D3D12\s+device\s+was\s+made,\s+but)'; code = '^0000004E$' }

@@ -17,6 +17,8 @@ mod controls;
 mod dllget;
 mod extras_ui;
 mod find;
+mod gamefiles;
+mod gamefiles_ui;
 mod gamefolder;
 mod lab;
 mod logpack;
