@@ -149,7 +149,7 @@ Questions the launcher asks (before a download, before deleting) come in its own
 
 ## Linux
 
-The launcher comes for **Linux** too: one file, an AppImage (`VIctory-Launcher-0.5.8-x86_64.AppImage`, for x86-64 with glibc 2.28 or newer), attached to every release of this repository with its SHA-256. Nothing is installed to run it. It has the Windows launcher's tabs, German and English, and starts a fork's **unchanged Windows program under Proton** (umu-launcher, Steam's Proton or GE-Proton, whichever it finds), with one Wine prefix per fork.
+The launcher comes for **Linux** too: one file, an AppImage (`VIctory-Launcher-0.6.0-x86_64.AppImage`, for x86-64 with glibc 2.28 or newer), attached to every release of this repository with its SHA-256. Nothing is installed to run it. It has the Windows launcher's tabs, German and English, and starts a fork's **unchanged Windows program under Proton** (umu-launcher, Steam's Proton or GE-Proton, whichever it finds), with one Wine prefix per fork.
 
 - Before a start it checks what is missing (the Vulkan driver, vkd3d-proton, `d3dcompiler_47.dll`, the open-file limit, `vm.max_map_count`, the game folder, the saves' layout) and says what to do. For a start it installs nothing and changes no setting of the system.
 - **Set up the environment** lists what this PC and the fork need, as steps with their exact commands, downloads (with SHA-256), where they write, whether they need root, and how to undo them. Nothing runs without your tick and the confirmation under the list.
