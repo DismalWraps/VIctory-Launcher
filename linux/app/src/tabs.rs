@@ -586,7 +586,7 @@ impl App {
     }
 
     /// GAME START (on PICTURE, beside the profile): the intro films, the prologue (the package's
-    /// save after it), no nudity.
+    /// save after it), no nudity, the question of a newer version of the fork before a start.
     fn start_section(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32) {
         let mut y = y;
         y += self.look.head(ui, x, y, &self.t("hStart"));
@@ -616,9 +616,16 @@ impl App {
         // (No nudity: Palmline's PALMLINE_NO_NUDITY, also in its F1 menu.)
         let can_nude = plan::has_row(self.prog.as_ref(), "noNudity");
         let tag = if can_nude { self.tf("noNudityTag", &["PALMLINE_NO_NUDITY"]) } else { format!("{} ({})", self.tf("noNudityTag", &["PALMLINE_NO_NUDITY"]), self.t("notInProgram")) };
-        let (resp, _) = self.look.switch(ui, x, y, w, "noNudity", &self.t("noNudity"), &tag, self.cfg.no_nudity && can_nude, can_nude);
+        let (resp, h) = self.look.switch(ui, x, y, w, "noNudity", &self.t("noNudity"), &tag, self.cfg.no_nudity && can_nude, can_nude);
         if resp.clicked() && can_nude {
             self.cfg.no_nudity = !self.cfg.no_nudity;
+            self.save_cfg();
+        }
+        y += h + 4.0;
+        // (The question before a start when a newer version of the fork in use is known.)
+        let (resp, _) = self.look.switch(ui, x, y, w, "forkUpdateAsk", &self.t("updSwitch"), &self.t("updSwitchTag"), self.cfg.fork_update_ask, true);
+        if resp.clicked() {
+            self.cfg.fork_update_ask = !self.cfg.fork_update_ask;
             self.save_cfg();
         }
     }

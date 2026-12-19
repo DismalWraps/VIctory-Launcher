@@ -321,6 +321,48 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
             "Wahrscheinlich: Die ausführbare Datei des Spiels ist nicht die, die diese Laufzeit erwartet: eine andere Version, nachträglich verändert (etwa durch einen FPS-Patch) oder beschädigt. Die unveränderte Datei zurückkopieren, oder die Spieldateien über den Store prüfen.",
             "Likely: the game's executable is not the one this runtime expects: another version, changed afterwards (by an FPS patch, say) or damaged. Copy the unchanged file back, or verify the game's files through the store.",
         ),
+        // The question before a start when a newer version of the fork in use is known.
+        "updAskTitle" => ("Es gibt ein Update für {0} ({1} → {2})", "There is an update for {0} ({1} → {2})"),
+        "updAskText" => (
+            "Neu ist {2}, hier ist noch {1} installiert. Du kannst gleich spielen oder dir zuerst das Update holen.",
+            "{2} is out, and {1} is still installed here. You can play right away or get the update first.",
+        ),
+        "updHow_release" => (
+            "„Update holen“ lädt die neue Version wie der Bereich Forks (mit seiner Rückfrage). Danach einfach noch einmal „Spiel starten“ drücken.",
+            "\"Get the update\" downloads the new version as the Forks area does (with its question). Then just press \"Start game\" again.",
+        ),
+        "updHow_package" => (
+            "„Update holen“ lädt das neue Paket herunter und setzt es ein. Danach einfach noch einmal „Spiel starten“ drücken.",
+            "\"Get the update\" downloads the new package and puts it in place. Then just press \"Start game\" again.",
+        ),
+        "updAskWhere" => (
+            "„Nicht mehr fragen“ lässt sich unter Bild → Spielstart wieder einschalten.",
+            "\"Don't ask again\" can be turned back on under Picture → Game start.",
+        ),
+        "updAskPlay" => ("Trotzdem spielen", "Play anyway"),
+        "updAskGet" => ("Update holen", "Get the update"),
+        "updAskNever" => ("Nicht mehr fragen", "Don't ask again"),
+        "updSkipped" => (
+            "Gestartet ohne das Update auf {1}: Für {0} {1} kommt die Frage nicht wieder, erst bei einer neueren Version.",
+            "Started without the update to {1}: for {0} {1} the question does not come again, only for a newer version.",
+        ),
+        "updNever" => (
+            "Der Launcher fragt vor dem Spielen nicht mehr nach Updates (wieder einschalten unter Bild → Spielstart).",
+            "The launcher no longer asks about updates before playing (turn it back on under Picture → Game start).",
+        ),
+        "updQueued" => (
+            "Das Update läuft; danach mit „Spiel starten“ spielen.",
+            "The update is running; then play with \"Start game\".",
+        ),
+        "updNoFile" => (
+            "Für dieses Update gibt es hier keine Datei zum Herunterladen; sieh im Forks-Bereich nach.",
+            "There is no file to download for this update here; have a look in the Forks area.",
+        ),
+        "updSwitch" => ("Vor dem Spielen nach Updates fragen", "Ask about updates before playing"),
+        "updSwitchTag" => (
+            "Fragt beim Spielstart, wenn es vom gewählten Fork eine neuere Version gibt. Er geht nach der letzten Suche nach Updates; beim Start fragt er dafür nichts im Netz.",
+            "Asks at the start when there is a newer version of the chosen fork. It goes by the last look for updates; nothing is asked of the network for it at the start.",
+        ),
         _ => return None,
     })
 }

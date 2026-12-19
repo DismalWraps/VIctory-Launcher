@@ -351,6 +351,9 @@ $config = @{
     backup = $true; backupKeep = 10
     guard = 'warn'; guardWarnRam = 2.0; guardWarnCommit = 3.0; guardActRam = 0.6; guardActCommit = 1.0
     stopGrace = 5; updateCheck = $true
+    # (Whether a start asks where a newer version of the fork in use is known: on unless "Don't ask
+    # again" or the switch under Settings turned it off. launcher-forks.ps1, Confirm-ForkUpdate.)
+    forkUpdateAsk = $true
     # (The add-on for PlayStation pads: whether it is on, the folders its file was laid in, and the
     # folders of the user's own it was asked about, with yes or no. launcher-update.ps1.)
     pad = $false; padDirs = @(); padAsked = @(); padNot = @()
@@ -539,6 +542,7 @@ $n = 0
 $config.stopGrace = if ([int]::TryParse("$($config.stopGrace)", [ref]$n)) { [math]::Max(1, [math]::Min(30, $n)) } else { 5 }
 # (The look for the launcher's own update when the window opens: on unless turned off.)
 if ($config.updateCheck -isnot [bool]) { $config.updateCheck = $true }
+if ($config.forkUpdateAsk -isnot [bool]) { $config.forkUpdateAsk = $true }
 if ("$($config.language)" -notin 'de', 'en') { $config.language = if ([Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -eq 'de') { 'de' } else { 'en' } }
 # What is known of each fork, by a key (`owner/name` of a repository, `local:<folder>` of a folder
 # of one's own): where it is, what was built and prepared of it, and what it ran at here (all
@@ -555,7 +559,8 @@ if ("$($config.language)" -notin 'de', 'en') { $config.language = if ([Globaliza
 # session's figures without its warm-up and its peaks of memory, the seven values as its entry
 # in the history has them (Get-SessionMore); `gone` and `goneAt`: that a download of it failed
 # because its repository cannot be read ('takedown' or 'missing'), and when (launcher-forks.ps1,
-# "A project that can no longer be downloaded").
+# "A project that can no longer be downloaded"); `updateSkipped`: the newer version a start was
+# asked about and "Play anyway" said for (launcher-forks.ps1, Confirm-ForkUpdate).
 function ConvertTo-Table($o) {
     $t = @{}
     if ($o -is [Collections.IDictionary]) { foreach ($k in @($o.Keys)) { $t["$k"] = $o[$k] } }
@@ -569,6 +574,9 @@ function New-Fork($from = @{}) {
         translated = ''; warmed = ''; prepared = ''; release = ''; releaseOld = ''; releaseSeen = $null; sourceDir = ''; shaderCount = 0; driverCache = ''; data = ''; samples = 0; mean = 0.0; last = 0.0; seconds = 0; played = ''; runs = @{}
         # (That a download of it failed because its repository cannot be read, and when: launcher-forks.ps1, Set-ForkGone.)
         gone = ''; goneAt = ''
+        # (The newer version "Play anyway" was said for, so that the question of it does not come
+        # again: launcher-forks.ps1, Confirm-ForkUpdate.)
+        updateSkipped = ''
         # (Its options set in "All options": 'env:<NAME>' or 'cli:--<flag>' and the value. launcher-lab.ps1.)
         options = @{}
         # (Started through the fork's own start script although its program has a start the launcher
@@ -2336,6 +2344,8 @@ foreach ($g in $script:gpuCards) { if (-not $script:cardVendors["$($g.Name)"] -a
               <CheckBox x:Name="SkipIntro" Style="{StaticResource Switch}"/>
               <CheckBox x:Name="SkipPrologue" Style="{StaticResource Switch}"/>
               <CheckBox x:Name="NoNudity" Style="{StaticResource Switch}"/>
+              <!-- Whether a start asks where a newer version of the fork is known (launcher-forks.ps1, Show-UpdateAskRow). -->
+              <CheckBox x:Name="AskUpdate" Style="{StaticResource Switch}"/>
             </StackPanel>
           </Border>
           <Border Grid.Column="2" Style="{StaticResource Card}">
@@ -5006,6 +5016,9 @@ function Start-Title {
     # (An executable of another version of the game than the runtimes are made for: asked whether to
     # start all the same. launcher-pc.ps1, Confirm-GameBuild.)
     if ((Get-Command Confirm-GameBuild -ErrorAction SilentlyContinue) -and -not (Confirm-GameBuild)) { return }
+    # (A newer version of the fork known: asked whether to play anyway, get the update first, or not
+    # be asked again. launcher-forks.ps1, Confirm-ForkUpdate.)
+    if ((Get-Command Confirm-ForkUpdate -ErrorAction SilentlyContinue) -and -not (Confirm-ForkUpdate)) { return }
     # (Palmline Social's sync, where it is on: settings and saves before the start; the start follows
     # it by itself. launcher-social.ps1, Invoke-SocialBeforeStart.)
     if ((Get-Command Invoke-SocialBeforeStart -ErrorAction SilentlyContinue) -and -not (Invoke-SocialBeforeStart)) { return }
@@ -6241,6 +6254,8 @@ function Start-Play {
     # (Asked before the preparation too, which takes long, not only after it: Confirm-CpuStart.)
     if ((Get-Command Confirm-CpuStart -ErrorAction SilentlyContinue) -and -not (Confirm-CpuStart)) { return }
     if ((Get-Command Confirm-GameBuild -ErrorAction SilentlyContinue) -and -not (Confirm-GameBuild)) { return }
+    # (Before the preparation too: an update would want it anew.)
+    if ((Get-Command Confirm-ForkUpdate -ErrorAction SilentlyContinue) -and -not (Confirm-ForkUpdate)) { return }
     foreach ($kind in $missing) { Add-Step $kind }
     $steps = @($script:queue.ToArray())
     if (-not $steps.Count) { Start-Title; return }
@@ -6420,6 +6435,8 @@ if ($Poke) {
         if ($key -eq 'perf' -and (Get-Command Invoke-PerfPoke -ErrorAction SilentlyContinue)) { Invoke-PerfPoke $value; continue }
         # (build=look, ask: the game's version before a start, launcher-pc.ps1, Invoke-BuildPoke.)
         if ($key -eq 'build' -and (Get-Command Invoke-BuildPoke -ErrorAction SilentlyContinue)) { Invoke-BuildPoke $value; continue }
+        # (forkupdate=look, ask, on, off, show: a newer version of the fork in use before a start, launcher-forks.ps1, Invoke-ForkUpdatePoke.)
+        if ($key -eq 'forkupdate' -and (Get-Command Invoke-ForkUpdatePoke -ErrorAction SilentlyContinue)) { Invoke-ForkUpdatePoke $value; continue }
         # (lab=view, lab=files:<folder>, lab=search:<words>, lab=preset: launcher-lab.ps1, Invoke-LabPoke.)
         if ($key -eq 'lab' -and (Get-Command Invoke-LabPoke -ErrorAction SilentlyContinue)) { Invoke-LabPoke $value; continue }
         # (part=overview, part=general or part=settings: which part of the project chosen is shown.)

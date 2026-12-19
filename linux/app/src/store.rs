@@ -97,6 +97,64 @@ pub struct Fork {
     /// launcher keeps it (`cpuAnyway`).
     #[serde(rename = "cpuAnyway")]
     pub cpu_anyway: bool,
+    /// The tag of the latest release where it is another than the one installed, as the last
+    /// look at its releases found it ('' where it is the same, or nothing was found); and the
+    /// newer version "Play anyway" was said for, so that the question of it does not come again.
+    /// As the Windows launcher keeps them (`newer`, `updateSkipped`): app.rs, fork_update_fine.
+    pub newer: String,
+    #[serde(rename = "updateSkipped")]
+    pub update_skipped: String,
+}
+
+/// The numbers of a version ("v1.2.3", "2026.12.22.2"), or None where it is no such.
+pub fn version_numbers(s: &str) -> Option<Vec<u64>> {
+    let t = s.trim().trim_start_matches(['v', 'V']);
+    let end = t.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(t.len());
+    let head = t[..end].trim_end_matches('.');
+    let parts: Vec<&str> = head.split('.').collect();
+    if parts.len() < 2 || parts.iter().any(|p| p.is_empty() || p.len() > 15) {
+        return None;
+    }
+    parts.iter().map(|p| p.parse::<u64>().ok()).collect()
+}
+
+/// Whether version `a` is higher than `b` (Some(Greater)), the same or lower; None where either is
+/// no version number.
+pub fn compare_versions(a: &str, b: &str) -> Option<std::cmp::Ordering> {
+    let (mut x, mut y) = (version_numbers(a)?, version_numbers(b)?);
+    let n = x.len().max(y.len());
+    x.resize(n, 0);
+    y.resize(n, 0);
+    Some(x.cmp(&y))
+}
+
+/// A newer version known of a fork: its kind ("release", "package"), the one here and the newer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Update {
+    pub kind: &'static str,
+    pub from: String,
+    pub to: String,
+}
+
+/// What is known of a newer version: of a ready-made version installed, the latest release found
+/// by the last look at its releases where that is another (and, where both are version numbers,
+/// the higher one); of a Palmline package (`pkg`: its version and the newer one found by "Look
+/// for an update"), that one where it is newer. None for a folder of one's own, one that can no
+/// longer be downloaded, or where nothing newer is known.
+pub fn fork_update(f: Option<&Fork>, pkg: Option<(&str, &str)>) -> Option<Update> {
+    if let Some(f) = f.filter(|f| !f.local && f.gone_why().is_none()) {
+        let (from, to) = (f.release.trim(), f.newer.trim());
+        if !from.is_empty() && !to.is_empty() && from != to && !matches!(compare_versions(to, from), Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)) {
+            return Some(Update { kind: "release", from: from.into(), to: to.into() });
+        }
+    }
+    let (here, found) = pkg?;
+    (!here.is_empty() && compare_versions(found, here) == Some(std::cmp::Ordering::Greater)).then(|| Update { kind: "package", from: here.into(), to: found.into() })
+}
+
+/// Whether to ask of `u`: the question is on, and "Play anyway" was not said for that version.
+pub fn ask_update(u: Option<&Update>, on: bool, skipped: &str) -> bool {
+    u.is_some_and(|u| on && skipped != u.to)
 }
 
 impl Fork {
@@ -212,6 +270,10 @@ pub struct Config {
     pub game_build_seen: String,
     #[serde(rename = "gameBuildAnyway")]
     pub game_build_anyway: String,
+    /// Whether a start asks where a newer version of the fork in use is known: on unless "Don't
+    /// ask again" or the switch under Settings turned it off. app.rs, fork_update_fine.
+    #[serde(rename = "forkUpdateAsk")]
+    pub fork_update_ask: bool,
     /// When the team's messages about reports were asked for last (seconds since 1970).
     #[serde(rename = "reportRepliesAt")]
     pub report_replies_at: i64,
@@ -342,6 +404,7 @@ impl Default for Config {
             perf_asked: false,
             game_build_seen: String::new(),
             game_build_anyway: String::new(),
+            fork_update_ask: true,
             report_replies_at: 0,
             safe_once: false,
             screen_awake_xset: false,
@@ -652,5 +715,75 @@ mod shared_data_tests {
         assert_eq!(newest_prefix_data(&t, "victory"), None);
         assert_eq!(newest_prefix_data(&t.join("none"), "palmline"), None);
         let _ = fs::remove_dir_all(&t);
+    }
+}
+
+#[cfg(test)]
+mod fork_update_tests {
+    use super::*;
+    use std::cmp::Ordering;
+
+    fn rel(release: &str, newer: &str) -> Fork {
+        Fork { release: release.into(), newer: newer.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn versions_are_compared_by_their_numbers() {
+        assert_eq!(compare_versions("v1.2.3", "1.2"), Some(Ordering::Greater));
+        assert_eq!(compare_versions("1.10.0", "1.9.9"), Some(Ordering::Greater));
+        assert_eq!(compare_versions("2026.12.22", "2026.12.6.2"), Some(Ordering::Greater));
+        assert_eq!(compare_versions("v1.5", "1.5.0"), Some(Ordering::Equal));
+        assert_eq!(compare_versions("v2.0.0-beta", "v1.9"), Some(Ordering::Greater));
+        assert_eq!(compare_versions("nightly", "v1.0"), None);
+        assert_eq!(version_numbers("7"), None);
+    }
+
+    #[test]
+    fn what_is_known_of_a_newer_version() {
+        let u = fork_update(Some(&rel("v1.4.0", "v1.5.0")), None).unwrap();
+        assert_eq!((u.kind, u.from.as_str(), u.to.as_str()), ("release", "v1.4.0", "v1.5.0"));
+        // (Nothing newer known, the same, or a lower number than the one here: nothing.)
+        assert!(fork_update(Some(&rel("v1.4.0", "")), None).is_none());
+        assert!(fork_update(Some(&rel("v1.4.0", "v1.4.0")), None).is_none());
+        assert!(fork_update(Some(&rel("v1.6.0-rc1", "v1.5.0")), None).is_none());
+        assert!(fork_update(Some(&rel("", "v1.5.0")), None).is_none());
+        // (Tags without numbers that differ: the host's latest counts as newer.)
+        assert_eq!(fork_update(Some(&rel("nightly-a", "nightly-b")), None).map(|u| u.kind), Some("release"));
+        // (A folder of one's own, one that can no longer be downloaded: nothing.)
+        let mut own = rel("v1.4.0", "v1.5.0");
+        own.local = true;
+        assert!(fork_update(Some(&own), None).is_none());
+        let mut gone = rel("v1.4.0", "v1.5.0");
+        gone.gone = "takedown".into();
+        assert!(fork_update(Some(&gone), None).is_none());
+        // (A Palmline package: only a newer one found by its look.)
+        let p = fork_update(None, Some(("2026.12.06", "2026.12.07"))).unwrap();
+        assert_eq!((p.kind, p.from.as_str(), p.to.as_str()), ("package", "2026.12.06", "2026.12.07"));
+        assert!(fork_update(None, Some(("2026.12.07", "2026.12.07"))).is_none());
+        assert!(fork_update(None, Some(("2026.12.07", ""))).is_none());
+        assert!(fork_update(None, None).is_none());
+        // (A release known goes before the package.)
+        assert_eq!(fork_update(Some(&rel("v1.4.0", "v1.5.0")), Some(("2026.12.06", "2026.12.07"))).map(|u| u.kind), Some("release"));
+        assert_eq!(fork_update(Some(&rel("v1.4.0", "")), Some(("2026.12.06", "2026.12.07"))).map(|u| u.kind), Some("package"));
+    }
+
+    #[test]
+    fn whether_it_is_asked() {
+        let u = fork_update(Some(&rel("v1.4.0", "v1.5.0")), None);
+        assert!(ask_update(u.as_ref(), true, ""));
+        assert!(!ask_update(u.as_ref(), false, ""));
+        assert!(!ask_update(u.as_ref(), true, "v1.5.0"));
+        let newer = fork_update(Some(&rel("v1.4.0", "v1.6.0")), None);
+        assert!(ask_update(newer.as_ref(), true, "v1.5.0"));
+        assert!(!ask_update(None, true, ""));
+    }
+
+    #[test]
+    fn the_settings_of_before_ask() {
+        let c: Config = serde_json::from_str("{}").unwrap();
+        assert!(c.fork_update_ask);
+        let c: Config = serde_json::from_str(r#"{"forkUpdateAsk": false, "forks": {"o/r": {"release": "v1", "newer": "v2", "updateSkipped": "v2"}}}"#).unwrap();
+        assert!(!c.fork_update_ask);
+        assert_eq!(c.forks["o/r"].update_skipped, "v2");
     }
 }

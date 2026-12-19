@@ -144,6 +144,9 @@ pub enum Ask {
     /// Before a start with a game executable that is not the one of a supported version: the
     /// file's name, its id (gamefolder::check_build), the version and the executable supported.
     GameBuild { file: String, id: String, version: String, supported: String },
+    /// Before a start where a newer version of the fork in use is known (store::fork_update): the
+    /// fork's key and name, and what is known.
+    ForkUpdate { key: String, name: String, update: store::Update },
     /// Before a suggestion of a message about a report is taken (its key, replies.rs).
     ReplyAction(String),
 }
@@ -273,6 +276,9 @@ pub struct App {
     pub add_text: String,
     pub fork_pick: String,
     pub releases: std::collections::BTreeMap<String, Option<net::Release>>,
+    /// The fork whose release is looked for after "Get the update": its download question
+    /// follows the look (get_update).
+    pub update_after_look: String,
     pub net_busy: String,
     pub progress: Option<(u64, u64)>,
     pub save_pick: Option<String>,
@@ -411,6 +417,7 @@ impl App {
             add_text: String::new(),
             fork_pick: String::new(),
             releases: Default::default(),
+            update_after_look: String::new(),
             net_busy: String::new(),
             progress: None,
             save_pick: None,
@@ -1473,6 +1480,11 @@ impl App {
         if ready && !self.game_build_fine() {
             return;
         }
+        // (A newer version of the fork known: asked whether to play anyway, get the update first,
+        // or not be asked again; before the preparation, which an update would want anew.)
+        if ready && !self.fork_update_fine() {
+            return;
+        }
         // (What is missing is built first, and the title starts once all is ready: the
         // launcher's work, never the game window's.)
         if ready && self.cfg.prepare_on_play {
@@ -1522,6 +1534,50 @@ impl App {
         let file = exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         self.ask = Some(Ask::GameBuild { file, id, version: first.version, supported: first.name });
         false
+    }
+    /// What is known of a newer version of the fork in use (store::fork_update): of its record (a
+    /// ready-made version and the latest release the last look found), else of the Palmline
+    /// package it is in (a newer one "Look for an update" found). Nothing is asked of the network.
+    pub fn fork_update_now(&self) -> Option<store::Update> {
+        let here = self.package().and_then(|p| crate::update::package_version(&p)).unwrap_or_default();
+        let found = match &self.upd_seen {
+            Some(Ok(m)) => m.version.clone(),
+            _ => String::new(),
+        };
+        store::fork_update(self.fork(), Some((here.as_str(), found.as_str())))
+    }
+    /// Whether the start goes on past the question of a newer version: asked where one is known,
+    /// the question is on (`forkUpdateAsk`) and "Play anyway" was not said for that version.
+    /// Where it is asked, false: its answer goes on (ask_card).
+    fn fork_update_fine(&mut self) -> bool {
+        let u = self.fork_update_now();
+        let skipped = self.fork().map(|f| f.update_skipped.clone()).unwrap_or_default();
+        let Some(update) = u.filter(|u| store::ask_update(Some(u), self.cfg.fork_update_ask, &skipped)) else { return true };
+        let name = if update.kind == "package" { "Palmline".to_string() } else { self.fork().map(|f| f.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| self.fork_key.clone()) };
+        self.ask = Some(Ask::ForkUpdate { key: self.fork_key.clone(), name, update });
+        false
+    }
+    /// "Get the update": the fork's own way of updating, as its buttons run it: a release's
+    /// download question (after a look for it where this window has not seen that release yet),
+    /// or the Palmline package's update. Nothing is started; the player starts again once it is
+    /// done.
+    fn get_update(&mut self, key: &str, name: &str, u: &store::Update) {
+        if u.kind == "package" {
+            self.update_install();
+            return self.say(&self.tf("updQueued", &[name]));
+        }
+        if self.releases.get(key).is_some_and(|r| r.as_ref().is_some_and(|r| r.tag == u.to)) {
+            self.ask = Some(Ask::Install(key.to_string()));
+            return;
+        }
+        if self.cfg.forks.get(key).is_none_or(|f| f.repo.is_empty()) || !self.net_busy.is_empty() {
+            self.say(&self.tf("updNoFile", &[name]));
+            self.fork_pick = key.to_string();
+            self.tab = Tab::Forks;
+            return;
+        }
+        self.update_after_look = key.to_string();
+        self.look_release(key);
     }
     pub fn start_checked(&mut self) {
         if self.prog.is_some() && self.game_dir().is_some() && self.session.is_none() && self.d3dc_missing() {
@@ -2192,10 +2248,38 @@ impl App {
                             if changed {
                                 self.save_cfg();
                             }
-                            self.releases.insert(k, rel);
+                            // (A ready-made version here and a latest release that is another one:
+                            // kept with the fork, so that a start can ask about it (fork_update_fine);
+                            // the same one takes that back.)
+                            let mut newer_changed = false;
+                            if let (Some(r), Some(f)) = (rel.as_ref(), self.cfg.forks.get_mut(&k)) {
+                                let newer = if !f.release.is_empty() && f.release != r.tag { r.tag.clone() } else { String::new() };
+                                if f.newer != newer {
+                                    f.newer = newer;
+                                    newer_changed = true;
+                                }
+                            }
+                            if newer_changed {
+                                self.save_cfg();
+                            }
+                            // ("Get the update" waited for this look: its download question now.)
+                            let then_install = self.update_after_look == k && rel.is_some();
+                            if self.update_after_look == k {
+                                self.update_after_look.clear();
+                            }
+                            self.releases.insert(k.clone(), rel);
+                            if then_install && self.ask.is_none() {
+                                self.ask = Some(Ask::Install(k));
+                            }
                         }
-                        Err(e) if e == net::RATE => self.say(&self.t("netRateLimit")),
-                        Err(e) => self.say(&self.tf("netFailed", &[&e])),
+                        Err(e) if e == net::RATE => {
+                            self.update_after_look.clear();
+                            self.say(&self.t("netRateLimit"))
+                        }
+                        Err(e) => {
+                            self.update_after_look.clear();
+                            self.say(&self.tf("netFailed", &[&e]))
+                        }
                     }
                 }
                 Msg::Progress(a, b) => self.progress = Some((a, b)),
@@ -2218,6 +2302,7 @@ impl App {
                             if let Some(f) = self.cfg.forks.get_mut(&k) {
                                 f.release_old = std::mem::take(&mut f.release);
                                 f.release = rel.tag.clone();
+                                f.newer.clear();
                                 f.dir = dir.clone();
                                 f.local = false;
                                 if let Some(p) = plan::find_program(Path::new(&dir)) {
@@ -2584,6 +2669,26 @@ impl App {
                     let file = PathBuf::from(self.cfg.exe.trim()).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| n.to_lowercase().ends_with(".exe")).unwrap_or_else(|| supported.clone());
                     self.ask = Some(Ask::GameBuild { file, id: String::new(), version: k.map(|k| k.version).unwrap_or_default(), supported });
                 }
+                // (ask=update: the question before a start where a newer version of the fork is
+                // known, of the fork in use where one is, else of an example; forkupdate=look says
+                // what is known and whether a start would ask; forkupdate=on or off: the switch.)
+                "ask" if v == "update" => {
+                    let update = self.fork_update_now().unwrap_or(store::Update { kind: "release", from: "v1.4.0".into(), to: "v1.5.0".into() });
+                    let name = if update.kind == "package" { "Palmline".to_string() } else { self.fork().map(|f| f.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Palmline".into()) };
+                    self.ask = Some(Ask::ForkUpdate { key: self.fork_key.clone(), name, update });
+                }
+                "forkupdate" if v == "look" => {
+                    let line = match self.fork_update_now() {
+                        Some(u) => {
+                            let skipped = self.fork().map(|f| f.update_skipped.clone()).unwrap_or_default();
+                            format!("forkupdate: {} {} -> {}, ask {}", u.kind, u.from, u.to, store::ask_update(Some(&u), self.cfg.fork_update_ask, &skipped))
+                        }
+                        None => "forkupdate: nothing newer known".to_string(),
+                    };
+                    println!("{}", line);
+                    self.say(&line);
+                }
+                "forkupdate" if v == "on" || v == "off" => self.cfg.fork_update_ask = v == "on",
                 "scripts" => self.scripts_open = v == "open",
                 // (setup=open: the plan; setup=ticked: with every step to do ticked and
                 // confirmed, as before "Run"; setup=undo: what the setup did.)
@@ -3091,11 +3196,17 @@ impl App {
             Ask::PerfShare => (self.t("pfAskTitle"), format!("{}\n\n{}", self.t("pfAskText"), self.t("pfAskNote")), self.t("pfAskYes")),
             Ask::Avx2 => (self.t("avx2Title"), self.tf("avx2Ask", &["\n\n"]), self.t("avx2Yes")),
             Ask::GameBuild { file, version, supported, .. } => (self.t("buildTitle"), self.tf("buildAsk", &[file, version, supported, "\n\n"]), self.t("buildYes")),
+            Ask::ForkUpdate { name, update, .. } => (
+                self.tf("updAskTitle", &[name, &update.from, &update.to]),
+                format!("{}\n\n{}\n\n{}", self.tf("updAskText", &[name, &update.from, &update.to]), self.t(&format!("updHow_{}", update.kind)), self.t("updAskWhere")),
+                self.t("updAskGet"),
+            ),
             Ask::ReplyAction(a) => (self.t("replyAskTitle"), self.t(&format!("replyAsk_{}", a)), self.t("replyAskYes")),
         };
-        // (A third button: the next copy found.)
+        // (A third button: the next copy found; "Don't ask again" of the question of an update.)
         let next = match &self.ask {
             Some(Ask::FindGame(list, i)) if i + 1 < list.len() => Some(self.t("findGameNext")),
+            Some(Ask::ForkUpdate { .. }) => Some(self.t("updAskNever")),
             _ => None,
         };
         let p = ui.painter().clone();
@@ -3115,6 +3226,7 @@ impl App {
             Some(Ask::LogReports) => "lrAskNo",
             Some(Ask::PerfShare) => "pfAskNo",
             Some(Ask::GameBuild { .. }) => "buildNo",
+            Some(Ask::ForkUpdate { .. }) => "updAskPlay",
             _ => "askNo",
         });
         let wy = self.look.quiet_width(ui, &yes).max(90.0);
@@ -3137,8 +3249,16 @@ impl App {
             None => false,
         };
         if next_click {
-            if let Some(Ask::FindGame(list, i)) = self.ask.take() {
-                self.ask = Some(Ask::FindGame(list, i + 1));
+            match self.ask.take() {
+                Some(Ask::FindGame(list, i)) => self.ask = Some(Ask::FindGame(list, i + 1)),
+                // ("Don't ask again": off for every fork, until the switch under Settings is on again; the start goes on.)
+                Some(Ask::ForkUpdate { .. }) => {
+                    self.cfg.fork_update_ask = false;
+                    self.save_cfg();
+                    self.say(&self.t("updNever"));
+                    self.start_title();
+                }
+                _ => {}
             }
             return;
         }
@@ -3183,6 +3303,7 @@ impl App {
                         self.start_title();
                     }
                 }
+                Some(Ask::ForkUpdate { key, name, update }) => self.get_update(&key, &name, &update),
                 Some(Ask::ReplyAction(a)) => self.do_reply_action(&a),
                 Some(Ask::RemoveFork(k)) => {
                     self.cfg.forks.remove(&k);
@@ -3205,9 +3326,22 @@ impl App {
                 let l = self.tf("buildNotStarted", &[version]);
                 self.say(&l);
             }
+            // ("Play anyway": for that newer version the question does not come again; the start goes on.)
+            let anyway = match &self.ask {
+                Some(Ask::ForkUpdate { key, name, update }) => Some((key.clone(), name.clone(), update.to.clone())),
+                _ => None,
+            };
             self.ask = None;
             if was_first {
                 self.start_checked();
+            }
+            if let Some((key, name, to)) = anyway {
+                if let Some(f) = self.cfg.forks.get_mut(&key) {
+                    f.update_skipped = to.clone();
+                }
+                self.save_cfg();
+                self.say(&self.tf("updSkipped", &[&name, &to]));
+                self.start_title();
             }
         }
     }

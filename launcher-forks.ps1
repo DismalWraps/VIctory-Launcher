@@ -518,6 +518,42 @@ foreach ($language in 'de', 'en') {
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
 }
+# (The question at Play where a newer version of the fork in use is known: Confirm-ForkUpdate.)
+foreach ($language in 'de', 'en') {
+    $more = @{
+        de = @{
+            updAskTitle = 'Es gibt ein Update für {0} ({1} → {2})'
+            updAskText = 'Neu ist {2}, hier ist noch {1} installiert. Du kannst gleich spielen oder dir zuerst das Update holen.'
+            updHow_release = '„Update holen“ lädt die neue Version wie der Tab FORKS (mit seiner Rückfrage). Danach einfach noch einmal „Spiel starten“ drücken.'
+            updHow_source = '„Update holen“ holt den neuen Stand und baut ihn wie der Tab FORKS. Danach einfach noch einmal „Spiel starten“ drücken.'
+            updHow_package = '„Update holen“ lädt das neue Paket (mit seiner Rückfrage); danach startet der Launcher neu.'
+            updAskWhere = '„Nicht mehr fragen“ lässt sich unter Einstellungen → Spielstart wieder einschalten.'
+            updAskPlay = 'Trotzdem spielen'; updAskGet = 'Update holen'; updAskNever = 'Nicht mehr fragen'
+            updSkipped = 'Gestartet ohne das Update auf {1}: Für {0} {1} kommt die Frage nicht wieder, erst bei einer neueren Version.'
+            updNever = 'Vor dem Spielen fragt der Launcher nicht mehr nach Updates. Wieder einschalten: Einstellungen → Spielstart.'
+            updQueued = 'Das Update von {0} läuft. Wenn es fertig ist, noch einmal „Spiel starten“ drücken.'
+            updNoFile = 'Für {0} ist gerade keine Datei des Updates bekannt: Der Tab FORKS zeigt, was es gibt.'
+            updSwitch = 'Vor dem Spielen nach Updates fragen'
+            updSwitchTag = 'Weiß der Launcher von einer neueren Version des Forks als der hier, fragt er vor dem Spielen kurz nach: trotzdem spielen, Update holen oder nicht mehr fragen. „Trotzdem spielen“ gilt für diese eine Version. Er geht nach der letzten Suche nach Updates; beim Start fragt er dafür nichts im Netz.'
+        }
+        en = @{
+            updAskTitle = 'There is an update for {0} ({1} → {2})'
+            updAskText = '{2} is out, and {1} is still installed here. You can play right away or get the update first.'
+            updHow_release = '"Get the update" downloads the new version as the FORKS tab does (with its question). Then just press "Start game" again.'
+            updHow_source = '"Get the update" fetches the new state and builds it as the FORKS tab does. Then just press "Start game" again.'
+            updHow_package = '"Get the update" downloads the new package (with its question); the launcher then starts again.'
+            updAskWhere = '"Don''t ask again" can be turned back on under Settings → Game start.'
+            updAskPlay = 'Play anyway'; updAskGet = 'Get the update'; updAskNever = 'Don''t ask again'
+            updSkipped = 'Started without the update to {1}: for {0} {1} the question does not come again, only for a newer version.'
+            updNever = 'The launcher no longer asks about updates before playing. To turn it back on: Settings → Game start.'
+            updQueued = 'The update of {0} is running. Once it is done, press "Start game" again.'
+            updNoFile = 'No file of the update is known for {0} right now: the FORKS tab shows what there is.'
+            updSwitch = 'Ask about updates before playing'
+            updSwitchTag = 'Where the launcher knows of a newer version of the fork than the one here, it asks briefly before playing: play anyway, get the update, or do not ask again. "Play anyway" holds for that one version. It goes by the last look for updates; nothing is asked of the network for it at the start.'
+        }
+    }
+    foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
+}
 
 $script:catalogUrl = 'https://portwatch-vi.xyz/data/tracker.json'
 $script:catalogFile = Join-Path $state 'portwatch.json'
@@ -2775,6 +2811,146 @@ function Confirm-Program {
     Say (T 'programNotStarted')
     $false
 }
+# ---- A newer version of the fork in use, before a start ----
+# Where the launcher already knows that the fork in use has a newer version than the one here,
+# a start asks once (Confirm-ForkUpdate, from Start-Play and Start-Title, after the question of the
+# game's version): "There is an update for <fork> (<here> → <new>)", with
+#   Get the update    the launcher's own way of updating that kind of fork, as the FORKS tab runs it
+#                     (with its questions): nothing is started, and the player starts again once
+#                     it is done (Start-ForkUpdate);
+#   Play anyway       the start goes on; for that new version the question does not come again
+#                     (`updateSkipped` of the fork's record), for a newer one it does. Esc is this;
+#   Don't ask again   the start goes on, and the question is off for this installation and every
+#                     fork (`forkUpdateAsk` in launcher.json; the switch under Settings → Game start
+#                     turns it on again).
+# What is known, by the fork's kind (Get-ForkUpdate). Nothing is asked of the network for it:
+#   release  a ready-made version installed (`release`, its tag) and the host's latest release
+#            another (`newer`, kept by the look at its release, Step-Release: not more often than
+#            every six hours, when its pane is shown). Where both tags are version numbers, the
+#            latest must be the higher one.
+#   source   a checkout the launcher built (`commit`) and the branch's newest commit another
+#            (`newer`, from "Check for updates": Find-Updates).
+#   package  the Palmline Launcher's package (its VERSION) and a newer one its look for an update
+#            found (launcher-edition.ps1, Step-Package).
+# Nothing is asked of a folder of the owner's own, of a fork pinned to a version or one that can no
+# longer be downloaded, where nothing newer is known, or for a start by -Start. ("Prepare before
+# starting" builds shaders and pipelines only; it updates no fork, so it stands in for none of this.)
+# The numbers of a version ('v1.2.3', '2026.12.22.2'), or $null where it is no such.
+function Get-VersionNumbers($text) {
+    if ("$text".Trim() -notmatch '^[vV]?(\d{1,15}(?:\.\d{1,15})+)') { return $null }
+    , @($matches[1] -split '\.' | ForEach-Object { [double]$_ })
+}
+# 1 where `$a` is the higher version, -1 where `$b` is, 0 where they are the same; $null where
+# either is no version number.
+function Compare-ForkVersion($a, $b) {
+    $x = Get-VersionNumbers $a; $y = Get-VersionNumbers $b
+    if ($null -eq $x -or $null -eq $y) { return $null }
+    for ($i = 0; $i -lt [math]::Max($x.Count, $y.Count); $i++) {
+        $p = if ($i -lt $x.Count) { $x[$i] } else { 0 }
+        $q = if ($i -lt $y.Count) { $y[$i] } else { 0 }
+        if ($p -ne $q) { return $(if ($p -gt $q) { 1 } else { -1 }) }
+    }
+    0
+}
+# What is known of a newer version: `kind` (release, source, package), `from` (the one here) and
+# `to` (the newer one); $null where nothing is. `$r`: the fork's record; `$held`: it is pinned to
+# a version or can no longer be downloaded; `$pkg`: of the Palmline Launcher, its package's
+# `version` and the newer one `found`.
+function Get-ForkUpdate($r, [bool]$held = $false, $pkg = $null) {
+    if ($pkg) {
+        if ("$($pkg.found)" -and "$($pkg.version)" -and (Compare-ForkVersion "$($pkg.found)" "$($pkg.version)") -eq 1) { return @{ kind = 'package'; from = "$($pkg.version)"; to = "$($pkg.found)" } }
+        return $null
+    }
+    if (-not $r -or $r.local -or $held) { return $null }
+    $to = "$($r.newer)".Trim()
+    if (-not $to) { return $null }
+    $from = "$($r.release)".Trim()
+    if ($from) {
+        # (A tag that is the one here, or a lower version than it, is no update.)
+        if ($to -eq $from -or (Compare-ForkVersion $to $from) -in 0, -1) { return $null }
+        return @{ kind = 'release'; from = $from; to = $to }
+    }
+    if ($to -notmatch '^[0-9a-f]{7,40}$' -or -not "$($r.dir)") { return $null }
+    $from = "$($r.commit)".Trim()
+    if ($from -and ($to.StartsWith($from) -or $from.StartsWith($to))) { return $null }
+    @{ kind = 'source'; from = $from; to = $to.Substring(0, 7) }
+}
+# Whether `$update` is to be asked about: the question is on (`$on`), and "Play anyway" was not
+# said for that version (`$skipped`).
+function Test-ForkUpdateAsk($update, [bool]$on, $skipped) { [bool]($update -and $on -and "$skipped" -ne "$($update.to)") }
+# Get-ForkUpdate of the fork in use, with its `name` and its `entry`.
+function Get-ForkUpdateNow {
+    if ($script:edition) {
+        if (-not $script:pkgFound -or -not $script:package) { return $null }
+        $u = Get-ForkUpdate $null $false @{ version = "$($script:package.version)"; found = "$($script:pkgFound.version)" }
+        if ($u) { $u.name = 'Palmline' }
+        return $u
+    }
+    $r = $script:fork
+    if (-not $script:forkKey -or -not $r -or $r.local -or -not "$($r.newer)") { return $null }
+    $e = Get-Entry $script:forkKey
+    if (-not $e) { return $null }
+    $u = Get-ForkUpdate $r ([bool]((Get-Pin $e) -or (Get-ForkGone $e)))
+    if (-not $u) { return $null }
+    # (A checkout the launcher did not build: the commit it is at, as Git says it.)
+    if ($u.kind -eq 'source' -and -not $u.from) { $c = Get-Commit $r.dir; $u.from = $(if ($c) { $c.Substring(0, [math]::Min(7, $c.Length)) } else { '?' }) }
+    $u.name = $(if ($e.name) { "$($e.name)" } else { "$($r.name)" }); $u.entry = $e
+    $u
+}
+# Before a start: whether it goes on. With `$shot`, the question is rendered to that file (of the
+# fork in use where an update of it is known, else of an example) and nothing is asked.
+function Confirm-ForkUpdate([string]$shot = '') {
+    if (-not $shot -and ($Start -or -not $config.forkUpdateAsk)) { return $true }
+    $u = try { Get-ForkUpdateNow } catch { $null }
+    if ($shot -and -not $u) { $u = @{ kind = 'release'; from = 'v1.4.0'; to = 'v1.5.0'; name = $(if ("$($script:fork.name)") { "$($script:fork.name)" } else { 'Palmline' }) } }
+    $r = $script:fork
+    if (-not $shot -and -not (Test-ForkUpdateAsk $u ([bool]$config.forkUpdateAsk) "$($r.updateSkipped)")) { return $true }
+    $text = (T 'updAskText' @($u.name, $u.from, $u.to)) + "`n`n" + (T "updHow_$($u.kind)") + "`n`n" + (T 'updAskWhere')
+    $answer = Show-Ask (T 'updAskTitle' @($u.name, $u.from, $u.to)) $text (T 'updAskGet') (T 'updAskPlay') $shot (T 'updAskNever')
+    if ($shot) { return $false }
+    if ("$answer" -eq 'other') { $config.forkUpdateAsk = $false; Save-Config; Show-UpdateAskRow; Say (T 'updNever'); return $true }
+    if ($answer -ne $true) { $r.updateSkipped = "$($u.to)"; Save-Config; Say (T 'updSkipped' @($u.name, $u.to)); return $true }
+    Start-ForkUpdate $u
+    $false
+}
+# "Get the update": the update of that kind of fork, as its own buttons start it (with their
+# questions); said where it runs, and where there is nothing to fetch it by, its pane is shown.
+function Start-ForkUpdate($u) {
+    if ($u.kind -eq 'package') { if (Get-Command Start-PackageDownload -ErrorAction SilentlyContinue) { Start-PackageDownload }; return }
+    $e = if ($u.entry) { $u.entry } else { Get-Entry $script:forkKey }
+    if (-not $e) { return }
+    $was = $script:queue.Count
+    if ($u.kind -eq 'release') { Install-Release $e } else { Install-Fork $e }
+    if ($script:queue.Count -gt $was) { Say (T 'updQueued' @($e.name)); return }
+    if ($u.kind -eq 'release' -and -not (Get-ReleaseAsset $e $e.rec)) { Say (T 'updNoFile' @($e.name)); Set-Tab 'forks'; Select-Fork $e.key }
+}
+# The switch under Settings → Game start.
+function Show-UpdateAskRow {
+    if (-not $ui.AskUpdate) { return }
+    $ui.AskUpdate.Content = T 'updSwitch'; $ui.AskUpdate.Tag = T 'updSwitchTag'; $ui.AskUpdate.IsChecked = [bool]$config.forkUpdateAsk
+}
+# -Poke forkupdate=look (what is known of the fork in use, and whether a start would ask),
+# forkupdate=ask (with -Shot: the question rendered to -ShotOut), forkupdate=on or off (the switch),
+# forkupdate=show (with -Shot: Settings at its end, with the switch).
+function Invoke-ForkUpdatePoke($value) {
+    switch ("$value") {
+        'look' {
+            $u = Get-ForkUpdateNow
+            if (-not $u) { 'forkupdate: nothing newer known'; return }
+            "forkupdate: $($u.kind) $($u.name) $($u.from) -> $($u.to), ask $(Test-ForkUpdateAsk $u ([bool]$config.forkUpdateAsk) "$($script:fork.updateSkipped)")"
+        }
+        'ask' { if ($Shot -and $ShotOut) { [void](Confirm-ForkUpdate $ShotOut); exit 0 } else { "forkupdate: asked, $(Confirm-ForkUpdate)" } }
+        { $_ -in 'on', 'off' } { $config.forkUpdateAsk = ($value -eq 'on'); Show-UpdateAskRow; "forkupdate: $value" }
+        # (With -Shot: Settings, scrolled to its end, where the switch is.)
+        'show' {
+            Set-Tab 'play'; Set-PlayTab 'settings'
+            $size = New-Object Windows.Size $ui.Root.Width, $ui.Root.Height
+            $ui.Root.Measure($size); $ui.Root.Arrange((New-Object Windows.Rect $size)); $ui.Root.UpdateLayout()
+            $window.FindName('PlaySettings').ScrollToEnd(); $ui.Root.UpdateLayout()
+        }
+        default { throw '-Poke: forkupdate is look, ask, on, off or show' }
+    }
+}
 # The version before the one installed, where it lies beside it: its `folder` and its `tag`
 # ('' where neither its record nor the project's own says); $null where there is none.
 function Get-ReleaseBefore($r) {
@@ -3643,6 +3819,7 @@ $window.Add_PreviewMouseUp({ param($from, $x) if ($script:keySwallow) { $script:
 
 # ---- The tab ----
 function Set-ForkTexts {
+    Show-UpdateAskRow
     foreach ($n in 'HForks', 'FLinkHint', 'HTools', 'HInstall') { $ui[$n].Text = T ($n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)) }
     foreach ($n in 'FReload', 'FCheck', 'FAdd', 'FAddFolder', 'FTools') { $ui[$n].Content = T ($n.Substring(0, 1).ToLowerInvariant() + $n.Substring(1)) }
     $g = New-ForkGrid; $i = 0
@@ -3668,6 +3845,9 @@ $ui.FReload.Add_Click({ $script:fetched = [datetime]::MinValue; Start-Fetch })
 # ("Check for updates" looks for the launcher's own as well, whether or not it does so at its start: launcher-update.ps1.)
 $ui.FCheck.Add_Click({ Start-SelfCheck -Asked; Find-Updates })
 $ui.FTools.Add_Click({ Install-Tools })
+# (Settings → Game start: whether a start asks where a newer version of the fork is known.)
+$ui.AskUpdate = $window.FindName('AskUpdate')
+if ($ui.AskUpdate) { $ui.AskUpdate.Add_Click({ param($from, $e) $config.forkUpdateAsk = [bool]$from.IsChecked; Save-Config }); Show-UpdateAskRow }
 $ui.FLink.Add_TextChanged({ $ui.FLinkHint.Visibility = $(if ($ui.FLink.Text) { 'Collapsed' } else { 'Visible' }) })
 # A project of one's own by its Git link: https only, or owner/name on GitHub. It is put on the
 # list (or found there) and shown.
