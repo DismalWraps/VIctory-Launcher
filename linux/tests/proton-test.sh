@@ -16,7 +16,7 @@ work=$(mktemp -d)
 trap '"$proton/files/bin/wineserver" -k 2>/dev/null; rm -rf "$work"' EXIT
 mkdir -p "$work/fork" "$work/game" "$work/bin"
 x86_64-w64-mingw32-gcc -O2 -o "$work/fork/victory.exe" "$here/probe.c" || exit 1
-printf 'MZ' >"$work/game/game_scarlett_master.exe"
+printf 'MZ' >"$work/game/game_scarlett_master.exe"; printf 'RPF8' >"$work/game/appdata0.rpf"
 cat >"$work/bin/umu-run" <<'EOF'
 #!/usr/bin/env bash
 # As umu-run calls Proton (without its container).

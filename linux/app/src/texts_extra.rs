@@ -55,6 +55,28 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
         "findGameNext" => ("Nächstes", "Next"),
         "findGameSaid" => ("Spiel gewählt: {0}", "Game chosen: {0}"),
         "findGameAsk" => ("{0}{1}{2}", "{0}{1}{2}"),
+        "findGameSkipped" => ("Übergangen, nicht der Ordner des Spiels: {0}", "Passed over, not the game's folder: {0}"),
+
+        // ---- The game's folder looked at before anything is translated or started ----
+        "gameBadTitle" => ("Das ist nicht der Ordner des Spiels", "This is not the game's folder"),
+        "gameBadWant" => (
+            "Erwartet wird der Ordner des Spiels: der mit game_scarlett_master.exe und den .rpf-Dateien des Spiels (darunter appdata0.rpf).",
+            "Expected is the game's folder: the one with game_scarlett_master.exe and the game's .rpf files (appdata0.rpf among them).",
+        ),
+        "gameBadRuntime" => ("{0} ist das Programm einer Laufzeit (Palmline oder ein Fork), nicht das des Spiels: {1}", "{0} is the program of a runtime (Palmline or a fork), not the game's: {1}"),
+        "gameBadPackage" => ("Im gewählten Ordner liegt eine Laufzeit ({1}), etwa das Paket von Palmline, aber nicht das Spiel: {0}", "The folder chosen holds a runtime ({1}), such as Palmline's own package, but not the game: {0}"),
+        "gameBadNoExe" => ("Im gewählten Ordner liegt keine game_scarlett_master.exe: {0}. Darin gefunden: {1}", "There is no game_scarlett_master.exe in the folder chosen: {0}. Found in it: {1}"),
+        "gameBadNoRpf" => ("Im gewählten Ordner liegt game_scarlett_master.exe, aber keine .rpf-Datei des Spiels (appdata0.rpf fehlt): {0}", "The folder chosen holds game_scarlett_master.exe, but none of the game's .rpf files (appdata0.rpf is missing): {0}"),
+        "gameBadNothing" => ("nichts", "nothing"),
+        "gameBadMore" => ("… und {0} weitere", "… and {0} more"),
+        "gameBadPick" => ("Bitte den Ordner des Spiels wählen.", "Please choose the game's folder."),
+        "gameBadNotTaken" => ("Diese Wahl übernimmt der Launcher nicht.", "The launcher does not take this choice."),
+        "gameBadYes" => ("Anderen Ordner wählen …", "Choose another folder …"),
+        "causeNoShaders" => (
+            "Im gewählten Ordner des Spiels liegen die Shader des Spiels nicht (Exit 80): Das ist nicht der Ordner des Spiels (etwa der von Palmline), oder darin liegen die Dateien einer anderen Version. Im Tab SPIELEN unter Erweitert den Ordner mit game_scarlett_master.exe und seinen .rpf-Dateien wählen, dann erneut übersetzen.",
+            "The game folder chosen does not contain the game's shaders (exit 80): it is not the game's folder (Palmline's own, for one), or it holds another version's files. On the PLAY tab, under Advanced, choose the folder with game_scarlett_master.exe and its .rpf files, then translate again.",
+        ),
+        "prepareNoShaders" => ("! Die Vorbereitung endete mit {0}: Im Ordner des Spiels hat die Übersetzung keinen der Shader des Spiels gefunden.", "! The preparation ended with {0}: the translation found none of the game's shaders in the game folder."),
         "findGameSlow" => ("Die Suche hat nach {0} Sekunden aufgehört; was bis dahin gefunden war, wird gezeigt.", "The search stopped after {0} seconds; what was found until then is shown."),
 
         // ---- Cleaning up the game's folder ----

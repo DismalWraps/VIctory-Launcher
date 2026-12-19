@@ -48,10 +48,20 @@ impl App {
             let _ = tx.send(Msg::GameCopies(found));
         });
     }
-    pub fn found_game(&mut self, f: gamefolder::Found) {
+    pub fn found_game(&mut self, mut f: gamefolder::Found) {
         self.finding_game = false;
         if f.slow {
             self.say(&self.tf("findGameSlow", &["40"]));
+        }
+        // (Only the game's folders are offered: one of Palmline's own, or without the game's files,
+        // is said and passed over.)
+        let copies = std::mem::take(&mut f.copies);
+        for p in copies {
+            if gamefolder::check_folder(&p.display().to_string()).ok() {
+                f.copies.push(p);
+            } else {
+                self.say(&self.tf("findGameSkipped", &[&p.display().to_string()]));
+            }
         }
         if f.copies.is_empty() {
             return self.say(&self.t("findGameNone"));
@@ -64,6 +74,42 @@ impl App {
         let read = p.parent().and_then(gamefolder::read_config).unwrap_or_default();
         let said = [read.name, read.version].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("  ·  ");
         (self.tf("findGameTitle", &[&(i + 1).to_string(), &list.len().to_string()]), self.tf("findGameAsk", &[&said, "\n\n", &p.display().to_string()]))
+    }
+    /// What a look at the game's folder that refused it found, in a sentence.
+    pub fn game_folder_text(&self, c: &gamefolder::FolderCheck) -> String {
+        let folder = c.folder.display().to_string();
+        match c.why {
+            Some(gamefolder::NotGame::Runtime) => self.tf("gameBadRuntime", &[&c.file, &c.folder.join(&c.file).display().to_string()]),
+            Some(gamefolder::NotGame::Package) => self.tf("gameBadPackage", &[&folder, &c.runtime]),
+            Some(gamefolder::NotGame::NoProgram) => {
+                let found = if c.found.is_empty() {
+                    self.t("gameBadNothing")
+                } else if c.more > 0 {
+                    format!("{} {}", c.found.join(", "), self.tf("gameBadMore", &[&c.more.to_string()]))
+                } else {
+                    c.found.join(", ")
+                };
+                self.tf("gameBadNoExe", &[&folder, &found])
+            }
+            Some(gamefolder::NotGame::NoArchive) => self.tf("gameBadNoRpf", &[&folder]),
+            _ => self.tf("notFound", &[self.cfg.exe.trim()]),
+        }
+    }
+    /// Whether the folder given as the game's is (gamefolder::check_folder), before anything is
+    /// translated or started. Where it is not, that is said, the question with "Choose another
+    /// folder" is set, and false comes back. A path that names nothing is said where it is used.
+    pub fn game_folder_fine(&mut self) -> bool {
+        if self.cfg.exe.trim().is_empty() || self.game_dir().is_none() {
+            return true;
+        }
+        let c = gamefolder::check_folder(&self.cfg.exe);
+        if c.ok() {
+            return true;
+        }
+        let text = self.game_folder_text(&c);
+        self.say(&format!("✗ {} {}", text, self.t("gameBadWant")));
+        self.ask = Some(Ask::GameFolder(format!("{}\n\n{}", text, self.t("gameBadWant"))));
+        false
     }
     pub fn take_game(&mut self, exe: &Path) {
         self.cfg.exe = exe.display().to_string();

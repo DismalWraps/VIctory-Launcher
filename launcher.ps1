@@ -915,6 +915,16 @@ $script:texts = @{
         gameVersion = 'Version {0}'; gamePlayed = 'gespielt {0}'; gameLast = 'zuletzt {0}'
         gameOtherExe = '⚠ Laut MicrosoftGame.config ist die ausführbare Datei des Spiels {0}, nicht {1}.'
         gameFolder = '⚠ Das ist ein Ordner. Bitte die ausführbare Datei darin wählen: {0}'
+        gameBadTitle = 'Das ist nicht der Ordner des Spiels'
+        gameBadWant = 'Erwartet wird der Ordner des Spiels: der mit game_scarlett_master.exe und den .rpf-Dateien des Spiels (darunter appdata0.rpf).'
+        gameBadRuntime = '{0} ist das Programm einer Laufzeit (Palmline oder ein Fork), nicht das des Spiels: {1}'
+        gameBadPackage = 'Im gewählten Ordner liegt eine Laufzeit ({1}), etwa das Paket von Palmline, aber nicht das Spiel: {0}'
+        gameBadNoExe = 'Im gewählten Ordner liegt keine game_scarlett_master.exe: {0}. Darin gefunden: {1}'
+        gameBadNoRpf = 'Im gewählten Ordner liegt game_scarlett_master.exe, aber keine .rpf-Datei des Spiels (appdata0.rpf fehlt): {0}'
+        gameBadNothing = 'nichts'; gameBadMore = '… und {0} weitere'
+        gameBadPick = 'Bitte den Ordner des Spiels wählen.'; gameBadNotTaken = 'Diese Wahl übernimmt der Launcher nicht.'
+        gameBadYes = 'Anderen Ordner wählen …'
+        findGameSkipped = 'Übergangen, nicht der Ordner des Spiels: {0}'
         endOne = '  {0}  ·  Nummer {1}  ·  gestartet {2}  ·  {3:n1} GB Arbeitsspeicher'
         loadSay = 'Last:'; loadFull = 'Volle Kraft'; loadGentle = 'Schonend'; loadBackground = 'Im Hintergrund'
         loadFullTip = 'Vorbereiten und Bauen mit allen Prozessorkernen und normaler Priorität: am schnellsten, der Rechner ist währenddessen träge.'
@@ -948,6 +958,7 @@ $script:texts = @{
         exit887A0006 = 'die Grafikkarte hat nicht mehr geantwortet (device hung).'
         exit887A0007 = 'die Grafikkarte wurde zurückgesetzt (device reset).'
         exit0000004E = 'bei Palmline und larp: keine Grafikkarte, auf der die Laufzeit laufen kann (kein nutzbares Direct3D-12-Gerät, oder der Karte fehlt eine nötige Fähigkeit).'
+        exit00000050 = 'bei Palmline: Im Ordner des Spiels hat die Übersetzung keinen der Shader des Spiels gefunden.'
         savedBroken = 'Die Einstellungsdatei ließ sich nicht lesen. Sie wurde nicht überschrieben, sondern beiseitegelegt: {0}'
         savedBrokenAnew = 'Die Einstellungsdatei ließ sich nicht lesen; der Launcher beginnt deshalb mit den Voreinstellungen. Sie wurde nicht überschrieben, sondern beiseitegelegt: {0}'
         saveFailed = 'Die Einstellungen ließen sich nicht speichern ({0}): {1}'
@@ -1141,6 +1152,16 @@ $script:texts = @{
         gameVersion = 'version {0}'; gamePlayed = 'played {0}'; gameLast = 'last {0}'
         gameOtherExe = '⚠ MicrosoftGame.config names {0} as the game''s executable, not {1}.'
         gameFolder = '⚠ This is a folder. Please pick the executable in it: {0}'
+        gameBadTitle = 'This is not the game''s folder'
+        gameBadWant = 'Expected is the game''s folder: the one with game_scarlett_master.exe and the game''s .rpf files (appdata0.rpf among them).'
+        gameBadRuntime = '{0} is the program of a runtime (Palmline or a fork), not the game''s: {1}'
+        gameBadPackage = 'The folder chosen holds a runtime ({1}), such as Palmline''s own package, but not the game: {0}'
+        gameBadNoExe = 'There is no game_scarlett_master.exe in the folder chosen: {0}. Found in it: {1}'
+        gameBadNoRpf = 'The folder chosen holds game_scarlett_master.exe, but none of the game''s .rpf files (appdata0.rpf is missing): {0}'
+        gameBadNothing = 'nothing'; gameBadMore = '… and {0} more'
+        gameBadPick = 'Please choose the game''s folder.'; gameBadNotTaken = 'The launcher does not take this choice.'
+        gameBadYes = 'Choose another folder …'
+        findGameSkipped = 'Passed over, not the game''s folder: {0}'
         endOne = '  {0}  ·  number {1}  ·  started {2}  ·  {3:n1} GB of memory'
         loadSay = 'Load:'; loadFull = 'Full'; loadGentle = 'Gentle'; loadBackground = 'In the background'
         loadFullTip = 'Preparing and building with every processor core at normal priority: the fastest, and the computer is sluggish meanwhile.'
@@ -1174,6 +1195,7 @@ $script:texts = @{
         exit887A0006 = 'the graphics card stopped answering (device hung).'
         exit887A0007 = 'the graphics card was reset (device reset).'
         exit0000004E = 'with Palmline and larp: no graphics card the runtime can run on (no usable Direct3D 12 device, or the card lacks something it needs).'
+        exit00000050 = 'with Palmline: the translation found none of the game''s shaders in the game folder.'
         savedBroken = 'The settings file could not be read. It was not written over but moved aside: {0}'
         savedBrokenAnew = 'The settings file could not be read, so the launcher starts from its defaults. It was not written over but moved aside: {0}'
         saveFailed = 'The settings could not be saved ({0}): {1}'
@@ -3938,10 +3960,91 @@ function Get-Game {
     $exe = "$($ui.Exe.Text)".Trim()
     if ($exe -and (Test-Path -LiteralPath $exe -PathType Leaf)) { Split-Path -LiteralPath $exe } else { '' }
 }
-# Whether there is a game to work on (said in the lines if not).
+# Whether there is a game to work on (said in the lines if not). A folder that is not the game's
+# (Get-GameFolderCheck) is said too, and where a person uses the window, asked about: another
+# folder can be chosen, and nothing is translated or started with this one.
 function Test-Game {
-    if (Get-Game) { return $true }
-    Say (T 'notFound' @("$($ui.Exe.Text)".Trim())); $false
+    if (-not (Get-Game)) { Say (T 'notFound' @("$($ui.Exe.Text)".Trim())); return $false }
+    $c = Get-GameFolderCheck $ui.Exe.Text
+    if ($c.ok) { return $true }
+    Say "✗ $(Get-GameFolderText $c) $(T 'gameBadWant')"
+    if (-not ($Prepare -or $Verify -or $MakeList -or $Start -or $Run -or $Poke -or $Shot -or $Install)) { $null = Show-GameFolderAsk $c }
+    $false
+}
+# ---- Whether the folder chosen is the game's ----
+# The game's folder holds its program, game_scarlett_master.exe (the executable the lists of
+# checksums name, checksums\*.txt, and the one the game-version check hashes: launcher-pc.ps1),
+# and its packages, the .rpf files, appdata0.rpf among them (the first a start mounts). Players
+# gave the folder of Palmline's own package in its place (unpacked as the game's folder, or in a
+# folder beside another program), and palmline.exe itself as the title: the translation then
+# found none of the game's shaders. Such a folder is refused where it is chosen or found, said
+# where it was typed, and refused again before a step of the preparation or a start. What comes
+# back: `ok`, or `why` not (runtime: a runtime's program chosen as the title; package: a folder
+# with a runtime's program and without the game's; noExe: without the game's program; noRpf:
+# with it, but without its packages), the `folder`, the `file` chosen, the `runtime` found and
+# what else was `found` in the folder (its first names). Only names are looked at; nothing is
+# read or written. A folder that cannot be looked into is not refused.
+$script:gameProgram = 'game_scarlett_master.exe'; $script:gameArchive = 'appdata0.rpf'
+$script:runtimePrograms = @('palmline.exe', 'victory.exe', 'larp.exe', 'VIctory-Launcher.exe', 'Palmline-Launcher.exe')
+function Get-GameFolderCheck([string]$path) {
+    $c = @{ ok = $false; why = 'none'; folder = ''; file = ''; runtime = ''; found = @(); more = 0 }
+    $path = "$path".Trim()
+    try {
+        if (-not $path) { return $c }
+        if (Test-Path -LiteralPath $path -PathType Leaf) { $c.folder = Split-Path -LiteralPath $path; $c.file = [IO.Path]::GetFileName($path) }
+        elseif (Test-Path -LiteralPath $path -PathType Container) { $c.folder = $path }
+        else { return $c }
+        $has = { param($name) [IO.File]::Exists((Join-Path $c.folder $name)) }
+        if ($c.file -and @($script:runtimePrograms | Where-Object { $_ -ieq $c.file }).Count) { $c.why = 'runtime'; $c.runtime = $c.file }
+        elseif (-not (& $has $script:gameProgram)) {
+            $c.runtime = "$(@($script:runtimePrograms | Where-Object { & $has $_ }) | Select-Object -First 1)"
+            $c.why = if ($c.runtime) { 'package' } else { 'noExe' }
+        }
+        elseif (-not (& $has $script:gameArchive)) { $c.why = 'noRpf' }
+        else { $c.ok = $true; $c.why = '' }
+        if (-not $c.ok -and $c.why -ne 'runtime') {
+            # (What lies there, folders with a \ behind them: the first eight by name.)
+            $names = @(Get-ChildItem -LiteralPath $c.folder -Force -ErrorAction SilentlyContinue | Select-Object -First 400 | Sort-Object Name | ForEach-Object { if ($_.PSIsContainer) { "$($_.Name)\" } else { $_.Name } })
+            $c.found = @($names | Select-Object -First 8); $c.more = [math]::Max(0, $names.Count - 8)
+        }
+    } catch { $c.ok = $true; $c.why = '' }
+    $c
+}
+# What a check that refused the folder found, in a sentence.
+function Get-GameFolderText($c) {
+    switch ("$($c.why)") {
+        'runtime' { T 'gameBadRuntime' @($c.file, (Join-Path $c.folder $c.file)) }
+        'package' { T 'gameBadPackage' @($c.folder, $c.runtime) }
+        'noExe' { T 'gameBadNoExe' @($c.folder, $(if (@($c.found).Count) { (@($c.found) -join ', ') + $(if ($c.more) { ' ' + (T 'gameBadMore' @($c.more)) }) } else { T 'gameBadNothing' })) }
+        'noRpf' { T 'gameBadNoRpf' @($c.folder) }
+        default { T 'notFound' @($(if ($c.file) { Join-Path $c.folder $c.file } else { "$($c.folder)" })) }
+    }
+}
+# The question where a folder was refused: what was found and what is expected; "Choose another
+# folder" opens the choice of the game (Select-GameFile). There is no "start anyway". `$chosen`:
+# asked as the choice is made (it is not taken). With `$shot`, rendered to that file.
+function Show-GameFolderAsk($c, [switch]$Chosen, [string]$shot = '') {
+    $text = "$(Get-GameFolderText $c)`n`n$(T 'gameBadWant')$(if ($Chosen) { ' ' + (T 'gameBadNotTaken') })"
+    $answer = Show-Ask (T 'gameBadTitle') $text (T 'gameBadYes') (T 'askNo') $shot
+    if (-not $shot -and $answer -eq $true -and -not $Chosen) { $null = Select-GameFile }
+    $answer -eq $true
+}
+# The game's executable chosen in Windows' file dialog: taken where its folder is the game's, else
+# said and asked about, and the dialog opened again where another one is to be chosen.
+function Select-GameFile {
+    $from = "$($ui.Exe.Text)".Trim()
+    while ($true) {
+        $d = New-Object System.Windows.Forms.OpenFileDialog
+        $d.Filter = T 'pickExeFilter'; $d.Title = T 'pickExe'; $d.FileName = $script:gameProgram
+        $dir = try { if ($from -and (Test-Path -LiteralPath $from -PathType Leaf)) { Split-Path -LiteralPath $from } elseif ($from -and (Test-Path -LiteralPath $from -PathType Container)) { $from } else { '' } } catch { '' }
+        if ($dir) { $d.InitialDirectory = $dir }
+        if ($d.ShowDialog() -ne 'OK') { return }
+        $c = Get-GameFolderCheck $d.FileName
+        if ($c.ok) { $ui.Exe.Text = $d.FileName; Update-Form; Save-Config; return }
+        Say "✗ $(Get-GameFolderText $c) $(T 'gameBadWant') $(T 'gameBadNotTaken')"
+        if (-not (Show-GameFolderAsk $c -Chosen)) { return }
+        $from = $d.FileName
+    }
 }
 # ---- The title, as its own MicrosoftGame.config names it ----
 # That file lies beside the game's executable and is only ever read: UTF-8, or UTF-16 where it
@@ -4059,6 +4162,8 @@ function Show-Game {
         if ($t.isFolder) { if ($t.names.Count) { $warn = T 'gameFolder' @($t.names[0]) } }
         elseif (-not $t.fits) { $warn = T 'gameOtherExe' @(($t.names -join ', '), $t.file) }
     }
+    # (A folder that is not the game's, typed or kept from before: said before all else.)
+    if ($t.folder) { $c = Get-GameFolderCheck $ui.Exe.Text; if (-not $c.ok) { $warn = "⚠ $(Get-GameFolderText $c) $(T 'gameBadWant')" } }
     # (The card has little room: while there is something to put right, that alone is said; the
     # title is then what the mouse is told when it rests there.)
     $ui.GameSay.Text = $said; $ui.GameSay.ToolTip = $(if ($said) { $said } else { $null }); $ui.GameSay.Visibility = $(if ($said -and -not $warn) { 'Visible' } else { 'Collapsed' })
@@ -4397,7 +4502,9 @@ function Show-Ready {
     # The game's files: what the last check of this folder found.
     $game = Get-Game
     $differs = $false
+    $gameCheck = if ($game) { Get-GameFolderCheck $ui.Exe.Text } else { $null }
     if (-not $game) { $lines += T 'noExe' }
+    elseif (-not $gameCheck.ok) { $lines += "✗ $(Get-GameFolderText $gameCheck) $(T 'gameBadPick')" }
     elseif (-not $config.verified -or "$($config.verifiedDir)" -ne $game) { $lines += T 'verNever' }
     else {
         $when = try { [datetime]::ParseExact("$($config.verified)", 'yyyy-MM-dd HH:mm', $inv).ToString((T 'date')) } catch { "$($config.verified)" }
@@ -4486,6 +4593,9 @@ namespace VIctoryLauncher
         static extern bool QueryInformationJobObject(IntPtr job, int kind, IntPtr list, int length, IntPtr needed);
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
+        static extern bool SetInformationJobObject(IntPtr job, int kind, IntPtr info, int length);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
         static extern bool TerminateJobObject(IntPtr job, uint code);
         [DllImport("kernel32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -4524,6 +4634,31 @@ namespace VIctoryLauncher
         {
             IntPtr job = CreateJobObjectW(IntPtr.Zero, null);
             if (job == IntPtr.Zero) return IntPtr.Zero;
+            if (AssignProcessToJobObject(job, process)) return job;
+            CloseHandle(job);
+            return IntPtr.Zero;
+        }
+
+        // The same for a step of the launcher's (a preparation, a download, a build), with one
+        // limit more: Windows ends every process of the job once its last handle is closed
+        // (JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, in JobObjectExtendedLimitInformation). That handle
+        // is the launcher's own, which Windows closes when the launcher ends, however it ends:
+        // no step goes on without it.
+        public static IntPtr JoinEnding(IntPtr process)
+        {
+            IntPtr job = CreateJobObjectW(IntPtr.Zero, null);
+            if (job == IntPtr.Zero) return IntPtr.Zero;
+            // (The structure has 144 bytes in a program of 64 bits and 112 in one of 32; LimitFlags
+            // stands behind the two times its first part begins with.)
+            int length = IntPtr.Size == 8 ? 144 : 112;
+            IntPtr info = Marshal.AllocHGlobal(length);
+            try
+            {
+                for (int i = 0; i < length; i++) Marshal.WriteByte(info, i, 0);
+                Marshal.WriteInt32(info, 16, 0x2000);
+                SetInformationJobObject(job, 9, info, length);
+            }
+            finally { Marshal.FreeHGlobal(info); }
             if (AssignProcessToJobObject(job, process)) return job;
             CloseHandle(job);
             return IntPtr.Zero;
@@ -5775,7 +5910,7 @@ function Start-Step($step) {
     $step.out = $out; $step.at = @{ seen = 0; rest = '' }; $step.atErr = @{ seen = 0; rest = '' }; $step.lines = New-Object Collections.Generic.List[string]
     # (Of a download's or a build's lines the last are kept, as a session's are: a step that fails
     # is looked at for what they say. launcher-forks.ps1, "Why a build or a download failed".)
-    $step.tail = New-Object Collections.Generic.Queue[string]; $step.fault = $null
+    $step.tail = New-Object Collections.Generic.Queue[string]; $step.fault = $null; $step.errorLines = @()
     if ($step.kind -eq 'tool') {
         # A program other than the runtime (git, cargo, winget), in a folder of its own. What it is
         # called with may be known only now (a build's, once the download is there).
@@ -5792,6 +5927,7 @@ function Start-Step($step) {
         try {
             $step.process = Start-Process -FilePath $step.exe -ArgumentList $line -WorkingDirectory (Get-Literal $dir) -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err" -ErrorAction Stop
             $null = $step.process.Handle
+            $step.job = Join-Step $step.process
             Set-StepLoad $step.process
         } catch { Say "! $($_.Exception.Message)"; $script:queue.Clear(); $script:step = $null }
         return
@@ -5827,7 +5963,53 @@ function Start-Step($step) {
     finally { foreach ($k in $was.Keys) { [Environment]::SetEnvironmentVariable($k, $was[$k]) } }
     # (Windows PowerShell forgets a process's exit code unless its handle was asked for while it ran.)
     $null = $step.process.Handle
+    $step.job = Join-Step $step.process
     Set-StepLoad $step.process
+}
+# ---- A step's own processes, and their end ----
+# A step's program (the runtime's shaders or warm, git, cargo, ...) is put into a job of its own
+# right after its start, as a session's is (Join-Session), and all it starts is in that job too:
+# the runtime's warm-up builds the pipelines in processes of its own. That job is one Windows
+# ends with everything in it when the launcher's handle to it is closed (JoinEnding): when the
+# step is cancelled, when the window is closed while it runs, and when the launcher ends in any
+# other way. A step that went on after its window was closed ran beside the next attempt, and
+# both took far longer. Only what the launcher started is ended: the step's job and its tree.
+function Join-Step($process) {
+    if (-not $process -or -not (Test-SessionType)) { return [IntPtr]::Zero }
+    try { [VIctoryLauncher.Session]::JoinEnding($process.Handle) } catch { [IntPtr]::Zero }
+}
+# The step's program and all it started, ended: first by their parents (what began before it was
+# put into its job is among them), then the job with what is still in it; without the type that
+# asks Windows, through taskkill. Waited for a moment, so that its files are let go.
+function Stop-StepNow($s) {
+    if (-not $s -or -not $s.process) { return }
+    $s.stopped = $true
+    if (Test-SessionType) {
+        try { if (-not $s.process.HasExited) { [void][VIctoryLauncher.Session]::EndTree($s.process.Id) } } catch { }
+        try { if ($s.job -is [IntPtr] -and $s.job -ne [IntPtr]::Zero) { [void][VIctoryLauncher.Session]::End($s.job) } } catch { }
+    } else {
+        try { if (-not $s.process.HasExited) { & taskkill /PID $s.process.Id /T /F 2>$null | Out-Null } } catch { }
+    }
+    try { [void]$s.process.WaitForExit(3000) } catch { }
+}
+# The launcher's handle to a step's job let go once the step is over (what it left running ends with it).
+function Close-StepJob($s) {
+    if ($s -and $s.job -is [IntPtr] -and $s.job -ne [IntPtr]::Zero) { try { [VIctoryLauncher.Session]::Close($s.job) } catch { }; $s.job = [IntPtr]::Zero }
+}
+# The window closes: nothing more is queued, and a step that runs is ended with all it started
+# (a check of the game's files, which runs in the launcher itself, is told to stop). Kept in the
+# history as cancelled.
+function Stop-StepAtClose {
+    $script:queue.Clear()
+    $s = $script:step
+    if (-not $s) { return }
+    $script:step = $null
+    if ($s.check) { $s.check.Stop = $true; return }
+    if ($s.process -and -not $s.process.HasExited) {
+        Stop-StepNow $s
+        try { Add-History 'step' 'hStepStopped' @($s.title, $(try { $s.process.ExitCode } catch { '' })) } catch { }
+    }
+    Close-StepJob $s
 }
 # A preparation step's settings: what the start script sets whatever is chosen, the card chosen,
 # then the step's own.
@@ -6019,6 +6201,17 @@ function Complete-Check($s) {
 # to the bar, and every thousandth to the lines. Palmline may say it on its error output, as lines
 # of its log (a time, a level and where from before the words): of Palmline those are read too,
 # and the words behind such a beginning.
+# What is said of a preparation that failed, where its cause is known (Get-PrepCause): the cause,
+# and under it its line; of a game folder without the game's shaders, every "error:" line the
+# step said, as it said them, 150 signs at most. What was found comes back.
+function Show-PrepCause($s, $code) {
+    $why = Get-PrepCause $s $code
+    if (-not $why) { return $null }
+    $own = @(if ("$($why.row.key)" -ceq 'causeNoShaders') { @($s.errorLines | Where-Object { $_ }) })
+    Say "⚠ $(T $why.row.key)"
+    if ($own.Count) { foreach ($l in $own) { Say "   $($l.Substring(0, [math]::Min(150, $l.Length)))" } } elseif ($why.line) { Say "   $($why.line)" }
+    $why
+}
 function Read-StepLines($s, $lines) {
     if ($script:kin) { $lines = @($lines) + @(Read-Lines "$($s.out).err" $s.atErr) }
     foreach ($line in $lines) {
@@ -6027,6 +6220,10 @@ function Read-StepLines($s, $lines) {
         # (A runtime that finds no card to run on says why in one line, then ends with 78: the line
         # is kept whole for what is said of the step's end, Get-PrepCause.)
         if ($said -match '^\s*host\s+device:\s+(?:no\s+usable|the\s+D3D12\s+device\s+was\s+made|unsupported)') { $s.gpuLines = @($s.gpuLines) + $said.Substring(0, [math]::Min($script:tailWide, $said.Length)) }
+        # (A translation that found none of the game's shaders says why in lines of its own that
+        # begin with "error:", then ends with 80: the first few are kept for what is said of the
+        # step's end, Get-PrepCause, and said under it.)
+        if ($said -cmatch '^\s*error:\s' -and @($s.errorLines).Count -lt 8) { $s.errorLines = @($s.errorLines) + $said.Trim().Substring(0, [math]::Min(300, $said.Trim().Length)) }
         if ($said -match '^\s*\d+ pipelines known.*; (\d+) to make') { $s.total = [int]$matches[1]; Set-Done $s 0 }
         elseif ($said -match '^\s*(\d+) of (\d+), ') { $s.total = [int]$matches[2]; Set-Done $s ([int]$matches[1]); $quiet = ([int]$matches[1] % 1000) -ne 0 }
         elseif ($said -match '^\s*(\d+) made in ') { Set-Done $s ([int]$matches[1]); $s.total = $s.done }
@@ -6104,10 +6301,7 @@ $timer.Add_Tick({
             if ($ok) { Clear-ForkGone $s } elseif (-not $stopped -and $s.fault -and "$($s.fault.key)" -ceq 'faultGone') { Set-ForkGone $s }
         }
         # (A preparation the runtime ended for want of a card to run on: why in plain words, and its line.)
-        if (-not $ok -and -not $stopped -and $s.kind -in 'shaders', 'warm') {
-            $why = Get-PrepCause $s $s.process.ExitCode
-            if ($why) { $s.fault = $why.row; Say "⚠ $(T $why.row.key)"; if ($why.line) { Say "   $($why.line)" } }
-        }
+        if (-not $ok -and -not $stopped -and $s.kind -in 'shaders', 'warm') { $why = Show-PrepCause $s $s.process.ExitCode; if ($why) { $s.fault = $why.row } }
         # (A translation made with other switches than the last one starts the preparation anew.)
         if ($ok -and $s.kind -eq 'shaders') { if ("$($script:fork.prepared)" -ne "$($s.prepared)") { $script:fork.warmed = '' }; $script:fork.translated = $script:version; $script:fork.prepared = "$($s.prepared)"; Save-Config }
         if ($ok -and $s.kind -eq 'warm') { $script:fork.warmed = $script:version; Find-DriverId $s.began; Save-Config }
@@ -6115,15 +6309,12 @@ $timer.Add_Tick({
         if ($ok -and $s.then) { & $s.then $s }
         if (-not $ok -and $s.fail) { & $s.fail $s }
         if (-not $ok) { $script:queue.Clear(); Hide-Progress }
+        Close-StepJob $s
         $script:step = $null
     }
 })
 
-$ui.Browse.Add_Click({
-    $d = New-Object System.Windows.Forms.OpenFileDialog
-    $d.Filter = T 'pickExeFilter'; $d.Title = T 'pickExe'
-    if ($d.ShowDialog() -eq 'OK') { $ui.Exe.Text = $d.FileName; Update-Form; Save-Config }
-})
+$ui.Browse.Add_Click({ Select-GameFile })
 # The game looked for on every fixed drive: folders up to three levels below a drive's root with a
 # MicrosoftGame.config whose executable (Read-GameConfig) lies beside it (an Xbox app's Content folder
 # is the third). Folders of Windows and of
@@ -6159,6 +6350,8 @@ $ui.FindGame.Add_Click({
     $window.Cursor = [Windows.Input.Cursors]::Wait
     try { $all = @(Find-GameCopies) } finally { $window.Cursor = $null }
     if ($script:findSlow) { Say (T 'findGameSlow' @(40)) }
+    # (Only a copy whose folder is the game's is offered: Get-GameFolderCheck.)
+    $all = @(foreach ($one in $all) { if ((Get-GameFolderCheck $one).ok) { $one } else { Say (T 'findGameSkipped' @($one)) } })
     if (-not $all.Count) { Say (T 'findGameNone'); return }
     for ($i = 0; $i -lt $all.Count; $i++) {
         $read = Read-GameConfig (Split-Path -LiteralPath $all[$i])
@@ -6202,7 +6395,8 @@ $ui.PCustom.Add_Click({ Update-Form })
 foreach ($n in 'Rt', 'Panel', 'Log', 'Safe') { $ui[$n].Add_Click({ Update-Form }) }
 $ui.Exe.Add_TextChanged({ Update-Form; Show-Ready })
 $ui.Shaders.Add_Click({ Read-Form; Save-Config; if (Test-Game) { Add-Step 'shaders' } })
-$ui.Warm.Add_Click({ Read-Form; Save-Config; Add-Step 'warm' })
+# (The warm-up needs no game chosen; but not one whose folder is not the game's: Test-Game.)
+$ui.Warm.Add_Click({ Read-Form; Save-Config; if (-not (Get-Game) -or (Test-Game)) { Add-Step 'warm' } })
 $ui.Clear.Add_Click({ Add-Step 'clear' })
 # Everything the runtime's fork has a command for; the driver's cache first if the translator changed.
 function Add-All {
@@ -6218,9 +6412,8 @@ $ui.Stop.Add_Click({
     $script:queue.Clear()
     if ($script:step -and $script:step.check) { $script:step.check.Stop = $true; $script:step = $null; Say (T 'cancelled') }
     if ($script:step -and $script:step.process -and -not $script:step.process.HasExited) {
-        # (Its own helpers too: a warm-up runs the pipelines in processes of its own.)
-        $script:step.stopped = $true
-        & taskkill /PID $script:step.process.Id /T /F | Out-Null
+        # (Its own helpers too: a warm-up runs the pipelines in processes of its own. Stop-StepNow.)
+        Stop-StepNow $script:step
         Say (T 'cancelled')
     }
     Hide-Progress
@@ -6285,7 +6478,7 @@ $ui.SkipIntro.Add_Click({ $config.skipIntro = [bool]$ui.SkipIntro.IsChecked; Sav
 $ui.SkipPrologue.Add_Click({ $config.skipPrologue = [bool]$ui.SkipPrologue.IsChecked; Save-Config })
 if ($ui.NoNudity) { $ui.NoNudity.Add_Click({ $config.noNudity = [bool]$ui.NoNudity.IsChecked; Save-Config; Update-Form }) }
 if ($ui.Native16) { $ui.Native16.Add_Click({ $config.native16 = [bool]$ui.Native16.IsChecked; Save-Config; Update-Form; Show-Ready }) }
-$window.Add_Closing({ $timer.Stop(); Read-Form; Complete-Session; Stop-Pack; Save-Config })
+$window.Add_Closing({ $timer.Stop(); Stop-StepAtClose; Read-Form; Complete-Session; Stop-Pack; Save-Config })
 
 # The second tab's part of the launcher.
 . (Join-Path $PSScriptRoot 'launcher-forks.ps1')
@@ -6433,6 +6626,28 @@ if ($Poke) {
         if ($key -eq 'reports' -and (Get-Command Invoke-ReportsPoke -ErrorAction SilentlyContinue)) { Invoke-ReportsPoke $value; continue }
         # (perf=ask, on, off, reset, sample, send, overview, show: launcher-perf.ps1, Invoke-PerfPoke.)
         if ($key -eq 'perf' -and (Get-Command Invoke-PerfPoke -ErrorAction SilentlyContinue)) { Invoke-PerfPoke $value; continue }
+        # (gamefolder=look: what the check of the game's folder says of the one chosen; gamefolder=ask
+        # or askchosen with -Shot: its question before a step or a start, or as the choice is made,
+        # rendered to -ShotOut; gamefolder=say: its line, as a step or a start says it. Nothing runs.)
+        if ($key -eq 'gamefolder') {
+            $c = Get-GameFolderCheck $ui.Exe.Text
+            switch ("$value") {
+                'look' { "gamefolder: $(if ($c.ok) { 'ok' } else { $c.why }) folder=$($c.folder) file=$($c.file) runtime=$($c.runtime) found=$(@($c.found) -join '|')$(if ($c.more) { "|+$($c.more)" })" }
+                'ask' { if ($Shot -and $ShotOut) { $null = Show-GameFolderAsk $c -shot $ShotOut; exit 0 } }
+                'askchosen' { if ($Shot -and $ShotOut) { $null = Show-GameFolderAsk $c -Chosen -shot $ShotOut; exit 0 } }
+                'say' { $null = Test-Game }
+                # (noshaders: what a translation that found none of the game's shaders says, read and
+                # said as a step's lines are, and what is said of its end with 80.)
+                'noshaders' {
+                    $s = @{ gpuLines = @(); errorLines = @(); total = 0; done = 0; out = '' }
+                    Read-StepLines $s @("error: no shader of the game was found in $env:SystemDrive\Games\Palmline, $env:SystemDrive\Games\Palmline\shader-replace", 'error: choose the game folder with game_scarlett_master.exe and its .rpf files, of the supported version', "error: not Palmline's own folder, and not another version's files")
+                    Say (T 'failed' @((Get-Exit 80).text, "%LOCALAPPDATA%\$($script:stateName)\launcher-shaders.out"))
+                    $null = Show-PrepCause $s 80
+                }
+                default { throw '-Poke: gamefolder is look, ask, askchosen, say or noshaders' }
+            }
+            continue
+        }
         # (build=look, ask: the game's version before a start, launcher-pc.ps1, Invoke-BuildPoke.)
         if ($key -eq 'build' -and (Get-Command Invoke-BuildPoke -ErrorAction SilentlyContinue)) { Invoke-BuildPoke $value; continue }
         # (forkupdate=look, ask, on, off, show: a newer version of the fork in use before a start, launcher-forks.ps1, Invoke-ForkUpdatePoke.)

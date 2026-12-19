@@ -1677,6 +1677,10 @@ mod tests {
         assert_eq!(strip_tracing("2026-12-06T10:00:00.1Z  INFO palmline::warm: 12 of 40, ps"), "12 of 40, ps");
         assert_eq!(strip_tracing("12 of 40"), "12 of 40");
         assert_eq!(step_line("2026-12-06T10:00:00Z  INFO palmline::warm: 5000 pipelines known, 1200 in the cache; 3800 to make"), Some(Step::Known(3800)));
+        // (The warm step's known line with its threads and how many the free memory lets.)
+        assert_eq!(step_line("20456 pipelines known, 312 the host cannot make; 1234 to make, 4 threads, up to 15 as the free memory lets"), Some(Step::Known(1234)));
+        assert_eq!(step_line("2026-12-19T10:00:00Z  INFO palmline::warm: 20456 pipelines known, 0 the host cannot make; 77 to make, 4 threads"), Some(Step::Known(77)));
+        assert_eq!(step_line("error: no shader of the game was found in /games/palmline"), None);
         assert_eq!(step_line("12 of 40, vertex"), Some(Step::Of(12, 40)));
         assert_eq!(step_line("40 made in 3.2 s"), Some(Step::Made(40)));
         assert_eq!(step_line("7000 shaders in the cache"), Some(Step::Shaders(7000, false)));

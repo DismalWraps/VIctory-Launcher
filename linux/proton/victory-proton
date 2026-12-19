@@ -71,6 +71,12 @@ Starts a VIctory fork'"'"'s Windows program under Proton. --help says everything
     en:game_gone) printf '%s' 'The game'"'"'s folder is not there: %s' ;;
     de:game_no_exe) printf '%s' 'Im Ordner des Spiels liegt keine %s: %s. Das ist der Ordner, in dem die ausführbare Datei des eigenen Exemplars liegt.' ;;
     en:game_no_exe) printf '%s' 'There is no %s in the game'"'"'s folder: %s. It is the folder that holds the executable of your own copy.' ;;
+    de:game_is_runtime) printf '%s' '%s ist das Programm einer Laufzeit (Palmline oder ein Fork), nicht das des Spiels: %s. Erwartet wird der Ordner des Spiels: der mit %s und den .rpf-Dateien des Spiels (darunter appdata0.rpf).' ;;
+    en:game_is_runtime) printf '%s' '%s is the program of a runtime (Palmline or a fork), not the game'"'"'s: %s. Expected is the game'"'"'s folder: the one with %s and the game'"'"'s .rpf files (appdata0.rpf among them).' ;;
+    de:game_package) printf '%s' 'Im Ordner liegt eine Laufzeit (%s), etwa das Paket von Palmline, aber nicht das Spiel: %s. Erwartet wird der Ordner des Spiels: der mit %s und den .rpf-Dateien des Spiels (darunter appdata0.rpf).' ;;
+    en:game_package) printf '%s' 'The folder holds a runtime (%s), such as Palmline'"'"'s own package, but not the game: %s. Expected is the game'"'"'s folder: the one with %s and the game'"'"'s .rpf files (appdata0.rpf among them).' ;;
+    de:game_no_rpf) printf '%s' 'Im Ordner des Spiels liegt %s, aber keine .rpf-Datei des Spiels (appdata0.rpf fehlt): %s. Erwartet wird der ganze Ordner des Spiels.' ;;
+    en:game_no_rpf) printf '%s' 'The game'"'"'s folder holds %s, but none of the game'"'"'s .rpf files (appdata0.rpf is missing): %s. Expected is the game'"'"'s whole folder.' ;;
     de:game_ok) printf '%s' 'Spiel: %s' ;;
     en:game_ok) printf '%s' 'Game: %s' ;;
     de:game_no_config) printf '%s' 'Neben der ausführbaren Datei liegt keine MicrosoftGame.config: Ist das der ganze Ordner des Spiels?' ;;
@@ -1103,6 +1109,16 @@ fork_key=$(printf '%s' "${fork_key:-fork}" | tr -c 'A-Za-z0-9_.-' '-' | sed 's/^
 
 # ---- The game ----
 game_dir=''; game_exe=''
+# (No game's program in the folder: one of a runtime's, such as Palmline's own package, is said as
+# such.)
+game_not_there() {
+  local r own_rt=''
+  for r in palmline.exe victory.exe larp.exe VIctory-Launcher.exe Palmline-Launcher.exe; do
+    if find_in "$game_dir" "$r" >/dev/null; then own_rt=$r; break; fi
+  done
+  if [ -n "$own_rt" ]; then say "✗" game_package "$own_rt" "$game_dir" "${title_exe:-$TITLE_EXE_DEFAULT}"
+  else say "✗" game_no_exe "${title_exe:-$TITLE_EXE_DEFAULT}" "$game_dir"; fi
+}
 if [ -z "$game" ]; then
   # (Asking the program for its commands needs no game.)
   [ "$mode" = ask ] || say "✗" no_game "${title_exe:-$TITLE_EXE_DEFAULT}"
@@ -1111,9 +1127,23 @@ elif [ -f "$game" ]; then
 elif [ -d "$game" ]; then
   game_dir=$(realpath -- "$game")
   game_exe=$(find_in "$game_dir" "${title_exe:-$TITLE_EXE_DEFAULT}") || game_exe=''
-  [ -n "$game_exe" ] || say "✗" game_no_exe "${title_exe:-$TITLE_EXE_DEFAULT}" "$game_dir"
+  [ -n "$game_exe" ] || game_not_there
 else
   say "✗" game_gone "$game"
+fi
+# (A runtime's program is never the title; a file chosen in a folder without the game's program
+# is not either; and the game's program comes with the archives of its files: without
+# appdata0.rpf beside it no shader of the game is found, and nothing starts.)
+if [ -n "$game_exe" ]; then
+  case "$(basename -- "$game_exe" | tr '[:upper:]' '[:lower:]')" in
+    palmline.exe | victory.exe | larp.exe | victory-launcher.exe | palmline-launcher.exe)
+      say "✗" game_is_runtime "$(basename -- "$game_exe")" "$game_exe" "${title_exe:-$TITLE_EXE_DEFAULT}"; game_exe='' ;;
+    *)
+      if [ -z "$title_exe" ] && ! find_in "$game_dir" "$TITLE_EXE_DEFAULT" >/dev/null; then game_exe=''; game_not_there; fi ;;
+  esac
+fi
+if [ -n "$game_exe" ] && [ -z "$title_exe" ] && ! find_in "$game_dir" appdata0.rpf >/dev/null; then
+  say "✗" game_no_rpf "$(basename -- "$game_exe")" "$game_dir"; game_exe=''
 fi
 if [ -n "$game_exe" ]; then
   say "✓" game_ok "$game_exe"

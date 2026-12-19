@@ -15,7 +15,7 @@ work=$(mktemp -d)
 trap 'WINEPREFIX="$work/data/victory-launcher/prefixes/probe/wine" wineserver -k 2>/dev/null; rm -rf "$work"' EXIT
 mkdir -p "$work/fork with blank" "$work/game folder" "$work/saves/my ü save"
 x86_64-w64-mingw32-gcc -O2 -o "$work/fork with blank/victory.exe" "$here/probe.c" || exit 1
-printf 'MZ' >"$work/game folder/game_scarlett_master.exe"
+printf 'MZ' >"$work/game folder/game_scarlett_master.exe"; printf 'RPF8' >"$work/game folder/appdata0.rpf"
 printf '<Game><TitleId>1A2B3C4D</TitleId></Game>' >"$work/game folder/MicrosoftGame.config"
 export XDG_DATA_HOME="$work/data" WINEDEBUG=-all
 fail=0

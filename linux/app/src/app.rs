@@ -149,6 +149,10 @@ pub enum Ask {
     ForkUpdate { key: String, name: String, update: store::Update },
     /// Before a suggestion of a message about a report is taken (its key, replies.rs).
     ReplyAction(String),
+    /// The folder given as the game's is not (gamefolder::check_folder): what was found, what is
+    /// expected (and, where it was just chosen, that it is not taken). "Choose another folder"
+    /// opens the choice of the game; there is no "start anyway".
+    GameFolder(String),
 }
 
 pub enum Msg {
@@ -1384,6 +1388,9 @@ impl App {
         if self.session.is_some() {
             return self.say(&self.t("running"));
         }
+        if !self.game_folder_fine() {
+            return;
+        }
         if steps.is_empty() {
             if then_start {
                 self.start_checked();
@@ -1425,7 +1432,7 @@ impl App {
         }
         let line = args.iter().map(|a| plan::quote(a)).collect::<Vec<_>>().join(" ");
         self.say(&format!("— {}: victory-proton {} —", self.t("prepareRuns"), line.replace(&store::home().display().to_string(), "~")));
-        match session::start(&args, &self.fork_key, "") {
+        match session::start_step(&args, &self.fork_key, self.cfg.stop_grace as u64) {
             Ok(mut s) => {
                 s.preparing = true;
                 s.step = st.verb.clone();
@@ -1467,6 +1474,10 @@ impl App {
     }
 
     pub fn start_title(&mut self) {
+        // (A folder that is not the game's: said and asked about, nothing translated or started.)
+        if self.session.is_none() && !self.game_folder_fine() {
+            return;
+        }
         let ready = self.prog.is_some() && self.game_dir().is_some() && self.session.is_none();
         // (A processor without AVX2: asked once a fork whether to start all the same, before the
         // preparation too; "Start anyway" is kept with the fork, and the start passes the
@@ -1592,6 +1603,9 @@ impl App {
         }
         if self.game_dir().is_none() {
             return self.say(&self.tf("notFound", &[self.cfg.exe.trim()]));
+        }
+        if !self.game_folder_fine() {
+            return;
         }
         if self.prog.is_none() {
             return self.say(&self.t("noBuildFound"));
@@ -2376,6 +2390,10 @@ impl App {
             }
         }
         if s.poll() {
+            // (What it started and left running where it was stopped: what carries its mark.)
+            if s.stopping.is_some() {
+                s.end_marked();
+            }
             // (Its last lines.)
             std::thread::sleep(Duration::from_millis(50));
             while let Ok(session::Line::Out(l)) = s.lines.try_recv() {
@@ -2386,6 +2404,24 @@ impl App {
             self.complete(s);
         } else {
             self.session = Some(s);
+        }
+    }
+
+    /// What is said of a preparation step that failed: its code and the cause where one is known.
+    /// A game folder without the game's shaders: the runtime ends with 80 and says why in
+    /// "error:" lines, said again under the cause, 150 signs at most; nothing can be started with
+    /// that folder, so a start is not offered.
+    fn say_step_failed(&mut self, ended: Option<i32>, tail: &[String], error_lines: &[String]) {
+        let code = ended.map(|c| c.to_string()).unwrap_or_default();
+        let cause = if ended == Some(session::EXIT_NO_GAME_SHADERS) { Some("causeNoShaders") } else { session::cause(tail) };
+        self.say(&self.tf(if cause == Some("causeNoShaders") { "prepareNoShaders" } else { "prepareFailed" }, &[&code]));
+        if let Some(c) = cause {
+            self.say(&self.t(c));
+            if c == "causeNoShaders" {
+                for l in error_lines {
+                    self.say(&format!("   {}", l.chars().take(150).collect::<String>()));
+                }
+            }
         }
     }
 
@@ -2425,10 +2461,7 @@ impl App {
                     self.say(&self.t("prepareStopped"));
                 } else {
                     let code = s.ended.map(|c| c.to_string()).unwrap_or_default();
-                    self.say(&self.tf("prepareFailed", &[&code]));
-                    if let Some(c) = session::cause(&s.tail) {
-                        self.say(&self.t(c));
-                    }
+                    self.say_step_failed(s.ended, &s.tail, &s.error_lines);
                     self.add_history("prepare", "hPrepareFailed", vec![name, code, s.step.clone()]);
                     if s.then_start {
                         self.say(&self.t("prepareNotStarted"));
@@ -2663,6 +2696,31 @@ impl App {
                 "ask" if v == "avx2" => self.ask = Some(Ask::Avx2),
                 "ask" if v == "logs" => self.ask = Some(Ask::LogReports),
                 "ask" if v == "perf" => self.ask = Some(Ask::PerfShare),
+                // (gamefolder=ask: the folder in use looked at as a start would; chosen: as the
+                // choice in the browser; look: what the look found, said; noshaders: what is said
+                // of a translation that ended with 80.)
+                "gamefolder" if v == "ask" => {
+                    let _ = self.game_folder_fine();
+                }
+                "gamefolder" if v == "chosen" => {
+                    let p = PathBuf::from(self.cfg.exe.trim());
+                    self.picked(Pick::Game, p);
+                }
+                "gamefolder" if v == "look" => {
+                    let c = crate::gamefolder::check_folder(&self.cfg.exe);
+                    self.say(&format!("gamefolder {:?} runtime={} found={} more={}", c.why, c.runtime, c.found.join("|"), c.more));
+                }
+                "gamefolder" if v == "noshaders" => {
+                    let lines = vec![
+                        "error: no shader of the game was found in /games/Palmline".to_string(),
+                        "error: choose the game folder with game_scarlett_master.exe and its .rpf files, of the supported version".to_string(),
+                        "error: not Palmline's own folder, and not another version's files".to_string(),
+                    ];
+                    for l in &lines {
+                        self.say(l);
+                    }
+                    self.say_step_failed(Some(session::EXIT_NO_GAME_SHADERS), &lines, &lines);
+                }
                 "ask" if v == "build" => {
                     let k = crate::gamefolder::supported_exes(&crate::gamefolder::lists()).into_iter().next();
                     let supported = k.as_ref().map(|k| k.name.clone()).unwrap_or_default();
@@ -2880,16 +2938,22 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         // (A session the window closes on is asked to end, as the Windows launcher does: its
-        // time is what was seen of it.)
+        // time is what was seen of it. A preparation step too, with all it started: nothing is
+        // queued after it, and it is said as stopped. victory-proton is given its grace time and a
+        // moment for its own hard end; what still runs then of the start's is ended.)
+        self.prep_queue.clear();
         if let Some(mut s) = self.session.take() {
             s.ask_stop();
-            let until = Instant::now() + Duration::from_secs(self.cfg.stop_grace.clamp(1, 30) as u64 + 2);
+            let until = Instant::now() + Duration::from_secs(self.cfg.stop_grace.clamp(1, 30) as u64 + 5);
             while Instant::now() < until && !s.poll() {
                 std::thread::sleep(Duration::from_millis(100));
             }
             if !s.poll() {
                 s.stop_now();
+                let _ = s.child.wait();
+                s.poll();
             }
+            s.end_marked();
             self.complete(s);
         }
         // (The game's overlay told "social offline".)
@@ -3202,6 +3266,7 @@ impl App {
                 self.t("updAskGet"),
             ),
             Ask::ReplyAction(a) => (self.t("replyAskTitle"), self.t(&format!("replyAsk_{}", a)), self.t("replyAskYes")),
+            Ask::GameFolder(text) => (self.t("gameBadTitle"), text.clone(), self.t("gameBadYes")),
         };
         // (A third button: the next copy found; "Don't ask again" of the question of an update.)
         let next = match &self.ask {
@@ -3305,6 +3370,10 @@ impl App {
                 }
                 Some(Ask::ForkUpdate { key, name, update }) => self.get_update(&key, &name, &update),
                 Some(Ask::ReplyAction(a)) => self.do_reply_action(&a),
+                Some(Ask::GameFolder(_)) => {
+                    let from = self.cfg.exe.clone();
+                    self.open_browser(Pick::Game, &from);
+                }
                 Some(Ask::RemoveFork(k)) => {
                     self.cfg.forks.remove(&k);
                     if self.fork_key == k {
@@ -3492,9 +3561,18 @@ impl App {
         let s = path.display().to_string();
         match purpose {
             Pick::Game => {
-                // (A folder chosen: the title's executable in it, where there is one.)
-                let exe = if path.is_dir() { path.join("game_scarlett_master.exe") } else { path.clone() };
-                self.cfg.exe = if exe.is_file() { exe.display().to_string() } else { s };
+                // (A folder chosen: the title's executable in it, where there is one. A folder that
+                // is not the game's is not taken: said, and asked about.)
+                let exe = if path.is_dir() { crate::gamefolder::find_name(&path, crate::gamefolder::GAME_PROGRAM).unwrap_or_else(|| path.join(crate::gamefolder::GAME_PROGRAM)) } else { path.clone() };
+                let chosen = if exe.is_file() { exe.display().to_string() } else { s };
+                let check = crate::gamefolder::check_folder(&chosen);
+                if !check.ok() {
+                    let text = self.game_folder_text(&check);
+                    self.say(&format!("✗ {} {} {}", text, self.t("gameBadWant"), self.t("gameBadNotTaken")));
+                    self.ask = Some(Ask::GameFolder(format!("{}\n\n{} {}", text, self.t("gameBadWant"), self.t("gameBadNotTaken"))));
+                    return;
+                }
+                self.cfg.exe = chosen;
                 self.save_cfg();
             }
             Pick::Fork => {

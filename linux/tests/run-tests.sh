@@ -80,7 +80,7 @@ make_pe "$fork_b/victory.exe" '\x64\x86' VICTORY_OUTPUT
 make_pe "$work/forks/old.exe" '\x4c\x01'
 printf 'not a program\n' >"$work/forks/text.exe"
 game="$work/My Games/the game"
-mkdir -p "$game"; printf 'MZ' >"$game/game_scarlett_master.exe"
+mkdir -p "$game"; printf 'MZ' >"$game/game_scarlett_master.exe"; printf 'RPF8' >"$game/appdata0.rpf"
 printf '<Game><Identity Name="X" Version="1.0.0.0"/><TitleId>1A2B3C4D</TitleId></Game>' >"$game/MicrosoftGame.config"
 
 run_layer() { PATH="$bin:$wbin:/usr/bin:/bin" "$layer" "$@" 2>&1; }
@@ -293,6 +293,32 @@ out=$(run_layer --program "$work/forks/text.exe" --game "$game" --check)
 has "$out" 'not a Windows program' 'not a program refused'
 out=$(run_layer --program "$fork_a" --game "$work" --check)
 has "$out" 'There is no game_scarlett_master.exe' 'game folder without the title'
+# (The folder of Palmline's own package given as the game's, its program as the title, and the
+# game's program without the archives of its files: each said, and none starts.)
+pack="$work/Palmline package"; mkdir -p "$pack"; make_pe "$pack/palmline.exe" '\x64\x86' PALMLINE_PANEL
+out=$(run_layer --program "$fork_a" --game "$pack" --check); rc=$?
+has "$out" "The folder holds a runtime (palmline.exe), such as Palmline's own package, but not the game: $pack" "Palmline's package as the game's folder refused"
+has "$out" 'the one with game_scarlett_master.exe and the game' 'and what is expected is said'
+same "$rc" 65 'and that blocks the start'
+out=$(run_layer --program "$fork_a" --game "$pack/palmline.exe" --check); rc=$?
+has "$out" 'palmline.exe is the program of a runtime (Palmline or a fork), not the game' 'palmline.exe as the title refused'
+hasnt "$out" 'Game: ' 'and it is not said to be the game'
+same "$rc" 65 'and that blocks the start'
+both="$work/game and runtime"; mkdir -p "$both"; printf 'MZ' >"$both/game_scarlett_master.exe"; printf 'RPF8' >"$both/AppData0.RPF"; cp "$pack/palmline.exe" "$both/"
+out=$(run_layer --program "$fork_a" --game "$both/palmline.exe" --check)
+has "$out" 'palmline.exe is the program of a runtime' 'palmline.exe beside the game is not the title either'
+out=$(run_layer --program "$fork_a" --game "$both" --check); rc=$?
+has "$out" "Game: $both/game_scarlett_master.exe" 'the game beside a runtime is taken (its archive whatever its case)'
+same "$rc" 0 'and starts'
+norpf="$work/no archives"; mkdir -p "$norpf"; printf 'MZ' >"$norpf/game_scarlett_master.exe"
+out=$(run_layer --program "$fork_a" --game "$norpf" --check); rc=$?
+has "$out" "none of the game's .rpf files (appdata0.rpf is missing): $norpf" 'the game without appdata0.rpf refused'
+same "$rc" 65 'and that blocks the start'
+printf 'x' >"$pack/README.txt"
+out=$(run_layer --program "$fork_a" --game "$pack/README.txt" --check)
+has "$out" "such as Palmline's own package, but not the game" 'another file of the package as the title: the package is said'
+out=$(run_layer --program "$fork_a" --game "$pack/palmline.exe" --lang de --check)
+has "$out" 'ist das Programm einer Laufzeit (Palmline oder ein Fork), nicht das des Spiels' 'said in German too'
 out=$(run_layer --program "$fork_a" --game "$game" --data "$game/saves" --check); rc=$?
 has "$out" "lies in the game's folder, and nothing is ever written there" 'saves folder in the game folder refused'
 same "$rc" 65 'and that blocks the start'
@@ -813,6 +839,23 @@ out=$(cat "$work/stop.txt")
 has "$out" 'Asked to end' 'a TERM is said'
 has "$out" 'FAKE-GOT-TERM' 'and passed to the program'
 has "$out" 'rc=143' 'the code is the program'"'"'s'
+# (The launcher gone while a step runs, as the launcher starts one: its mark in the environment,
+# and TERM when its parent goes. The step ends what it started, and nothing with the mark is left.)
+if setpriv --help 2>&1 | grep -q -- '--pdeathsig'; then
+  mark="test-$$-gone"
+  bash -c 'VICTORY_PROTON_LAUNCHER_MARK="$1" FAKE_SLEEP=30 PATH="$2" VICTORY_PROTON_GRACE=2 setpriv --pdeathsig TERM "$3" --program "$4" --game "$5" --prepare shaders >"$6" 2>&1 & exec sleep 30' \
+    _ "$mark" "$bin:/usr/bin:/bin" "$layer" "$fork_a" "$game" "$work/gone.txt" &
+  starter=$!
+  for _ in $(seq 1 100); do grep -q 'LIMIT' "$work/gone.txt" 2>/dev/null && break; sleep 0.1; done
+  kill -KILL "$starter"; wait "$starter" 2>/dev/null
+  for _ in $(seq 1 100); do grep -q -s -z -x -F "VICTORY_PROTON_LAUNCHER_MARK=$mark" /proc/[0-9]*/environ || break; sleep 0.1; done
+  out=$(cat "$work/gone.txt")
+  has "$out" "ENV VICTORY_PROTON_LAUNCHER_MARK=$mark" "the launcher's mark reaches the runner"
+  has "$out" 'FAKE-GOT-TERM' 'the launcher gone: the step is told to end, and passes it on'
+  same "$(grep -l -s -z -x -F "VICTORY_PROTON_LAUNCHER_MARK=$mark" /proc/[0-9]*/environ)" '' 'and nothing with its mark runs on'
+else
+  echo "  (setpriv without --pdeathsig: the launcher gone not tried)"
+fi
 
 echo "-- the saves' folder: every shape"
 s="$work/shapes"; u=0009000000000001

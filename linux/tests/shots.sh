@@ -28,7 +28,7 @@ make_pe() {
 }
 game="$w/Games/Example Game"; fork="$d/forks/owner-VIctory-Example-release"
 mkdir -p "$game" "$fork"
-printf 'MZ' >"$game/title.exe"
+printf 'MZ' >"$game/title.exe"; printf 'MZ' >"$game/game_scarlett_master.exe"; printf 'RPF8' >"$game/appdata0.rpf"
 printf '<Game><Identity Name="Example.Game" Version="1.0.2.1"/><ShellVisuals DefaultDisplayName="Example Game"/><TitleId>1A2B3C4D</TitleId><ExecutableList><Executable Name="title.exe"/></ExecutableList></Game>' >"$game/MicrosoftGame.config"
 make_pe "$fork/victory.exe" VICTORY_OUTPUT VICTORY_RENDER_SCALE VICTORY_UPSCALER VICTORY_FRAME_INTERVAL_MS VICTORY_WINDOW_MAX VICTORY_PANEL \
   VICTORY_AMBIENT VICTORY_AMBIENT_AIR VICTORY_BVH_BUILDER VICTORY_SKIP_INTRO VICTORY_DATA_DIR VICTORY_CACHE_DIR NAME=VALUE d3dcompiler_47
@@ -166,7 +166,7 @@ for lang in ${SHOTS_LANGS:-de en}; do
   # The search (the box, and a hit lit up where it is), the caches at the end of the PC check,
   # the magnifier's question for a second copy of the game.
   copy2="$w/Games/Second copy"
-  mkdir -p "$copy2"; cp "$game/title.exe" "$game/MicrosoftGame.config" "$copy2/"
+  mkdir -p "$copy2"; cp "$game/title.exe" "$game/game_scarlett_master.exe" "$game/appdata0.rpf" "$game/MicrosoftGame.config" "$copy2/"
   for shot in "summary:tab=play,summary=last" "history-summary:tab=history,summary=3" "search:tab=play,findbox=shader" "search-hit:tab=play,find=prepare first" "caches:rtcache=end" "findgame:tab=play,sub=advanced,findgame=ask"; do
     name=${shot%%:*}
     if timeout 90 "$prog" --shot "$out/$name.$lang.png" --poke "language=$lang,${shot#*:}" >/dev/null 2>"$w/err.txt"; then
@@ -193,6 +193,24 @@ for lang in ${SHOTS_LANGS:-de en}; do
   for shot in "clean:tab=play,sub=preparation,clean=ask" "clean-delete:tab=play,sub=preparation,clean=delete"; do
     name=${shot%%:*}
     if XDG_DATA_HOME="$w/share3" timeout 90 "$prog" --shot "$out/$name.$lang.png" --poke "language=$lang,${shot#*:}" >/dev/null 2>"$w/err.txt"; then
+      n=$((n + 1)); echo "  $name.$lang.png"
+    else
+      echo "  $name.$lang.png: no picture ($(tail -n 3 "$w/err.txt" | tr '\n' ' '))"
+    fi
+  done
+  # (Folders that are not the game's: Palmline's own package, its program as the title, a folder
+  # with other things in it; each looked at as a start, a choice and the game's field would.)
+  pp="$w/Games/Palmline"; mkdir -p "$pp/shader-replace" "$pp/D3D12"; make_pe "$pp/palmline.exe" PALMLINE_PANEL
+  printf 'x' >"$pp/README.txt"; printf 'x' >"$pp/NOTICE.md"
+  nest="$w/Games/Downloads"; mkdir -p "$nest/Palmline" "$nest/Other tool"; printf 'x' >"$nest/notes.txt"
+  for g in "runtime:$pp/palmline.exe" "package:$pp" "nested:$nest"; do
+    gn=${g%%:*}; gd="$w/share-$gn/victory-launcher"; mkdir -p "$gd"
+    printf '{ "exe": "%s", "runtime": "%s", "profile": "x4k" }\n' "${g#*:}" "$fork" >"$gd/launcher.json"
+  done
+  for shot in "gamefolder-runtime:runtime:tab=play,gamefolder=ask" "gamefolder-package:package:tab=play,sub=advanced" "gamefolder-chosen:nested:tab=play,sub=advanced,gamefolder=chosen" \
+              "gamefolder-noshaders:runtime:tab=play,gamefolder=noshaders"; do
+    name=${shot%%:*}; rest=${shot#*:}; gn=${rest%%:*}
+    if XDG_DATA_HOME="$w/share-$gn" timeout 90 "$prog" --shot "$out/$name.$lang.png" --poke "language=$lang,${rest#*:}" >/dev/null 2>"$w/err.txt"; then
       n=$((n + 1)); echo "  $name.$lang.png"
     else
       echo "  $name.$lang.png: no picture ($(tail -n 3 "$w/err.txt" | tr '\n' ' '))"

@@ -569,6 +569,102 @@ fn trim_num(s: String) -> String {
     }
 }
 
+/// The game's program and the archive of its files that must lie beside it, and the programs of
+/// a runtime (Palmline's package, a fork's build, this launcher) that are never the title.
+pub const GAME_PROGRAM: &str = "game_scarlett_master.exe";
+pub const GAME_ARCHIVE: &str = "appdata0.rpf";
+pub const RUNTIME_PROGRAMS: [&str; 5] = ["palmline.exe", "victory.exe", "larp.exe", "VIctory-Launcher.exe", "Palmline-Launcher.exe"];
+
+/// Why a folder given as the game's is not (`FolderCheck::why`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotGame {
+    /// Nothing there: the path names no file and no folder.
+    Missing,
+    /// A runtime's program chosen as the title (palmline.exe).
+    Runtime,
+    /// A runtime's folder (Palmline's own package) without the game's program.
+    Package,
+    /// Neither the game's program nor a runtime's.
+    NoProgram,
+    /// The game's program, but not the archive of its files (appdata0.rpf).
+    NoArchive,
+}
+
+/// What a look at the folder given as the game's found: why it is not the game's (None: it is),
+/// the folder and the file chosen in it, the runtime's program found, and the first eight names
+/// that lie there (folders with a / behind them) and how many more. Only names are looked at.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FolderCheck {
+    pub why: Option<NotGame>,
+    pub folder: PathBuf,
+    pub file: String,
+    pub runtime: String,
+    pub found: Vec<String>,
+    pub more: usize,
+}
+
+impl FolderCheck {
+    pub fn ok(&self) -> bool {
+        self.why.is_none()
+    }
+}
+
+/// The folder given as the game's (its program, or the folder itself) looked at before anything
+/// is translated or started: the game's program must lie there, and beside it appdata0.rpf; a
+/// runtime's program is never the title. A folder that cannot be read is not refused.
+pub fn check_folder(path: &str) -> FolderCheck {
+    let p = PathBuf::from(path.trim());
+    let mut c = FolderCheck::default();
+    if path.trim().is_empty() || !(p.is_file() || p.is_dir()) {
+        c.why = Some(NotGame::Missing);
+        c.folder = p;
+        return c;
+    }
+    if p.is_file() {
+        c.folder = p.parent().map(Path::to_path_buf).unwrap_or_default();
+        c.file = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    } else {
+        c.folder = p;
+    }
+    if std::fs::read_dir(&c.folder).is_err() {
+        return c;
+    }
+    if RUNTIME_PROGRAMS.iter().any(|r| r.eq_ignore_ascii_case(&c.file)) {
+        c.why = Some(NotGame::Runtime);
+        c.runtime = c.file.clone();
+        return c;
+    }
+    let has = |name: &str| find_name(&c.folder, name).is_some_and(|f| f.is_file());
+    if !has(GAME_PROGRAM) {
+        c.runtime = RUNTIME_PROGRAMS.iter().find(|r| has(r)).map(|r| r.to_string()).unwrap_or_default();
+        c.why = Some(if c.runtime.is_empty() { NotGame::NoProgram } else { NotGame::Package });
+    } else if !has(GAME_ARCHIVE) {
+        c.why = Some(NotGame::NoArchive);
+    }
+    if c.why.is_some() {
+        let mut names: Vec<String> = std::fs::read_dir(&c.folder)
+            .map(|d| {
+                d.flatten()
+                    .take(400)
+                    .map(|e| {
+                        let n = e.file_name().to_string_lossy().into_owned();
+                        if e.path().is_dir() {
+                            format!("{}/", n)
+                        } else {
+                            n
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.sort_by_key(|n| n.to_lowercase());
+        c.more = names.len().saturating_sub(8);
+        names.truncate(8);
+        c.found = names;
+    }
+    c
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -708,5 +804,44 @@ mod tests {
         assert!(l.files.contains_key("microsoftgame.config"));
         assert_eq!(size_text(1536, true), "1,5 KB");
         assert_eq!(size_text(3 << 30, false), "3 GB");
+    }
+
+    #[test]
+    fn the_folder_of_the_game() {
+        let d = temp("check");
+        let make = |dir: &str, files: &[&str], dirs: &[&str]| {
+            let p = d.join(dir);
+            std::fs::create_dir_all(&p).unwrap();
+            for f in files {
+                std::fs::write(p.join(f), "x").unwrap();
+            }
+            for f in dirs {
+                std::fs::create_dir_all(p.join(f)).unwrap();
+            }
+            p
+        };
+        let good = make("good", &["game_scarlett_master.exe", "appdata0.rpf", "common.rpf"], &[]);
+        assert!(check_folder(&good.join("game_scarlett_master.exe").display().to_string()).ok());
+        assert!(check_folder(&format!("  {}  ", good.display())).ok());
+        // (Its names as Windows wrote them, whatever their case.)
+        let upper = make("upper", &["Game_Scarlett_Master.EXE", "AppData0.RPF"], &[]);
+        assert!(check_folder(&upper.display().to_string()).ok());
+        let pack = make("pack", &["palmline.exe", "README.txt"], &["shader-replace"]);
+        let c = check_folder(&pack.join("palmline.exe").display().to_string());
+        assert_eq!((c.why, c.runtime.as_str()), (Some(NotGame::Runtime), "palmline.exe"));
+        let c = check_folder(&pack.display().to_string());
+        assert_eq!((c.why, c.runtime.as_str()), (Some(NotGame::Package), "palmline.exe"));
+        assert_eq!(c.found, ["palmline.exe", "README.txt", "shader-replace/"]);
+        let both = make("both", &["game_scarlett_master.exe", "appdata0.rpf", "palmline.exe"], &[]);
+        assert!(check_folder(&both.join("game_scarlett_master.exe").display().to_string()).ok());
+        assert_eq!(check_folder(&both.join("palmline.exe").display().to_string()).why, Some(NotGame::Runtime));
+        let nested = make("nested", &["a", "b", "c", "d", "e", "f", "g"], &["Palmline", "Game"]);
+        let c = check_folder(&nested.display().to_string());
+        assert_eq!((c.why, c.found.len(), c.more), (Some(NotGame::NoProgram), 8, 1));
+        let norpf = make("norpf", &["game_scarlett_master.exe"], &[]);
+        assert_eq!(check_folder(&norpf.join("game_scarlett_master.exe").display().to_string()).why, Some(NotGame::NoArchive));
+        assert_eq!(check_folder(&d.join("not-there").display().to_string()).why, Some(NotGame::Missing));
+        assert_eq!(check_folder("").why, Some(NotGame::Missing));
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -42,7 +42,7 @@ foreach ($language in 'de', 'en') {
 $script:guideButtons = @{}
 
 # Whether there is nothing left to do before the game can be started (the tab the launcher opens on).
-function Test-Ready { [bool](Get-Game) -and [bool]$script:victory }
+function Test-Ready { [bool](Get-Game) -and (Get-GameFolderCheck $ui.Exe.Text).ok -and [bool]$script:victory }
 
 function Show-Guide {
     if ($script:tab -ne 'guide') { return }
@@ -51,13 +51,15 @@ function Show-Guide {
     $panel = $ui.GuideSteps; $panel.Children.Clear(); $script:guideButtons = @{}
     # (A settings file that could not be read and was moved aside: said here too, where the launcher then opens.)
     if ($script:brokenAt) { $note = New-Text (Get-BrokenText) 12 1 '#ffd166' -Wrap; $note.Margin = New-Edge 0 0 0 14; [void]$panel.Children.Add($note) }
-    $game = [bool](Get-Game); $fork = [bool]$script:victory
+    # (A folder that is not the game's is no game chosen: said in the step, launcher.ps1's Get-GameFolderCheck.)
+    $gameCheck = if (Get-Game) { Get-GameFolderCheck $ui.Exe.Text } else { $null }
+    $game = [bool]$gameCheck -and $gameCheck.ok; $fork = [bool]$script:victory
     $need = if ($script:edition) { @() } else { @(Get-Missing) }
     $can = $fork -and ($script:can.shaders -or $script:can.warm)
     # (A warm-up with nothing to build yet, launcher.ps1's Test-PipelineBook, is not a step that is still open.)
     $prepared = $fork -and (-not $script:can.shaders -or "$($script:fork.translated)" -eq $script:version) -and (-not $script:can.warm -or "$($script:fork.warmed)" -eq $script:version -or (Test-PipelineBook) -eq $false)
     $steps = @(
-        @{ key = 'Game'; done = $game; say = $(if ($game) { $ui.Exe.Text.Trim() } else { T 'gGameSay' }); show = $true }
+        @{ key = 'Game'; done = $game; say = $(if ($game) { $ui.Exe.Text.Trim() } elseif ($gameCheck) { "⚠ $(Get-GameFolderText $gameCheck) $(T 'gameBadWant')" } else { T 'gGameSay' }); show = $true }
         # (With a fork already there, tools are for a later one: not a step that is in the way.)
         @{ key = 'Tools'; done = -not $need.Count; later = $fork; say = $(if (-not $need.Count) { T 'gToolsOk' } elseif ($fork) { T 'gToolsLater' @($need -join ', ') } else { T 'gToolsNeed' @($need -join ', ') }); show = [bool]$need.Count }
         @{ key = 'Fork'; done = $fork; say = $(if ($fork) { "$(if ($script:fork.name) { $script:fork.name } else { Split-Path $script:root -Leaf })  ·  $($script:root)" } else { T 'gForkSay' }); show = $true }

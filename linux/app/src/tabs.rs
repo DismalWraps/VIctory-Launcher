@@ -1573,8 +1573,12 @@ impl App {
         }
         y += 34.0;
         let (id, name, version) = self.game_title();
+        // (A folder that is not the game's: said where it is chosen, before anything is started.)
+        let check = if self.game_dir().is_some() { Some(crate::gamefolder::check_folder(&self.cfg.exe)) } else { None };
         let game_line = if self.game_dir().is_none() && !self.cfg.exe.trim().is_empty() {
             (self.tf("notFound", &[self.cfg.exe.trim()]), c("#ffd166"))
+        } else if let Some(bad) = check.filter(|c| !c.ok()) {
+            (format!("⚠ {} {}", self.game_folder_text(&bad), self.t("gameBadWant")), c("#ffd166"))
         } else if !name.is_empty() {
             let mut parts = vec![name.clone()];
             if !version.is_empty() {
@@ -1589,8 +1593,8 @@ impl App {
             (String::new(), Color32::WHITE)
         };
         if !game_line.0.is_empty() {
-            ui.painter().text(pos2(x, y), Align2::LEFT_TOP, &game_line.0, look::regular(11.0), game_line.1);
-            y += 18.0;
+            // (Wrapped: what a look at a folder that is not the game's found is longer than a line.)
+            y += self.look.para(ui, x, y, w, &game_line.0, look::regular(11.0), game_line.1).max(14.0) + 4.0;
         }
         y += 8.0;
         y += self.look.head(ui, x, y, &self.t("hRuntime"));

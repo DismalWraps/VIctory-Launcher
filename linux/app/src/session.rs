@@ -2,7 +2,11 @@
 // lines read as they come (frame rates to the readings, the others to the box of lines), and
 // ended in two steps when asked: the group is asked to end (TERM; victory-proton passes it on),
 // and what still runs after the grace time is ended (KILL). The launcher ends only what it
-// started.
+// started: each start carries a mark of its own in its environment, which the runner and every
+// program it starts inherit (victory-proton keeps its VICTORY_PROTON_*), and what is ended at
+// the last is the group and what carries that mark, its own session of setsid's included. A
+// launcher that goes without a word (killed, crashed) ends victory-proton too: it is told TERM
+// as its parent goes, and passes that on.
 
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::os::unix::process::CommandExt;
@@ -61,6 +65,38 @@ pub struct Session {
     pub crash_dir: Option<PathBuf>,
     pub crashes: Vec<(PathBuf, u64)>,
     pub began_wall: SystemTime,
+    /// The mark of this start in the environment of all it started (`MARK_VAR`=this).
+    pub mark: String,
+    /// A preparation's own lines that begin "error:" (the first eight, 300 signs at most): a
+    /// translation that found none of the game's shaders says why in them, then ends with 80.
+    pub error_lines: Vec<String>,
+}
+
+/// The variable that marks what a start of the launcher's started (`Session::mark`).
+pub const MARK_VAR: &str = "VICTORY_PROTON_LAUNCHER_MARK";
+/// The code a runtime's preparation ends with where it found none of the game's shaders in the
+/// folder given (`apps/palmline/src/prepare.rs`, EXIT_NO_GAME_SHADERS).
+pub const EXIT_NO_GAME_SHADERS: i32 = 80;
+static STARTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The processes whose environment holds `var`=`mark` exactly (this one left out): only those of
+/// this user can be read, and only what a start of the launcher's started carries it.
+pub fn marked_pids(var: &str, mark: &str) -> Vec<i32> {
+    let want = format!("{}={}", var, mark);
+    let me = std::process::id() as i32;
+    let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
+    let mut out = Vec::new();
+    for e in dir.flatten() {
+        let Some(pid) = e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()) else { continue };
+        if pid == me {
+            continue;
+        }
+        let Ok(env) = std::fs::read(e.path().join("environ")) else { continue };
+        if env.split(|b| *b == 0).any(|v| v == want.as_bytes()) {
+            out.push(pid);
+        }
+    }
+    out
 }
 
 /// What a runtime said of its own Safe Mode: Palmline's and larp's block at the start, "SAFE MODE:
@@ -189,10 +225,44 @@ pub fn run_for(args: &[String], limit: std::time::Duration) -> Vec<String> {
 }
 
 pub fn start(args: &[String], fork_key: &str, title: &str) -> Result<Session, String> {
+    start_as(args, fork_key, title, None)
+}
+
+/// A preparation step (shaders, warm) started: as `start`, with victory-proton's grace time the
+/// launcher's own (`grace` seconds: what it waits for after TERM, before it ends the program
+/// hard), and told TERM when the launcher goes, as it is told by "Stop". A step that went on
+/// after the launcher was closed ran beside the next attempt, and both took far longer.
+pub fn start_step(args: &[String], fork_key: &str, grace: u64) -> Result<Session, String> {
+    start_as(args, fork_key, "", Some(grace))
+}
+
+/// What makes a start a step's: the grace time passed on, and TERM when the thread that started it
+/// goes (the window's own, which lasts as long as the launcher). Where that went before the
+/// program began, it ends at once.
+fn as_step(cmd: &mut Command, grace: u64) {
+    cmd.env("VICTORY_PROTON_GRACE", grace.clamp(1, 30).to_string());
+    let parent = std::process::id() as libc::pid_t;
+    unsafe {
+        cmd.pre_exec(move || {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong, 0 as libc::c_ulong);
+            if libc::getppid() != parent {
+                libc::_exit(143);
+            }
+            Ok(())
+        });
+    }
+}
+
+fn start_as(args: &[String], fork_key: &str, title: &str, step_grace: Option<u64>) -> Result<Session, String> {
     let mut cmd = Command::new(layer_path());
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     clean_env(&mut cmd);
     cmd.process_group(0);
+    let mark = format!("{}-{}-{}", std::process::id(), STARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0));
+    cmd.env(MARK_VAR, &mark);
+    if let Some(grace) = step_grace {
+        as_step(&mut cmd, grace);
+    }
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let (tx, rx) = channel();
     if let Some(out) = child.stdout.take() {
@@ -210,7 +280,9 @@ pub fn start(args: &[String], fork_key: &str, title: &str) -> Result<Session, St
             }
         });
     }
-    Ok(Session::new(child, rx, fork_key, title))
+    let mut s = Session::new(child, rx, fork_key, title);
+    s.mark = mark;
+    Ok(s)
 }
 
 impl Session {
@@ -247,6 +319,8 @@ impl Session {
             crash_dir: None,
             crashes: Vec::new(),
             began_wall: SystemTime::now(),
+            mark: String::new(),
+            error_lines: Vec::new(),
         }
     }
     #[cfg(test)]
@@ -266,11 +340,27 @@ impl Session {
             }
         }
     }
-    /// What still runs after the grace time is ended.
+    /// What still runs after the grace time is ended: the group, and what carries this start's
+    /// mark (the runner in a session of its own, what it started, the prefix's wineserver).
     pub fn stop_now(&mut self) {
         unsafe {
             libc::kill(-self.pid(), libc::SIGKILL);
         }
+        self.end_marked();
+    }
+    /// What still runs of this start's after its program has ended or was ended: KILL to each
+    /// process with its mark (nothing where it has none).
+    pub fn end_marked(&self) -> usize {
+        if self.mark.is_empty() {
+            return 0;
+        }
+        let pids = marked_pids(MARK_VAR, &self.mark);
+        for p in &pids {
+            unsafe {
+                libc::kill(*p, libc::SIGKILL);
+            }
+        }
+        pids.len()
     }
     /// Whether it ended (and with what).
     pub fn poll(&mut self) -> bool {
@@ -372,6 +462,12 @@ impl Session {
             self.safe.read(&plain);
             if self.gpu_ran.is_none() {
                 self.gpu_ran = crate::perf::gpu_line(&plain);
+            }
+        }
+        if self.preparing && self.error_lines.len() < 8 {
+            let own = crate::plan::strip_tracing(&plain).trim().to_string();
+            if own.starts_with("error: ") {
+                self.error_lines.push(own.chars().take(300).collect());
             }
         }
         self.tail.push(plain.chars().take(300).collect());
@@ -554,6 +650,11 @@ pub fn cause(tail: &[String]) -> Option<&'static str> {
     if has("does not support AVX2") || has("_SKIP_CPU_CHECK=1 to bypass") {
         return Some("causeCpu");
     }
+    // (A translation that found none of the game's shaders in the folder given: its own "error:"
+    // lines, before it ends with 80, EXIT_NO_GAME_SHADERS.)
+    if has("error: choose the game folder with game_scarlett_master.exe") {
+        return Some("causeNoShaders");
+    }
     // (The runtime's own words in its crash log when the title's packages, the .rpf files, do not
     // fit the executable: "the title could not mount its packages".)
     if has_i("could not mount its packages") {
@@ -629,6 +730,65 @@ mod tests {
         assert_eq!(t(&["launch  --execute; LARP_SKIP_CPU_CHECK=1 LARP_DATA_DIR=<path>"]), None);
         assert_eq!(t(&["palmline: unhandled exception 0x80000003 at x", "  known cause: the title could not mount its packages: appdata0.rpf is missing"]), Some("causeMount"));
         assert_eq!(t(&["Error: no table of the pieces' functions for this build (pieces): streamed buffers cannot be bound"]), Some("causeVersion"));
+        assert_eq!(t(&["error: no shader of the game was found in /games/pack", "error: choose the game folder with game_scarlett_master.exe and its .rpf files, of the supported version"]), Some("causeNoShaders"));
+    }
+    #[test]
+    fn error_lines_of_a_step() {
+        let mut s = Session::test();
+        s.preparing = true;
+        for l in ["translating", "error: no shader of the game was found in /games/pack", "2026-12-19T10:00:00Z  ERROR palmline::prepare: error: choose the game folder with game_scarlett_master.exe and its .rpf files", "an error: in the middle"] {
+            s.take(l);
+        }
+        assert_eq!(s.error_lines, vec!["error: no shader of the game was found in /games/pack".to_string(), "error: choose the game folder with game_scarlett_master.exe and its .rpf files".to_string()]);
+        for i in 0..20 {
+            s.take(&format!("error: {}", i));
+        }
+        assert_eq!(s.error_lines.len(), 8);
+        // (A session of play keeps none.)
+        let mut p = Session::test();
+        p.take("error: something");
+        assert!(p.error_lines.is_empty());
+    }
+    #[test]
+    fn marked_processes() {
+        // (A process started with a mark is found by it, and ended; one without it is not.)
+        let mark = format!("test-{}", std::process::id());
+        let mut a = Command::new("sleep").arg("30").env(MARK_VAR, &mark).spawn().expect("sleep");
+        let mut b = Command::new("sleep").arg("30").spawn().expect("sleep");
+        std::thread::sleep(Duration::from_millis(200));
+        let found = marked_pids(MARK_VAR, &mark);
+        assert_eq!(found, vec![a.id() as i32]);
+        let mut s = Session::test();
+        s.mark = mark.clone();
+        assert_eq!(s.end_marked(), 1);
+        let st = a.wait().expect("wait");
+        assert!(!st.success());
+        assert!(b.try_wait().expect("try_wait").is_none());
+        let _ = b.kill();
+        let _ = b.wait();
+        assert!(marked_pids(MARK_VAR, &mark).is_empty());
+        // (Without a mark nothing is ended.)
+        assert_eq!(Session::test().end_marked(), 0);
+    }
+    #[test]
+    fn a_step_ends_when_its_starter_goes() {
+        // (A step is given the grace time.)
+        let mut c = Command::new("sh");
+        c.args(["-c", "echo \"$VICTORY_PROTON_GRACE\""]).stdout(Stdio::piped());
+        as_step(&mut c, 7);
+        let out = c.output().expect("sh");
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "7");
+        // (Started as a step by a thread that then ends, as the launcher's window going: the step
+        // is told TERM.)
+        let mut c = Command::new("sleep");
+        c.arg("30");
+        as_step(&mut c, 7);
+        let began = Instant::now();
+        let mut child = std::thread::spawn(move || c.spawn().expect("sleep")).join().expect("thread");
+        let st = child.wait().expect("wait");
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(st.signal(), Some(libc::SIGTERM));
+        assert!(began.elapsed() < Duration::from_secs(10));
     }
     #[test]
     fn a_crash_written_down() {
