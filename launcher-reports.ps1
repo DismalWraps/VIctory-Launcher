@@ -54,7 +54,7 @@ foreach ($language in 'de', 'en') {
     $more = @{
         de = @{
             lrAskTitle = 'Dürfen wir uns deine Logs ansehen?'
-            lrAskText = 'Nach jeder Sitzung packt der Launcher die Protokolle des Spiels und des Launchers in eine Zip-Datei. Vorher ersetzt er deinen Benutzernamen, den Namen deines PCs, deinen Spielordner und IP-Adressen durch Platzhalter. Spielstände und Dateien des Spiels sind nie dabei. Die Datei geht verschlüsselt an unseren Server, nur wir können sie dort lesen, und nach 30 Tagen wird sie gelöscht. Deine IP-Adresse speichern wir nicht. Mit der Berichtsnummer, die der Launcher dir zeigt, kannst du jederzeit die Löschung verlangen.'
+            lrAskText = 'Nach jeder Sitzung packt der Launcher die Protokolle des Spiels und des Launchers in eine Zip-Datei. Vorher ersetzt er deinen Benutzernamen, den Namen deines PCs, deinen Spielordner und IP-Adressen durch Platzhalter. Spielstände und Dateien des Spiels sind nie dabei. Die Datei geht verschlüsselt an unseren Server, nur wir können sie dort lesen, und nach 30 Tagen wird sie gelöscht. Deine IP-Adresse speichern wir nicht. Mit der Berichtsnummer, die der Launcher dir zeigt, kannst du jederzeit die Löschung verlangen. Aus den Logs berechnete Durchschnitts-fps je Karte können anonym in der öffentlichen Übersicht auf unserer Webseite erscheinen.'
             lrAskWhere = 'Änderbar unter Einstellungen → Logs.'
             lrAskYes = 'Ja, Logs senden'; lrAskNo = 'Nein, danke'
             lrHead = 'LOGS'
@@ -99,7 +99,7 @@ foreach ($language in 'de', 'en') {
         }
         en = @{
             lrAskTitle = 'May we look at your logs?'
-            lrAskText = 'After every session the launcher packs the logs of the game and of the launcher into a zip file. Before that it replaces your user name, your PC''s name, your game folder and IP addresses with placeholders. Saves and the game''s files are never in it. The file goes encrypted to our server, only we can read it there, and it is deleted after 30 days. We do not store your IP address. With the report number the launcher shows you, you can ask for it to be deleted at any time.'
+            lrAskText = 'After every session the launcher packs the logs of the game and of the launcher into a zip file. Before that it replaces your user name, your PC''s name, your game folder and IP addresses with placeholders. Saves and the game''s files are never in it. The file goes encrypted to our server, only we can read it there, and it is deleted after 30 days. We do not store your IP address. With the report number the launcher shows you, you can ask for it to be deleted at any time. Average fps per graphics card, calculated from the logs, may appear anonymously in the public overview on our website.'
             lrAskWhere = 'You can change this under Settings → Logs.'
             lrAskYes = 'Yes, send logs'; lrAskNo = 'No, thanks'
             lrHead = 'LOGS'

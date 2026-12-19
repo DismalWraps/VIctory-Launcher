@@ -195,13 +195,16 @@ pub struct Config {
     pub native16: bool,
     /// Performance values shared anonymously after a session (perf.rs): off unless ticked; the
     /// installation's random number (32 hex digits, only for this); whether the one line that
-    /// says it exists was said.
+    /// says it exists was said; whether the question was asked (once, reports_ui.rs: a no, also
+    /// the answer of a question closed unanswered, is kept by it).
     #[serde(rename = "perfShare")]
     pub perf_share: bool,
     #[serde(rename = "perfInstall")]
     pub perf_install: String,
     #[serde(rename = "perfHinted")]
     pub perf_hinted: bool,
+    #[serde(rename = "perfAsked")]
+    pub perf_asked: bool,
     /// When the team's messages about reports were asked for last (seconds since 1970).
     #[serde(rename = "reportRepliesAt")]
     pub report_replies_at: i64,
@@ -329,6 +332,7 @@ impl Default for Config {
             perf_share: false,
             perf_install: String::new(),
             perf_hinted: false,
+            perf_asked: false,
             report_replies_at: 0,
             safe_once: false,
             screen_awake_xset: false,

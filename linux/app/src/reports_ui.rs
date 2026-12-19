@@ -1,5 +1,5 @@
 // Log reports in the window (reports.rs is the queue and the network, logpack.rs the packing):
-// the question asked once, Settings › Logs, the report made after each session, its line in the
+// the question asked once (and after it, once, the performance values' question), Settings › Logs, the report made after each session, its line in the
 // history and the session's summary with "Delete report", and HISTORY's "Pack the logs".
 //
 // Nothing is packed or sent unless the player said yes (`logReports` = on in launcher.json; ''
@@ -42,8 +42,9 @@ pub struct ReportsView {
     /// The queue as last read.
     pub list: Vec<Report>,
     loaded: bool,
-    /// The question was looked at in this run.
+    /// The question was looked at in this run; the performance values' question likewise.
     asked: bool,
+    perf_looked: bool,
     pub packing: bool,
     pub sending: bool,
     /// A try is wanted now (after packing, at the start, after a yes).
@@ -129,6 +130,18 @@ impl App {
                 self.cfg.log_reports = "off".into();
                 self.save_cfg();
                 self.ask = Some(Ask::LogReports);
+            }
+        }
+        // (The performance values' question, once per installation: after the log reports' one,
+        // as a question of its own once that one is answered (where both are due), never where
+        // the row is ticked already; only where a server is named, as for that one. The answer
+        // is no until the player says yes, also where the window is closed over the question.)
+        if self.reports.asked && !self.reports.perf_looked && self.ask.is_none() {
+            self.reports.perf_looked = true;
+            if !self.cfg.perf_share && !self.cfg.perf_asked && self.soc_url().is_ok() {
+                self.cfg.perf_asked = true;
+                self.save_cfg();
+                self.ask = Some(Ask::PerfShare);
             }
         }
         if !self.log_reports_on() || self.reports.sending || self.reports.packing {
@@ -493,16 +506,21 @@ impl App {
     fn perf_page(&self) -> Option<String> {
         self.soc_url().ok().and_then(|u| crate::social::web_page(&u, "/performance/"))
     }
+    /// The choice (the row's switch, or yes to the question): on makes the random number where
+    /// there is none yet.
+    pub fn set_perf_share(&mut self, on: bool) {
+        self.cfg.perf_share = on;
+        if on && !crate::perf::is_install(&self.cfg.perf_install) {
+            self.cfg.perf_install = crate::perf::new_install();
+        }
+        self.save_cfg();
+    }
     /// PLAY › Settings, below Logs: the choice, "View the overview", "Reset".
     pub fn perf_row(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
         let top = y;
         let (resp, h) = self.look.switch(ui, x, y, w, "perf-share", &self.t("pfTitle"), &self.t("pfText"), self.cfg.perf_share, true);
         if resp.clicked() {
-            self.cfg.perf_share = !self.cfg.perf_share;
-            if self.cfg.perf_share && !crate::perf::is_install(&self.cfg.perf_install) {
-                self.cfg.perf_install = crate::perf::new_install();
-            }
-            self.save_cfg();
+            self.set_perf_share(!self.cfg.perf_share);
         }
         let mut y = y + h + 4.0;
         let mut bx = x;
@@ -570,7 +588,7 @@ impl App {
             return;
         }
         if !self.cfg.perf_share {
-            if i.secs >= crate::perf::LEAST_SECS && i.median.is_some() && !self.cfg.perf_hinted {
+            if i.secs >= crate::perf::LEAST_SECS && i.median.is_some() && !self.cfg.perf_hinted && !self.cfg.perf_asked {
                 self.cfg.perf_hinted = true;
                 self.save_cfg();
                 self.say(&self.t("pfHint"));
@@ -791,8 +809,8 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
     Some(match key {
         "lrAskTitle" => ("Dürfen wir uns deine Logs ansehen?", "May we look at your logs?"),
         "lrAskText" => (
-            "Nach jeder Sitzung packt der Launcher die Protokolle des Spiels und des Launchers in eine Zip-Datei. Vorher ersetzt er deinen Benutzernamen, den Namen deines PCs, deinen Spielordner und IP-Adressen durch Platzhalter. Spielstände und Dateien des Spiels sind nie dabei. Die Datei geht verschlüsselt an unseren Server, nur wir können sie dort lesen, und nach 30 Tagen wird sie gelöscht. Deine IP-Adresse speichern wir nicht. Mit der Berichtsnummer, die der Launcher dir zeigt, kannst du jederzeit die Löschung verlangen.",
-            "After every session the launcher packs the logs of the game and of the launcher into a zip file. Before that it replaces your user name, your PC's name, your game folder and IP addresses with placeholders. Saves and the game's files are never in it. The file goes encrypted to our server, only we can read it there, and it is deleted after 30 days. We do not store your IP address. With the report number the launcher shows you, you can ask for it to be deleted at any time.",
+            "Nach jeder Sitzung packt der Launcher die Protokolle des Spiels und des Launchers in eine Zip-Datei. Vorher ersetzt er deinen Benutzernamen, den Namen deines PCs, deinen Spielordner und IP-Adressen durch Platzhalter. Spielstände und Dateien des Spiels sind nie dabei. Die Datei geht verschlüsselt an unseren Server, nur wir können sie dort lesen, und nach 30 Tagen wird sie gelöscht. Deine IP-Adresse speichern wir nicht. Mit der Berichtsnummer, die der Launcher dir zeigt, kannst du jederzeit die Löschung verlangen. Aus den Logs berechnete Durchschnitts-fps je Karte können anonym in der öffentlichen Übersicht auf unserer Webseite erscheinen.",
+            "After every session the launcher packs the logs of the game and of the launcher into a zip file. Before that it replaces your user name, your PC's name, your game folder and IP addresses with placeholders. Saves and the game's files are never in it. The file goes encrypted to our server, only we can read it there, and it is deleted after 30 days. We do not store your IP address. With the report number the launcher shows you, you can ask for it to be deleted at any time. Average fps per graphics card, calculated from the logs, may appear anonymously in the public overview on our website.",
         ),
         "lrAskNote" => ("Änderbar unter Einstellungen → Logs.", "You can change this under Settings → Logs."),
         "lrAskYes" => ("Ja, Logs senden", "Yes, send logs"),

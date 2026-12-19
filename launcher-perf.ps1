@@ -4,8 +4,15 @@
 # and that file's way of working beside the window; it is not run by itself).
 #
 # The player's choice (launcher.json, perfShare): off unless ticked, under Settings beside LOGS.
-# It is its own: neither log reports nor Social need be on. Never asked by a window; once, after
-# the first session long enough to count, one line says that it can be turned on (perfHinted).
+# It is its own: neither log reports nor Social need be on. Asked once per installation
+# (perfAsked), at the first start of a window where a server is named (Get-ReportServer, as the
+# log reports' question decides it; without one the question waits for a later start), never
+# where it is ticked already, and not while the launcher runs for something else (-Shot, -Poke,
+# -Start and the like). Where the log reports' question is asked at the same start, this one
+# comes after it, as a question of its own once that one is answered (both hang on the window's
+# first rendering, the log reports' first). Closing it is "no", kept as such: not asked again.
+# Before it was asked (an installation without a server), once, after the first session long
+# enough to count, one line says that it can be turned on (perfHinted).
 #
 # With it on, a session sends one sample (POST <server>/v1/perf-samples, JSON) where it
 #   - ended with frame rates kept (the history's hSession, not hSessionNone or a start that did
@@ -28,7 +35,8 @@
 # <server>/v1/perf-overview, kept an hour in perf-overview.json in the launcher's data folder;
 # without a server or an answer nothing is shown.
 #
-# For whoever changes it (-Poke): perf=on, perf=off, perf=reset set the choice and the number;
+# For whoever changes it (-Poke): perf=ask with -Shot renders the question to -ShotOut (without
+# -Shot it asks now); perf=on, perf=off, perf=reset set the choice and the number;
 # perf=sample prints the sample the newest session of the fork chosen would send (nothing is
 # sent); perf=send sends it now (whatever the choice and the length); perf=overview fetches the
 # overview now and prints what the PC check says of this card; perf=show (with -Shot) scrolls the
@@ -42,6 +50,10 @@ foreach ($language in 'de', 'en') {
             pfWeb = 'Übersicht ansehen'
             pfReset = 'Zurücksetzen'; pfResetTip = 'Gibt dieser Installation eine neue Zufallsnummer: Was bisher geschickt wurde, lässt sich danach nicht mehr mit dem Neuen verbinden.'
             pfResetDone = 'Neue Zufallsnummer für die Leistungswerte.'
+            pfAskTitle = 'Leistungswerte anonym teilen?'
+            pfAskText = 'Hilf anderen, ihre Karte einzuschätzen: Nach einer Sitzung ab 5 Minuten (nicht im sicheren Modus) schickt der Launcher deine Grafikkarte und ihren Speicher, deinen Prozessor, die Größe deines Arbeitsspeichers, die Windows-Version, die Versionen von Launcher, Paket und Laufzeit, deine Einstellungen (Konsole, Auflösung, Upscaler, Frame Generation, Raytracing, Bildratengrenze), die Länge der Sitzung, deine fps und die höchste Speicherbelegung an unseren Server, dazu eine Zufallsnummer, die nur dafür gemacht wird. Ohne Namen, ohne Logs, ohne Spielstände; deine IP-Adresse wird nicht gespeichert. Auf der Webseite erscheinen nur zusammengefasste Werte, sobald mindestens zwei Spieler mit derselben Karte und denselben Einstellungen dabei sind.'
+            pfAskWhere = 'Änderbar unter Einstellungen → Leistungswerte anonym teilen.'
+            pfAskYes = 'Ja, Werte teilen'; pfAskNo = 'Nein, danke'
             pfHint = 'Du kannst Leistungswerte anonym teilen: Einstellungen → Leistungswerte anonym teilen.'
             pfSent = 'Leistungswerte dieser Sitzung anonym geteilt.'
             pfOthers = 'Andere Spieler'
@@ -58,6 +70,10 @@ foreach ($language in 'de', 'en') {
             pfWeb = 'View the overview'
             pfReset = 'Reset'; pfResetTip = 'Gives this installation a new random number: what was sent before can then no longer be linked to what is sent next.'
             pfResetDone = 'New random number for the performance values.'
+            pfAskTitle = 'Share performance values anonymously?'
+            pfAskText = 'Help others judge their card: after a session of 5 minutes or more (not in safe mode) the launcher sends your graphics card and its memory, your processor, how much memory your PC has, the Windows version, the versions of the launcher, the package and the runtime, your settings (console, resolution, upscaler, frame generation, ray tracing, frame-rate cap), the session''s length, your fps and the highest memory use to our server, with a random number made only for this. No name, no logs, no saves; your IP address is not stored. The website shows only summed-up values, and only once at least two players with the same card and the same settings have sent theirs.'
+            pfAskWhere = 'You can change this under Settings → Share performance values anonymously.'
+            pfAskYes = 'Yes, share values'; pfAskNo = 'No, thanks'
             pfHint = 'You can share performance values anonymously: Settings → Share performance values anonymously.'
             pfSent = 'This session''s performance values shared anonymously.'
             pfOthers = 'Other players'
@@ -75,6 +91,7 @@ foreach ($language in 'de', 'en') {
 # ---- The choice and the number ----
 if ($config.perfShare -isnot [bool]) { $config.perfShare = $false }
 if ($config.perfHinted -isnot [bool]) { $config.perfHinted = $false }
+if ($config.perfAsked -isnot [bool]) { $config.perfAsked = $false }
 if ("$($config.perfInstall)" -notmatch '^[0-9a-f]{32}$') { $config.perfInstall = '' }
 $script:perfOverviewFile = Join-Path $state 'perf-overview.json'
 # What runs beside the window: one sample sent, the overview fetched.
@@ -298,7 +315,7 @@ function Send-PerfSample($x, $values, $set, [switch]$Now) {
     if (-not $keep -and -not $Now) { return }
     $long = (Get-PerfNumber $values 1) -ge 300
     if (-not $config.perfShare) {
-        if ($long -and -not $config.perfHinted) { $config.perfHinted = $true; Save-Config; Say (T 'pfHint') }
+        if ($long -and -not $config.perfHinted -and -not $config.perfAsked) { $config.perfHinted = $true; Save-Config; Say (T 'pfHint') }
         return
     }
     if ($script:perfSend) { return }
@@ -434,6 +451,13 @@ function Show-PerfRow {
     [void]$p.Children.Add($row)
 }
 function Set-PerfTexts { Show-PerfRow }
+# The question, once: closing it is "no" (kept as asked before it is shown); yes ticks the row.
+function Show-PerfAsk([string]$shot = '') {
+    if (-not $shot) { $config.perfAsked = $true; Save-Config }
+    $yes = Show-Ask (T 'pfAskTitle') ((T 'pfAskText') + "`n`n" + (T 'pfAskWhere')) (T 'pfAskYes') (T 'pfAskNo') $shot
+    if ($shot) { return }
+    if ($yes -eq $true) { Set-PerfChoice $true } else { Show-PerfRow }
+}
 
 # -Poke perf=... (see the head of this file).
 function Get-PerfNewest {
@@ -443,6 +467,7 @@ function Get-PerfNewest {
 }
 function Invoke-PerfPoke($value) {
     switch ("$value") {
+        'ask' { if ($Shot -and $ShotOut) { Show-PerfAsk $ShotOut; exit 0 } else { Show-PerfAsk; "perf: asked, $(if ($config.perfShare) { 'on' } else { 'off' })" } }
         'on' { Set-PerfChoice $true; "perf: on, install $($config.perfInstall)" }
         'off' { Set-PerfChoice $false; 'perf: off' }
         'reset' { Reset-PerfInstall; "perf: install $($config.perfInstall)" }
@@ -474,11 +499,17 @@ function Invoke-PerfPoke($value) {
             $ui.Root.Measure($size); $ui.Root.Arrange((New-Object Windows.Rect $size)); $ui.Root.UpdateLayout()
             $window.FindName('PlaySettings').ScrollToEnd(); $ui.Root.UpdateLayout()
         }
-        default { throw '-Poke: perf is on, off, reset, sample, send, overview or show' }
+        default { throw '-Poke: perf is ask, on, off, reset, sample, send, overview or show' }
     }
 }
 
 Show-PerfRow
 if (-not ($Shot -or $PrintStart -or $PrintBuild -or $SelfUpdate)) {
     $window.Add_Closing({ $script:perfTimer.Stop(); foreach ($w in @($script:perfSend, $script:perfFetch)) { if ($w -and $w.shell) { try { $w.shell.Stop(); $w.shell.Dispose() } catch { } } } })
+    # (Asked once, when the window is there: after the log reports' question where that one is
+    # asked too, as their handler was added first and its question waits for its answer; only
+    # where a server is named, as for that question.)
+    if (-not $config.perfShare -and -not $config.perfAsked -and -not ($Poke -or $Prepare -or $Verify -or $MakeList -or $Install -or $Run -or $Start)) {
+        $window.Add_ContentRendered({ if ($script:perfAskDone) { return }; $script:perfAskDone = $true; if (-not $config.perfShare -and -not $config.perfAsked -and (Get-ReportServer)) { Show-PerfAsk } })
+    }
 }

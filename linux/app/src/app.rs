@@ -136,6 +136,9 @@ pub enum Ask {
     DllGet(Vec<&'static str>),
     /// Whether the logs may be sent after each session (asked once; closed unanswered: no).
     LogReports,
+    /// Whether performance values may be shared anonymously (asked once, after the log reports'
+    /// question where both are due; closed unanswered: no).
+    PerfShare,
     /// Before a start on a processor without AVX2 (asked once a fork).
     Avx2,
     /// Before a suggestion of a message about a report is taken (its key, replies.rs).
@@ -2509,6 +2512,7 @@ impl App {
                 "ask" if v == "d3dc" => self.ask = Some(Ask::D3dc),
                 "ask" if v == "avx2" => self.ask = Some(Ask::Avx2),
                 "ask" if v == "logs" => self.ask = Some(Ask::LogReports),
+                "ask" if v == "perf" => self.ask = Some(Ask::PerfShare),
                 "scripts" => self.scripts_open = v == "open",
                 // (setup=open: the plan; setup=ticked: with every step to do ticked and
                 // confirmed, as before "Run"; setup=undo: what the setup did.)
@@ -3013,6 +3017,7 @@ impl App {
             Ask::CacheClear(what) => self.cache_ask(what),
             Ask::DllGet(ids) => (self.t("dllAskTitle"), self.dll_ask_text(ids), self.t("dllAskYes")),
             Ask::LogReports => (self.t("lrAskTitle"), format!("{}\n\n{}", self.t("lrAskText"), self.t("lrAskNote")), self.t("lrAskYes")),
+            Ask::PerfShare => (self.t("pfAskTitle"), format!("{}\n\n{}", self.t("pfAskText"), self.t("pfAskNote")), self.t("pfAskYes")),
             Ask::Avx2 => (self.t("avx2Title"), self.tf("avx2Ask", &["\n\n"]), self.t("avx2Yes")),
             Ask::ReplyAction(a) => (self.t("replyAskTitle"), self.t(&format!("replyAsk_{}", a)), self.t("replyAskYes")),
         };
@@ -3036,6 +3041,7 @@ impl App {
             Some(Ask::D3dc) => "askD3dcNo",
             Some(Ask::PrepareFirst) => "askPrepareFirstNo",
             Some(Ask::LogReports) => "lrAskNo",
+            Some(Ask::PerfShare) => "pfAskNo",
             _ => "askNo",
         });
         let wy = self.look.quiet_width(ui, &yes).max(90.0);
@@ -3088,6 +3094,7 @@ impl App {
                 Some(Ask::CacheClear(what)) => self.clear_cache_asked(what),
                 Some(Ask::DllGet(ids)) => self.fetch_dlls(ids),
                 Some(Ask::LogReports) => self.set_log_reports(true),
+                Some(Ask::PerfShare) => self.set_perf_share(true),
                 Some(Ask::Avx2) => {
                     if let Some(f) = self.cfg.forks.get_mut(&self.fork_key) {
                         f.cpu_anyway = true;

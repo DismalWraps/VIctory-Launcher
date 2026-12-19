@@ -1,5 +1,6 @@
 // Performance values shared anonymously (PLAY › Settings, below Logs; off unless ticked, its own
-// choice: neither log reports nor Social need be on). After a session of at least 5 minutes from
+// choice: neither log reports nor Social need be on; asked once per installation where a server
+// is named, after the log reports' question, reports_ui.rs). After a session of at least 5 minutes from
 // its first frame rate, with frame rates, not in Safe Mode (chosen or the runtime's own), one
 // sample goes to the server Social and the log reports use:
 //   POST <server>/v1/perf-samples   application/json, exactly the fields of `Sample`
@@ -429,6 +430,14 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
             "Gives this installation a new random number: what was sent before can then no longer be linked to what is sent next.",
         ),
         "pfResetDone" => ("Neue Zufallsnummer für die Leistungswerte.", "New random number for the performance values."),
+        "pfAskTitle" => ("Leistungswerte anonym teilen?", "Share performance values anonymously?"),
+        "pfAskText" => (
+            "Hilf anderen, ihre Karte einzuschätzen: Nach einer Sitzung ab 5 Minuten (nicht im sicheren Modus) schickt der Launcher deine Grafikkarte und ihren Speicher, deinen Prozessor, die Größe deines Arbeitsspeichers, die Version des Linux-Kernels, die Versionen von Launcher, Paket und Laufzeit, deine Einstellungen (Konsole, Auflösung, Upscaler, Frame Generation, Raytracing, Bildratengrenze), die Länge der Sitzung und deine fps an unseren Server, dazu eine Zufallsnummer, die nur dafür gemacht wird. Ohne Namen, ohne Logs, ohne Spielstände; deine IP-Adresse wird nicht gespeichert. Auf der Webseite erscheinen nur zusammengefasste Werte, sobald mindestens zwei Spieler mit derselben Karte und denselben Einstellungen dabei sind.",
+            "Help others judge their card: after a session of 5 minutes or more (not in safe mode) the launcher sends your graphics card and its memory, your processor, how much memory your PC has, the Linux kernel's version, the versions of the launcher, the package and the runtime, your settings (console, resolution, upscaler, frame generation, ray tracing, frame-rate cap), the session's length and your fps to our server, with a random number made only for this. No name, no logs, no saves; your IP address is not stored. The website shows only summed-up values, and only once at least two players with the same card and the same settings have sent theirs.",
+        ),
+        "pfAskNote" => ("Änderbar unter Einstellungen → Leistungswerte anonym teilen.", "You can change this under Settings → Share performance values anonymously."),
+        "pfAskYes" => ("Ja, Werte teilen", "Yes, share values"),
+        "pfAskNo" => ("Nein, danke", "No, thanks"),
         "pfHint" => ("Du kannst Leistungswerte anonym teilen: Einstellungen → Leistungswerte anonym teilen.", "You can share performance values anonymously: Settings → Share performance values anonymously."),
         "pfSent" => ("Leistungswerte dieser Sitzung anonym geteilt.", "This session's performance values shared anonymously."),
         "pfOthers" => ("Andere Spieler", "Other players"),
