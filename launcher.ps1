@@ -4296,16 +4296,40 @@ function Get-StarterName {
 # XeSS: Intel's) that the fork's checkout does not have, where the fork reads their folder by a switch
 # and has a script of its own that fetches them (Set-Runtime, $script:dllDirs). Started without them,
 # the title would run without that upscaler.
+# Whether DLSS Ray Reconstruction is on in the game's F1 menu: `ray_reconstruction` of the settings.ini
+# in the data folder of the save in use (in any section; on, 1, true or yes).
+function Test-RayReconstructionOn {
+    $data = ''
+    try { $data = "$(Get-ProfileData $config.save)" } catch { }
+    if (-not $data -or -not [IO.Directory]::Exists($data)) { return $false }
+    foreach ($dir in @([IO.Directory]::GetDirectories($data) | Where-Object { [IO.Path]::GetFileName($_) -match '^[0-9A-Fa-f]{8}$' })) {
+        $file = Join-Path $dir 'settings.ini'
+        if (-not [IO.File]::Exists($file)) { continue }
+        try { $lines = [IO.File]::ReadAllLines($file) } catch { continue }
+        foreach ($line in $lines) {
+            if ($line -match '^\s*ray_reconstruction\s*=\s*([^;#\s]*)') { if ($matches[1].ToLowerInvariant() -in 'on', '1', 'true', 'yes') { return $true } }
+        }
+    }
+    $false
+}
 function Get-DllMissing {
     if (-not $script:victory -or $script:starter -ne 'direct' -or (-not $script:dllDirs.Count -and -not ($script:kin -and $script:dllPathName))) { return @() }
     $plan = Get-Plan
     $want = @()
-    $dlssWanted = ($plan.dlss -and "$($plan.dlss)" -ne 'off') -or "$($plan.host)" -eq 'dlss' -or "$($config.frameGenerator)" -eq 'dlss'
+    # (DLSS chosen as the upscaler counts even where its file is missing: the plan leaves out an upscaler
+    # that cannot run, and so the question below would never come.)
+    $dlssWanted = ($plan.dlss -and "$($plan.dlss)" -ne 'off') -or "$($plan.host)" -eq 'dlss' -or "$($config.hostUpscaler)" -eq 'dlss' -or "$($config.frameGenerator)" -eq 'dlss'
     # (A runtime of larp's family takes DLSS through NVIDIA's NGX with the folder of nvngx_dlss.dll alone
     # ($script:dllPathName): Streamline's files are not needed for it, only that DLL, which the launcher
     # finds in games or fetches from NVIDIA (launcher-dlss.ps1). Asked as kind 'dlss' where none is there.)
     $ngx = $script:kin -and $script:dllPathName -and (Get-Command Get-DlssNow -ErrorAction SilentlyContinue)
-    $extra = @(if ($dlssWanted -and $ngx -and -not (Get-DlssNow 'dlss')) { @{ kind = 'dlss'; helper = ''; names = @($script:dllPathName) } })
+    $extra = @(if ($dlssWanted -and $ngx) {
+            $now = Get-DlssNow 'dlss'
+            if (-not $now) { @{ kind = 'dlss'; helper = ''; names = @($script:dllPathName) } }
+            # (DLSS Ray Reconstruction turned on in the game's F1 menu needs nvngx_dlssd.dll beside
+            # nvngx_dlss.dll; a folder found in a game often has only the upscaler's.)
+            elseif (-not $now.rr -and (Test-RayReconstructionOn)) { @{ kind = 'dlss'; helper = ''; names = @('nvngx_dlssd.dll'); rr = $true } }
+        })
     if ($dlssWanted -and -not $ngx) { $want += 'streamline' }
     if ("$($plan.host)" -eq 'fsr' -or "$($config.frameGenerator)" -match 'fsr') { $want += 'fidelityfx' }
     if ("$($plan.host)" -eq 'xess') { $want += 'xess' }
@@ -4986,9 +5010,9 @@ function Start-Title {
         # (No nvngx_dlss.dll for a runtime of larp's family: fetch it from NVIDIA (its own question names
         # source, licence and size; the start follows the fetch), start without DLSS, or not at all.)
         if ($m.kind -eq 'dlss') {
-            $answer = Show-Ask (T 'dllMissTitle') (T 'dllMissText' @("`n")) (T 'dllMissGet') (T 'askNo') '' (T 'dllMissWithout')
-            if ($answer -eq $true) { $script:startAfterDll = $true; Request-DllGet; if (-not $script:dllFetch) { $script:startAfterDll = $false; if (Get-DlssNow 'dlss') { continue } }; return }
-            if ("$answer" -eq 'other') { Say (T 'dllWithoutSaid' @('DLSS')); continue }
+            $answer = if ($m.rr) { Show-Ask (T 'dllMissRrTitle') (T 'dllMissRrText' @("`n")) (T 'dllMissGet') (T 'askNo') '' (T 'dllMissRrWithout') } else { Show-Ask (T 'dllMissTitle') (T 'dllMissText' @("`n")) (T 'dllMissGet') (T 'askNo') '' (T 'dllMissWithout') }
+            if ($answer -eq $true) { $script:startAfterDll = $true; Request-DllGet; if (-not $script:dllFetch) { $script:startAfterDll = $false; $now = Get-DlssNow 'dlss'; if ($now -and ($now.rr -or -not $m.rr)) { continue } }; return }
+            if ("$answer" -eq 'other') { Say (T 'dllWithoutSaid' @($(if ($m.rr) { 'DLSS Ray Reconstruction' } else { 'DLSS' }))); continue }
             return
         }
         $alt = ''
