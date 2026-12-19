@@ -112,7 +112,7 @@ foreach ($language in 'de', 'en') {
             hMine = 'BEI DIR GEMESSEN'; mineNone = 'Noch keine Sitzung über diesen Launcher. Gemessen wird, sobald du diesen Fork hier startest.'
             mineAll = 'Ø {0:n1} fps aus {1:n0} Messwerten · zuletzt {2:n1} fps · Spielzeit {3} · zuletzt gespielt {4}'
             mineRun = 'Ø {0:n1} fps · {1}'; mineReset = 'Messwerte zurücksetzen'; mineNote = 'Jede Bildrate, die die Laufzeit meldet, zählt – auch Menüs, Videos und Ladebildschirme. Aufgeteilt nach den Einstellungen, mit denen gestartet wurde:'
-            hState = 'STAND'; dAt = 'Ordner: {0}'; dCommit = 'Stand {0} · gebaut {1}'; dNotHere = 'Nicht heruntergeladen.'; dNoProgram = 'Heruntergeladen, aber noch nicht gebaut.'; dNewer = 'Neuere Fassung vorhanden ({0}).'; dProgram = 'Programm: {0}'
+            hState = 'STAND'; dAt = 'Ordner: {0}'; dCommit = 'Stand {0} · gebaut {1}'; dCommitV = 'Version {0} (Stand {1}) · gebaut {2}'; dNotHere = 'Nicht heruntergeladen.'; dNoProgram = 'Heruntergeladen, aber noch nicht gebaut.'; dNewer = 'Neuere Fassung vorhanden ({0}).'; dProgram = 'Programm: {0}'
             hSettings = 'EINSTELLUNGEN DIESES FORKS'; sBranch = 'Zweig (leer: der des Projekts)'; sBuild = 'Build-Befehle (leer: automatisch; mehrere mit ; trennen)'; sBuildAuto = 'automatisch: {0}'
             sArgs = 'Weitere Argumente für seinen Start'; sArgsHas = 'Sein Start kennt außerdem: {0}'; sArgsNone = ''
             sSwitches = 'Zusätzliche Schalter (NAME=Wert; …)'
@@ -336,7 +336,7 @@ foreach ($language in 'de', 'en') {
             hMine = 'MEASURED ON YOUR PC'; mineNone = 'No session through this launcher yet. It is measured as soon as you start this fork here.'
             mineAll = '{0:n1} fps on average of {1:n0} readings · last {2:n1} fps · played {3} · last played {4}'
             mineRun = '{0:n1} fps avg · {1}'; mineReset = 'Reset the readings'; mineNote = 'Every frame rate the runtime says counts, menus, videos and loading screens too. By the settings it was started with:'
-            hState = 'STATE'; dAt = 'Folder: {0}'; dCommit = 'at {0} · built {1}'; dNotHere = 'Not downloaded.'; dNoProgram = 'Downloaded, not built yet.'; dNewer = 'A newer version is there ({0}).'; dProgram = 'Program: {0}'
+            hState = 'STATE'; dAt = 'Folder: {0}'; dCommit = 'at {0} · built {1}'; dCommitV = 'version {0} (at {1}) · built {2}'; dNotHere = 'Not downloaded.'; dNoProgram = 'Downloaded, not built yet.'; dNewer = 'A newer version is there ({0}).'; dProgram = 'Program: {0}'
             hSettings = 'THIS FORK''S SETTINGS'; sBranch = 'Branch (empty: the project''s)'; sBuild = 'Build commands (empty: automatic; several with ; between)'; sBuildAuto = 'automatic: {0}'
             sArgs = 'More arguments for its start'; sArgsHas = 'Its start also has: {0}'; sArgsNone = ''
             sSwitches = 'More switches (NAME=value; …)'
@@ -1218,7 +1218,10 @@ function Show-Fork {
             $empty = @(if (Test-Path -LiteralPath (Join-Path $r.dir '.git')) { Get-SubmodulesMissing $r.dir })
             if ($empty.Count) { & $add (New-Text (T 'dSubmodules' @((Get-Short ($empty -join ', ') 160))) 12 1 '#ffd166' -Wrap) 3 }
             if ($r.release) { & $add (New-Text (T 'dRelease' @($r.release)) 11.5 1 '#8aecff' -Wrap) 3 }
-            if ($r.commit) { & $add (New-Text (T 'dCommit' @($r.commit, $r.built)) 11.5 0.8) 3 }
+            if ($r.commit) {
+                $version = Get-SourceVersion $r.dir
+                & $add (New-Text $(if ($version) { T 'dCommitV' @($version, $r.commit, $r.built) } else { T 'dCommit' @($r.commit, $r.built) }) 11.5 0.8) 3
+            }
             $room = Get-ForkSize $e $r
             & $add (New-Text $room 11.5 0.8 $null -Wrap) 3
             if ($r.newer) { & $add (New-Text (T 'dNewer' @($r.newer)) 12 1 '#ffd166') 3 }
@@ -1686,6 +1689,16 @@ function Split-Command($line) { @([regex]::Matches("$line", '"([^"]*)"|''([^'']*
 function Get-Commit($dir) {
     if (-not $script:tools.git -or -not (Test-Path -LiteralPath (Join-Path $dir '.git'))) { return '' }
     try { "$(& $script:tools.git -C $dir rev-parse HEAD 2>$null)".Trim() } catch { '' }
+}
+# (The release a checkout says it is, from a VERSION file at its root, as Palmline's: a build from
+# source then shows the same version as the release's program and its log, not only the build's date.
+# Only a first line that looks like a version, as 2026.12.22 or v1.9.8; '' otherwise.)
+function Get-SourceVersion($dir) {
+    if (-not $dir) { return '' }
+    $file = Join-Path $dir 'VERSION'
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return '' }
+    try { $line = "$(Get-Content -LiteralPath $file -TotalCount 1 -ErrorAction Stop)".Trim() } catch { return '' }
+    if ($line -match '^[vV]?(\d+(\.\d+){1,3})$') { $Matches[1] } else { '' }
 }
 function Add-Build($e, $r) {
     # (What is to be run is read from the checkout, which is there only when this step's turn
