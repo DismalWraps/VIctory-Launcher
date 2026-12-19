@@ -236,8 +236,9 @@ function Get-ReportWebPage {
 }
 
 # ---- The work beside the window ----
-# Packing a report: the work of "Pack the logs" (`$packText`), again with the largest file cut
-# to half of what was taken of it as long as the zip is larger than `$most` (ten times at most).
+# Packing a report: the work of "Pack the logs" (`$packText`), again with a file cut to half of
+# what was taken of it as long as the zip is larger than `$most` (ten times at most): the copy of
+# the oldest session first (its end kept, as of every file), else the largest file.
 # Gives back what that work gives, with `size` (the zip's bytes), `tooLarge` and the graphics
 # cards' names (`card`, for the header).
 $script:reportWork = {
@@ -250,7 +251,10 @@ $script:reportWork = {
         $size = (Get-Item -LiteralPath $job.zip).Length
         $result.size = $size
         if ($size -le $most) { break }
-        $taken = @($result.files | Where-Object { [long]$_.size -gt 0 } | ForEach-Object { @{ name = $_.name; bytes = [math]::Min([long]$_.size, [long]$_.cap) } } | Sort-Object { $_.bytes } -Descending)
+        $taken = @($result.files | Where-Object { [long]$_.size -gt 0 } | ForEach-Object { $n = $_.name; @{ name = $n; bytes = [math]::Min([long]$_.size, [long]$_.cap); age = [int](@($job.files | Where-Object { $_.name -eq $n })[0].age) } } | Sort-Object { $_.bytes } -Descending)
+        # (The copies of older sessions are cut first, the oldest first (`age`, Get-PackJob); then the largest file.)
+        $older = @($taken | Where-Object { $_.age -gt 1 -and $_.bytes -gt 4096 } | Sort-Object { $_.age } -Descending)
+        if ($older.Count) { $taken = @($older[0]) + @($taken | Where-Object { $_.name -ne $older[0].name }) }
         $file = if ($taken.Count) { @($job.files | Where-Object { $_.name -eq $taken[0].name })[0] }
         if ($try -ge 10 -or -not $file -or $taken[0].bytes -le 4096) {
             [IO.File]::Delete($job.zip); $result.error = 'too_large'; $result.tooLarge = $true; break
@@ -329,6 +333,8 @@ function Start-SessionReport($x, $code = '', $seconds = 0, [switch]$Now) {
         if (-not (Test-Path -LiteralPath $script:reportsDir)) { New-Item -ItemType Directory -Force $script:reportsDir | Out-Null }
         $job = Get-PackJob
         $job.zip = Get-ReportZip $number; $job.cap = 4MB
+        # (The copies of older sessions with less room: the one before 1 MB, the one before that 256 KB.)
+        foreach ($f in @($job.files)) { if ([int]$f.age -gt 1) { $f.cap = [long](4MB / [math]::Pow(4, [int]$f.age - 1)) } }
         # (The lines of the session itself are copied first: they are removed when it is over.)
         $stage = Join-Path $script:reportsDir "$number-stage"
         $logs = Join-Path $state 'logs'

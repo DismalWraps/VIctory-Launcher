@@ -637,18 +637,31 @@ pub struct Capped {
     pub caps: Vec<u64>,
 }
 
+/// Where the logs of the sessions before the last go in a pack, newest first.
+pub const OLDER: &str = "runtime/sessions/";
+
 /// Packed so that the zip is at most `limit` bytes: every file first at most `cap` bytes (its
-/// end); while the zip is larger, the largest file's cap is halved and it is packed again, at
-/// most `tries` times. None where it is still too large then.
+/// end; the logs of older sessions, `OLDER`, each a quarter of the one before it); while the zip
+/// is larger, the oldest of those that still has more than 4 KB, else the largest file, gets its
+/// cap halved and all is packed again, at most `tries` times. None where it is still too large
+/// then.
 pub fn pack_capped(files: &[Piece], cap: u64, limit: u64, tries: u32, system: &str, title: &str, made: &str, hiding: &Hiding) -> std::io::Result<Option<Capped>> {
     let mut caps = vec![cap; files.len()];
+    let mut older = 0u32;
+    for (k, f) in files.iter().enumerate() {
+        if f.name.starts_with(OLDER) {
+            caps[k] = cap >> (2 * older.min(8));
+            older += 1;
+        }
+    }
     for _ in 0..tries.max(1) {
         let (zip, done) = pack(files, &caps, system, title, made, hiding)?;
         if zip.len() as u64 <= limit {
             return Ok(Some(Capped { zip, files: done, caps }));
         }
-        // (The file that took the most, by what was read of it.)
-        let Some((k, read)) = done.iter().take(files.len()).enumerate().map(|(k, p)| (k, p.read)).max_by_key(|x| x.1) else { break };
+        // (The oldest session's log first; else the file that took the most, by what was read of it.)
+        let oldest = done.iter().take(files.len()).enumerate().filter(|(k, p)| files[*k].name.starts_with(OLDER) && p.read > 4096).map(|(k, p)| (k, p.read)).last();
+        let Some((k, read)) = oldest.or_else(|| done.iter().take(files.len()).enumerate().map(|(k, p)| (k, p.read)).max_by_key(|x| x.1)) else { break };
         if read < 1024 {
             break;
         }
@@ -853,6 +866,13 @@ mod tests {
         assert!(c.files[0].counts.ip > 0 && c.files[1].counts.home == 1);
         // (Too small a limit: given up.)
         assert!(pack_capped(&files, 4 << 20, 300, 3, "", "Test", "", &h).unwrap().is_none());
+        // (The logs of older sessions: smaller from the start, the oldest cut first.)
+        std::fs::write(dir.join("s1.log"), &big).unwrap();
+        std::fs::write(dir.join("s2.log"), &big).unwrap();
+        let files = vec![Piece::file("runtime/small.log", &dir.join("small.log")), Piece::file(&format!("{}s1.log", OLDER), &dir.join("s1.log")), Piece::file(&format!("{}s2.log", OLDER), &dir.join("s2.log"))];
+        let c = pack_capped(&files, 4 << 20, 900_000, 16, "", "Test", "", &h).unwrap().expect("fits");
+        assert!(c.caps[1] <= 4 << 20 && c.caps[2] < 1 << 20, "{:?}", c.caps);
+        assert!(c.caps[2] < c.caps[1] && c.caps[0] == 4 << 20, "{:?}", c.caps);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -217,8 +217,10 @@ impl App {
     }
 
     /// The logs to pack: the launcher's (its history, what the setup ran, the lines of the
-    /// window), the session's log (`session_log`, else the newest), and the runtime's own: the
-    /// newest three it wrote beside its program, in its prefixes and beside its shared data.
+    /// window), the session's log (`session_log`, else the newest) and those of the three sessions
+    /// before it (runtime/sessions/, the oldest cut first where a report is too large:
+    /// logpack::pack_capped), and the runtime's own: the newest three it wrote beside its
+    /// program, in its prefixes and beside its shared data.
     /// Saves are never among them: only files named *.log in folders of logs (and the data
     /// folder's top) are taken.
     fn log_files(&self, session_log: Option<PathBuf>) -> Vec<Piece> {
@@ -246,6 +248,11 @@ impl App {
         let name = real.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "session.log".into());
         take(&mut v, format!("runtime/{}", name), &real);
         let is_log = |n: &str| n.ends_with(".log");
+        // (victory-proton's logs of the sessions before: logs/session-<date>-<time>.log.)
+        let before: Vec<PathBuf> = logpack::newest(&d.join("logs"), 4, |n| n.starts_with("session-") && is_log(n)).into_iter().filter(|f| std::fs::canonicalize(f).unwrap_or_else(|_| f.clone()) != real).take(3).collect();
+        for f in before {
+            take(&mut v, format!("{}{}", logpack::OLDER, f.file_name().unwrap_or_default().to_string_lossy()), &f);
+        }
         if let Some(p) = &self.prog {
             let stem = p.file.file_stem().map(|s| s.to_string_lossy().to_lowercase()).unwrap_or_default();
             if let Some(dir) = p.file.parent() {

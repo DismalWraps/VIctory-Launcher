@@ -33,6 +33,9 @@ foreach ($language in 'de', 'en') {
             avx2Title = 'Dem Prozessor fehlt AVX2'; avx2Yes = 'Trotzdem starten'
             avx2Ask = 'Dieser Prozessor hat kein AVX2. Das Spiel ist für den Prozessor der Konsole gebaut und braucht es: Ohne AVX2 startet die Laufzeit meist gar nicht, oder das Spiel stürzt beim ersten solchen Befehl ab.{0}Trotzdem starten? Die Laufzeit wird dann angewiesen, ihre Prüfung des Prozessors zu überspringen. Für diesen Fork kommt die Frage danach nicht wieder.'
             avx2NotStarted = 'Nicht gestartet: Dem Prozessor fehlt AVX2 (Tab PC-CHECK).'; avx2Skipped = 'Ohne AVX2 gestartet, wie gewünscht: Die Laufzeit überspringt ihre Prüfung des Prozessors.'
+            buildTitle = 'Andere Version des Spiels'; buildYes = 'Trotzdem starten'; buildNo = 'Nicht starten'
+            buildAsk = 'Die gewählte ausführbare Datei des Spiels ({0}) ist nicht die von Version {1}. Unterstützt wird nur Version {1} ({2}), und alle Dateien des Spiels (die .rpf-Dateien und die übrigen) müssen zu genau dieser Version gehören: Mit einer anderen Version bricht die Laufzeit den Start meist sofort ab, und Spieldateien, die nicht zur .exe passen, lassen das Spiel gleich nach dem Start abstürzen.{3}„Spieldateien prüfen“ im Tab SPIELEN zeigt, welche Dateien abweichen. Trotzdem starten? Für diese Datei kommt die Frage danach nicht wieder.'
+            buildNotStarted = 'Nicht gestartet: Die ausführbare Datei des Spiels ist nicht die von Version {0}.'; buildAnyway = 'Gestartet, obwohl die ausführbare Datei des Spiels nicht die von Version {0} ist.'
             noteThreads = 'Die Laufzeit verteilt ihre Arbeit auf etwa 8 bis 12 Threads; mit weniger wird es enger.'
             okRam = 'reicht'; tightRam = 'knapp: Palmline belegte rund 13 GB im Arbeitsspeicher und ließ sich bis 27 GB zusagen (Series X, 4K, Raytracing). Andere Programme schließen; die Auslagerungsdatei muss wachsen dürfen.'; badRam = 'zu wenig: Palmline allein belegte rund 13 GB im Arbeitsspeicher, dazu kommt Windows.'
             vram32 = 'reicht für Series X in 4K mit Raytracing (gemessen mit Palmline: rund 10 GB, mit einem Hochskalierer bis 11,6 GB).'; vram24 = 'reicht für Series S; Series X in 4K belegte rund 10 GB, mit Hochskalierer bis 11,6 GB. Auf Karten mit 8 bis 10 GB nimmt Palmline die Texturen von selbst eine Stufe gröber.'
@@ -168,6 +171,9 @@ foreach ($language in 'de', 'en') {
             avx2Title = 'The processor lacks AVX2'; avx2Yes = 'Start anyway'
             avx2Ask = 'This processor has no AVX2. The game is built for the console''s processor and needs it: without AVX2 the runtime mostly does not start at all, or the game crashes at the first such instruction.{0}Start anyway? The runtime is then told to skip its check of the processor. For this fork the question does not come again.'
             avx2NotStarted = 'Not started: the processor lacks AVX2 (PC CHECK tab).'; avx2Skipped = 'Started without AVX2, as asked: the runtime skips its check of the processor.'
+            buildTitle = 'Another version of the game'; buildYes = 'Start anyway'; buildNo = 'Do not start'
+            buildAsk = 'The game executable chosen ({0}) is not the one of version {1}. Only version {1} ({2}) is supported, and all of the game''s files (the .rpf files and the rest) must belong to exactly that version: with another version the runtime mostly stops the start at once, and game files that do not match the .exe make the game crash right after the start.{3}"Verify game files" on the PLAY tab shows which files differ. Start anyway? For this file the question does not come again.'
+            buildNotStarted = 'Not started: the game executable is not the one of version {0}.'; buildAnyway = 'Started although the game executable is not the one of version {0}.'
             noteThreads = 'The runtime spreads its work over about 8 to 12 threads; with fewer it gets tight.'
             okRam = 'enough'; tightRam = 'tight: Palmline held about 13 GB of the PC''s memory and had up to 27 GB committed (Series X, 4K, ray tracing). Close other programs; the page file must be allowed to grow.'; badRam = 'too little: Palmline alone held about 13 GB of the PC''s memory, and Windows needs its own.'
             vram32 = 'enough for Series X at 4K with ray tracing (measured with Palmline: about 10 GB, with an upscaler up to 11.6 GB).'; vram24 = 'enough for Series S; Series X at 4K took about 10 GB, with an upscaler up to 11.6 GB. On cards with 8 to 10 GB Palmline makes the textures one step coarser by itself.'
@@ -1591,6 +1597,75 @@ function Confirm-CpuStart {
     if (-not (Show-Ask (T 'avx2Title') (T 'avx2Ask' @("`n`n")) (T 'avx2Yes') (T 'askNo'))) { Say (T 'avx2NotStarted'); return $false }
     if ($script:fork) { $script:fork.cpuAnyway = $true; Save-Config }
     $true
+}
+# ---- The game's version, before a start ----
+# The runtimes are made for one version of the game: the lists of checksums that come with the
+# launcher (checksums\*.txt, Read-List in launcher.ps1) name its executable, a file of the game's
+# folder itself that ends with .exe, with its size and SHA-256 (the runtime itself knows the build
+# by another hash of the same file, "build Xbox Series master (<blake3>)"). Before a start the
+# executable chosen is compared with them: its size first (another size is another version), then
+# its SHA-256, reckoned once a file and kept with its size and time (gameBuildSeen; no path). Where
+# it is another: a question that says which version is supported and that the game's files must
+# all be of it, with "Start anyway", kept for that file (gameBuildAnyway) so that it is not asked
+# at every start. No list, no executable, a file that cannot be read: nothing is asked.
+function Get-SupportedExes {
+    $out = @()
+    foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'checksums') -Filter '*.txt' -ErrorAction SilentlyContinue)) {
+        $list = $null
+        try { $list = Read-List $file.FullName } catch { }
+        if (-not $list) { continue }
+        $version = if ("$($list.title)" -match '(\d+(?:\.\d+)+)') { $matches[1] } else { "$($list.title)" }
+        foreach ($name in @($list.files.Keys)) { if ("$name" -match '^[^\\/]+\.exe$') { $out += @{ name = "$name"; sha = "$($list.files[$name][0])".ToLowerInvariant(); size = [long]$list.files[$name][1]; version = $version } } }
+    }
+    $out
+}
+# Whether `$exe` is one of `$known` (Get-SupportedExes): ok, and `id`, the file as it is now.
+function Test-GameBuild([string]$exe, $known) {
+    $f = Get-Item -LiteralPath $exe
+    $id = '{0}|{1}' -f $f.Length, $f.LastWriteTimeUtc.Ticks
+    $same = @(@($known) | Where-Object { [long]$_.size -eq [long]$f.Length })
+    if (-not $same.Count) { return @{ ok = $false; id = $id } }
+    $seen = "$($config.gameBuildSeen)"
+    $sha = if ($seen.StartsWith("$id|")) { $seen.Substring($id.Length + 1) } else { '' }
+    if (-not $sha) {
+        $h = [Security.Cryptography.SHA256]::Create()
+        try { $s = [IO.File]::Open($exe, 'Open', 'Read', 'ReadWrite'); try { $sha = -join @($h.ComputeHash($s) | ForEach-Object { $_.ToString('x2') }) } finally { $s.Dispose() } }
+        catch { return @{ ok = $true; id = $id } } finally { $h.Dispose() }
+        $config.gameBuildSeen = "$id|$sha"; Save-Config
+    }
+    @{ ok = [bool]@($same | Where-Object { $_.sha -eq $sha }).Count; id = $id }
+}
+# Before a start (Start-Play, Start-Title). $true: go on.
+function Confirm-GameBuild([string]$shot = '') {
+    $exe = "$($config.exe)".Trim()
+    if (-not $shot -and (-not $exe -or -not (Test-Path -LiteralPath $exe -PathType Leaf))) { return $true }
+    $known = @(Get-SupportedExes)
+    if (-not $known.Count) { return $true }
+    $found = if ($shot) { @{ ok = $false; id = '' } } else { try { Test-GameBuild $exe $known } catch { @{ ok = $true; id = '' } } }
+    if ($found.ok -or ($found.id -and "$($config.gameBuildAnyway)" -eq $found.id)) { return $true }
+    $name = if ($exe) { Split-Path $exe -Leaf } else { $known[0].name }
+    $yes = Show-Ask (T 'buildTitle') (T 'buildAsk' @($name, $known[0].version, $known[0].name, "`n`n")) (T 'buildYes') (T 'buildNo') $shot
+    if ($shot) { return $false }
+    if ($yes -ne $true) { Say (T 'buildNotStarted' @($known[0].version)); return $false }
+    $config.gameBuildAnyway = $found.id; Save-Config
+    Say (T 'buildAnyway' @($known[0].version))
+    $true
+}
+# -Poke build=look (what the check says of the executable chosen), build=ask (with -Shot: the
+# question rendered to -ShotOut).
+function Invoke-BuildPoke($value) {
+    switch ("$value") {
+        'look' {
+            $known = @(Get-SupportedExes)
+            $exe = "$($config.exe)".Trim()
+            "supported: $(@($known | ForEach-Object { "$($_.name) $($_.size) $($_.version)" }) -join ', ')"
+            if (-not $exe -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { 'build: no executable chosen'; return }
+            $r = Test-GameBuild $exe $known
+            "build: $(if ($r.ok) { 'supported' } else { 'another version' }) ($($r.id))"
+        }
+        'ask' { if ($Shot -and $ShotOut) { [void](Confirm-GameBuild $ShotOut); exit 0 } else { "build: asked, $(Confirm-GameBuild)" } }
+        default { throw '-Poke: build is look or ask' }
+    }
 }
 # The switches past the runtimes' check of the processor, for a start the player said yes to
 # without AVX2: by the upstream's name, Palmline's, larp's and the fork's own (Get-KinName). Empty

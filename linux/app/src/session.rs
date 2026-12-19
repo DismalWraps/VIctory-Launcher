@@ -4,11 +4,12 @@
 // and what still runs after the grace time is ended (KILL). The launcher ends only what it
 // started.
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime};
 
 pub enum Line {
     Out(String),
@@ -55,6 +56,11 @@ pub struct Session {
     pub safe: Safe,
     /// The card the runtime drew with, as its own line says it (perf.rs, gpu_line).
     pub gpu_ran: Option<(String, u32, u64)>,
+    /// The data folder the runtime was given, and its crash logs' sizes at the start
+    /// (`crash_sizes`): what a crash during the session added is read from there (`crash_new`).
+    pub crash_dir: Option<PathBuf>,
+    pub crashes: Vec<(PathBuf, u64)>,
+    pub began_wall: SystemTime,
 }
 
 /// What a runtime said of its own Safe Mode: Palmline's and larp's block at the start, "SAFE MODE:
@@ -238,6 +244,9 @@ impl Session {
         counts: Default::default(),
         safe: Default::default(),
             gpu_ran: None,
+            crash_dir: None,
+            crashes: Vec::new(),
+            began_wall: SystemTime::now(),
         }
     }
     #[cfg(test)]
@@ -442,6 +451,90 @@ pub fn steady_mean(readings: &[f64], times: &[f64]) -> Option<f64> {
     (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64)
 }
 
+// ---- A crash the runtime wrote down ----
+// Palmline and the runtimes after it write an entry for each crash into crashes.log in the
+// title's folder of their data ("unix time ..., process ...", the exception and where, a known
+// cause and what helps where they know one, the stack, the minidump), as the Windows launcher
+// reads it (launcher-history.ps1, Get-CrashNew).
+
+/// The crash logs of a data folder: crashes.log in it and in each folder in it.
+pub fn crash_files(data: &Path) -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    let top = data.join("crashes.log");
+    if top.is_file() {
+        v.push(top);
+    }
+    if let Ok(rd) = std::fs::read_dir(data) {
+        let mut dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        dirs.sort();
+        for d in dirs {
+            let f = d.join("crashes.log");
+            if f.is_file() {
+                v.push(f);
+            }
+        }
+    }
+    v
+}
+
+/// The crash logs of a data folder with their sizes, before a start.
+pub fn crash_sizes(data: &Path) -> Vec<(PathBuf, u64)> {
+    crash_files(data).into_iter().filter_map(|f| std::fs::metadata(&f).ok().map(|m| (f, m.len()))).collect()
+}
+
+/// What a session's crash logs got: their new lines, the first that says what happened (not the
+/// time, the stack, the known cause or the minidump), and the known cause where one is named.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Crash {
+    pub lines: Vec<String>,
+    pub first: String,
+    pub known: String,
+}
+
+fn crash_head(l: &str) -> bool {
+    let after_hash = l.strip_prefix('#').map(|r| r.trim_start_matches(|c: char| c.is_ascii_digit()).len() < r.len() && r.trim_start_matches(|c: char| c.is_ascii_digit()).starts_with(char::is_whitespace)).unwrap_or(false);
+    let time = l.strip_prefix("unix time ").map(|r| r.starts_with(|c: char| c.is_ascii_digit())).unwrap_or(false);
+    time || after_hash || l.starts_with("minidump:") || l.starts_with("known cause:") || l.starts_with("what helps:")
+}
+
+/// What the crash logs of `data` got since the start (`before`, `crash_sizes`; files not written
+/// since `since` are not looked at): None where nothing. At most the last 64 KB of each are read.
+pub fn crash_new(before: &[(PathBuf, u64)], data: &Path, since: SystemTime) -> Option<Crash> {
+    let since = since.checked_sub(Duration::from_secs(2)).unwrap_or(since);
+    let mut lines: Vec<String> = Vec::new();
+    for f in crash_files(data) {
+        let Ok(m) = std::fs::metadata(&f) else { continue };
+        if m.modified().map(|t| t < since).unwrap_or(true) {
+            continue;
+        }
+        let len = m.len();
+        let mut from = before.iter().find(|(p, _)| *p == f).map(|x| x.1).unwrap_or(0);
+        if len < from {
+            from = 0;
+        }
+        if len == from {
+            continue;
+        }
+        from = from.max(len.saturating_sub(64 << 10));
+        let Ok(mut file) = std::fs::File::open(&f) else { continue };
+        if file.seek(SeekFrom::Start(from)).is_err() {
+            continue;
+        }
+        let mut buf = Vec::new();
+        if file.take(len - from).read_to_end(&mut buf).is_err() {
+            continue;
+        }
+        lines.extend(String::from_utf8_lossy(&buf).lines().map(|l| l.trim_end_matches('\r').to_string()));
+    }
+    lines.retain(|l| !l.trim().is_empty());
+    if lines.is_empty() {
+        return None;
+    }
+    let first = lines.iter().map(|l| l.trim()).find(|l| !crash_head(l)).unwrap_or("").to_string();
+    let known = lines.iter().find_map(|l| l.trim().strip_prefix("known cause:").map(|r| r.trim().to_string()).filter(|r| !r.is_empty())).unwrap_or_default();
+    Some(Crash { lines, first, known })
+}
+
 /// What a session's last lines say of why it ended, where it is something known: a key of the
 /// texts, said with the code.
 pub fn cause(tail: &[String]) -> Option<&'static str> {
@@ -460,6 +553,14 @@ pub fn cause(tail: &[String]) -> Option<&'static str> {
     // the upstream's name or a fork's own, PALMLINE_, LARP_, ...)
     if has("does not support AVX2") || has("_SKIP_CPU_CHECK=1 to bypass") {
         return Some("causeCpu");
+    }
+    // (The runtime's own words in its crash log when the title's packages, the .rpf files, do not
+    // fit the executable: "the title could not mount its packages".)
+    if has_i("could not mount its packages") {
+        return Some("causeMount");
+    }
+    if has("is not the unchanged retail executable") || has_i("malformed image") || has("no table of the pieces' functions for this build") {
+        return Some("causeVersion");
     }
     if has("0xc000001d") || has("Exception 0xc000001d") {
         return Some("causeCompiler");
@@ -526,6 +627,41 @@ mod tests {
         assert_eq!(t(&["Error: this CPU does not support AVX2, which Xbox Series titles require; set VICTORY_SKIP_CPU_CHECK=1 to bypass this check"]), Some("causeCpu"));
         assert_eq!(t(&["Error: this CPU lacks it; set PALMLINE_SKIP_CPU_CHECK=1 to bypass this check"]), Some("causeCpu"));
         assert_eq!(t(&["launch  --execute; LARP_SKIP_CPU_CHECK=1 LARP_DATA_DIR=<path>"]), None);
+        assert_eq!(t(&["palmline: unhandled exception 0x80000003 at x", "  known cause: the title could not mount its packages: appdata0.rpf is missing"]), Some("causeMount"));
+        assert_eq!(t(&["Error: no table of the pieces' functions for this build (pieces): streamed buffers cannot be bound"]), Some("causeVersion"));
+    }
+    #[test]
+    fn a_crash_written_down() {
+        let dir = std::env::temp_dir().join(format!("vl-crash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let title = dir.join("00000000");
+        std::fs::create_dir_all(&title).unwrap();
+        let log = title.join("crashes.log");
+        std::fs::write(&log, "unix time 1797600000, process 1\npalmline: unhandled exception 0xc0000005 at palmline.exe+0x10\n\n").unwrap();
+        let began = SystemTime::now();
+        let before = crash_sizes(&dir);
+        assert_eq!(before.len(), 1);
+        assert_eq!(crash_new(&before, &dir, began), None);
+        let mut f = std::fs::OpenOptions::new().append(true).open(&log).unwrap();
+        use std::io::Write;
+        f.write_all(b"unix time 1797670775, process 12468\npalmline: unhandled exception 0x80000003 at palmline-image.dll+0x2237178\n  known cause: the title could not mount its packages: appdata0.rpf is missing\n  #0  palmline-image.dll+0x2237178\nminidump: x.dmp\n").unwrap();
+        drop(f);
+        let c = crash_new(&before, &dir, began).expect("a new entry");
+        assert_eq!(c.first, "palmline: unhandled exception 0x80000003 at palmline-image.dll+0x2237178");
+        assert!(c.known.starts_with("the title could not mount its packages"));
+        assert!(!c.lines.iter().any(|l| l.contains("0xc0000005")));
+        assert_eq!(cause(&c.lines), Some("causeMount"));
+        // (A crash log begun in the session counts whole.)
+        let other = dir.join("OTHER");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("crashes.log"), "unix time 1, process 2\n#1 x\npalmline: panic on thread main\n").unwrap();
+        let c = crash_new(&before, &dir, began).unwrap();
+        assert!(c.lines.iter().any(|l| l == "palmline: panic on thread main"));
+        // (Files not written since the start are not looked at.)
+        let later = SystemTime::now() + Duration::from_secs(3600);
+        assert_eq!(crash_new(&[], &dir, later), None);
+        assert!(crash_head("#12 palmline.dll+0x1") && !crash_head("#define x") && crash_head("unix time 5, process 1") && !crash_head("unix time is"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
     #[test]
     fn the_runtimes_own_safe_mode() {

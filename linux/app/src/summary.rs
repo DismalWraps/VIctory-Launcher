@@ -22,8 +22,9 @@
 // "least"), 16 the ERROR lines, 17 the warnings, 18 the build, 19 the picture key (what makes two
 // sessions like for like), 20 the picture and mode as the bottom line said them, 21 the frame
 // generation chosen; and three more of the runtime's own Safe Mode, where it chose it by itself:
-// 22 "runtime", 23 its reason, 24 "off" where it turned frame generation off in it. An entry from
-// before has none of them and still loads: "not written down".
+// 22 "runtime", 23 its reason, 24 "off" where it turned frame generation off in it; 25 the first
+// line of a crash the runtime wrote down in the session (its crashes.log). An entry from before
+// has none of them and still loads: "not written down".
 
 use crate::app::App;
 use crate::look::{self, c, fade};
@@ -163,6 +164,8 @@ pub struct Facts {
     pub picture_text: String,
     pub frame_gen: String,
     pub save: String,
+    /// The first line of a crash the runtime wrote down in the session ('' where none).
+    pub crash: String,
     /// The entry is from a launcher that keeps the summary's values.
     pub kept: bool,
 }
@@ -193,6 +196,7 @@ pub fn facts(h: &[Entry], index: usize) -> Facts {
         picture_text: v(20),
         frame_gen: v(21),
         save: v(10),
+        crash: v(25),
         kept,
     }
 }
@@ -372,6 +376,9 @@ impl App {
         };
         let not_kept = self.t("lsNotKept");
         row(&mut y, &self.t("lsEnded"), &ended_text(&f.at, de, false), c(look::FG));
+        if !f.crash.is_empty() {
+            row(&mut y, &self.t("lsCrashed"), &f.crash, c("#ff9aa8"));
+        }
         row(&mut y, &self.t("lsLength"), &f.seconds.map(crate::app::fmt_time).unwrap_or_else(|| "–".into()), c(look::FG));
         row(&mut y, &self.t("lsPicture"), if f.picture_text.is_empty() { &not_kept } else { &f.picture_text }, c(look::FG));
         let save = if f.save.is_empty() { self.t("lsSaveOwn") } else { f.save.clone() };

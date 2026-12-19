@@ -205,6 +205,13 @@ pub struct Config {
     pub perf_hinted: bool,
     #[serde(rename = "perfAsked")]
     pub perf_asked: bool,
+    /// The game's executable as it was last looked at ("<size>|<time>|<SHA-256>"), and the one the
+    /// player started though it is not of a supported version ("<size>|<time>"): app.rs,
+    /// game_build_fine.
+    #[serde(rename = "gameBuildSeen")]
+    pub game_build_seen: String,
+    #[serde(rename = "gameBuildAnyway")]
+    pub game_build_anyway: String,
     /// When the team's messages about reports were asked for last (seconds since 1970).
     #[serde(rename = "reportRepliesAt")]
     pub report_replies_at: i64,
@@ -333,6 +340,8 @@ impl Default for Config {
             perf_install: String::new(),
             perf_hinted: false,
             perf_asked: false,
+            game_build_seen: String::new(),
+            game_build_anyway: String::new(),
             report_replies_at: 0,
             safe_once: false,
             screen_awake_xset: false,

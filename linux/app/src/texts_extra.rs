@@ -300,6 +300,27 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
             "„{0}“ hat in der Liste kein öffentliches Repository (nur Discord, Torrent oder Ähnliches): von hier aus lässt es sich nicht holen.",
             "\"{0}\" has no public repository on the list (Discord, torrent or the like only): it cannot be fetched from here.",
         ),
+        // (The game's version before a start; a crash the runtime wrote down; their causes.)
+        "buildTitle" => ("Andere Version des Spiels", "Another version of the game"),
+        "buildYes" => ("Trotzdem starten", "Start anyway"),
+        "buildNo" => ("Nicht starten", "Do not start"),
+        "buildAsk" => (
+            "Die gewählte ausführbare Datei des Spiels ({0}) ist nicht die von Version {1}. Unterstützt wird nur Version {1} ({2}), und alle Dateien des Spiels (die .rpf-Dateien und die übrigen) müssen zu genau dieser Version gehören: Mit einer anderen Version bricht die Laufzeit den Start meist sofort ab, und Spieldateien, die nicht zur .exe passen, lassen das Spiel gleich nach dem Start abstürzen.{3}Die Spieldateien über den Store prüfen oder neu herunterladen, sodass alle zu Version {1} gehören. Trotzdem starten? Für diese Datei kommt die Frage danach nicht wieder.",
+            "The game executable chosen ({0}) is not the one of version {1}. Only version {1} ({2}) is supported, and all of the game's files (the .rpf files and the rest) must belong to exactly that version: with another version the runtime mostly stops the start at once, and game files that do not match the .exe make the game crash right after the start.{3}Verify or download the game's files again through the store, so that all of them belong to version {1}. Start anyway? For this file the question does not come again.",
+        ),
+        "buildNotStarted" => ("Nicht gestartet: Die ausführbare Datei des Spiels ist nicht die von Version {0}.", "Not started: the game executable is not the one of version {0}."),
+        "buildAnyway" => ("Gestartet, obwohl die ausführbare Datei des Spiels nicht die von Version {0} ist.", "Started although the game executable is not the one of version {0}."),
+        "sessionCrashed" => ("Das Spiel ist abgestürzt: {0}", "The game crashed: {0}"),
+        "hCrashed" => ("abgestürzt: {0}", "crashed: {0}"),
+        "lsCrashed" => ("Abgestürzt", "Crashed"),
+        "causeMount" => (
+            "Wahrscheinlich: Die Spieldateien passen nicht zur ausführbaren Datei des Spiels: Das Spiel konnte seine Pakete (die .rpf-Dateien) nicht einbinden. Meist stammen sie von einer anderen Version, fehlen, sind beschädigt oder umbenannt, oder die .exe liegt nicht im selben Ordner wie die .rpf-Dateien. Die Spieldateien über den Store prüfen oder neu herunterladen, sodass alle zur selben Version gehören wie die .exe.",
+            "Likely: the game's files do not match its executable: the game could not mount its packages (the .rpf files). Mostly they are of another version, missing, damaged or renamed, or the .exe is not in the same folder as the .rpf files. Verify or download the game's files again through the store, so that all of them belong to the same version as the .exe.",
+        ),
+        "causeVersion" => (
+            "Wahrscheinlich: Die ausführbare Datei des Spiels ist nicht die, die diese Laufzeit erwartet: eine andere Version, nachträglich verändert (etwa durch einen FPS-Patch) oder beschädigt. Die unveränderte Datei zurückkopieren, oder die Spieldateien über den Store prüfen.",
+            "Likely: the game's executable is not the one this runtime expects: another version, changed afterwards (by an FPS patch, say) or damaged. Copy the unchanged file back, or verify the game's files through the store.",
+        ),
         _ => return None,
     })
 }

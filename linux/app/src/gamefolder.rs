@@ -27,7 +27,7 @@ pub struct GameConfig {
 
 /// A file of the folder by its name, whatever the case of its letters (the lists and the config
 /// were made on Windows, where "MicrosoftGame.Config" is "MicrosoftGame.config").
-fn find_name(dir: &Path, name: &str) -> Option<PathBuf> {
+pub fn find_name(dir: &Path, name: &str) -> Option<PathBuf> {
     let exact = dir.join(name);
     if exact.exists() {
         return Some(exact);
@@ -275,6 +275,56 @@ pub fn lists() -> Vec<List> {
         }
     }
     out
+}
+
+// ---- The game's version ----
+
+/// An executable of the game a list names at its top: its name, size, SHA-256 and the version of
+/// the list's title ("Xbox 1.0.2.1": 1.0.2.1).
+#[derive(Clone, Debug, PartialEq)]
+pub struct KnownExe {
+    pub name: String,
+    pub size: u64,
+    pub sha256: String,
+    pub version: String,
+}
+
+pub fn supported_exes(lists: &[List]) -> Vec<KnownExe> {
+    let mut out = Vec::new();
+    for l in lists {
+        let version = l.title.split_whitespace().rev().find(|w| w.starts_with(|c: char| c.is_ascii_digit()) && w.contains('.')).unwrap_or(l.title.as_str()).to_string();
+        let mut names: Vec<&(String, u64, String)> = l.files.values().filter(|(_, _, p)| !p.contains('/') && !p.contains('\\') && p.to_lowercase().ends_with(".exe")).collect();
+        names.sort_by(|a, b| a.2.cmp(&b.2));
+        for (sum, size, path) in names {
+            out.push(KnownExe { name: path.clone(), size: *size, sha256: sum.to_lowercase(), version: version.clone() });
+        }
+    }
+    out
+}
+
+/// Whether `exe` is one of `known`, and its id ("<size>|<time>", no path). Its size first; its
+/// SHA-256 only where a size fits, and then kept in `seen` ("<id>|<sha>") so that it is reckoned
+/// once for each file. A file that cannot be read counts as fine: the start says what is wrong.
+pub fn check_build(exe: &Path, known: &[KnownExe], seen: &mut String) -> (bool, String) {
+    let Ok(m) = std::fs::metadata(exe) else { return (true, String::new()) };
+    let ns = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
+    let id = format!("{}|{}", m.len(), ns);
+    let same: Vec<&KnownExe> = known.iter().filter(|k| k.size == m.len()).collect();
+    if same.is_empty() {
+        return (false, id);
+    }
+    let kept = seen.strip_prefix(&format!("{}|", id)).filter(|s| !s.is_empty()).map(str::to_string);
+    let sha = match kept {
+        Some(s) => s,
+        None => match crate::store::sha256_file(exe) {
+            Ok(s) => {
+                *seen = format!("{}|{}", id, s);
+                s
+            }
+            Err(_) => return (true, id),
+        },
+    };
+    (same.iter().any(|k| k.sha256.eq_ignore_ascii_case(&sha)), id)
 }
 
 // ---- Cleaning up ----

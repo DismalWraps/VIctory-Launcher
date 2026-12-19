@@ -82,6 +82,8 @@ foreach ($language in 'de', 'en') {
             causeNotStarted = 'Das Spiel wurde nicht gestartet: Die Startzeile lief, aber kein Programm wurde ausgeführt. Darunter steht die erste Fehlermeldung des Starts. Meist verhindert eine Regel des PCs den Start (AppLocker, ein Virenschutz, eine eingeschränkte PowerShell), oder das Programm der Laufzeit fehlt.'
             causeLanguage = 'PowerShell ist auf diesem PC eingeschränkt (Constrained Language Mode, durch AppLocker oder Windows Defender Application Control): Das Startskript des Forks durfte Teile von .NET nicht benutzen. Den Fork ohne sein Startskript starten (Tab FORKS) oder den fragen, der den PC verwaltet.'
             hStartFailed = '{0}: Das Spiel wurde nicht gestartet'; hSafeRuntime = 'sicherer Modus durch die Laufzeit, Grund: {0}'
+            hCrash = '{0}: Das Spiel ist abgestürzt: {1}'
+            causeMount = 'Die Spieldateien passen nicht zur ausführbaren Datei des Spiels: Das Spiel konnte seine Pakete (die .rpf-Dateien) nicht einbinden. Meist stammen sie von einer anderen Version, fehlen, sind beschädigt oder umbenannt, oder die .exe liegt nicht im selben Ordner wie die .rpf-Dateien. „Spieldateien prüfen“ im Tab SPIELEN zeigt, welche Dateien abweichen; die Spieldateien dann über den Store prüfen oder neu herunterladen, sodass alle zur selben Version gehören wie die .exe.'
             causeNoDevice = 'Die Grafikkarte oder ihr Treiber konnte der Laufzeit kein Direct3D-12-Gerät geben, und sie hat ohne Karte zum Zeichnen aufgehört (Exit 78). Den Grafiktreiber aktualisieren; im Tab PC-CHECK nachsehen, welche Karte gewählt ist (auf Laptops die starke, nicht die eingebaute); und ob D3D12\D3D12Core.dll neben dem Programm die des Pakets ist. Was die Karte abgelehnt hat, steht in der Zeile der Laufzeit.'
             causeGpuUnsupported = 'Der Grafikkarte fehlt etwas, das die Laufzeit braucht (Raytracing DXR 1.1, Mesh-Shader oder SV_Barycentrics). Das ist kein Absturz und keine verlorene Karte: ältere Karten wie GTX 10/16, RX 5000 oder viele eingebaute Grafikchips können es nicht. Ein neuer Treiber hilft nur, wo die Karte es kann; auf Laptops im Tab PC-CHECK die starke Karte wählen.'
             causeUnknown = 'Die Laufzeit hat nicht gesagt, warum. „Logs packen“ im Tab VERLAUF sammelt, was das Projekt des Forks für eine Meldung braucht.'
@@ -156,6 +158,8 @@ foreach ($language in 'de', 'en') {
             causeNotStarted = 'The game was not started: the start line ran, but no program was run. The start''s first error message is below. Mostly a rule of the PC prevents the start (AppLocker, a virus scanner, a restricted PowerShell), or the runtime''s program is missing.'
             causeLanguage = 'PowerShell is restricted on this PC (Constrained Language Mode, set by AppLocker or Windows Defender Application Control): the fork''s start script was not allowed to use parts of .NET. Start the fork without its start script (FORKS tab) or ask whoever manages the PC.'
             hStartFailed = '{0}: the game was not started'; hSafeRuntime = 'safe mode by the runtime, reason: {0}'
+            hCrash = '{0}: the game crashed: {1}'
+            causeMount = 'The game''s files do not match its executable: the game could not mount its packages (the .rpf files). Mostly they are of another version, missing, damaged or renamed, or the .exe is not in the same folder as the .rpf files. "Verify game files" on the PLAY tab shows which files differ; then verify or download the game''s files again through the store, so that all of them belong to the same version as the .exe.'
             causeNoDevice = 'The graphics card or its driver could not give the runtime a Direct3D 12 device, and it stopped with nothing to draw with (exit 78). Update the graphics driver; on the PC CHECK tab, look which card is chosen (on a laptop the strong one, not the built-in one); and whether D3D12\D3D12Core.dll beside the program is the package''s. The runtime''s line says what the card refused.'
             causeGpuUnsupported = 'The graphics card lacks something the runtime needs (ray tracing DXR 1.1, mesh shaders or SV_Barycentrics). This is no crash and no lost card: older cards such as GTX 10/16, RX 5000 or many built-in graphics chips cannot do it. A new driver helps only where the card can; on a laptop choose the strong card on the PC CHECK tab.'
             causeUnknown = 'The runtime did not say why. "Pack the logs" on the HISTORY tab gathers what the fork''s project needs for a report.'
@@ -320,6 +324,12 @@ $script:causes = @(
     # the code alone is the second row's. `show`: the runtime's line is said under the cause
     # (Complete-Session), as it names the refusal. Before the rows of memory and of a device
     # removed, whose words the refusal in its brackets may hold.
+    # Palmline's crash classifier (written into the session's lines and into crashes.log, which
+    # Complete-Session puts among the last lines: Get-CrashNew): "known cause: the title could not
+    # mount its packages: appdata0.rpf is missing, damaged or renamed, or game_scarlett_master.exe is
+    # not in the folder of the .rpf files": the game's files are not those of its executable. Before
+    # the row of a crash's code (0x80000003), which fits it too.
+    @{ key = 'causeMount'; pattern = 'could\s+not\s+mount\s+its\s+packages' }
     @{ key = 'causeGpuUnsupported'; show = $true; pattern = 'host\s+device:\s+unsupported\s+GPU' }
     @{ key = 'causeNoDevice'; show = $true; pattern = 'host\s+device:\s+(?:no\s+usable\s+D3D12\s+device|the\s+D3D12\s+device\s+was\s+made,\s+but)'; code = '^0000004E$' }
     @{ key = 'causeCommit'; pattern = 'Windows\s+commit\s+limit\s+reached|\(os error 1455\)'; code = '^C000012D$' }
@@ -352,7 +362,9 @@ $script:causes = @(
     @{ key = 'causeGameFile'; clean = $true; pattern = '(?m)^No\s.*\.exe\.\s*$' }
     # apps/victory/src/run.rs (changed_copy: "<path> is not the unchanged retail executable ...");
     # crates/victory-pe/src/lib.rs (the error "malformed image: ...").
-    @{ key = 'causeVersion'; pattern = 'is\s+not\s+the\s+unchanged\s+retail\s+executable|malformed\s+image' }
+    # Palmline's apps/palmline/src/pieces.rs ("Error: no table of the pieces' functions for this
+    # build (pieces): ..."): an executable of another build than 1.0.2.1, which it ends the start for.
+    @{ key = 'causeVersion'; pattern = 'is\s+not\s+the\s+unchanged\s+retail\s+executable|malformed\s+image|no\s+table\s+of\s+the\s+pieces''\s+functions\s+for\s+this\s+build' }
     # Windows' error 5 as Rust's std::io::Error writes it ("Access is denied. (os error 5)",
     # "Zugriff verweigert. (os error 5)"; behind "creating <folder>" in apps/victory/src/play.rs and
     # crates/victory-loader/src/windows.rs), and as .NET writes it in a start script (the
@@ -427,6 +439,96 @@ function Get-CauseLine($lines, $pattern) {
         if ($pattern -and [regex]::IsMatch($plain, $pattern, [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant')) { $found = Get-Short $plain.Trim() 600 }
     }
     $found
+}
+
+# ---- A crash the runtime wrote down ----
+# Palmline's kind writes each crash into crashes.log in the folder of the title in its data folder
+# (<data>\<title id>\crashes.log, Get-ForkData): a block that begins "unix time <n>, process <n>",
+# then its first line ("palmline: unhandled exception 0x80000003 at ...") and, where the runtime
+# knows the cause, "known cause: ...". The sizes of those files at a session's start
+# (Get-CrashSizes, kept with the session), and what was added to them while it ran (Get-CrashNew):
+# its lines, the first of them that says the error, and the known cause. Only read.
+function Get-CrashFiles {
+    $data = try { Get-ForkData } catch { '' }
+    if (-not $data -or -not (Test-Path -LiteralPath $data -PathType Container)) { return @() }
+    $dirs = @($data) + @(Get-ChildItem -LiteralPath $data -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+    @($dirs | ForEach-Object { Join-Path $_ 'crashes.log' } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | ForEach-Object { Get-Item -LiteralPath $_ })
+}
+function Get-CrashSizes { $sizes = @{}; foreach ($f in @(Get-CrashFiles)) { $sizes[$f.FullName] = [long]$f.Length }; $sizes }
+# `$before`: the sizes at the start; `$began`: the start (a file not written since is not looked at).
+# $null where nothing was added.
+function Get-CrashNew($before, [datetime]$began) {
+    $lines = @()
+    foreach ($f in @(Get-CrashFiles)) {
+        if ($f.LastWriteTimeUtc -lt $began.ToUniversalTime().AddSeconds(-2)) { continue }
+        $from = if ($before -and $before.ContainsKey($f.FullName)) { [long]$before[$f.FullName] } else { 0L }
+        if ([long]$f.Length -lt $from) { $from = 0L }
+        if ([long]$f.Length -eq $from) { continue }
+        # (At most its last 64 KB: an entry is a few.)
+        $from = [math]::Max($from, [long]$f.Length - 64KB)
+        try {
+            $s = [IO.File]::Open($f.FullName, 'Open', 'Read', 'ReadWrite')
+            try { [void]$s.Seek($from, 'Begin'); $buf = New-Object byte[] ([int]($f.Length - $from)); $n = $s.Read($buf, 0, $buf.Length) } finally { $s.Dispose() }
+            $lines += @([Text.Encoding]::UTF8.GetString($buf, 0, $n) -split "\r?\n")
+        } catch { }
+    }
+    $lines = @($lines | Where-Object { "$_".Trim() })
+    if (-not $lines.Count) { return $null }
+    $first = @($lines | ForEach-Object { "$_".Trim() } | Where-Object { $_ -notmatch '^unix time \d+' -and $_ -notmatch '^(?:minidump|known cause|what helps):' -and $_ -notmatch '^#\d+\s' }) | Select-Object -First 1
+    $known = @($lines | Where-Object { "$_" -match '^\s*known cause:\s*\S' } | ForEach-Object { ("$_" -replace '^\s*known cause:\s*', '').Trim() }) | Select-Object -First 1
+    @{ lines = $lines; first = "$first"; known = "$known" }
+}
+# One line through the replacements "Pack the logs" makes (the user's folder, the game's folder, the
+# user's and the computer's name, IP addresses): the pack's own functions, taken from `$script:packWork`.
+$script:hideText = $null
+function Get-HiddenLine([string]$text) {
+    if (-not $text) { return '' }
+    if ($null -eq $script:hideText) {
+        $script:hideText = @($script:packWork.Ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -in 'New-Hiding', 'Test-KeptIp', 'Hide-Text' }, $true) | ForEach-Object { $_.Extent.Text }) -join "`r`n"
+    }
+    . ([scriptblock]::Create($script:hideText))
+    $hiding = New-Hiding @{ home = "$env:USERPROFILE"; game = "$(Get-Game)"; user = "$env:USERNAME"; pc = "$env:COMPUTERNAME" }
+    (Hide-Text $hiding $text 0 $text.Length @{}).text
+}
+
+# ---- A copy of each session's lines ----
+# Whatever "Log the session" says, the lines of a session that ended are kept in a copy of their
+# own: logs\sessions\<fork>-<date>-<time>.log, the runtime's errors and warnings (session.out.err,
+# where its log lines go) first, then its other lines (session.out) and a log of its own
+# (Read-OwnLog), each part at most its last MB-s (`$script:copyMost`, the errors the most), the
+# newest `$script:copiesKept` kept. "Pack the logs" and the log reports take the newest three
+# (Get-PackJob), the older ones cut first (launcher-reports.ps1).
+$script:copiesKept = 10
+$script:copyMost = @{ err = 3MB; out = 1MB }
+function Get-CopyDir { Join-Path $state 'logs\sessions' }
+function Save-SessionCopy($x) {
+    $parts = @(@{ file = "$($x.log).err"; most = $script:copyMost.err; head = 'session.out.err (the runtime''s log lines: errors and warnings among them)' }, @{ file = "$($x.log)"; most = $script:copyMost.out; head = 'session.out (its other lines)' })
+    if ($x.ownLog -and $x.ownLog.file) { $parts += @{ file = "$($x.ownLog.file)"; most = $script:copyMost.out; head = "$(Split-Path $x.ownLog.file -Leaf) (the log the program wrote beside itself)" } }
+    $parts = @($parts | Where-Object { (Test-Path -LiteralPath $_.file -PathType Leaf) -and (Get-Item -LiteralPath $_.file).Length -gt 0 })
+    if (-not $parts.Count) { return '' }
+    $dir = Get-CopyDir
+    if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null }
+    $copy = Join-Path $dir ('{0}-{1}.log' -f ("$($x.name)" -replace '[^A-Za-z0-9_.-]+', '-'), $x.began.ToString('yyyyMMdd-HHmmss', $inv))
+    $out = [IO.File]::Open($copy, 'Create', 'Write', 'Read')
+    try {
+        foreach ($p in $parts) {
+            $head = [Text.Encoding]::UTF8.GetBytes("==== $($p.head)`r`n"); $out.Write($head, 0, $head.Length)
+            $in = [IO.File]::Open($p.file, 'Open', 'Read', 'ReadWrite')
+            try {
+                # (Of a larger one its end, from the first whole line on.)
+                if ($in.Length -gt $p.most) {
+                    [void]$in.Seek($in.Length - $p.most, 'Begin')
+                    $skip = 0; while ($skip -lt 4096) { $c = $in.ReadByte(); $skip++; if ($c -lt 0 -or $c -eq 10) { break } }
+                    $cut = [Text.Encoding]::UTF8.GetBytes("(only its last $([int]($p.most / 1MB)) MB)`r`n"); $out.Write($cut, 0, $cut.Length)
+                }
+                $in.CopyTo($out)
+            } finally { $in.Dispose() }
+            $end = [Text.Encoding]::UTF8.GetBytes("`r`n"); $out.Write($end, 0, $end.Length)
+        }
+    } finally { $out.Dispose() }
+    # (The newest ten are kept.)
+    foreach ($old in @(Get-ChildItem -LiteralPath $dir -File -Filter '*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending | Select-Object -Skip $script:copiesKept)) { Remove-Item -LiteralPath $old.FullName -Force -ErrorAction SilentlyContinue }
+    $copy
 }
 
 # Why a preparation step of the runtime (shaders, warm) ended with `$code`, where it is a card to
@@ -1245,6 +1347,10 @@ function Get-PackJob {
     # (named as Complete-Session names them), and the logs that fork wrote beside its own data.
     $logs = Join-Path $state 'logs'
     foreach ($name in 'session.out', 'session.out.err') { $files += & $take "runtime/$name" (Join-Path $logs $name) }
+    # (The copies of the newest three sessions, Save-SessionCopy: `age` 1 the newest. A report too
+    # large cuts the oldest of them first, launcher-reports.ps1.)
+    $age = 0
+    foreach ($f in @(Get-ChildItem -LiteralPath (Get-CopyDir) -File -Filter '*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 3)) { $one = & $take "runtime/sessions/$($f.Name)" $f.FullName; if ($one) { $age++; $one.age = $age; $files += $one } }
     $named = "$(if ($script:fork.name) { $script:fork.name } else { 'victory' })" -replace '[^A-Za-z0-9_.-]+', '-'
     if (Test-Path -LiteralPath $logs) {
         foreach ($f in @(Get-ChildItem -LiteralPath $logs -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match ('^' + [regex]::Escape($named) + '-\d{8}-\d{4}\.log$') } | Sort-Object LastWriteTime -Descending | Select-Object -First 3)) { $files += & $take "runtime/$($f.Name)" $f.FullName }

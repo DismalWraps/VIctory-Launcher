@@ -2506,6 +2506,10 @@ impl App {
                         if failed {
                             more.push(self.tf("hEndedWith", &[&code]));
                         }
+                        let failed = failed || !v(25).is_empty();
+                        if !v(25).is_empty() {
+                            more.push(self.tf("hCrashed", &[&v(25)]));
+                        }
                         if !v(5).is_empty() {
                             more.push(self.t(&v(5)));
                         }

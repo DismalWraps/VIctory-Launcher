@@ -141,6 +141,9 @@ pub enum Ask {
     PerfShare,
     /// Before a start on a processor without AVX2 (asked once a fork).
     Avx2,
+    /// Before a start with a game executable that is not the one of a supported version: the
+    /// file's name, its id (gamefolder::check_build), the version and the executable supported.
+    GameBuild { file: String, id: String, version: String, supported: String },
     /// Before a suggestion of a message about a report is taken (its key, replies.rs).
     ReplyAction(String),
 }
@@ -1465,6 +1468,11 @@ impl App {
             self.ask = Some(Ask::Avx2);
             return;
         }
+        // (A game executable of another version than the supported one: asked whether to start
+        // all the same, once for that file.)
+        if ready && !self.game_build_fine() {
+            return;
+        }
         // (What is missing is built first, and the title starts once all is ready: the
         // launcher's work, never the game window's.)
         if ready && self.cfg.prepare_on_play {
@@ -1482,6 +1490,38 @@ impl App {
             return;
         }
         self.start_checked();
+    }
+    /// The game's executable as the start passes it: the file chosen, or in the folder chosen the
+    /// one the launcher's lists name.
+    fn game_exe(&self, known: &[crate::gamefolder::KnownExe]) -> Option<PathBuf> {
+        let p = PathBuf::from(self.cfg.exe.trim());
+        if p.is_file() {
+            return Some(p);
+        }
+        if !p.is_dir() {
+            return None;
+        }
+        known.iter().find_map(|k| crate::gamefolder::find_name(&p, &k.name).filter(|f| f.is_file()))
+    }
+    /// Whether the game's executable is the one of a version the launcher's lists know (its size,
+    /// then its SHA-256, kept with its size and time), or the player said "Start anyway" for this
+    /// file. Where neither, the question is set and false comes back.
+    fn game_build_fine(&mut self) -> bool {
+        let known = crate::gamefolder::supported_exes(&crate::gamefolder::lists());
+        let Some(first) = known.first().cloned() else { return true };
+        let Some(exe) = self.game_exe(&known) else { return true };
+        let mut seen = self.cfg.game_build_seen.clone();
+        let (ok, id) = crate::gamefolder::check_build(&exe, &known, &mut seen);
+        if seen != self.cfg.game_build_seen {
+            self.cfg.game_build_seen = seen;
+            self.save_cfg();
+        }
+        if ok || (!id.is_empty() && self.cfg.game_build_anyway == id) {
+            return true;
+        }
+        let file = exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.ask = Some(Ask::GameBuild { file, id, version: first.version, supported: first.name });
+        false
     }
     pub fn start_checked(&mut self) {
         if self.prog.is_some() && self.game_dir().is_some() && self.session.is_none() && self.d3dc_missing() {
@@ -1527,9 +1567,14 @@ impl App {
         let line = self.start_line();
         self.say(&format!("— Start: {} —", line));
         let (id, _, _) = self.game_title();
+        // (The crash logs of the data folder the runtime is given, as they are before it starts.)
+        let data = if !self.cfg.save.is_empty() { Some(self.save_data(&self.cfg.save)) } else { self.shared_data() };
+        let crashes = data.as_deref().map(session::crash_sizes).unwrap_or_default();
         match session::start(&args, &self.fork_key, &id) {
             Ok(mut s) => {
                 s.save = self.cfg.save.clone();
+                s.crash_dir = data;
+                s.crashes = crashes;
                 self.session = Some(s);
                 // (The next start without mods was this one; so was a session's ticket.)
                 self.mods_once = false;
@@ -1623,6 +1668,11 @@ impl App {
     /// of that name, wherever it was unpacked, as Windows keeps it in %LOCALAPPDATA%\<name>\data.
     /// Each folder has a prefix of its own here, so without it a build unpacked anew started
     /// without the saves of the one before.
+    /// A line through the replacements the log pack makes (the user's folder, the game's folder,
+    /// the user's and the computer's name, IP addresses).
+    pub fn hidden_line(&self, s: &str) -> String {
+        crate::logpack::Hiding::new(&crate::logpack::Hide::here(self.game_dir().as_deref())).text(s, &mut Default::default())
+    }
     pub fn shared_data(&self) -> Option<PathBuf> {
         let kin = self.prog.as_ref().map(|p| p.kin.to_lowercase()).filter(|k| !k.is_empty())?;
         Some(self.store.dir.join("runtime-data").join(store::safe_name(&kin)).join("data"))
@@ -2304,7 +2354,17 @@ impl App {
         }
         let secs = s.first.map(|f| (s.began.elapsed().as_secs_f64() - f).max(0.0)).unwrap_or(0.0);
         let code = s.ended.map(|c| c.to_string()).unwrap_or_else(|| s.signal.map(|x| format!("signal {}", x)).unwrap_or_default());
-        let cause = if s.ended.unwrap_or(0) != 0 && s.stopping.is_none() { session::cause(&s.tail).unwrap_or("") } else { "" };
+        // (A crash the runtime wrote into its crash log during the session: its lines go with the
+        // last ones for the cause; its first line, through the replacements of the log pack, is
+        // said and kept with the entry.)
+        let crash = s.crash_dir.as_deref().and_then(|d| session::crash_new(&s.crashes, d, s.began_wall));
+        let mut tail = s.tail.clone();
+        if let Some(c) = &crash {
+            tail.extend(c.lines.iter().cloned());
+        }
+        let failed = s.ended.unwrap_or(0) != 0 || crash.is_some();
+        let cause = if failed && s.stopping.is_none() { session::cause(&tail).unwrap_or("") } else { "" };
+        let crash_line = crash.as_ref().filter(|c| !c.first.is_empty()).map(|c| crate::tabs::ellipsis(&self.hidden_line(&c.first), 300)).unwrap_or_default();
         let name = self.cfg.forks.get(&s.fork_key).map(|f| f.name.clone()).unwrap_or_default();
         let fig = session::figures(&s.readings);
         match fig {
@@ -2325,9 +2385,12 @@ impl App {
         }
         if s.stopping.is_none() && s.ended.unwrap_or(0) != 0 {
             self.say(&self.tf("sessionFailed", &[&code]));
-            if !cause.is_empty() {
-                self.say(&self.t(cause));
-            }
+        }
+        if !crash_line.is_empty() {
+            self.say(&format!("⚠ {}", self.tf("sessionCrashed", &[&crash_line])));
+        }
+        if !cause.is_empty() {
+            self.say(&self.t(cause));
         }
         if !s.spoke {
             self.say(&self.t("noLinesSaid"));
@@ -2378,6 +2441,8 @@ impl App {
             if safe_by { "runtime".to_string() } else { String::new() },
             if safe_by { s.safe.why.clone() } else { String::new() },
             if safe_by && s.safe.fg_off { "off".to_string() } else { String::new() },
+            // (25: the first line of a crash the runtime wrote down in the session.)
+            crash_line,
         ]);
         let played = !s.readings.is_empty();
         // (Its performance values, shared anonymously where the player ticked it: perf.rs.)
@@ -2513,6 +2578,12 @@ impl App {
                 "ask" if v == "avx2" => self.ask = Some(Ask::Avx2),
                 "ask" if v == "logs" => self.ask = Some(Ask::LogReports),
                 "ask" if v == "perf" => self.ask = Some(Ask::PerfShare),
+                "ask" if v == "build" => {
+                    let k = crate::gamefolder::supported_exes(&crate::gamefolder::lists()).into_iter().next();
+                    let supported = k.as_ref().map(|k| k.name.clone()).unwrap_or_default();
+                    let file = PathBuf::from(self.cfg.exe.trim()).file_name().map(|n| n.to_string_lossy().into_owned()).filter(|n| n.to_lowercase().ends_with(".exe")).unwrap_or_else(|| supported.clone());
+                    self.ask = Some(Ask::GameBuild { file, id: String::new(), version: k.map(|k| k.version).unwrap_or_default(), supported });
+                }
                 "scripts" => self.scripts_open = v == "open",
                 // (setup=open: the plan; setup=ticked: with every step to do ticked and
                 // confirmed, as before "Run"; setup=undo: what the setup did.)
@@ -3019,6 +3090,7 @@ impl App {
             Ask::LogReports => (self.t("lrAskTitle"), format!("{}\n\n{}", self.t("lrAskText"), self.t("lrAskNote")), self.t("lrAskYes")),
             Ask::PerfShare => (self.t("pfAskTitle"), format!("{}\n\n{}", self.t("pfAskText"), self.t("pfAskNote")), self.t("pfAskYes")),
             Ask::Avx2 => (self.t("avx2Title"), self.tf("avx2Ask", &["\n\n"]), self.t("avx2Yes")),
+            Ask::GameBuild { file, version, supported, .. } => (self.t("buildTitle"), self.tf("buildAsk", &[file, version, supported, "\n\n"]), self.t("buildYes")),
             Ask::ReplyAction(a) => (self.t("replyAskTitle"), self.t(&format!("replyAsk_{}", a)), self.t("replyAskYes")),
         };
         // (A third button: the next copy found.)
@@ -3042,6 +3114,7 @@ impl App {
             Some(Ask::PrepareFirst) => "askPrepareFirstNo",
             Some(Ask::LogReports) => "lrAskNo",
             Some(Ask::PerfShare) => "pfAskNo",
+            Some(Ask::GameBuild { .. }) => "buildNo",
             _ => "askNo",
         });
         let wy = self.look.quiet_width(ui, &yes).max(90.0);
@@ -3102,6 +3175,14 @@ impl App {
                     self.save_cfg();
                     self.start_title();
                 }
+                Some(Ask::GameBuild { id, version, .. }) => {
+                    if !id.is_empty() {
+                        self.cfg.game_build_anyway = id;
+                        self.save_cfg();
+                        self.say(&self.tf("buildAnyway", &[&version]));
+                        self.start_title();
+                    }
+                }
                 Some(Ask::ReplyAction(a)) => self.do_reply_action(&a),
                 Some(Ask::RemoveFork(k)) => {
                     self.cfg.forks.remove(&k);
@@ -3119,6 +3200,10 @@ impl App {
             let was_first = matches!(self.ask, Some(Ask::PrepareFirst));
             if matches!(self.ask, Some(Ask::Avx2)) {
                 self.say(&self.t("avx2NotStarted"));
+            }
+            if let Some(Ask::GameBuild { version, .. }) = &self.ask {
+                let l = self.tf("buildNotStarted", &[version]);
+                self.say(&l);
             }
             self.ask = None;
             if was_first {

@@ -925,6 +925,7 @@ $script:texts = @{
         deleted = '{0} von {1} Dateien gelöscht. Danach einmal vorwärmen.'
         done = 'fertig nach {0} s'; failed = 'beendet mit Fehler {0} Siehe {1}.err'; cancelled = 'abgebrochen'
         sessionFailed = 'Die Sitzung endete von selbst mit Fehler {0}'
+        sessionCrashed = 'Das Spiel ist abgestürzt: {0}'
         exitKnown = '{0}: {1}'; exitHigh = '{0} (dezimal {1}).'; exitLow = '{0} ({1}).'
         exitC0000135 = 'eine DLL fehlt. Meist wurde das Programm der Laufzeit von der falschen Stelle gestartet (ohne die Dateien, die neben ihm liegen), oder als Laufzeit ist die ausführbare Datei des Spiels gewählt.'
         exitC000007B = 'eine DLL passt nicht (32 statt 64 Bit) oder ist beschädigt.'
@@ -1150,6 +1151,7 @@ $script:texts = @{
         deleted = '{0} of {1} files deleted. Warm up once afterwards.'
         done = 'done after {0} s'; failed = 'ended with error {0} See {1}.err'; cancelled = 'cancelled'
         sessionFailed = 'The session ended by itself with error {0}'
+        sessionCrashed = 'The game crashed: {0}'
         exitKnown = '{0}: {1}'; exitHigh = '{0} (decimal {1}).'; exitLow = '{0} ({1}).'
         exitC0000135 = 'a DLL is missing. Mostly the runtime''s program was started from the wrong place (without the files that lie beside it), or the game''s executable was chosen as the runtime.'
         exitC000007B = 'a DLL does not fit (32-bit in place of 64-bit) or is damaged.'
@@ -5001,6 +5003,9 @@ function Start-Title {
     if (Test-Running) { Say (T 'running'); return }
     # (A processor without AVX2: asked once a fork whether to start all the same. launcher-pc.ps1, Confirm-CpuStart.)
     if ((Get-Command Confirm-CpuStart -ErrorAction SilentlyContinue) -and -not (Confirm-CpuStart)) { return }
+    # (An executable of another version of the game than the runtimes are made for: asked whether to
+    # start all the same. launcher-pc.ps1, Confirm-GameBuild.)
+    if ((Get-Command Confirm-GameBuild -ErrorAction SilentlyContinue) -and -not (Confirm-GameBuild)) { return }
     # (Palmline Social's sync, where it is on: settings and saves before the start; the start follows
     # it by itself. launcher-social.ps1, Invoke-SocialBeforeStart.)
     if ((Get-Command Invoke-SocialBeforeStart -ErrorAction SilentlyContinue) -and -not (Invoke-SocialBeforeStart)) { return }
@@ -5117,6 +5122,8 @@ function Start-Title {
         # (The runtime's own Safe Mode, where it chose it by itself: Read-SafeLine, launcher-history.ps1.
         # And the first line a start that did not happen wrote to its errors: Complete-Session.)
         safe = @{ on = $false; open = $false; why = ''; fgOff = $false }; errFirst = ''
+        # (The sizes of the runtime's crashes.log files now, to find what a crash adds to them: launcher-history.ps1, Get-CrashNew.)
+        crashes = $(try { Get-CrashSizes } catch { @{} })
         # (For what is said of its end: its last lines, and its program where that is there now.)
         tail = (New-Object Collections.Generic.Queue[string]); program = $(if ("$($script:victory)" -and (Test-Path -LiteralPath $script:victory -PathType Leaf)) { "$($script:victory)" } else { '' })
         # (Of a program without a console: where a log of its own would be, Read-OwnLog.)
@@ -5235,6 +5242,10 @@ function Complete-Session {
     # (launcher-history.ps1, Get-SessionCause): kept with the session as the last value of its
     # entry, and said in one line under its code. It is only said: nothing is done about it.
     # (Not of a session whose program runs on unseen: that one has not ended.)
+    # (What the runtime wrote down of a crash in this session, launcher-history.ps1, Get-CrashNew: its
+    # lines are looked at with the last lines for the cause, and its first line is said below.)
+    $crash = $null
+    if ($null -ne $x.crashes -and $x.process.HasExited -and -not $unseen.Count) { try { $crash = Get-CrashNew $x.crashes $x.began } catch { } }
     $cause = $null
     if ($null -ne $x.tail -and -not $unseen.Count) {
         $gone = [bool]("$($x.program)" -and -not (Test-Path -LiteralPath $x.program -PathType Leaf))
@@ -5243,6 +5254,7 @@ function Complete-Session {
         # successfully recovered"), on every card: asked only of a session that ended with an
         # error, and put among its last lines in a line of the launcher's for causeTdr. Only read.)
         $tail = @($x.tail.ToArray())
+        if ($crash) { $tail += @($crash.lines) }
         if ("$code" -and $code -ne 0 -and -not $notStarted) {
             try { if (@(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Display'; Id = 4101; StartTime = $x.began } -MaxEvents 1 -ErrorAction Stop).Count) { $tail += 'launcher: Windows reset the display driver during the session (System log, Display 4101)' } } catch { }
         }
@@ -5324,6 +5336,13 @@ function Complete-Session {
     # (Of a cause that `show`s it, the runtime's own line that fits, whole: it names what the card refused.)
     if ($cause -and $cause.show) { $own = Get-CauseLine $tail $cause.pattern; if ($own) { Say "   $own" } }
     if ($notStarted -and $x.errFirst) { Say "   $($x.errFirst)" }
+    # (A crash the runtime wrote down: its first line, through the replacements of "Pack the logs",
+    # in the lines and as an entry of the history beside the session's.)
+    if ($crash -and $crash.first) {
+        $first = Get-Short (Get-HiddenLine $crash.first) 300
+        Say "⚠ $(T 'sessionCrashed' @($first))"
+        Add-History 'session' 'hCrash' @($x.name, $first)
+    }
     if ($setKept.safeBy -eq 'runtime') { Say (T $(if ($setKept.fgOff) { 'safeByRuntimeFg' } else { 'safeByRuntime' }) @($(if ($setKept.safeWhy) { $setKept.safeWhy } else { '-' }))) }
     if ($x.keep -and $x.process.HasExited) {
         try {
@@ -5337,6 +5356,9 @@ function Complete-Session {
     # (Safe Mode for that one start, a suggestion of a message about a report: off again.)
     if ($config.safeOnce -and (Get-Command Reset-SafeOnce -ErrorAction SilentlyContinue)) { Reset-SafeOnce }
     if ($x.process.HasExited -and -not $unseen.Count -and (Get-Command Start-SessionReport -ErrorAction SilentlyContinue)) { Start-SessionReport $x $(if ($notStarted) { 'not-started' } else { $code }) $whole }
+    # (The session's own copy of its lines, whatever "Log the session" says, after the report, which
+    # takes the copies of the sessions before it: launcher-history.ps1, Save-SessionCopy.)
+    if ($x.process.HasExited -and $keep) { try { [void](Save-SessionCopy $x) } catch { } }
     # (The two files the lines went to are of this session only.)
     if ($x.process.HasExited) { Remove-Item -LiteralPath $x.log, "$($x.log).err", (Join-Path (Split-Path $x.log) 'session.in') -ErrorAction SilentlyContinue }
     # (What was changed in Palmline's in-game menu: its start settings taken over, and its controls
@@ -6218,6 +6240,7 @@ function Start-Play {
     if (Test-Running) { Say (T 'running'); return }
     # (Asked before the preparation too, which takes long, not only after it: Confirm-CpuStart.)
     if ((Get-Command Confirm-CpuStart -ErrorAction SilentlyContinue) -and -not (Confirm-CpuStart)) { return }
+    if ((Get-Command Confirm-GameBuild -ErrorAction SilentlyContinue) -and -not (Confirm-GameBuild)) { return }
     foreach ($kind in $missing) { Add-Step $kind }
     $steps = @($script:queue.ToArray())
     if (-not $steps.Count) { Start-Title; return }
@@ -6393,8 +6416,10 @@ if ($Poke) {
         if ($key -eq 'social') { throw '-Poke: social needs launcher-social.ps1 beside the launcher' }
         # (reports=ask, on, off, pack, send, delete:<number>, list: launcher-reports.ps1, Invoke-ReportsPoke.)
         if ($key -eq 'reports' -and (Get-Command Invoke-ReportsPoke -ErrorAction SilentlyContinue)) { Invoke-ReportsPoke $value; continue }
-        # (perf=on, off, reset, sample, send, overview, show: launcher-perf.ps1, Invoke-PerfPoke.)
+        # (perf=ask, on, off, reset, sample, send, overview, show: launcher-perf.ps1, Invoke-PerfPoke.)
         if ($key -eq 'perf' -and (Get-Command Invoke-PerfPoke -ErrorAction SilentlyContinue)) { Invoke-PerfPoke $value; continue }
+        # (build=look, ask: the game's version before a start, launcher-pc.ps1, Invoke-BuildPoke.)
+        if ($key -eq 'build' -and (Get-Command Invoke-BuildPoke -ErrorAction SilentlyContinue)) { Invoke-BuildPoke $value; continue }
         # (lab=view, lab=files:<folder>, lab=search:<words>, lab=preset: launcher-lab.ps1, Invoke-LabPoke.)
         if ($key -eq 'lab' -and (Get-Command Invoke-LabPoke -ErrorAction SilentlyContinue)) { Invoke-LabPoke $value; continue }
         # (part=overview, part=general or part=settings: which part of the project chosen is shown.)
