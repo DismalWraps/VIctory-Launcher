@@ -1,6 +1,6 @@
 ﻿# The start settings shared with Palmline's in-game menu (F1): palmline-start.ini. Read into
 # launcher.ps1 (it uses that file's settings, texts, lines and window; it is not run by itself).
-# Only the Palmline Launcher with Palmline as its runtime writes or reads it.
+# Either launcher writes and reads it whenever its runtime is a Palmline.
 #
 # The file lies beside launcher.json (in the launcher's own folder, or beside the file given by
 # -ConfigFile) and is handed to palmline.exe by PALMLINE_START_SETTINGS, shown in the start line as
@@ -240,7 +240,10 @@ function Use-StartChanges($cfg, $switches, $changed, [scriptblock]$fit) {
 }
 
 # ---- In the launcher ----
-function Test-StartFileOn { [bool]($script:edition -and $script:victory -and $script:kin -eq 'PALMLINE') }
+# (Both launchers: the VIctory one too, whenever the runtime is a Palmline. Without the file there,
+# a choice made in the game's F1 menu was lost at the next start, as the start's own variables
+# win over it, the upscaler's PALMLINE_UPSCALER=off among them.)
+function Test-StartFileOn { [bool]($script:victory -and $script:kin -eq 'PALMLINE') }
 # The file (beside launcher.json), '' where it is not used.
 function Get-StartFile { if (-not (Test-StartFileOn)) { return '' }; Join-Path $kept 'palmline-start.ini' }
 # The switches of [switches]: what the start gives palmline.exe of $script:startKeys, and the two of
