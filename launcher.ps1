@@ -656,6 +656,25 @@ using System.Threading;
 
 namespace VIctoryLauncher
 {
+    // The launcher's end. A worker started with [PowerShell]::Create() keeps a runspace whose
+    // thread is not a background thread: where one is left open, the process would live on
+    // without a window once the script is done; and a worker stuck in a call of its own would hold
+    // up a close that waits for it. Armed once the window closes and its settings are saved: the
+    // process is ended after so many milliseconds, whatever still runs.
+    public static class End
+    {
+        public static void After(int milliseconds)
+        {
+            Thread watch = new Thread(() =>
+            {
+                Thread.Sleep(milliseconds);
+                try { System.Diagnostics.Process.GetCurrentProcess().Kill(); } catch { Environment.Exit(0); }
+            });
+            watch.IsBackground = true;
+            watch.Start();
+        }
+    }
+
     public class FileCheck
     {
         public string[] Names = new string[0];
@@ -6621,7 +6640,9 @@ $ui.SkipIntro.Add_Click({ $config.skipIntro = [bool]$ui.SkipIntro.IsChecked; Sav
 $ui.SkipPrologue.Add_Click({ $config.skipPrologue = [bool]$ui.SkipPrologue.IsChecked; Save-Config })
 if ($ui.NoNudity) { $ui.NoNudity.Add_Click({ $config.noNudity = [bool]$ui.NoNudity.IsChecked; Save-Config; Update-Form }) }
 if ($ui.Native16) { $ui.Native16.Add_Click({ $config.native16 = [bool]$ui.Native16.IsChecked; Save-Config; Update-Form; Show-Ready }) }
-$window.Add_Closing({ $timer.Stop(); Stop-StepAtClose; Read-Form; Complete-Session; Stop-Pack; Save-Config })
+# (Once the settings are saved the end is armed, also where something before it failed: what
+# the other parts stop at the close may not hold the process up for more than a few seconds.)
+$window.Add_Closing({ try { $timer.Stop(); Stop-StepAtClose; Read-Form; Complete-Session; Stop-Pack; Save-Config } finally { if (-not $Shot) { [VIctoryLauncher.End]::After(8000) } } })
 
 # The second tab's part of the launcher.
 . (Join-Path $PSScriptRoot 'launcher-forks.ps1')
@@ -6959,3 +6980,7 @@ if ($Verify -and (Test-Game)) { Add-Step 'verify' }
 if ($Prepare -and (Test-Game)) { Read-Form; Save-Config; Add-All; if (-not $script:queue.Count) { exit 0 } }
 $timer.Start()
 [void]$window.ShowDialog()
+# The window is closed, and what it had to keep is saved (Closing). What still runs in the
+# background (a worker's runspace, Social's pipe, a download) ends with the process, now, and not
+# only when it would end by itself: without a window nothing is left to wait for it.
+[Environment]::Exit(0)
