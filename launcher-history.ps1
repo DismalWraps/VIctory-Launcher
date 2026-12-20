@@ -70,6 +70,7 @@ foreach ($language in 'de', 'en') {
             causeStall = 'Der Einfrier-Wächter des Launchers hat die Sitzung beendet, weil Übergaben an den Grafiktreiber mehrmals hintereinander sehr lange gedauert haben. Den Grafiktreiber aktualisieren, „Raytracing“ ausschalten oder „Sicherer Modus“ einschalten.'
             causeGone = 'Das Programm der Laufzeit ist nicht (mehr) da. Wahrscheinlich hat ein Schutzprogramm es entfernt (in dessen Quarantäne nachsehen), oder der Fork ist noch nicht fertig gebaut: im Tab FORKS neu installieren oder bauen.'
             causeBlocked = 'Windows oder ein Schutzprogramm hat das Programm der Laufzeit nicht starten lassen. Im Schutzprogramm nachsehen, was es gemeldet hat, und dort eine Ausnahme für den Ordner des Forks anlegen, wenn du dem Fork vertraust.'
+            causeAppControl = 'Die Anwendungssteuerung von Windows (die intelligente App-Steuerung oder eine Richtlinie von App Control for Business) hat das Programm der Laufzeit blockiert. Die intelligente App-Steuerung lässt Programme ohne Signatur nicht starten und kennt keine Ausnahmen: Sie lässt sich in „Windows-Sicherheit“ unter „App- und Browsersteuerung“, „Einstellungen für intelligente App-Steuerung“ ausschalten, wenn du dem Fork vertraust. Auf einem PC, den eine Organisation verwaltet, legt deren Administrator die Richtlinie fest.'
             causePolicy = 'Windows hat ein Skript des Forks nicht laufen lassen: Die Ausführungsrichtlinie von PowerShell verbietet es, wahrscheinlich durch eine Vorgabe dieses Rechners (Gruppenrichtlinie). In PowerShell zeigt „Get-ExecutionPolicy -List“, welche Richtlinie gilt; oder einen Fork wählen, der ohne Startskript läuft.'
             causeTools = 'Das Startskript dieses Forks wollte die Laufzeit erst bauen, und dafür fehlt ein Werkzeug (cargo von Rust oder die C++-Build-Tools). Den Fork im Tab FORKS bauen: Dort steht, was fehlt und wie es installiert wird.'
             causeAgility = 'Wahrscheinlich fehlt das neuere Direct3D 12 von Microsoft (Agility SDK: D3D12Core.dll in einem Ordner neben dem Programm der Laufzeit), oder es passt nicht zu ihr; die Laufzeit braucht Shader Model 6.6, das Windows 10 nicht mitbringt. Beim Fork im Tab FORKS steht, ob die Datei da ist; ist sie da, den Grafiktreiber aktualisieren.'
@@ -152,6 +153,7 @@ foreach ($language in 'de', 'en') {
             causeStall = 'The launcher''s freeze watch ended the session because submissions to the graphics driver took very long several times in a row. Update the graphics driver, turn off "Ray tracing" or turn on "Safe mode".'
             causeGone = 'The runtime''s program is not there (any more). Probably a virus scanner removed it (look into its quarantine), or the fork is not built yet: install or build it again on the FORKS tab.'
             causeBlocked = 'Windows or a virus scanner did not let the runtime''s program start. Look at what the scanner reported and, if you trust the fork, make an exception there for the fork''s folder.'
+            causeAppControl = 'Windows'' application control (Smart App Control, or an App Control for Business policy) blocked the runtime''s program. Smart App Control does not let unsigned programs start and has no exceptions: if you trust the fork, it can be turned off in Windows Security under App & browser control, Smart App Control settings. On a PC an organisation manages, its administrator sets the policy.'
             causePolicy = 'Windows did not let one of the fork''s scripts run: PowerShell''s execution policy forbids it, probably by a rule of this computer (group policy). In PowerShell, "Get-ExecutionPolicy -List" shows which policy applies; or choose a fork that runs without a start script.'
             causeTools = 'This fork''s start script wanted to build the runtime first, and a tool for that is missing (Rust''s cargo or the C++ build tools). Build the fork on the FORKS tab: it says there what is missing and how it is installed.'
             causeAgility = 'Probably Microsoft''s newer Direct3D 12 is missing (Agility SDK: D3D12Core.dll in a folder beside the runtime''s program), or it does not fit the runtime, which needs shader model 6.6, and Windows 10 does not have that by itself. The fork on the FORKS tab says whether the file is there; if it is, update the graphics driver.'
@@ -292,10 +294,14 @@ $script:causes = @(
     # Test-WindowsTooOld): that first, whatever its lines say. A start is not made there any more
     # (launcher-pc.ps1, Confirm-WindowsBuild); this is for a session from before.
     @{ key = 'causeWindowsOld'; windows = $true }
-    # Windows' own texts for a program it does not start: error 225 (a virus or unwanted software
-    # in the file), 1260 (blocked by group policy) and 4551 (blocked by an Application Control
-    # policy), in English and German, and the same as Rust's std::io::Error writes them ("os error").
-    @{ key = 'causeBlocked'; clean = $true; pattern = 'contains\s+a\s+virus\s+or\s+potentially\s+unwanted\s+software|einen\s+Virus\s+oder\s+m.{1,3}glicherweise\s+unerw.{1,3}nschte\s+Software|blocked\s+by\s+group\s+policy|durch\s+eine\s+Gruppenrichtlinie\s+geblockt|Application\s+Control\s+policy\s+has\s+blocked|Anwendungssteuerungsrichtlinie\s+hat\s+diese\s+Datei\s+blockiert|\(os error (?:225|1260|4551)\)' }
+    # A program Windows does not start, by the error's code (`refused`, Test-StartRefused): its
+    # text in this Windows' own language, as Windows gives it for the code, so that a start refused
+    # on a Danish or any other Windows is understood. Start-Process says only the text, no code.
+    # 4551: blocked by Windows' application control (Smart App Control, App Control for Business
+    # (WDAC)); 225: a virus or unwanted software in the file; 1260: blocked by group policy. Besides,
+    # the English and German texts and the code as Rust's std::io::Error writes it ("os error").
+    @{ key = 'causeAppControl'; clean = $true; refused = @(4551); pattern = 'Application\s+Control\s+policy\s+has\s+blocked|Anwendungssteuerungsrichtlinie\s+hat\s+diese\s+Datei\s+blockiert|\(os error 4551\)' }
+    @{ key = 'causeBlocked'; clean = $true; refused = @(225, 1260); pattern = 'contains\s+a\s+virus\s+or\s+potentially\s+unwanted\s+software|einen\s+Virus\s+oder\s+m.{1,3}glicherweise\s+unerw.{1,3}nschte\s+Software|blocked\s+by\s+group\s+policy|durch\s+eine\s+Gruppenrichtlinie\s+geblockt|\(os error (?:225|1260)\)' }
     # Windows PowerShell's error for a script the execution policy does not let run (running
     # scripts is disabled; or the script is not signed), in English and German.
     # A PowerShell in Constrained Language Mode (AppLocker, Windows Defender Application Control)
@@ -456,6 +462,32 @@ $script:causes = @(
     # $script:notStartedCode): last, so that a row above that names why says it first.
     @{ key = 'causeNotStarted'; code = '^4C4E5354$' }
 )
+# Windows' own text for the error `code` in this Windows' language (as a program that failed with it
+# was told), kept once asked; '' where Windows has none. Set beforehand for a test.
+$script:refusalTexts = @{}
+function Get-RefusalText([int]$code) {
+    if (-not $script:refusalTexts.ContainsKey($code)) {
+        $said = ''
+        try { $said = "$((New-Object ComponentModel.Win32Exception $code).Message)" } catch { }
+        # (A code Windows has no text for: "Unknown error (0x11c7)", in .NET's language.)
+        if ($said -match '\(0x[0-9A-Fa-f]+\)\s*$') { $said = '' }
+        $script:refusalTexts[$code] = $said
+    }
+    "$($script:refusalTexts[$code])"
+}
+# Whether `$text` (a start's last lines) holds Windows' own text for one of the error `$codes`
+# (Get-RefusalText): word by word, the line may break between words, and a place Windows fills in
+# (%1) may stand for anything.
+function Test-StartRefused([string]$text, $codes) {
+    if (-not $text) { return $false }
+    foreach ($code in @($codes)) {
+        $said = (Get-RefusalText $code).Trim().TrimEnd('.').Trim()
+        if ($said.Length -lt 12) { continue }
+        $parts = @($said -split '%\d+' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | ForEach-Object { ([regex]::Escape($_)) -replace '(?:\\ )+', '\s+' })
+        if ($parts.Count -and [regex]::IsMatch($text, ($parts -join '.*?'), [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant, Singleline')) { return $true }
+    }
+    $false
+}
 # The cause of a session's end: the first row of the table that fits, or nothing. `$lines`: the
 # last lines it wrote; `$code`: what it ended with by itself ('' where it was ended here, or the
 # window closed on it); `$stoppedBy`: by what it was ended here; `$played`: whether the runtime
@@ -478,6 +510,7 @@ function Get-SessionCause($lines, $code, $stoppedBy, $played = $true, $gone = $f
         if ($row.gone) { if ($gone -and -not $played) { return $row }; continue }
         if ($row.windows) { if ($failed -and (Get-Command Test-WindowsTooOld -ErrorAction SilentlyContinue) -and (Test-WindowsTooOld)) { return $row }; continue }
         if ($row.code -and $hex -match $row.code) { return $row }
+        if ($row.refused -and $text -and (Get-Command Test-StartRefused -ErrorAction SilentlyContinue) -and (Test-StartRefused $text $row.refused)) { return $row }
         if ($row.pattern -and $text -and [regex]::IsMatch($text, $row.pattern, [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant')) { return $row }
     }
 }
