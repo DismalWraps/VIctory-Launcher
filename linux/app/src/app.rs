@@ -137,6 +137,10 @@ pub enum Ask {
     CacheClear(crate::caches::Clear),
     /// Before DLSS or XeSS is fetched from its maker (the kinds, by their ids).
     DllGet(Vec<&'static str>),
+    /// Before Piper or the spoken DJ's voices are fetched (the kinds, by their ids: piper, de, en).
+    VoiceGet(Vec<&'static str>),
+    /// Before what was fetched for the spoken DJ is removed.
+    VoiceRemove,
     /// Whether the logs may be sent after each session (asked once; closed unanswered: no).
     LogReports,
     /// Whether performance values may be shared anonymously (asked once, after the log reports'
@@ -194,6 +198,8 @@ pub enum Msg {
     DlssFound(Vec<PathBuf>, Vec<PathBuf>),
     /// DLSS or XeSS as fetched from its maker: each kind's id and what came of it.
     DllGot(Vec<(&'static str, Result<(), String>)>),
+    /// Piper and the voices as fetched (crate::voiceget): the kinds, the folder, what came of it.
+    VoiceGot(Vec<&'static str>, PathBuf, Result<(), String>),
     /// The mods of the package (its program's file; what was read).
     ModsList(String, crate::mods::Listing),
     /// The plan of an install, or why there is none (and whether the check was the launcher's own).
@@ -262,6 +268,8 @@ pub struct App {
     pub dlss_busy: bool,
     /// DLSS or XeSS being fetched from its maker (crate::dllget).
     pub dll_busy: bool,
+    /// Piper or the spoken DJ's voices being fetched (crate::voiceget).
+    pub voice_busy: bool,
     /// What the game changed was looked at once the window had its cards.
     taken_at_open: bool,
     /// The package's save after the prologue, as looked for for the program in use (its file).
@@ -479,6 +487,7 @@ impl App {
             xess_found: None,
             dlss_busy: false,
             dll_busy: false,
+            voice_busy: false,
             taken_at_open: false,
             prologue_tpl: None,
             find: None,
@@ -2269,6 +2278,7 @@ impl App {
                         }
                     }
                 }
+                Msg::VoiceGot(kinds, root, r) => self.voices_got(kinds, root, r),
                 Msg::ModsList(exe, l) => self.mods_loaded(exe, l),
                 Msg::ModsPlan(r, direct) => self.mods_planned(r, direct),
                 Msg::VisfAbi(exe, abi) => self.mods.visf_abi = Some((exe, abi)),
@@ -2748,6 +2758,9 @@ impl App {
                 "ask" if v == "avx2" => self.ask = Some(Ask::Avx2),
                 "ask" if v == "logs" => self.ask = Some(Ask::LogReports),
                 "ask" if v == "perf" => self.ask = Some(Ask::PerfShare),
+                // (ask=voiceget: the question with all three kinds; ask=voiceremove: its own.)
+                "ask" if v == "voiceget" => self.ask = Some(Ask::VoiceGet(vec!["piper", "de", "en"])),
+                "ask" if v == "voiceremove" => self.ask = Some(Ask::VoiceRemove),
                 // (gamefolder=ask: the folder in use looked at as a start would; chosen: as the
                 // choice in the browser; look: what the look found, said; noshaders: what is said
                 // of a translation that ended with 80.)
@@ -3321,6 +3334,8 @@ impl App {
             }
             Ask::CacheClear(what) => self.cache_ask(what),
             Ask::DllGet(ids) => (self.t("dllAskTitle"), self.dll_ask_text(ids), self.t("dllAskYes")),
+            Ask::VoiceGet(ids) => (self.t("voiceGetTitle"), self.voice_ask_text(ids), self.t("voiceGetYes")),
+            Ask::VoiceRemove => (self.t("voiceRemoveTitle"), self.voice_remove_text(), self.t("voiceRemoveYes")),
             Ask::LogReports => (self.t("lrAskTitle"), format!("{}\n\n{}", self.t("lrAskText"), self.t("lrAskNote")), self.t("lrAskYes")),
             Ask::PerfShare => (self.t("pfAskTitle"), format!("{}\n\n{}", self.t("pfAskText"), self.t("pfAskNote")), self.t("pfAskYes")),
             Ask::Avx2 => (self.t("avx2Title"), self.tf("avx2Ask", &["\n\n"]), self.t("avx2Yes")),
@@ -3430,6 +3445,8 @@ impl App {
                 }
                 Some(Ask::CacheClear(what)) => self.clear_cache_asked(what),
                 Some(Ask::DllGet(ids)) => self.fetch_dlls(ids),
+                Some(Ask::VoiceGet(ids)) => self.fetch_voices(ids),
+                Some(Ask::VoiceRemove) => self.remove_voices(),
                 Some(Ask::LogReports) => self.set_log_reports(true),
                 Some(Ask::PerfShare) => self.set_perf_share(true),
                 Some(Ask::Avx2) => {

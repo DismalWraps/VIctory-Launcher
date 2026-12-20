@@ -399,6 +399,55 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
             "So kommen Piper und die Stimmen dazu: Die Laufzeit läuft unter Proton und startet Piper dort, also Piper für Windows aus den Releases von Piper auf GitHub (rhasspy/piper: piper_windows_amd64.zip, Version 2023.11.14-2) in den Piper-Ordner entpacken. Aus Pipers Stimmenliste (rhasspy/piper-voices) die Stimmen de_DE-thorsten-high und en_US-norman-medium laden, je die .onnx- und die .onnx.json-Datei, und in den Stimmen-Ordner legen. Andere Stimmen gehen auch, wenn sie für Piper 1.0 bis 1.2 gemacht sind; solche mit „Requires Piper 1.5“ (etwa de_DE-thorsten-medium) gehen mit diesem Piper nicht.",
             "How to get Piper and the voices: the runtime runs under Proton and starts Piper there, so unpack Piper for Windows from Piper's releases on GitHub (rhasspy/piper: piper_windows_amd64.zip, version 2023.11.14-2) into the Piper folder. From Piper's list of voices (rhasspy/piper-voices) get the voices de_DE-thorsten-high and en_US-norman-medium, each its .onnx and its .onnx.json file, and put them into the voices folder. Other voices work too where they are made for Piper 1.0 to 1.2; those that say \"Requires Piper 1.5\" (de_DE-thorsten-medium, for one) do not work with this Piper.",
         ),
+        "voiceGet" => ("Piper und Stimmen laden …", "Fetch Piper and voices …"),
+        "voiceGetTip" => (
+            "Lädt Piper und die Stimmen, die für die gewählte Sprache fehlen, von ihren offiziellen Quellen, je in einer festen Version, in den Ordner, in dem die Laufzeit sie von selbst findet: {0}. Vorher wird gefragt; jede Datei wird nur genommen, wenn Größe und SHA-256 stimmen. Es ist Piper für Windows: Die Laufzeit startet es unter Proton.",
+            "Fetches Piper and the voices the chosen language is missing from their official sources, each at one fixed version, into the folder the runtime finds them in by itself: {0}. It asks first; each file is taken only if its size and SHA-256 are right. It is Piper for Windows: the runtime starts it under Proton.",
+        ),
+        "voiceGetTitle" => ("Piper und Stimmen laden?", "Fetch Piper and the voices?"),
+        "voiceGetAsk" => (
+            "Für den sprechenden DJ fehlt noch etwas. Der Launcher kann es von den offiziellen Quellen laden:{2}{2}{0}{2}{2}Zusammen {3} MB. Ziel: {1}{2}Jede Datei wird erst genommen, wenn ihre Größe und ihr SHA-256 mit den im Launcher festgeschriebenen übereinstimmen; sonst bleibt nichts liegen. Die Dateien stehen unter der Lizenz ihrer Urheber, nicht unter der des Launchers; die Lizenztexte und Modellkarten kommen mit.",
+            "Something is still missing for the spoken DJ. The launcher can fetch it from the official sources:{2}{2}{0}{2}{2}{3} MB in all. To: {1}{2}Each file is taken only once its size and SHA-256 match the ones written into the launcher; otherwise nothing is kept. The files are under their makers' licences, not the launcher's; the licence texts and model cards come with them.",
+        ),
+        "voiceGetKind_piper" => (
+            "Piper {0} für Windows (läuft unter Proton): piper_windows_amd64.zip ({1} MB, entpackt etwa 37 MB){2}Quelle: {3}{2}Lizenz: MIT; darin espeak-ng (GPL-3.0-or-later) und ONNX Runtime (MIT)",
+            "Piper {0} for Windows (runs under Proton): piper_windows_amd64.zip ({1} MB, about 37 MB unpacked){2}Source: {3}{2}Licence: MIT; with espeak-ng (GPL-3.0-or-later) and ONNX Runtime (MIT) in it",
+        ),
+        "voiceGetKind_de" => (
+            "Deutsche Stimme de_DE-thorsten-high ({1} MB){2}Quelle: {3}{2}Lizenz: CC0 (Thorsten-Voice)",
+            "German voice de_DE-thorsten-high ({1} MB){2}Source: {3}{2}Licence: CC0 (Thorsten-Voice)",
+        ),
+        "voiceGetKind_en" => (
+            "Englische Stimme en_US-norman-medium ({1} MB){2}Quelle: {3}{2}Lizenz: gemeinfrei (public domain; Aufnahmen von LibriVox)",
+            "English voice en_US-norman-medium ({1} MB){2}Source: {3}{2}Licence: public domain (recordings from LibriVox)",
+        ),
+        "voiceGetYes" => ("Laden", "Fetch"),
+        "voiceFetching" => ("Lade {0} ({1} MB) …", "Fetching {0} ({1} MB) …"),
+        "voiceFetchingBar" => ("Lade Piper und Stimmen …", "Fetching Piper and voices …"),
+        "voiceGot" => ("Geladen und geprüft: {0}, in {1}.", "Fetched and checked: {0}, in {1}."),
+        "voiceFailed" => ("Piper und Stimmen nicht geladen ({0}). Nichts davon wurde behalten.", "Piper and voices not fetched ({0}). Nothing of it was kept."),
+        "voiceNothing" => ("Piper und die Stimmen für die gewählte Sprache sind schon da.", "Piper and the voices for the chosen language are there already."),
+        "voiceOverrideCleared" => (
+            "„{0}“ hatte nicht, was gebraucht wird: Das Feld ist wieder leer, es gilt der Ordner, in dem die Laufzeit von selbst sucht.",
+            "\"{0}\" did not have what is needed: the field is empty again, and the folder the runtime looks in by itself counts.",
+        ),
+        "voiceLicences" => (
+            "Lizenztexte: {0} (LICENSE-piper.md, COPYING-espeak-ng.txt, LICENSE-onnxruntime.txt); die Modellkarten liegen bei den Stimmen.",
+            "Licence texts: {0} (LICENSE-piper.md, COPYING-espeak-ng.txt, LICENSE-onnxruntime.txt); the model cards lie beside the voices.",
+        ),
+        "voiceRemove" => ("Piper und Stimmen entfernen", "Remove Piper and voices"),
+        "voiceRemoveTip" => (
+            "Entfernt, was der Launcher geladen hat (Piper mit seinen Lizenztexten, die Stimmen mit ihren Modellkarten), aus {0}. Anderes in diesen Ordnern bleibt.",
+            "Removes what the launcher fetched (Piper with its licence texts, the voices with their model cards) from {0}. Anything else in these folders stays.",
+        ),
+        "voiceRemoveTitle" => ("Piper und Stimmen entfernen?", "Remove Piper and the voices?"),
+        "voiceRemoveAsk" => (
+            "Entfernt wird, was der Launcher geladen hat:{1}{0}{1}{1}Anderes in diesen Ordnern bleibt. Der sprechende DJ schweigt danach, bis Piper und eine Stimme wieder da sind.",
+            "What the launcher fetched is removed:{1}{0}{1}{1}Anything else in these folders stays. The spoken DJ is silent then until Piper and a voice are there again.",
+        ),
+        "voiceRemoveYes" => ("Entfernen", "Remove"),
+        "voiceRemoved" => ("Piper und Stimmen entfernt ({0} Dateien und Ordner) aus {1}.", "Piper and voices removed ({0} files and folders) from {1}."),
+        "voiceRemoveFailed" => ("Nicht alles ließ sich entfernen: {0}", "Not everything could be removed: {0}"),
         "radioDefault" => ("{0} (Standard)", "{0} (default)"),
         "radioPassed" => ("Der nächste Start gibt mit: {0}", "The next start passes: {0}"),
         "radioPassedNone" => ("Alles wie die Laufzeit es von selbst macht: Der Start gibt nichts dazu mit.", "All as the runtime does by itself: the start passes nothing for it."),
@@ -579,6 +628,14 @@ mod tests {
         for k in ["subRadio", "hRadio", "radioIntro", "radioEmpty", "radioHow", "radioCounts", "radioNewBad", "radioVoice", "radioVoiceHow", "radioPiperMissing", "radioVoicesFound"] {
             let (de, en) = pair(k).unwrap();
             assert!(!de.is_empty() && !en.is_empty(), "{}", k);
+        }
+        // (The fetch's texts: both languages, with the same places for the values.)
+        for k in ["voiceGet", "voiceGetTip", "voiceGetTitle", "voiceGetAsk", "voiceGetKind_piper", "voiceGetKind_de", "voiceGetKind_en", "voiceGetYes", "voiceFetching", "voiceFetchingBar", "voiceGot", "voiceFailed", "voiceNothing", "voiceOverrideCleared", "voiceLicences", "voiceRemove", "voiceRemoveTip", "voiceRemoveTitle", "voiceRemoveAsk", "voiceRemoveYes", "voiceRemoved", "voiceRemoveFailed"] {
+            let (de, en) = pair(k).unwrap();
+            for i in 0..5 {
+                let m = format!("{{{}}}", i);
+                assert_eq!(de.contains(&m), en.contains(&m), "{} {}", k, m);
+            }
         }
     }
 }

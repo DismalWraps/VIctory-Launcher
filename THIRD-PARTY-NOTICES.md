@@ -94,6 +94,15 @@ Neither is in this repository or in the launcher's files. Where no game on the c
 
 Each file is taken only if its size and SHA-256 are the ones written into the launcher; the files stay under their makers' licences, which are placed beside them.
 
+## Piper and its voices for the spoken DJ (fetched on request, not part of the launcher)
+
+None of it is in this repository or in the launcher's files. Where the spoken DJ is chosen and Piper or a voice for the chosen language is missing, the radio's settings (`launcher-radio.ps1`, `linux/app/src/voiceget.rs`) offer to fetch them, only after a question that names the sources, the licences, the sizes and the folder is answered with yes. They go into `_voice` in the radio folder, where the radio runtime looks by itself; "Remove Piper and voices" takes them away again. The Linux launcher fetches the same Windows build, which the runtime starts under Proton.
+
+- Piper (https://github.com/rhasspy/piper), release 2023.11.14-2: `piper_windows_amd64.zip`, MIT; it holds espeak-ng (GPL-3.0-or-later) and ONNX Runtime (MIT). Beside it go Piper's `LICENSE.md` (commit `38917ffd8c0e219c6581d73e07b30ef1d572fce1`) as `LICENSE-piper.md`, espeak-ng's `COPYING` (commit `2e9a5fccbb0095e87b2769e9249ea1f821918ecd`) as `COPYING-espeak-ng.txt` and ONNX Runtime's `LICENSE` (commit `c57cf374b67f72575546d7b4c69a1af4972e2b54`) as `LICENSE-onnxruntime.txt`.
+- Piper's voices (https://huggingface.co/rhasspy/piper-voices), v1.0.0 at commit `375a0fe641dea077c2a47b4e9a056d6da521eed3`: `de_DE-thorsten-high` (CC0, Thorsten-Voice) and `en_US-norman-medium` (public domain, recordings from LibriVox), each its `.onnx`, its `.onnx.json` and its `MODEL_CARD`; only the voices for the chosen language.
+
+Each file is taken only if its size and SHA-256 are the ones written into the launcher; the files stay under their makers' licences, which are placed beside them.
+
 ## VISF (fetched on request, not part of the launcher)
 
 VISF is a mod by fxceless (https://github.com/fxceless/VISF), GPL-3.0-or-later. Nothing of it is in this repository or in the launcher's files: the Mods tab (`launcher-visf.ps1`, `linux/app/src/visf.rs`) only offers to fetch it from the author's own release on GitHub, after a question on age and consent is answered with yes. The release is pinned (v0.1.10-wip); its archive, the DLL in it and the two programs that make the optional texture copies are taken only if their size and SHA-256 are the ones written into the launcher. The copyright is the author's.

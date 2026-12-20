@@ -57,6 +57,7 @@ mod texts;
 mod texts_extra;
 mod update;
 mod visf;
+mod voiceget;
 
 use eframe::egui;
 

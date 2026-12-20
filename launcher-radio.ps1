@@ -36,7 +36,10 @@
 # For whoever changes it (-Poke): radio=dir:<folder> shows that folder as the radio folder (for a
 # picture; nothing is passed for it), radio=new:<name> makes a station as the button does (without
 # opening it), radio=list prints the stations, radio=switches what a start passes, radio=voice
-# whether the spoken DJ's Piper and voices are found.
+# whether the spoken DJ's Piper and voices are found, radio=voiceask renders the question before
+# they are fetched, radio=voiceget[:<folder or URL>] fetches what is missing without the question
+# (from that folder or address by the files' names; without one, or with "sources", from their
+# sources) and radio=voiceremove takes away what was fetched, without the question.
 
 foreach ($language in 'de', 'en') {
     $more = @{
@@ -99,6 +102,30 @@ foreach ($language in 'de', 'en') {
             radioVoiceLangMissing = 'Für {0} fehlt noch eine Stimme.'
             radioVoiceReady = 'Bereit: Der DJ kann sprechen.'
             radioVoiceSwitch = 'So von {0} genannt.'
+            voiceGet = 'Piper und Stimmen laden …'
+            voiceGetTip = 'Lädt Piper und die Stimmen, die für die gewählte Sprache fehlen, von ihren offiziellen Quellen, je in einer festen Version, in den Ordner, in dem die Laufzeit sie von selbst findet: {0}. Vorher wird gefragt; jede Datei wird nur genommen, wenn Größe und SHA-256 stimmen.'
+            voiceGetTitle = 'Piper und Stimmen laden?'
+            voiceGetAsk = 'Für den sprechenden DJ fehlt noch etwas. Der Launcher kann es von den offiziellen Quellen laden:{2}{2}{0}{2}{2}Zusammen {3:n1} MB. Ziel: {1}{2}Jede Datei wird erst genommen, wenn ihre Größe und ihr SHA-256 mit den im Launcher festgeschriebenen übereinstimmen; sonst bleibt nichts liegen. Die Dateien stehen unter der Lizenz ihrer Urheber, nicht unter der des Launchers; die Lizenztexte und Modellkarten kommen mit.'
+            voiceGetKind_piper = 'Piper {0} für Windows: piper_windows_amd64.zip ({1:n1} MB, entpackt etwa 37 MB){2}Quelle: {3}{2}Lizenz: MIT; darin espeak-ng (GPL-3.0-or-later) und ONNX Runtime (MIT)'
+            voiceGetKind_de = 'Deutsche Stimme de_DE-thorsten-high ({1:n1} MB){2}Quelle: {3}{2}Lizenz: CC0 (Thorsten-Voice)'
+            voiceGetKind_en = 'Englische Stimme en_US-norman-medium ({1:n1} MB){2}Quelle: {3}{2}Lizenz: gemeinfrei (public domain; Aufnahmen von LibriVox)'
+            voiceGetYes = 'Laden'
+            voiceFetching = 'Lade {0} … {1:n1} von {2:n1} MB'
+            voiceFetchingBar = 'Lade Piper und Stimmen'
+            voiceGot = 'Geladen und geprüft: {0}, in {1}.'
+            voiceFailed = 'Piper und Stimmen nicht geladen ({0}). Nichts davon wurde behalten.'
+            voiceBad = '{0} ist nicht die erwartete Datei (SHA-256 {1}, erwartet {2})'
+            voiceBadSize = '{0} hat {1:n0} Bytes statt {2:n0}'
+            voiceNothing = 'Piper und die Stimmen für die gewählte Sprache sind schon da.'
+            voiceOverrideCleared = '„{0}“ hatte nicht, was gebraucht wird: Das Feld ist wieder leer, es gilt der Ordner, in dem die Laufzeit von selbst sucht.'
+            voiceLicences = 'Lizenztexte: {0} (LICENSE-piper.md, COPYING-espeak-ng.txt, LICENSE-onnxruntime.txt); die Modellkarten liegen bei den Stimmen.'
+            voiceRemove = 'Piper und Stimmen entfernen'
+            voiceRemoveTip = 'Entfernt, was der Launcher geladen hat (Piper mit seinen Lizenztexten, die Stimmen mit ihren Modellkarten), aus {0}. Anderes in diesen Ordnern bleibt.'
+            voiceRemoveTitle = 'Piper und Stimmen entfernen?'
+            voiceRemoveAsk = 'Entfernt wird, was der Launcher geladen hat:{1}{0}{1}{1}Anderes in diesen Ordnern bleibt. Der sprechende DJ schweigt danach, bis Piper und eine Stimme wieder da sind.'
+            voiceRemoveYes = 'Entfernen'
+            voiceRemoved = 'Piper und Stimmen entfernt ({0} Dateien und Ordner) aus {1}.'
+            voiceRemoveFailed = 'Nicht alles ließ sich entfernen: {0}'
             radioVoiceHow = 'So kommen Piper und die Stimmen dazu: Piper für Windows aus den Releases von Piper auf GitHub (rhasspy/piper: piper_windows_amd64.zip, Version 2023.11.14-2) in den Piper-Ordner entpacken. Aus Pipers Stimmenliste (rhasspy/piper-voices) die Stimmen de_DE-thorsten-high und en_US-norman-medium laden, je die .onnx- und die .onnx.json-Datei, und in den Stimmen-Ordner legen. Andere Stimmen gehen auch, wenn sie für Piper 1.0 bis 1.2 gemacht sind; solche mit „Requires Piper 1.5“ (etwa de_DE-thorsten-medium) gehen mit diesem Piper nicht.'
             radioDefault = '{0} (Standard)'
             radioPassed = 'Der nächste Start gibt mit: {0}'
@@ -166,6 +193,30 @@ foreach ($language in 'de', 'en') {
             radioVoiceLangMissing = 'A voice for {0} is still missing.'
             radioVoiceReady = 'Ready: the DJ can speak.'
             radioVoiceSwitch = 'Named so by {0}.'
+            voiceGet = 'Fetch Piper and voices …'
+            voiceGetTip = 'Fetches Piper and the voices the chosen language is missing from their official sources, each at one fixed version, into the folder the runtime finds them in by itself: {0}. It asks first; each file is taken only if its size and SHA-256 are right.'
+            voiceGetTitle = 'Fetch Piper and the voices?'
+            voiceGetAsk = 'Something is still missing for the spoken DJ. The launcher can fetch it from the official sources:{2}{2}{0}{2}{2}{3:n1} MB in all. To: {1}{2}Each file is taken only once its size and SHA-256 match the ones written into the launcher; otherwise nothing is kept. The files are under their makers'' licences, not the launcher''s; the licence texts and model cards come with them.'
+            voiceGetKind_piper = 'Piper {0} for Windows: piper_windows_amd64.zip ({1:n1} MB, about 37 MB unpacked){2}Source: {3}{2}Licence: MIT; with espeak-ng (GPL-3.0-or-later) and ONNX Runtime (MIT) in it'
+            voiceGetKind_de = 'German voice de_DE-thorsten-high ({1:n1} MB){2}Source: {3}{2}Licence: CC0 (Thorsten-Voice)'
+            voiceGetKind_en = 'English voice en_US-norman-medium ({1:n1} MB){2}Source: {3}{2}Licence: public domain (recordings from LibriVox)'
+            voiceGetYes = 'Fetch'
+            voiceFetching = 'Fetching {0} … {1:n1} of {2:n1} MB'
+            voiceFetchingBar = 'Fetching Piper and voices'
+            voiceGot = 'Fetched and checked: {0}, in {1}.'
+            voiceFailed = 'Piper and voices not fetched ({0}). Nothing of it was kept.'
+            voiceBad = '{0} is not the file expected (SHA-256 {1}, expected {2})'
+            voiceBadSize = '{0} has {1:n0} bytes instead of {2:n0}'
+            voiceNothing = 'Piper and the voices for the chosen language are there already.'
+            voiceOverrideCleared = '"{0}" did not have what is needed: the field is empty again, and the folder the runtime looks in by itself counts.'
+            voiceLicences = 'Licence texts: {0} (LICENSE-piper.md, COPYING-espeak-ng.txt, LICENSE-onnxruntime.txt); the model cards lie beside the voices.'
+            voiceRemove = 'Remove Piper and voices'
+            voiceRemoveTip = 'Removes what the launcher fetched (Piper with its licence texts, the voices with their model cards) from {0}. Anything else in these folders stays.'
+            voiceRemoveTitle = 'Remove Piper and the voices?'
+            voiceRemoveAsk = 'What the launcher fetched is removed:{1}{0}{1}{1}Anything else in these folders stays. The spoken DJ is silent then until Piper and a voice are there again.'
+            voiceRemoveYes = 'Remove'
+            voiceRemoved = 'Piper and voices removed ({0} files and folders) from {1}.'
+            voiceRemoveFailed = 'Not everything could be removed: {0}'
             radioVoiceHow = 'How to get Piper and the voices: unpack Piper for Windows from Piper''s releases on GitHub (rhasspy/piper: piper_windows_amd64.zip, version 2023.11.14-2) into the Piper folder. From Piper''s list of voices (rhasspy/piper-voices) get the voices de_DE-thorsten-high and en_US-norman-medium, each its .onnx and its .onnx.json file, and put them into the voices folder. Other voices work too where they are made for Piper 1.0 to 1.2; those that say "Requires Piper 1.5" (de_DE-thorsten-medium, for one) do not work with this Piper.'
             radioDefault = '{0} (default)'
             radioPassed = 'The next start passes: {0}'
@@ -316,6 +367,255 @@ function Get-RadioVoiceState {
     if ($ready) { $lines += T 'radioVoiceReady' }
     @{ lines = $lines; ready = $ready; piper = $piper; voices = $voices }
 }
+
+# ---- Fetching Piper and its voices ----
+# Piper and its voices are not the launcher's to bring, but their makers' (Piper: MIT, with
+# espeak-ng under GPL-3.0-or-later and ONNX Runtime under MIT in its Windows build; the German
+# voice CC0, the English one public domain). "Fetch Piper and voices …" (and the question when the
+# spoken DJ is set and something is missing) fetches what the chosen language lacks from their
+# official sources, each at one fixed version: Piper's Windows build from its release on GitHub,
+# the voices from rhasspy/piper-voices on Hugging Face at a fixed revision, with their model cards,
+# and the licence texts of Piper, espeak-ng and ONNX Runtime from their repositories at fixed
+# commits. Nothing is fetched before the question, which names the source, the licence, the size
+# and the folder, is answered with yes. Every file goes to _voice\.fetch-<this process> first and
+# is taken only if its size and SHA-256 are the ones written down; if one is not, or anything fails,
+# that folder goes and nothing is kept. Then they go where the runtime looks by itself, so no folder
+# has to be named: the zip unpacked into _voice\piper (piper.exe in _voice\piper\piper), the licence
+# texts beside it, the voices and their model cards into _voice\voices, each in place of one of the
+# same name only. "Remove Piper and voices" takes away only these.
+$script:voiceVoicesAt = 'https://huggingface.co/rhasspy/piper-voices/resolve/375a0fe641dea077c2a47b4e9a056d6da521eed3/'
+$script:voiceGet = [ordered]@{
+    piper = @{ version = '2023.11.14-2'; page = 'https://github.com/rhasspy/piper/releases/tag/2023.11.14-2'
+        files = @(
+            @{ name = 'piper_windows_amd64.zip'; to = 'zip'; size = 22477236; sha = 'f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea'; url = 'https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip' }
+            @{ name = 'LICENSE-piper.md'; to = 'piper'; size = 1071; sha = '4cd71dece7037f1d6d93cce7570c57ab75ea9ac566fd4990be2f3ab08d15b47f'; url = 'https://raw.githubusercontent.com/rhasspy/piper/38917ffd8c0e219c6581d73e07b30ef1d572fce1/LICENSE.md' }
+            @{ name = 'COPYING-espeak-ng.txt'; to = 'piper'; size = 35147; sha = '8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903'; url = 'https://raw.githubusercontent.com/espeak-ng/espeak-ng/2e9a5fccbb0095e87b2769e9249ea1f821918ecd/COPYING' }
+            @{ name = 'LICENSE-onnxruntime.txt'; to = 'piper'; size = 1073; sha = '2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c'; url = 'https://raw.githubusercontent.com/microsoft/onnxruntime/c57cf374b67f72575546d7b4c69a1af4972e2b54/LICENSE' }
+        ) }
+    de = @{ version = 'v1.0.0'; page = 'https://huggingface.co/rhasspy/piper-voices/tree/v1.0.0/de/de_DE/thorsten/high'
+        files = @(
+            @{ name = 'de_DE-thorsten-high.onnx'; to = 'voices'; size = 113895201; sha = '9df1c43c61149ef9b39e618e2b861fbe41e1fcea9390b2dac62e8761573ea4f1'; url = $script:voiceVoicesAt + 'de/de_DE/thorsten/high/de_DE-thorsten-high.onnx' }
+            @{ name = 'de_DE-thorsten-high.onnx.json'; to = 'voices'; size = 4875; sha = '6de734444e4c3f9e33b7ebe2746dbc19b71e85f613e79c65acf623200b99a76a'; url = $script:voiceVoicesAt + 'de/de_DE/thorsten/high/de_DE-thorsten-high.onnx.json' }
+            @{ name = 'de_DE-thorsten-high.MODEL_CARD.md'; to = 'voices'; size = 281; sha = '35cd458c7691a668ec59c63eec3ccad5c7ce7ed36c9f946766616b266a038d57'; url = $script:voiceVoicesAt + 'de/de_DE/thorsten/high/MODEL_CARD' }
+        ) }
+    en = @{ version = 'v1.0.0'; page = 'https://huggingface.co/rhasspy/piper-voices/tree/v1.0.0/en/en_US/norman/medium'
+        files = @(
+            @{ name = 'en_US-norman-medium.onnx'; to = 'voices'; size = 63531379; sha = 'b9739443232a80a59c7d18810dd856899bf16a7964725f5ab81ea49b1351cb71'; url = $script:voiceVoicesAt + 'en/en_US/norman/medium/en_US-norman-medium.onnx' }
+            @{ name = 'en_US-norman-medium.onnx.json'; to = 'voices'; size = 4968; sha = '6c2db7f558a4a8deb9fe822583c1c5105f6c4e834dd0f9de8ad17a888ee9fe1d'; url = $script:voiceVoicesAt + 'en/en_US/norman/medium/en_US-norman-medium.onnx.json' }
+            @{ name = 'en_US-norman-medium.MODEL_CARD.md'; to = 'voices'; size = 528; sha = '60eaf4d10009d1bd4a1aa555d337dae00f60421d72fee415b9139a021e7cb5d0'; url = $script:voiceVoicesAt + 'en/en_US/norman/medium/MODEL_CARD' }
+        ) }
+}
+$script:voiceFetch = $null
+# (For whoever tests it, -Poke radio=voiceget:<folder or URL>: the files are asked for there, by
+# their names, instead of from their sources; their sizes and SHA-256 count all the same.)
+$script:voiceGetFrom = ''
+# The folder the runtime looks in by itself: _voice in the radio folder.
+function Get-VoiceRoot { Join-Path (Get-RadioPlace -NoPoke).dir '_voice' }
+function Get-VoiceKindSize($kind) { [double](@($script:voiceGet[$kind].files | ForEach-Object { $_.size }) | Measure-Object -Sum).Sum }
+# The languages the spoken DJ as chosen speaks: auto (and off, whose stations each choose in the
+# game) both, else the one chosen.
+function Get-VoiceLangs { switch ("$($config.radioDjVoice)") { 'de' { @('de') } 'en' { @('en') } default { @('de', 'en') } } }
+# What is missing where the runtime will look (the folders named, else its own): piper, de, en.
+function Get-VoiceNeeded {
+    $out = @()
+    if (-not (Find-RadioPiper (Get-RadioVoicePlace 'piper').dir)) { $out += 'piper' }
+    $n = Get-RadioVoiceCount (Get-RadioVoicePlace 'voices').dir
+    foreach ($l in Get-VoiceLangs) { if (-not $n[$l]) { $out += $l } }
+    $out
+}
+# Whether something the launcher fetched lies where the runtime looks by itself.
+function Test-VoiceFetched {
+    $root = Get-VoiceRoot
+    if (Test-Path -LiteralPath (Join-Path $root 'piper\piper\piper.exe')) { return $true }
+    foreach ($kind in $script:voiceGet.Keys) { foreach ($f in $script:voiceGet[$kind].files) { if ($f.to -ne 'zip' -and (Test-Path -LiteralPath (Join-Path $root "$($f.to)\$($f.name)"))) { return $true } } }
+    $false
+}
+# '' if `$file` is the one written down (its size, then its SHA-256), else why not.
+function Test-VoiceFile($file, $want) {
+    try {
+        $size = (New-Object IO.FileInfo $file).Length
+        if ($size -ne $want.size) { return T 'voiceBadSize' @($want.name, $size, $want.size) }
+        $sha = [Security.Cryptography.SHA256]::Create(); $in = [IO.File]::OpenRead($file)
+        try { $has = [BitConverter]::ToString($sha.ComputeHash($in)).Replace('-', '').ToLowerInvariant() } finally { $in.Dispose(); $sha.Dispose() }
+        if ($has -ne $want.sha) { return T 'voiceBad' @($want.name, $has, $want.sha) }
+        ''
+    } catch { "$($_.Exception.Message)" }
+}
+function Get-VoiceAskText($kinds) {
+    $mb = 0.0
+    $parts = foreach ($kind in $kinds) {
+        $g = $script:voiceGet[$kind]; $size = (Get-VoiceKindSize $kind) / 1MB; $mb += $size
+        T "voiceGetKind_$kind" @($g.version, $size, "`n", $g.page)
+    }
+    T 'voiceGetAsk' @(($parts -join "`n`n"), (Get-VoiceRoot), "`n", $mb)
+}
+# The button pressed, or the spoken DJ set while something is missing: the question, then the
+# fetch beside the window (Step-VoiceFetch, by the timer). `-Now`: no question, and the fetch is
+# seen to its end here (-Poke radio=voiceget).
+function Request-VoiceGet([switch]$Now) {
+    if ($script:voiceFetch) { return }
+    $kinds = @(Get-VoiceNeeded)
+    if (-not $kinds.Count) { Say (T 'voiceNothing'); return }
+    if (-not $Now) {
+        if ($Shot -or $PrintStart) { return }
+        if (-not (Show-Ask (T 'voiceGetTitle') (Get-VoiceAskText $kinds) (T 'voiceGetYes') (T 'askNo'))) { return }
+    }
+    $root = Get-VoiceRoot
+    $stage = Join-Path $root ".fetch-$PID"
+    $jobs = foreach ($kind in $kinds) { foreach ($f in $script:voiceGet[$kind].files) { @{ kind = $kind; want = $f; url = $(if ($script:voiceGetFrom) { $script:voiceGetFrom.TrimEnd('/', '\') + '/' + $f.name } else { $f.url }); part = (Join-Path $stage "$($f.name).part") } } }
+    $script:voiceFetch = @{ kinds = $kinds; jobs = @($jobs); at = -1; root = $root; stage = $stage; began = Get-Date; total = [double](@($jobs | ForEach-Object { $_.want.size }) | Measure-Object -Sum).Sum; done = 0.0; said = '' }
+    try {
+        foreach ($old in @(Get-ChildItem -LiteralPath $root -Directory -Filter '.fetch-*' -Force -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+        [void][IO.Directory]::CreateDirectory($stage)
+    } catch { Stop-VoiceFetch "$($_.Exception.Message)"; return }
+    if ($Now) { Invoke-VoiceFetchNow; return }
+    Start-VoiceNext
+    Show-Radio
+}
+# The fetch seen to its end here, one file after the other (-Poke radio=voiceget: the window's
+# timer does not run then).
+function Invoke-VoiceFetchNow {
+    $f = $script:voiceFetch
+    foreach ($j in $f.jobs) {
+        $why = ''
+        try { $client = New-Object Net.WebClient; Set-WebClient $client; try { $client.DownloadFile([Uri]$j.url, $j.part) } finally { $client.Dispose() } } catch { $why = "$($_.Exception.Message)" }
+        if ($why -and (Start-VoiceCurl $j)) { $j.process.WaitForExit(); $why = if ($j.process.ExitCode) { "curl $($j.process.ExitCode)" } else { '' } }
+        if (-not $why) { $why = Test-VoiceFile $j.part $j.want }
+        if ($why) { Stop-VoiceFetch $(if ($why -like "$($j.want.name)*") { $why } else { "$($j.want.name): $why" }); return }
+        $f.done += $j.want.size
+    }
+    Complete-VoiceFetch
+}
+# The next file, first by .NET, then (where that fails) by Windows' curl.exe.
+function Start-VoiceNext {
+    $f = $script:voiceFetch
+    $f.at++
+    if ($f.at -ge $f.jobs.Count) { Complete-VoiceFetch; return }
+    $j = $f.jobs[$f.at]
+    try {
+        $client = New-Object Net.WebClient; Set-WebClient $client
+        $j.client = $client; $j.task = $client.DownloadFileTaskAsync([Uri]$j.url, $j.part)
+    } catch { $j.client = $null; $j.why = "$($_.Exception.Message)"; if (-not (Start-VoiceCurl $j)) { Stop-VoiceFetch "$($j.want.name): $($j.why)" } }
+}
+function Start-VoiceCurl($j) {
+    $curl = Get-Curl
+    if (-not $curl -or $j.curled -or $j.url -notlike 'https://*') { return $false }
+    $j.curled = $true
+    try {
+        if (Test-Path -LiteralPath $j.part) { Remove-Item -LiteralPath $j.part -Force -ErrorAction Stop }
+        $line = @('--silent', '--fail', '--location', '--proto', '=https', '--connect-timeout', '20', '--max-time', '1800', '--user-agent', 'VIctory-Launcher', '--output', ('"{0}"' -f (Split-Path -Leaf $j.part)), ('"{0}"' -f $j.url))
+        $p = Start-Process -FilePath $curl -ArgumentList $line -WorkingDirectory (Get-Literal (Split-Path $j.part)) -WindowStyle Hidden -PassThru
+        $null = $p.Handle
+        $j.process = $p
+        $true
+    } catch { $false }
+}
+# Given up: the folder being filled goes, nothing is kept.
+function Stop-VoiceFetch($why) {
+    $f = $script:voiceFetch
+    $script:voiceFetch = $null
+    if ($f) {
+        foreach ($j in $f.jobs) { try { if ($j.client) { $j.client.CancelAsync(); $j.client.Dispose() } } catch { }; try { if ($j.process -and -not $j.process.HasExited) { $j.process.Kill() } } catch { } }
+        try { if (Test-Path -LiteralPath $f.stage) { Remove-Item -LiteralPath $f.stage -Recurse -Force -ErrorAction Stop } } catch { }
+    }
+    Say (T 'voiceFailed' @("$why".Trim()))
+    if ($null -eq $script:step -and -not $script:queue.Count) { Hide-Progress }
+    Show-Radio
+}
+# (Each look of the window's timer.)
+function Step-VoiceFetch {
+    $f = $script:voiceFetch
+    if (-not $f -or $f.at -lt 0 -or $f.at -ge $f.jobs.Count) { return }
+    $j = $f.jobs[$f.at]
+    $ended = if ($j.process) { $j.process.HasExited } elseif ($j.task) { $j.task.IsCompleted } else { $true }
+    if (-not $ended) {
+        $now = 0.0; try { if (Test-Path -LiteralPath $j.part) { $now = [double](New-Object IO.FileInfo $j.part).Length } } catch { }
+        # (Too much is never taken: a file larger than written down is given up at once; and one
+        # that has not grown for a minute is given up too.)
+        if ($now -gt $j.want.size) { Stop-VoiceFetch (T 'voiceBadSize' @($j.want.name, $now, $j.want.size)); return }
+        if ($now -ne $j.seen) { $j.seen = $now; $j.seenAt = Get-Date } elseif ($j.seenAt -and ((Get-Date) - $j.seenAt).TotalSeconds -gt 60) { Stop-VoiceFetch "$($j.want.name): no data for 60 s"; return }
+        $f.said = T 'voiceFetching' @($j.want.name, (($f.done + $now) / 1MB), ($f.total / 1MB))
+        if ($script:voiceSay) { $script:voiceSay.Text = $f.said }
+        if ($null -eq $script:step -and -not $script:queue.Count -and $window) { Show-Progress (T 'voiceFetchingBar') ([int](($f.done + $now) / 1MB)) ([int]($f.total / 1MB)) ((Get-Date) - $f.began).TotalSeconds 'MB' }
+        return
+    }
+    $why = ''
+    if ($j.process) { if ($j.process.ExitCode -ne 0) { $why = "curl $($j.process.ExitCode)" } }
+    elseif ($j.task) {
+        if ($j.task.Status -ne 'RanToCompletion') { $e = $j.task.Exception; while ($e -and $e.InnerException) { $e = $e.InnerException }; $why = if ($e) { "$($e.Message)" } else { 'canceled' } }
+        try { $j.client.Dispose() } catch { }
+        $j.client = $null; $j.task = $null
+        if ($why -and (Start-VoiceCurl $j)) { return }
+    }
+    if (-not $why) { $why = Test-VoiceFile $j.part $j.want }
+    if ($why) { Stop-VoiceFetch $(if ($why -like "$($j.want.name)*") { $why } else { "$($j.want.name): $why" }); return }
+    $f.done += $j.want.size
+    Start-VoiceNext
+}
+# All fetched and checked: unpacked and put where the runtime looks, each in place of one of the
+# same name only; the folder of the fetch goes.
+function Complete-VoiceFetch {
+    $f = $script:voiceFetch
+    $root = $f.root; $stage = $f.stage
+    try {
+        foreach ($j in $f.jobs) { $why = Test-VoiceFile $j.part $j.want; if ($why) { throw $why } }
+        $zip = @($f.jobs | Where-Object { $_.want.to -eq 'zip' })
+        if ($zip.Count) {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $unz = Join-Path $stage 'unpacked'
+            [IO.Compression.ZipFile]::ExtractToDirectory($zip[0].part, $unz)
+            if (-not (Test-Path -LiteralPath (Join-Path $unz 'piper\piper.exe') -PathType Leaf)) { throw 'piper.exe is not in the zip' }
+            $dir = Join-Path $root 'piper'
+            [void][IO.Directory]::CreateDirectory($dir)
+            $to = Join-Path $dir 'piper'
+            if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse -Force -ErrorAction Stop }
+            [IO.Directory]::Move((Join-Path $unz 'piper'), $to)
+        }
+        foreach ($j in @($f.jobs | Where-Object { $_.want.to -ne 'zip' })) {
+            $dir = Join-Path $root $j.want.to
+            [void][IO.Directory]::CreateDirectory($dir)
+            $to = Join-Path $dir $j.want.name
+            if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Force -ErrorAction Stop }
+            [IO.File]::Move($j.part, $to)
+        }
+    } catch { Stop-VoiceFetch "$($_.Exception.Message)"; return }
+    $script:voiceFetch = $null
+    try { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop } catch { }
+    $names = @(foreach ($k in $f.kinds) { switch ($k) { 'piper' { "Piper $($script:voiceGet.piper.version)" } 'de' { 'de_DE-thorsten-high' } 'en' { 'en_US-norman-medium' } } })
+    Say (T 'voiceGot' @(($names -join ', '), $root))
+    # (A folder named in the settings that lacks what is needed: emptied, so the runtime's own counts.)
+    if ($config.radioPiper -and -not (Find-RadioPiper $config.radioPiper)) { Say (T 'voiceOverrideCleared' @($config.radioPiper)); $config.radioPiper = '' }
+    if ($config.radioVoices) { $n = Get-RadioVoiceCount $config.radioVoices; if (@(Get-VoiceLangs | Where-Object { -not $n[$_] }).Count) { Say (T 'voiceOverrideCleared' @($config.radioVoices)); $config.radioVoices = '' } }
+    Save-Config
+    if ($null -eq $script:step -and -not $script:queue.Count) { Hide-Progress }
+    Show-Radio
+}
+# What "Remove Piper and voices" takes away: the paths of what the launcher fetched that are there.
+function Get-VoiceFetchedPaths {
+    $root = Get-VoiceRoot
+    $out = @()
+    $exe = Join-Path $root 'piper\piper'
+    if (Test-Path -LiteralPath (Join-Path $exe 'piper.exe')) { $out += $exe }
+    foreach ($kind in $script:voiceGet.Keys) { foreach ($f in $script:voiceGet[$kind].files) { if ($f.to -ne 'zip') { $p = Join-Path $root "$($f.to)\$($f.name)"; if (Test-Path -LiteralPath $p) { $out += $p } } } }
+    $out
+}
+function Remove-VoiceFetched([switch]$Now) {
+    if ($script:voiceFetch) { return }
+    $paths = @(Get-VoiceFetchedPaths)
+    if (-not $paths.Count) { return }
+    if (-not $Now) {
+        if ($Shot -or $PrintStart) { return }
+        if (-not (Show-Ask (T 'voiceRemoveTitle') (T 'voiceRemoveAsk' @((($paths | ForEach-Object { "  $_" }) -join "`n"), "`n")) (T 'voiceRemoveYes') (T 'askNo'))) { return }
+    }
+    $gone = 0; $bad = @()
+    foreach ($p in $paths) { try { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop; $gone++ } catch { $bad += "$($_.Exception.Message)" } }
+    # (The folders left empty go too.)
+    $root = Get-VoiceRoot
+    foreach ($d in (Join-Path $root 'piper'), (Join-Path $root 'voices'), $root) { try { if ([IO.Directory]::Exists($d) -and -not @([IO.Directory]::EnumerateFileSystemEntries($d)).Count) { [IO.Directory]::Delete($d) } } catch { } }
+    if ($bad.Count) { Say (T 'voiceRemoveFailed' @(($bad -join '; '))) } else { Say (T 'voiceRemoved' @($gone, $root)) }
+    Show-Radio
+}
+if ($timer) { $timer.Add_Tick({ if ($script:voiceFetch) { Step-VoiceFetch } }) }
 
 # ---- The stations, counted as the runtime counts them ----
 $script:radioKinds = @('mp3', 'ogg', 'oga', 'flac', 'wav', 'm4a', 'mp4', 'aac')
@@ -540,7 +840,7 @@ function Add-RadioVoicePart($panel) {
         $chip = New-Object Windows.Controls.RadioButton
         $chip.Style = $window.FindResource('Chip'); $chip.Tag = $v[0]; $chip.Content = T $v[1]; $chip.IsChecked = ("$($config.radioDjVoice)" -eq $v[0])
         if (-not $v[0]) { $chip.ToolTip = T 'radioDefault' @((T $v[1])) }
-        $chip.Add_Click({ param($from, $e) Set-RadioSetting 'radioDjVoice' "$($from.Tag)"; Show-Radio })
+        $chip.Add_Click({ param($from, $e) Set-RadioSetting 'radioDjVoice' "$($from.Tag)"; Show-Radio; if ("$($from.Tag)" -and (Test-RadioVoiceIn) -and @(Get-VoiceNeeded).Count) { Request-VoiceGet } })
         [void]$row.Children.Add($chip)
     }
     Add-RadioPart $panel $row 3
@@ -549,6 +849,26 @@ function Add-RadioVoicePart($panel) {
     Add-RadioFolderRow $panel 'radioVoices' 'voices'
     $state = Get-RadioVoiceState
     Add-RadioPart $panel (New-Text ($state.lines -join "`n") 11.5 1 $(if ($state.ready) { '#7ee0a0' } else { '#ffd166' }) -Wrap) 6
+    # Fetching what is missing, and taking away what was fetched.
+    $script:voiceSay = $null
+    if ($script:voiceFetch) {
+        $script:voiceSay = New-Text "$($script:voiceFetch.said)" 11.5 0.85 $null -Wrap
+        Add-RadioPart $panel $script:voiceSay 6
+    } else {
+        $bar = New-Object Windows.Controls.WrapPanel
+        if (@(Get-VoiceNeeded).Count) {
+            $get = New-RadioButton (T 'voiceGet') (T 'voiceGetTip' @((Get-VoiceRoot)))
+            $get.Add_Click({ Request-VoiceGet })
+            [void]$bar.Children.Add($get)
+        }
+        if (@(Get-VoiceFetchedPaths).Count) {
+            $rem = New-RadioButton (T 'voiceRemove') (T 'voiceRemoveTip' @((Get-VoiceRoot)))
+            $rem.Add_Click({ Remove-VoiceFetched })
+            [void]$bar.Children.Add($rem)
+        }
+        if ($bar.Children.Count) { Add-RadioPart $panel $bar 6 }
+    }
+    if (Test-Path -LiteralPath (Join-Path (Get-VoiceRoot) 'piper\LICENSE-piper.md')) { Add-RadioPart $panel (New-Text (T 'voiceLicences' @((Join-Path (Get-VoiceRoot) 'piper'))) 11 0.65 $null -Wrap) 6 }
     Add-RadioPart $panel (New-Text (T 'radioVoiceHow') 11 0.65 $null -Wrap) 10
 }
 # The part as it is now (only while it is shown; Set-PlayTab and Set-Texts ask for it).
@@ -688,7 +1008,19 @@ function Invoke-RadioPoke($value) {
         'new' { $ok = New-RadioStation "$arg" -NoOpen; Show-Radio; "radio new $arg -> $(if ($ok) { 'made' } else { $script:radioNote.text })" }
         'list' { $p = Get-RadioPlace; "radio folder: $($p.dir) ($($p.from))"; foreach ($s in @(Get-RadioStations $p.dir)) { "  $($s.name): $($s.songs) songs, $($s.dj) dj, $($s.jingles) jingles" } }
         'switches' { "radio in the runtime: $(Test-RadioIn), on the radio wheel: $(Test-RadioInMenu)"; $sw = Get-RadioSwitches; foreach ($k in $sw.Keys) { "  $k=$($sw[$k])" } }
-        'voice' { "spoken DJ in the runtime: $(Test-RadioVoiceIn), chosen: '$($config.radioDjVoice)'"; foreach ($l in (Get-RadioVoiceState).lines) { "  $l" } }
-        default { throw '-Poke: radio is dir:<folder>, new:<name>, list, switches or voice' }
+        'voice' { "spoken DJ in the runtime: $(Test-RadioVoiceIn), chosen: '$($config.radioDjVoice)'"; foreach ($l in (Get-RadioVoiceState).lines) { "  $l" }; "  missing: $(@(Get-VoiceNeeded) -join ', ')"; "  fetched here: $(@(Get-VoiceFetchedPaths).Count)" }
+        'voiceask' { $null = Show-Ask (T 'voiceGetTitle') (Get-VoiceAskText @('piper', 'de', 'en')) (T 'voiceGetYes') (T 'askNo') $ShotOut; exit 0 }
+        'voiceget' {
+            $script:voiceGetFrom = $(if ("$arg" -and "$arg" -ne 'sources') { "$arg" } else { '' })
+            $old = ${function:Say}; ${function:Say} = { param($text) $script:voiceSaid += "$text" }; $script:voiceSaid = @()
+            try { Request-VoiceGet -Now } finally { ${function:Say} = $old }
+            foreach ($l in $script:voiceSaid) { "radio voiceget: $l" }
+        }
+        'voiceremove' {
+            $old = ${function:Say}; ${function:Say} = { param($text) $script:voiceSaid += "$text" }; $script:voiceSaid = @()
+            try { Remove-VoiceFetched -Now } finally { ${function:Say} = $old }
+            foreach ($l in $script:voiceSaid) { "radio voiceremove: $l" }
+        }
+        default { throw '-Poke: radio is dir:<folder>, new:<name>, list, switches, voice, voiceask, voiceget[:<folder or URL>] or voiceremove' }
     }
 }

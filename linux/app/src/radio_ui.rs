@@ -405,6 +405,10 @@ impl App {
         if let Some(i) = hit {
             self.cfg.radio_dj_voice = radio::DJ_VOICES[i].to_string();
             changed = true;
+            // (Anything but off where Piper or the voice is missing: the offer to fetch them.)
+            if !radio::dj_voice(&self.cfg).is_empty() && !self.voices_needed().is_empty() {
+                self.ask_voices();
+            }
         }
         h += ch + 3.0;
         let tag = if radio::dj_voice(&self.cfg).is_empty() { "radioVoiceOffTag" } else { "radioVoiceOnTag" };
@@ -416,8 +420,152 @@ impl App {
         }
         let (lines, ready) = self.radio_voice_state();
         h += self.look.para(ui, x, y + h, w, &lines.join("\n"), look::regular(11.5), if ready { c("#7ee0a0") } else { c("#ffd166") }) + 6.0;
+        h += self.voice_fetch_row(ui, x, y + h, w);
         h += self.look.para(ui, x, y + h, w, &self.t("radioVoiceHow"), look::regular(11.0), fade(c(look::FG), 0.65)) + 10.0;
         (h, changed)
+    }
+    /// "Fetch Piper and voices …" where something is missing, "Remove Piper and voices" where the
+    /// launcher fetched some, the licence texts' folder; while fetching, a line that says so. The
+    /// height it took.
+    fn voice_fetch_row(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32) -> f32 {
+        let Some(root) = self.voice_root() else { return 0.0 };
+        let mut h = 0.0;
+        if self.voice_busy {
+            h += self.look.para(ui, x, y, w, &self.t("voiceFetchingBar"), look::regular(11.5), c("#ffd166")) + 6.0;
+            return h;
+        }
+        let (get, del) = (self.t("voiceGet"), self.t("voiceRemove"));
+        let mut bx = x;
+        if !self.voices_needed().is_empty() {
+            let gw = self.look.quiet_width(ui, &get);
+            let r = self.look.quiet(ui, Rect::from_min_size(pos2(bx, y), vec2(gw, 29.0)), "radio-voice-get", &get, !self.dll_busy);
+            if r.clicked() {
+                self.ask_voices();
+            }
+            r.on_hover_text(self.tf("voiceGetTip", &[&root.display().to_string()]));
+            bx += gw + 8.0;
+        }
+        if !crate::voiceget::fetched(&root).is_empty() {
+            let dw = self.look.quiet_width(ui, &del);
+            let r = self.look.quiet(ui, Rect::from_min_size(pos2(bx, y), vec2(dw, 29.0)), "radio-voice-remove", &del, true);
+            if r.clicked() {
+                self.ask = Some(crate::app::Ask::VoiceRemove);
+            }
+            r.on_hover_text(self.tf("voiceRemoveTip", &[&root.display().to_string()]));
+            bx += dw + 8.0;
+        }
+        if bx > x {
+            h += 29.0 + 8.0;
+        }
+        if let Some(d) = crate::voiceget::licences(&root) {
+            h += self.look.para(ui, x, y + h, w, &self.tf("voiceLicences", &[&d.display().to_string()]), look::regular(11.0), fade(c(look::FG), 0.65)) + 6.0;
+        }
+        h
+    }
+
+    /// Where the launcher puts Piper and the voices: _voice in the radio folder, where the runtime
+    /// looks by itself.
+    fn voice_root(&self) -> Option<PathBuf> {
+        self.radio_place_own().map(|p| crate::voiceget::root(&p.dir))
+    }
+    /// What is missing where the runtime will look (the folders named, else its own): piper, de, en.
+    pub fn voices_needed(&self) -> Vec<&'static str> {
+        if !self.prog.as_ref().is_some_and(|p| p.radio_voice) {
+            return Vec::new();
+        }
+        let piper = self.radio_voice_place("piper").map(|(d, _)| d);
+        let voices = self.radio_voice_place("voices").map(|(d, _)| d);
+        crate::voiceget::needed(radio::dj_voice(&self.cfg), piper.as_deref(), voices.as_deref())
+    }
+    /// "Fetch Piper and voices …": the question for what is missing, or that nothing is.
+    pub fn ask_voices(&mut self) {
+        if self.voice_busy || self.shot_mode() || self.ask.is_some() {
+            return;
+        }
+        let need = self.voices_needed();
+        if need.is_empty() {
+            self.say(&self.t("voiceNothing"));
+            return;
+        }
+        self.ask = Some(crate::app::Ask::VoiceGet(need));
+    }
+    /// The question's text.
+    pub fn voice_ask_text(&self, ids: &[&'static str]) -> String {
+        let de = self.lang == "de";
+        let mut total = 0u64;
+        let parts: Vec<String> = ids
+            .iter()
+            .filter_map(|id| crate::voiceget::by_id(id))
+            .map(|k| {
+                total += k.size();
+                self.tf(&format!("voiceGetKind_{}", k.id), &[k.version, &mb(k.size(), de), "\n", k.page])
+            })
+            .collect();
+        let root = self.voice_root().map(|d| d.display().to_string()).unwrap_or_default();
+        self.tf("voiceGetAsk", &[&parts.join("\n\n"), &root, "\n", &mb(total, de)])
+    }
+    pub fn voice_remove_text(&self) -> String {
+        let list: Vec<String> = self.voice_root().map(|r| crate::voiceget::fetched(&r)).unwrap_or_default().iter().map(|p| format!("  {}", p.display())).collect();
+        self.tf("voiceRemoveAsk", &[&list.join("\n"), "\n"])
+    }
+    /// The kinds fetched one after the other, beside the window.
+    pub fn fetch_voices(&mut self, ids: Vec<&'static str>) {
+        let kinds: Vec<&'static crate::voiceget::Kind> = ids.iter().filter_map(|id| crate::voiceget::by_id(id)).collect();
+        let Some(root) = self.voice_root() else { return };
+        if kinds.is_empty() || self.voice_busy {
+            return;
+        }
+        self.voice_busy = true;
+        let total: u64 = kinds.iter().map(|k| k.size()).sum();
+        self.progress = Some((0, total));
+        self.say(&self.tf("voiceFetching", &[&kinds.iter().map(|k| k.who).collect::<Vec<_>>().join(", "), &mb(total, self.lang == "de")]));
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let t2 = tx.clone();
+            let r = crate::voiceget::fetch(&kinds, &root, &crate::voiceget::from_source, &move |a| {
+                let _ = t2.send(crate::app::Msg::Progress(a, total));
+            });
+            let _ = tx.send(crate::app::Msg::VoiceGot(kinds.iter().map(|k| k.id).collect(), root, r));
+        });
+    }
+    /// What came of the fetch. A folder named in the settings that lacks what is needed is
+    /// emptied, so that the runtime's own counts.
+    pub fn voices_got(&mut self, ids: Vec<&'static str>, root: PathBuf, r: Result<(), String>) {
+        self.voice_busy = false;
+        self.progress = None;
+        if let Err(e) = r {
+            self.say(&self.tf("voiceFailed", &[&e]));
+            return;
+        }
+        let names: Vec<&str> = ids.iter().filter_map(|id| crate::voiceget::by_id(id)).map(|k| k.who).collect();
+        self.say(&self.tf("voiceGot", &[&names.join(", "), &root.display().to_string()]));
+        let piper = self.cfg.radio_piper.trim().to_string();
+        if !piper.is_empty() && radio::linux_path(&piper).and_then(|d| radio::find_piper(&d)).is_none() {
+            self.say(&self.tf("voiceOverrideCleared", &[&piper]));
+            self.cfg.radio_piper.clear();
+        }
+        let voices = self.cfg.radio_voices.trim().to_string();
+        if !voices.is_empty() {
+            let (de, en) = radio::linux_path(&voices).map(|d| radio::voice_count(&d)).unwrap_or((0, 0));
+            if crate::voiceget::langs(radio::dj_voice(&self.cfg)).iter().any(|l| (*l == "de" && de == 0) || (*l == "en" && en == 0)) {
+                self.say(&self.tf("voiceOverrideCleared", &[&voices]));
+                self.cfg.radio_voices.clear();
+            }
+        }
+        self.save_cfg();
+    }
+    /// What the launcher fetched removed (after the question).
+    pub fn remove_voices(&mut self) {
+        let Some(root) = self.voice_root() else { return };
+        if self.voice_busy {
+            return;
+        }
+        let (gone, bad) = crate::voiceget::remove(&root);
+        if bad.is_empty() {
+            self.say(&self.tf("voiceRemoved", &[&gone.to_string(), &root.display().to_string()]));
+        } else {
+            self.say(&self.tf("voiceRemoveFailed", &[&bad.join("; ")]));
+        }
     }
 
     /// The right card: the settings, what the next start passes, how it works and the guide. The
@@ -529,5 +677,15 @@ impl App {
             self.save_cfg();
         }
         y + 16.0 - r.top()
+    }
+}
+
+/// Bytes as MB with one decimal, a comma in German.
+fn mb(bytes: u64, de: bool) -> String {
+    let s = format!("{:.1}", bytes as f64 / 1048576.0);
+    if de {
+        s.replace('.', ",")
+    } else {
+        s
     }
 }
