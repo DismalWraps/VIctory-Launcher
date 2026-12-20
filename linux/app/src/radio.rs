@@ -396,8 +396,8 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
         "radioVoiceReady" => ("Bereit: Der DJ kann sprechen.", "Ready: the DJ can speak."),
         "radioVoiceSwitch" => ("So von {0} genannt.", "Named so by {0}."),
         "radioVoiceHow" => (
-            "So kommen Piper und die Stimmen dazu: Die Laufzeit läuft unter Proton und startet Piper dort, also Piper für Windows aus den Releases von Piper auf GitHub (rhasspy/piper: piper_windows_amd64.zip, Version 2023.11.14-2) in den Piper-Ordner entpacken. Aus Pipers Stimmenliste (rhasspy/piper-voices) die Stimmen de_DE-thorsten-high und en_US-norman-medium laden, je die .onnx- und die .onnx.json-Datei, und in den Stimmen-Ordner legen. Andere Stimmen gehen auch, wenn sie für Piper 1.0 bis 1.2 gemacht sind; solche mit „Requires Piper 1.5“ (etwa de_DE-thorsten-medium) gehen mit diesem Piper nicht.",
-            "How to get Piper and the voices: the runtime runs under Proton and starts Piper there, so unpack Piper for Windows from Piper's releases on GitHub (rhasspy/piper: piper_windows_amd64.zip, version 2023.11.14-2) into the Piper folder. From Piper's list of voices (rhasspy/piper-voices) get the voices de_DE-thorsten-high and en_US-norman-medium, each its .onnx and its .onnx.json file, and put them into the voices folder. Other voices work too where they are made for Piper 1.0 to 1.2; those that say \"Requires Piper 1.5\" (de_DE-thorsten-medium, for one) do not work with this Piper.",
+            "So kommen Piper und die Stimmen dazu: Die Laufzeit läuft unter Proton und startet Piper dort, also Piper für Windows aus den Releases von Piper auf GitHub (rhasspy/piper: piper_windows_amd64.zip, Version 2023.11.14-2) in den Piper-Ordner entpacken. Aus Pipers Stimmenliste (rhasspy/piper-voices) die Stimmen de_DE-mls-medium und en_US-norman-medium laden, je die .onnx- und die .onnx.json-Datei, und in den Stimmen-Ordner legen. Andere Stimmen gehen auch, wenn sie für Piper 1.0 bis 1.2 gemacht sind; solche mit „Requires Piper 1.5“ (etwa de_DE-thorsten-medium) gehen mit diesem Piper nicht.",
+            "How to get Piper and the voices: the runtime runs under Proton and starts Piper there, so unpack Piper for Windows from Piper's releases on GitHub (rhasspy/piper: piper_windows_amd64.zip, version 2023.11.14-2) into the Piper folder. From Piper's list of voices (rhasspy/piper-voices) get the voices de_DE-mls-medium and en_US-norman-medium, each its .onnx and its .onnx.json file, and put them into the voices folder. Other voices work too where they are made for Piper 1.0 to 1.2; those that say \"Requires Piper 1.5\" (de_DE-thorsten-medium, for one) do not work with this Piper.",
         ),
         "voiceGet" => ("Piper und Stimmen laden …", "Fetch Piper and voices …"),
         "voiceGetTip" => (
@@ -414,16 +414,12 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
             "Piper {0} for Windows (runs under Proton): piper_windows_amd64.zip ({1} MB, about 37 MB unpacked){2}Source: {3}{2}Licence: MIT; with espeak-ng (GPL-3.0-or-later) and ONNX Runtime (MIT) in it",
         ),
         "voiceGetKind_de" => (
-            "Deutsche Stimme de_DE-thorsten-high ({1} MB){2}Quelle: {3}{2}Lizenz: CC0 (Thorsten-Voice)",
-            "German voice de_DE-thorsten-high ({1} MB){2}Source: {3}{2}Licence: CC0 (Thorsten-Voice)",
-        ),
-        "voiceGetKind_de_emotional" => (
-            "Deutsche Stimme mit Stimmungen de_DE-thorsten_emotional-medium ({1} MB; die Laufzeit nimmt sie für Deutsch zuerst, thorsten-high bleibt als Ersatz){2}Quelle: {3}{2}Lizenz: CC0 (Thorsten-Voice)",
-            "German voice with moods de_DE-thorsten_emotional-medium ({1} MB; the runtime takes it first for German, thorsten-high stays as the fallback){2}Source: {3}{2}Licence: CC0 (Thorsten-Voice)",
+            "Deutsche Stimme de_DE-mls-medium ({1} MB; 236 Sprecher, die Laufzeit nimmt den ersten){2}Quelle: {3}{2}Lizenz: CC BY 4.0; gelernt aus Multilingual LibriSpeech (Vineel Pratap u. a., openslr.org/94), die Stimme von Piper (rhasspy)",
+            "German voice de_DE-mls-medium ({1} MB; 236 speakers, the runtime takes the first){2}Source: {3}{2}Licence: CC BY 4.0; trained on Multilingual LibriSpeech (Vineel Pratap et al., openslr.org/94), the voice by Piper (rhasspy)",
         ),
         "voiceGetKind_en" => (
-            "Englische Stimme en_US-norman-medium ({1} MB){2}Quelle: {3}{2}Lizenz: gemeinfrei (public domain; Aufnahmen von LibriVox)",
-            "English voice en_US-norman-medium ({1} MB){2}Source: {3}{2}Licence: public domain (recordings from LibriVox)",
+            "Englische Stimme en_US-norman-medium ({1} MB){2}Quelle: {3}{2}Lizenz: gemeinfrei (public domain; Aufnahmen von LibriVox, die Stimme von Bryce Beattie)",
+            "English voice en_US-norman-medium ({1} MB){2}Source: {3}{2}Licence: public domain (recordings from LibriVox, the voice by Bryce Beattie)",
         ),
         "voiceGetYes" => ("Laden", "Fetch"),
         "voiceFetching" => ("Lade {0} ({1} MB) …", "Fetching {0} ({1} MB) …"),
@@ -592,7 +588,7 @@ mod tests {
     #[test]
     fn piper_and_voices_found() {
         let root = scratch("voice");
-        for f in ["piper/piper/piper.exe", "voices/de_DE-thorsten-high.onnx", "voices/de_DE-thorsten-high.onnx.json", "voices/en_US-norman-medium.onnx", "voices/en_US-norman-medium.onnx.json", "voices/en_GB-nojson.onnx", "voices/fr_FR-x.onnx", "voices/fr_FR-x.onnx.json"] {
+        for f in ["piper/piper/piper.exe", "voices/de_DE-mls-medium.onnx", "voices/de_DE-mls-medium.onnx.json", "voices/en_US-norman-medium.onnx", "voices/en_US-norman-medium.onnx.json", "voices/en_GB-nojson.onnx", "voices/fr_FR-x.onnx", "voices/fr_FR-x.onnx.json"] {
             let p = root.join(f);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, b"x").unwrap();
@@ -634,7 +630,7 @@ mod tests {
             assert!(!de.is_empty() && !en.is_empty(), "{}", k);
         }
         // (The fetch's texts: both languages, with the same places for the values.)
-        for k in ["voiceGet", "voiceGetTip", "voiceGetTitle", "voiceGetAsk", "voiceGetKind_piper", "voiceGetKind_de", "voiceGetKind_de_emotional", "voiceGetKind_en", "voiceGetYes", "voiceFetching", "voiceFetchingBar", "voiceGot", "voiceFailed", "voiceNothing", "voiceOverrideCleared", "voiceLicences", "voiceRemove", "voiceRemoveTip", "voiceRemoveTitle", "voiceRemoveAsk", "voiceRemoveYes", "voiceRemoved", "voiceRemoveFailed"] {
+        for k in ["voiceGet", "voiceGetTip", "voiceGetTitle", "voiceGetAsk", "voiceGetKind_piper", "voiceGetKind_de", "voiceGetKind_en", "voiceGetYes", "voiceFetching", "voiceFetchingBar", "voiceGot", "voiceFailed", "voiceNothing", "voiceOverrideCleared", "voiceLicences", "voiceRemove", "voiceRemoveTip", "voiceRemoveTitle", "voiceRemoveAsk", "voiceRemoveYes", "voiceRemoved", "voiceRemoveFailed"] {
             let (de, en) = pair(k).unwrap();
             for i in 0..5 {
                 let m = format!("{{{}}}", i);

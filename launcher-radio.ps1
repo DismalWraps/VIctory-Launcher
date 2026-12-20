@@ -107,9 +107,8 @@ foreach ($language in 'de', 'en') {
             voiceGetTitle = 'Piper und Stimmen laden?'
             voiceGetAsk = 'Für den sprechenden DJ fehlt noch etwas. Der Launcher kann es von den offiziellen Quellen laden:{2}{2}{0}{2}{2}Zusammen {3:n1} MB. Ziel: {1}{2}Jede Datei wird erst genommen, wenn ihre Größe und ihr SHA-256 mit den im Launcher festgeschriebenen übereinstimmen; sonst bleibt nichts liegen. Die Dateien stehen unter der Lizenz ihrer Urheber, nicht unter der des Launchers; die Lizenztexte und Modellkarten kommen mit.'
             voiceGetKind_piper = 'Piper {0} für Windows: piper_windows_amd64.zip ({1:n1} MB, entpackt etwa 37 MB){2}Quelle: {3}{2}Lizenz: MIT; darin espeak-ng (GPL-3.0-or-later) und ONNX Runtime (MIT)'
-            voiceGetKind_de = 'Deutsche Stimme de_DE-thorsten-high ({1:n1} MB){2}Quelle: {3}{2}Lizenz: CC0 (Thorsten-Voice)'
-            voiceGetKind_de_emotional = 'Deutsche Stimme mit Stimmungen de_DE-thorsten_emotional-medium ({1:n1} MB; die Laufzeit nimmt sie für Deutsch zuerst, thorsten-high bleibt als Ersatz){2}Quelle: {3}{2}Lizenz: CC0 (Thorsten-Voice)'
-            voiceGetKind_en = 'Englische Stimme en_US-norman-medium ({1:n1} MB){2}Quelle: {3}{2}Lizenz: gemeinfrei (public domain; Aufnahmen von LibriVox)'
+            voiceGetKind_de = 'Deutsche Stimme de_DE-mls-medium ({1:n1} MB; 236 Sprecher, die Laufzeit nimmt den ersten){2}Quelle: {3}{2}Lizenz: CC BY 4.0; gelernt aus Multilingual LibriSpeech (Vineel Pratap u. a., openslr.org/94), die Stimme von Piper (rhasspy)'
+            voiceGetKind_en = 'Englische Stimme en_US-norman-medium ({1:n1} MB){2}Quelle: {3}{2}Lizenz: gemeinfrei (public domain; Aufnahmen von LibriVox, die Stimme von Bryce Beattie)'
             voiceGetYes = 'Laden'
             voiceFetching = 'Lade {0} … {1:n1} von {2:n1} MB'
             voiceFetchingBar = 'Lade Piper und Stimmen'
@@ -127,7 +126,7 @@ foreach ($language in 'de', 'en') {
             voiceRemoveYes = 'Entfernen'
             voiceRemoved = 'Piper und Stimmen entfernt ({0} Dateien und Ordner) aus {1}.'
             voiceRemoveFailed = 'Nicht alles ließ sich entfernen: {0}'
-            radioVoiceHow = 'So kommen Piper und die Stimmen dazu: Piper für Windows aus den Releases von Piper auf GitHub (rhasspy/piper: piper_windows_amd64.zip, Version 2023.11.14-2) in den Piper-Ordner entpacken. Aus Pipers Stimmenliste (rhasspy/piper-voices) die Stimmen de_DE-thorsten-high und en_US-norman-medium laden, je die .onnx- und die .onnx.json-Datei, und in den Stimmen-Ordner legen. Andere Stimmen gehen auch, wenn sie für Piper 1.0 bis 1.2 gemacht sind; solche mit „Requires Piper 1.5“ (etwa de_DE-thorsten-medium) gehen mit diesem Piper nicht.'
+            radioVoiceHow = 'So kommen Piper und die Stimmen dazu: Piper für Windows aus den Releases von Piper auf GitHub (rhasspy/piper: piper_windows_amd64.zip, Version 2023.11.14-2) in den Piper-Ordner entpacken. Aus Pipers Stimmenliste (rhasspy/piper-voices) die Stimmen de_DE-mls-medium und en_US-norman-medium laden, je die .onnx- und die .onnx.json-Datei, und in den Stimmen-Ordner legen. Andere Stimmen gehen auch, wenn sie für Piper 1.0 bis 1.2 gemacht sind; solche mit „Requires Piper 1.5“ (etwa de_DE-thorsten-medium) gehen mit diesem Piper nicht.'
             radioDefault = '{0} (Standard)'
             radioPassed = 'Der nächste Start gibt mit: {0}'
             radioPassedNone = 'Alles wie die Laufzeit es von selbst macht: Der Start gibt nichts dazu mit.'
@@ -199,9 +198,8 @@ foreach ($language in 'de', 'en') {
             voiceGetTitle = 'Fetch Piper and the voices?'
             voiceGetAsk = 'Something is still missing for the spoken DJ. The launcher can fetch it from the official sources:{2}{2}{0}{2}{2}{3:n1} MB in all. To: {1}{2}Each file is taken only once its size and SHA-256 match the ones written into the launcher; otherwise nothing is kept. The files are under their makers'' licences, not the launcher''s; the licence texts and model cards come with them.'
             voiceGetKind_piper = 'Piper {0} for Windows: piper_windows_amd64.zip ({1:n1} MB, about 37 MB unpacked){2}Source: {3}{2}Licence: MIT; with espeak-ng (GPL-3.0-or-later) and ONNX Runtime (MIT) in it'
-            voiceGetKind_de = 'German voice de_DE-thorsten-high ({1:n1} MB){2}Source: {3}{2}Licence: CC0 (Thorsten-Voice)'
-            voiceGetKind_de_emotional = 'German voice with moods de_DE-thorsten_emotional-medium ({1:n1} MB; the runtime takes it first for German, thorsten-high stays as the fallback){2}Source: {3}{2}Licence: CC0 (Thorsten-Voice)'
-            voiceGetKind_en = 'English voice en_US-norman-medium ({1:n1} MB){2}Source: {3}{2}Licence: public domain (recordings from LibriVox)'
+            voiceGetKind_de = 'German voice de_DE-mls-medium ({1:n1} MB; 236 speakers, the runtime takes the first){2}Source: {3}{2}Licence: CC BY 4.0; trained on Multilingual LibriSpeech (Vineel Pratap et al., openslr.org/94), the voice by Piper (rhasspy)'
+            voiceGetKind_en = 'English voice en_US-norman-medium ({1:n1} MB){2}Source: {3}{2}Licence: public domain (recordings from LibriVox, the voice by Bryce Beattie)'
             voiceGetYes = 'Fetch'
             voiceFetching = 'Fetching {0} … {1:n1} of {2:n1} MB'
             voiceFetchingBar = 'Fetching Piper and voices'
@@ -219,7 +217,7 @@ foreach ($language in 'de', 'en') {
             voiceRemoveYes = 'Remove'
             voiceRemoved = 'Piper and voices removed ({0} files and folders) from {1}.'
             voiceRemoveFailed = 'Not everything could be removed: {0}'
-            radioVoiceHow = 'How to get Piper and the voices: unpack Piper for Windows from Piper''s releases on GitHub (rhasspy/piper: piper_windows_amd64.zip, version 2023.11.14-2) into the Piper folder. From Piper''s list of voices (rhasspy/piper-voices) get the voices de_DE-thorsten-high and en_US-norman-medium, each its .onnx and its .onnx.json file, and put them into the voices folder. Other voices work too where they are made for Piper 1.0 to 1.2; those that say "Requires Piper 1.5" (de_DE-thorsten-medium, for one) do not work with this Piper.'
+            radioVoiceHow = 'How to get Piper and the voices: unpack Piper for Windows from Piper''s releases on GitHub (rhasspy/piper: piper_windows_amd64.zip, version 2023.11.14-2) into the Piper folder. From Piper''s list of voices (rhasspy/piper-voices) get the voices de_DE-mls-medium and en_US-norman-medium, each its .onnx and its .onnx.json file, and put them into the voices folder. Other voices work too where they are made for Piper 1.0 to 1.2; those that say "Requires Piper 1.5" (de_DE-thorsten-medium, for one) do not work with this Piper.'
             radioDefault = '{0} (default)'
             radioPassed = 'The next start passes: {0}'
             radioPassedNone = 'All as the runtime does by itself: the start passes nothing for it.'
@@ -394,17 +392,11 @@ $script:voiceGet = [ordered]@{
             @{ name = 'COPYING-espeak-ng.txt'; to = 'piper'; size = 35147; sha = '8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903'; url = 'https://raw.githubusercontent.com/espeak-ng/espeak-ng/2e9a5fccbb0095e87b2769e9249ea1f821918ecd/COPYING' }
             @{ name = 'LICENSE-onnxruntime.txt'; to = 'piper'; size = 1073; sha = '2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c'; url = 'https://raw.githubusercontent.com/microsoft/onnxruntime/c57cf374b67f72575546d7b4c69a1af4972e2b54/LICENSE' }
         ) }
-    de = @{ version = 'v1.0.0'; page = 'https://huggingface.co/rhasspy/piper-voices/tree/v1.0.0/de/de_DE/thorsten/high'
+    de = @{ version = 'v1.0.0'; page = 'https://huggingface.co/rhasspy/piper-voices/tree/v1.0.0/de/de_DE/mls/medium'
         files = @(
-            @{ name = 'de_DE-thorsten-high.onnx'; to = 'voices'; size = 113895201; sha = '9df1c43c61149ef9b39e618e2b861fbe41e1fcea9390b2dac62e8761573ea4f1'; url = $script:voiceVoicesAt + 'de/de_DE/thorsten/high/de_DE-thorsten-high.onnx' }
-            @{ name = 'de_DE-thorsten-high.onnx.json'; to = 'voices'; size = 4875; sha = '6de734444e4c3f9e33b7ebe2746dbc19b71e85f613e79c65acf623200b99a76a'; url = $script:voiceVoicesAt + 'de/de_DE/thorsten/high/de_DE-thorsten-high.onnx.json' }
-            @{ name = 'de_DE-thorsten-high.MODEL_CARD.md'; to = 'voices'; size = 281; sha = '35cd458c7691a668ec59c63eec3ccad5c7ce7ed36c9f946766616b266a038d57'; url = $script:voiceVoicesAt + 'de/de_DE/thorsten/high/MODEL_CARD' }
-        ) }
-    de_emotional = @{ version = 'v1.0.0'; page = 'https://huggingface.co/rhasspy/piper-voices/tree/v1.0.0/de/de_DE/thorsten_emotional/medium'
-        files = @(
-            @{ name = 'de_DE-thorsten_emotional-medium.onnx'; to = 'voices'; size = 76745905; sha = 'c1764e652266cd6dcebf1b95c61973df5970a5f5272e94b655ff1ddf9a99d1ff'; url = $script:voiceVoicesAt + 'de/de_DE/thorsten_emotional/medium/de_DE-thorsten_emotional-medium.onnx' }
-            @{ name = 'de_DE-thorsten_emotional-medium.onnx.json'; to = 'voices'; size = 5031; sha = '92895b9e99f7cfc13f4a9879da615c3d6e0baa4d660e26d7b685abdd27a6d1d3'; url = $script:voiceVoicesAt + 'de/de_DE/thorsten_emotional/medium/de_DE-thorsten_emotional-medium.onnx.json' }
-            @{ name = 'de_DE-thorsten_emotional-medium.MODEL_CARD.md'; to = 'voices'; size = 302; sha = '7c3201dbccb062f071a3cdda0dce7eb05fe1f889fba2c6180994f97ec5eeafd8'; url = $script:voiceVoicesAt + 'de/de_DE/thorsten_emotional/medium/MODEL_CARD' }
+            @{ name = 'de_DE-mls-medium.onnx'; to = 'voices'; size = 76961079; sha = '69cd1d2aa5a35839a518966fcc4924b5f93e5f8c948ed0752b1a616ad53f65bf'; url = $script:voiceVoicesAt + 'de/de_DE/mls/medium/de_DE-mls-medium.onnx' }
+            @{ name = 'de_DE-mls-medium.onnx.json'; to = 'voices'; size = 8948; sha = 'b0af1c89ddfdc72d32e015729b0e89b99eec13c2c8caa1db7488d98e9e570b40'; url = $script:voiceVoicesAt + 'de/de_DE/mls/medium/de_DE-mls-medium.onnx.json' }
+            @{ name = 'de_DE-mls-medium.MODEL_CARD.md'; to = 'voices'; size = 223; sha = 'ca1bf03a3c287fb6968acfa010e1917f85f0aa59db0f371efc3a2857f4035ffd'; url = $script:voiceVoicesAt + 'de/de_DE/mls/medium/MODEL_CARD' }
         ) }
     en = @{ version = 'v1.0.0'; page = 'https://huggingface.co/rhasspy/piper-voices/tree/v1.0.0/en/en_US/norman/medium'
         files = @(
@@ -428,8 +420,7 @@ function Get-VoiceNeeded {
     $out = @()
     if (-not (Find-RadioPiper (Get-RadioVoicePlace 'piper').dir)) { $out += 'piper' }
     $n = Get-RadioVoiceCount (Get-RadioVoicePlace 'voices').dir
-    # (German missing: thorsten-high and the voice with moods, which the runtime takes first.)
-    foreach ($l in Get-VoiceLangs) { if (-not $n[$l]) { $out += $l; if ($l -eq 'de') { $out += 'de_emotional' } } }
+    foreach ($l in Get-VoiceLangs) { if (-not $n[$l]) { $out += $l } }
     $out
 }
 # Whether something the launcher fetched lies where the runtime looks by itself.
@@ -590,7 +581,7 @@ function Complete-VoiceFetch {
     } catch { Stop-VoiceFetch "$($_.Exception.Message)"; return }
     $script:voiceFetch = $null
     try { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction Stop } catch { }
-    $names = @(foreach ($k in $f.kinds) { switch ($k) { 'piper' { "Piper $($script:voiceGet.piper.version)" } 'de' { 'de_DE-thorsten-high' } 'de_emotional' { 'de_DE-thorsten_emotional-medium' } 'en' { 'en_US-norman-medium' } } })
+    $names = @(foreach ($k in $f.kinds) { switch ($k) { 'piper' { "Piper $($script:voiceGet.piper.version)" } 'de' { 'de_DE-mls-medium' } 'en' { 'en_US-norman-medium' } } })
     Say (T 'voiceGot' @(($names -join ', '), $root))
     # (A folder named in the settings that lacks what is needed: emptied, so the runtime's own counts.)
     if ($config.radioPiper -and -not (Find-RadioPiper $config.radioPiper)) { Say (T 'voiceOverrideCleared' @($config.radioPiper)); $config.radioPiper = '' }
@@ -1018,7 +1009,7 @@ function Invoke-RadioPoke($value) {
         'list' { $p = Get-RadioPlace; "radio folder: $($p.dir) ($($p.from))"; foreach ($s in @(Get-RadioStations $p.dir)) { "  $($s.name): $($s.songs) songs, $($s.dj) dj, $($s.jingles) jingles" } }
         'switches' { "radio in the runtime: $(Test-RadioIn), on the radio wheel: $(Test-RadioInMenu)"; $sw = Get-RadioSwitches; foreach ($k in $sw.Keys) { "  $k=$($sw[$k])" } }
         'voice' { "spoken DJ in the runtime: $(Test-RadioVoiceIn), chosen: '$($config.radioDjVoice)'"; foreach ($l in (Get-RadioVoiceState).lines) { "  $l" }; "  missing: $(@(Get-VoiceNeeded) -join ', ')"; "  fetched here: $(@(Get-VoiceFetchedPaths).Count)" }
-        'voiceask' { $null = Show-Ask (T 'voiceGetTitle') (Get-VoiceAskText @('piper', 'de', 'de_emotional', 'en')) (T 'voiceGetYes') (T 'askNo') $ShotOut; exit 0 }
+        'voiceask' { $null = Show-Ask (T 'voiceGetTitle') (Get-VoiceAskText @('piper', 'de', 'en')) (T 'voiceGetYes') (T 'askNo') $ShotOut; exit 0 }
         'voiceget' {
             $script:voiceGetFrom = $(if ("$arg" -and "$arg" -ne 'sources') { "$arg" } else { '' })
             $old = ${function:Say}; ${function:Say} = { param($text) $script:voiceSaid += "$text" }; $script:voiceSaid = @()

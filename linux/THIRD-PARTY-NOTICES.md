@@ -264,6 +264,16 @@ Rust 1.90.0 (rustup), zig 0.14.1 (as the linker for glibc 2.28), cargo-zigbuild 
 
 VISF by fxceless ([fxceless/VISF](https://github.com/fxceless/VISF), GPL-3.0-or-later): `app/src/visf.rs` fetches its pinned release (v0.1.10-wip) from the author's own release page only after a question on age and consent is answered with yes, and takes it only if the archive and the DLL in it have the SHA-256 written there. Nothing of it is part of this program.
 
+## Not packed, fetched only when asked in the radio's settings
+
+For the spoken DJ, `app/src/voiceget.rs` fetches Piper and its voices on the user's own PC, from their own sources, only after a question naming the sources, licences, sizes and the folder is answered with yes; each file is taken only if its size and SHA-256 are the ones written there. Nothing of it is part of this program or its releases.
+
+- Piper by Michael Hansen ([rhasspy/piper](https://github.com/rhasspy/piper)), release 2023.11.14-2, `piper_windows_amd64.zip`: MIT; it holds espeak-ng (GPL-3.0-or-later) and ONNX Runtime (MIT). Their licence texts are fetched beside it.
+- `de_DE-mls-medium` from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) (v1.0.0, commit `375a0fe641dea077c2a47b4e9a056d6da521eed3`): CC BY 4.0, trained by the Piper project on Multilingual LibriSpeech by Vineel Pratap, Qiantong Xu, Anuroop Sriram, Gabriel Synnaeve and Ronan Collobert ([openslr.org/94](https://www.openslr.org/94/), CC BY 4.0).
+- `en_US-norman-medium` from the same list: public domain, trained by Bryce Beattie on LibriVox recordings.
+
+The Thorsten-Voice voices are not offered: their model cards name a fine-tuning from voices whose data sets are research-only or non-commercial.
+
 ## Work of others this follows
 
 | Here | Follows |

@@ -2,10 +2,8 @@
 // that follows is answered with yes. The runtime runs under Proton and starts Piper there, so it
 // is Piper's Windows build, the same as on Windows: piper_windows_amd64.zip of Piper's release
 // 2023.11.14-2 on GitHub, the licence texts of Piper, espeak-ng and ONNX Runtime at fixed commits,
-// and the voices de_DE-thorsten-high, de_DE-thorsten_emotional-medium (German with moods, which
-// the runtime takes first for German, thorsten-high staying as its fallback) and
-// en_US-norman-medium with their model cards from Piper's list of voices on Hugging Face at its
-// v1.0.0 commit (later ones of the voice with moods need a newer Piper); every file with its size
+// and the voices de_DE-mls-medium (CC BY 4.0) and en_US-norman-medium (public domain) with their
+// model cards from Piper's list of voices on Hugging Face at its v1.0.0 commit; every file with its size
 // and SHA-256 written down here. Only the voices for the language chosen are fetched.
 //
 // Every file goes to _voice/.fetch-<this process> first and is taken only if its size and SHA-256
@@ -79,25 +77,13 @@ pub const PIPER: Kind = Kind {
 
 pub const DE: Kind = Kind {
     id: "de",
-    who: "de_DE-thorsten-high",
+    who: "de_DE-mls-medium",
     version: "v1.0.0",
-    page: "https://huggingface.co/rhasspy/piper-voices/tree/v1.0.0/de/de_DE/thorsten/high",
+    page: "https://huggingface.co/rhasspy/piper-voices/tree/v1.0.0/de/de_DE/mls/medium",
     files: &[
-        File { name: "de_DE-thorsten-high.onnx", to: To::Voices, size: 113895201, sha: "9df1c43c61149ef9b39e618e2b861fbe41e1fcea9390b2dac62e8761573ea4f1", url: voice_url!("de/de_DE/thorsten/high/de_DE-thorsten-high.onnx") },
-        File { name: "de_DE-thorsten-high.onnx.json", to: To::Voices, size: 4875, sha: "6de734444e4c3f9e33b7ebe2746dbc19b71e85f613e79c65acf623200b99a76a", url: voice_url!("de/de_DE/thorsten/high/de_DE-thorsten-high.onnx.json") },
-        File { name: "de_DE-thorsten-high.MODEL_CARD.md", to: To::Voices, size: 281, sha: "35cd458c7691a668ec59c63eec3ccad5c7ce7ed36c9f946766616b266a038d57", url: voice_url!("de/de_DE/thorsten/high/MODEL_CARD") },
-    ],
-};
-
-pub const DE_EMOTIONAL: Kind = Kind {
-    id: "de_emotional",
-    who: "de_DE-thorsten_emotional-medium",
-    version: "v1.0.0",
-    page: "https://huggingface.co/rhasspy/piper-voices/tree/v1.0.0/de/de_DE/thorsten_emotional/medium",
-    files: &[
-        File { name: "de_DE-thorsten_emotional-medium.onnx", to: To::Voices, size: 76745905, sha: "c1764e652266cd6dcebf1b95c61973df5970a5f5272e94b655ff1ddf9a99d1ff", url: voice_url!("de/de_DE/thorsten_emotional/medium/de_DE-thorsten_emotional-medium.onnx") },
-        File { name: "de_DE-thorsten_emotional-medium.onnx.json", to: To::Voices, size: 5031, sha: "92895b9e99f7cfc13f4a9879da615c3d6e0baa4d660e26d7b685abdd27a6d1d3", url: voice_url!("de/de_DE/thorsten_emotional/medium/de_DE-thorsten_emotional-medium.onnx.json") },
-        File { name: "de_DE-thorsten_emotional-medium.MODEL_CARD.md", to: To::Voices, size: 302, sha: "7c3201dbccb062f071a3cdda0dce7eb05fe1f889fba2c6180994f97ec5eeafd8", url: voice_url!("de/de_DE/thorsten_emotional/medium/MODEL_CARD") },
+        File { name: "de_DE-mls-medium.onnx", to: To::Voices, size: 76961079, sha: "69cd1d2aa5a35839a518966fcc4924b5f93e5f8c948ed0752b1a616ad53f65bf", url: voice_url!("de/de_DE/mls/medium/de_DE-mls-medium.onnx") },
+        File { name: "de_DE-mls-medium.onnx.json", to: To::Voices, size: 8948, sha: "b0af1c89ddfdc72d32e015729b0e89b99eec13c2c8caa1db7488d98e9e570b40", url: voice_url!("de/de_DE/mls/medium/de_DE-mls-medium.onnx.json") },
+        File { name: "de_DE-mls-medium.MODEL_CARD.md", to: To::Voices, size: 223, sha: "ca1bf03a3c287fb6968acfa010e1917f85f0aa59db0f371efc3a2857f4035ffd", url: voice_url!("de/de_DE/mls/medium/MODEL_CARD") },
     ],
 };
 
@@ -113,7 +99,7 @@ pub const EN: Kind = Kind {
     ],
 };
 
-pub const KINDS: [&Kind; 4] = [&PIPER, &DE, &DE_EMOTIONAL, &EN];
+pub const KINDS: [&Kind; 3] = [&PIPER, &DE, &EN];
 
 pub fn by_id(id: &str) -> Option<&'static Kind> {
     KINDS.iter().copied().find(|k| k.id == id)
@@ -130,8 +116,7 @@ pub fn langs(choice: &str) -> &'static [&'static str] {
 }
 
 /// What is missing where the runtime will look: piper (no piper.exe in `piper_dir`), and each
-/// language of `choice` without a voice in `voices_dir` (German: thorsten-high and the voice with
-/// moods, de_emotional).
+/// language of `choice` without a voice in `voices_dir`.
 pub fn needed(choice: &str, piper_dir: Option<&Path>, voices_dir: Option<&Path>) -> Vec<&'static str> {
     let mut out = Vec::new();
     if piper_dir.and_then(crate::radio::find_piper).is_none() {
@@ -141,9 +126,6 @@ pub fn needed(choice: &str, piper_dir: Option<&Path>, voices_dir: Option<&Path>)
     for l in langs(choice) {
         if (*l == "de" && de == 0) || (*l == "en" && en == 0) {
             out.push(l);
-            if *l == "de" {
-                out.push("de_emotional");
-            }
         }
     }
     out
@@ -339,13 +321,13 @@ mod tests {
         }
         assert_eq!(PIPER.files.iter().filter(|f| f.to == To::Zip).count(), 1);
         assert_eq!(PIPER.files.iter().filter(|f| f.to == To::Piper).count(), 3);
-        for k in [&DE, &DE_EMOTIONAL, &EN] {
+        for k in [&DE, &EN] {
             assert!(k.files.iter().any(|f| f.name.ends_with(".onnx")) && k.files.iter().any(|f| f.name.ends_with(".onnx.json")) && k.files.iter().any(|f| f.name.ends_with("MODEL_CARD.md")));
             assert!(k.files.iter().all(|f| f.name.starts_with(&format!("{}_", &k.id[..2])) && f.name.starts_with(k.who)));
         }
-        // (The sizes the question names: 21.5, 108.6, 73.2 and 60.6 MB.)
+        // (The sizes the question names: 21.5, 73.4 and 60.6 MB.)
         let mb = |k: &Kind| format!("{:.1}", k.size() as f64 / 1048576.0);
-        assert_eq!([mb(&PIPER), mb(&DE), mb(&DE_EMOTIONAL), mb(&EN)].join(" "), "21.5 108.6 73.2 60.6");
+        assert_eq!([mb(&PIPER), mb(&DE), mb(&EN)].join(" "), "21.5 73.4 60.6");
     }
 
     // (Over the network, from the real sources: only where VL_VOICE_REAL names an empty folder to
@@ -357,7 +339,7 @@ mod tests {
         let root = dir.join("_voice");
         fetch(&KINDS, &root, &from_source, &|_| {}).unwrap();
         assert!(crate::radio::find_piper(&root.join("piper")).is_some());
-        assert_eq!(crate::radio::voice_count(&root.join("voices")), (2, 1));
+        assert_eq!(crate::radio::voice_count(&root.join("voices")), (1, 1));
         assert!(licences(&root).is_some());
     }
 
@@ -365,16 +347,16 @@ mod tests {
     fn only_what_the_language_needs() {
         let t = tmp("needed");
         let (p, v) = (t.join("piper"), t.join("voices"));
-        assert_eq!(needed("de", Some(&p), Some(&v)), vec!["piper", "de", "de_emotional"]);
+        assert_eq!(needed("de", Some(&p), Some(&v)), vec!["piper", "de"]);
         assert_eq!(needed("en", Some(&p), Some(&v)), vec!["piper", "en"]);
-        assert_eq!(needed("auto", None, None), vec!["piper", "de", "de_emotional", "en"]);
+        assert_eq!(needed("auto", None, None), vec!["piper", "de", "en"]);
         fs::create_dir_all(p.join("piper")).unwrap();
         fs::write(p.join("piper").join("piper.exe"), b"x").unwrap();
         fs::create_dir_all(&v).unwrap();
         fs::write(v.join("en_US-x.onnx"), b"x").unwrap();
         fs::write(v.join("en_US-x.onnx.json"), b"{}").unwrap();
         assert_eq!(needed("en", Some(&p), Some(&v)), Vec::<&str>::new());
-        assert_eq!(needed("auto", Some(&p), Some(&v)), vec!["de", "de_emotional"]);
+        assert_eq!(needed("auto", Some(&p), Some(&v)), vec!["de"]);
         let _ = fs::remove_dir_all(&t);
     }
 
@@ -411,7 +393,7 @@ mod tests {
             f
         };
         let piper: &'static [File] = Box::leak(vec![file("piper_windows_amd64.zip", To::Zip, zip), file("LICENSE-piper.md", To::Piper, b"MIT".to_vec())].into_boxed_slice());
-        let de: &'static [File] = Box::leak(vec![file("de_DE-thorsten-high.onnx", To::Voices, b"onnx".to_vec()), file("de_DE-thorsten-high.onnx.json", To::Voices, b"{}".to_vec())].into_boxed_slice());
+        let de: &'static [File] = Box::leak(vec![file("de_DE-mls-medium.onnx", To::Voices, b"onnx".to_vec()), file("de_DE-mls-medium.onnx.json", To::Voices, b"{}".to_vec())].into_boxed_slice());
         let kp: &'static Kind = Box::leak(Box::new(Kind { id: "piper", who: "P", version: "1", page: "", files: piper }));
         let kd: &'static Kind = Box::leak(Box::new(Kind { id: "de", who: "D", version: "1", page: "", files: de }));
         (vec![kp, kd], data)
@@ -449,10 +431,10 @@ mod tests {
         let t = tmp("wrong");
         let root = t.join("_voice");
         let (kinds, mut data) = small();
-        data.get_mut("de_DE-thorsten-high.onnx.json").unwrap()[0] ^= 1;
+        data.get_mut("de_DE-mls-medium.onnx.json").unwrap()[0] ^= 1;
         let get = |f: &File| -> Result<Box<dyn Read + Send>, String> { Ok(Box::new(std::io::Cursor::new(data[f.name].clone()))) };
         let why = fetch(&kinds, &root, &get, &|_| {}).unwrap_err();
-        assert!(why.contains("de_DE-thorsten-high.onnx.json") && why.contains("SHA-256"), "{}", why);
+        assert!(why.contains("de_DE-mls-medium.onnx.json") && why.contains("SHA-256"), "{}", why);
         assert!(!root.exists());
         // (A file longer than written down: refused by its size.)
         let (kinds, mut data) = small();
