@@ -666,6 +666,11 @@ pub fn cause(tail: &[String]) -> Option<&'static str> {
     if has_i("could not mount its packages") {
         return Some("causeMount");
     }
+    // (Palmline's DirectStorage reader, a WARN: "the game's files may be damaged; let the launcher
+    // check them", with the file's name. Its files are checked then: gamefiles.rs.)
+    if has_i("the game's files may be damaged") {
+        return Some("causeFilesDamaged");
+    }
     // (A file chosen as the game that is not the game: Palmline stops such a start with 81 and a
     // line that begins "the chosen file is not the game"; a runtime from before it went on to "no
     // table of the pieces' functions for this build", which another version of the game ends with
@@ -677,10 +682,15 @@ pub fn cause(tail: &[String]) -> Option<&'static str> {
         return Some("causeVersion");
     }
     // (The file chosen as the game read and refused: "Error: reading <the file>", and under
-    // "Caused by:" "Access is denied. (os error 5)". Players had chosen another game's program.)
+    // "Caused by:" "Access is denied. (os error 5)". Players had chosen another game's program.
+    // Not the game's own program: a runtime refused that one for its data or cache folders, and
+    // keeps the old error for it.)
     let lines: Vec<&str> = all.lines().collect();
     for (i, l) in lines.iter().enumerate() {
-        let named = l.find("reading ").is_some_and(|at| l[at..].trim_end().to_ascii_lowercase().ends_with(".exe"));
+        let named = l.find("reading ").is_some_and(|at| {
+            let rest = l[at..].trim_end().to_ascii_lowercase();
+            rest.ends_with(".exe") && !rest.ends_with(crate::gamefolder::GAME_PROGRAM)
+        });
         if named && lines[i + 1..].iter().take(5).any(|n| n.contains("(os error 5)")) {
             return Some("causeNotGameRead");
         }
@@ -775,6 +785,11 @@ mod tests {
         assert_eq!(t(&["Error: no table of the pieces' functions for this build (pieces): streamed buffers cannot be bound"]), Some("causeNotGame"));
         assert_eq!(t(&["Error: the chosen file is not the game: Palmline-Launcher.exe"]), Some("causeNotGame"));
         assert_eq!(t(&["Error: reading Z:\\games\\Other\\Other Game.exe", "", "Caused by:", "    Access is denied. (os error 5)"]), Some("causeNotGameRead"));
+        assert_ne!(t(&["Error: reading Z:\\games\\pack\\game_scarlett_master.exe", "", "Caused by:", "    Access is denied. (os error 5)"]), Some("causeNotGameRead"));
+        for why in ["it is a PC program (it uses UnityPlayer.dll)", "no MicrosoftGame.config beside it", "reading it was refused (os error 5)"] {
+            assert_eq!(t(&[&format!("the chosen file is not the game: Other Game.exe, {}; choose game_scarlett_master.exe in the game's folder", why)]), Some("causeNotGame"));
+        }
+        assert_eq!(t(&["2026-12-20T10:00:00Z WARN palmline_hle::dstorage: x.rpf: the game's files may be damaged; let the launcher check them"]), Some("causeFilesDamaged"));
         assert_eq!(t(&["reading the cache", "Access is denied. (os error 5)"]), None);
         assert_eq!(cause_code(Some(78)), Some("causeNoDevice"));
         assert_eq!(cause_code(Some(79)), Some("causeCpu"));

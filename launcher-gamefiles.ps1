@@ -103,8 +103,10 @@ $script:gameFilesShow = $null
 # extraction", and "the title could not mount its packages"), and its breakpoint 0x80000003 at
 # the places of 1.0.2.1 those causes are known by (+0x1ce6e13 and +0x29defb1 where a package is
 # read, +0x2237178 and +0x2237320 where the packages are mounted), as "palmline: unhandled
-# exception 0x80000003 at <the title's image>+0x...".
-$script:gameFilesPattern = 'an\s+extracted\s+\.rpf\s+file\s+may\s+be\s+smaller\s+than\s+expected|could\s+not\s+mount\s+its\s+packages|unhandled\s+exception\s+0x80000003\s+at\s+\S+\+0x(?:1ce6e13|29defb1|2237178|2237320)\b'
+# exception 0x80000003 at <the title's image>+0x...". And Palmline's DirectStorage reader, where a
+# file it reads does not come out right (a WARN: "the game's files may be damaged; let the
+# launcher check them", with the file's name).
+$script:gameFilesPattern = 'the\s+game''s\s+files\s+may\s+be\s+damaged|an\s+extracted\s+\.rpf\s+file\s+may\s+be\s+smaller\s+than\s+expected|could\s+not\s+mount\s+its\s+packages|unhandled\s+exception\s+0x80000003\s+at\s+\S+\+0x(?:1ce6e13|29defb1|2237178|2237320)\b'
 function Test-GameFilesLine([string]$line) { [regex]::IsMatch($line, $script:gameFilesPattern, [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant') }
 function Test-GameFilesLines($lines) { foreach ($l in @($lines)) { if ($null -ne $l -and (Test-GameFilesLine "$l")) { return $true } }; $false }
 

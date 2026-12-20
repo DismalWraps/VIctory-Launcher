@@ -83,6 +83,7 @@ foreach ($language in 'de', 'en') {
             causeLanguage = 'PowerShell ist auf diesem PC eingeschränkt (Constrained Language Mode, durch AppLocker oder Windows Defender Application Control): Das Startskript des Forks durfte Teile von .NET nicht benutzen. Den Fork ohne sein Startskript starten (Tab FORKS) oder den fragen, der den PC verwaltet.'
             hStartFailed = '{0}: Das Spiel wurde nicht gestartet'; hSafeRuntime = 'sicherer Modus durch die Laufzeit, Grund: {0}'
             hCrash = '{0}: Das Spiel ist abgestürzt: {1}'
+            causeFilesDamaged = 'Eine Datei des Spiels ist wahrscheinlich beschädigt: Die Laufzeit hat beim Laden gemeldet, dass die Dateien des Spiels beschädigt sein können, und nennt in ihrer Zeile die Datei. Der Launcher prüft die Spieldateien dann gleich und nennt die beschädigten; „Spieldateien prüfen“ im Tab SPIELEN prüft auch alle ganz. Was hilft: genau diese Dateien noch einmal vom Original kopieren oder entpacken, oder im Store „Überprüfen“ wählen.'
             causeMount = 'Die Spieldateien passen nicht zur ausführbaren Datei des Spiels: Das Spiel konnte seine Pakete (die .rpf-Dateien) nicht einbinden. Meist stammen sie von einer anderen Version, fehlen, sind beschädigt oder umbenannt, oder die .exe liegt nicht im selben Ordner wie die .rpf-Dateien. „Spieldateien prüfen“ im Tab SPIELEN zeigt, welche Dateien abweichen; die Spieldateien dann über den Store prüfen oder neu herunterladen, sodass alle zur selben Version gehören wie die .exe.'
             causeRpfDamaged = 'Eine Datei des Spiels ist wahrscheinlich beschädigt: Die Laufzeit nennt eine .rpf-Datei, die kleiner ist als erwartet oder an ihrer erwarteten Größe Nullen enthält, wie nach einem abgebrochenen Kopieren oder Entpacken. Der Launcher prüft die Spieldateien dann gleich und nennt die beschädigten; was hilft: genau diese Dateien noch einmal vom Original kopieren oder entpacken, oder im Store „Überprüfen“ wählen.'
             causeNoDevice = 'Die Grafikkarte oder ihr Treiber konnte der Laufzeit kein Direct3D-12-Gerät geben, und sie hat ohne Karte zum Zeichnen aufgehört (Exit 78). Den Grafiktreiber aktualisieren; im Tab PC-CHECK nachsehen, welche Karte gewählt ist (auf Laptops die starke, nicht die eingebaute); und ob D3D12\D3D12Core.dll neben dem Programm die des Pakets ist. Was die Karte abgelehnt hat, steht in der Zeile der Laufzeit.'
@@ -163,6 +164,7 @@ foreach ($language in 'de', 'en') {
             causeLanguage = 'PowerShell is restricted on this PC (Constrained Language Mode, set by AppLocker or Windows Defender Application Control): the fork''s start script was not allowed to use parts of .NET. Start the fork without its start script (FORKS tab) or ask whoever manages the PC.'
             hStartFailed = '{0}: the game was not started'; hSafeRuntime = 'safe mode by the runtime, reason: {0}'
             hCrash = '{0}: the game crashed: {1}'
+            causeFilesDamaged = 'A file of the game is probably damaged: while loading, the runtime said that the game''s files may be damaged, and its line names the file. The launcher then checks the game''s files at once and names the damaged ones; "Verify game files" on the PLAY tab checks them all in full too. What helps: copy or extract exactly those files again from the original, or choose "Verify" in the store.'
             causeMount = 'The game''s files do not match its executable: the game could not mount its packages (the .rpf files). Mostly they are of another version, missing, damaged or renamed, or the .exe is not in the same folder as the .rpf files. "Verify game files" on the PLAY tab shows which files differ; then verify or download the game''s files again through the store, so that all of them belong to the same version as the .exe.'
             causeRpfDamaged = 'A file of the game is probably damaged: the runtime names an .rpf file that is smaller than expected or holds zeros at its expected size, as after an interrupted copy or extraction. The launcher then checks the game''s files at once and names the damaged ones; what helps: copy or extract exactly those files again from the original, or choose "Verify" in the store.'
             causeNoDevice = 'The graphics card or its driver could not give the runtime a Direct3D 12 device, and it stopped with nothing to draw with (exit 78). Update the graphics driver; on the PC CHECK tab, look which card is chosen (on a laptop the strong one, not the built-in one); and whether D3D12\D3D12Core.dll beside the program is the package''s. The runtime''s line says what the card refused.'
@@ -343,6 +345,9 @@ $script:causes = @(
     # +0x29defb1): a file of the game cut short or filled with zeros. Its files are checked then
     # and named (launcher-gamefiles.ps1).
     @{ key = 'causeRpfDamaged'; pattern = 'an\s+extracted\s+\.rpf\s+file\s+may\s+be\s+smaller|exception\s+0x80000003\s+at\s+\S+\+0x(?:1ce6e13|29defb1)\b' }
+    # Palmline's DirectStorage reader (a WARN): "... the game's files may be damaged; let the launcher
+    # check them", with the file's name. Its files are checked then (launcher-gamefiles.ps1).
+    @{ key = 'causeFilesDamaged'; pattern = 'the\s+game''s\s+files\s+may\s+be\s+damaged' }
     @{ key = 'causeMount'; pattern = 'could\s+not\s+mount\s+its\s+packages' }
     @{ key = 'causeGpuUnsupported'; show = $true; pattern = 'host\s+device:\s+unsupported\s+GPU' }
     @{ key = 'causeNoDevice'; show = $true; pattern = 'host\s+device:\s+(?:no\s+usable\s+D3D12\s+device|the\s+D3D12\s+device\s+was\s+made,\s+but)'; code = '^0000004E$' }
@@ -359,7 +364,9 @@ $script:causes = @(
     # apps/palmline/src/pieces.rs ("Error: no table of the pieces' functions for this build
     # (pieces): ..."), which an executable of another build than 1.0.2.1 ends with too: that one is
     # asked about before the start (launcher-pc.ps1, Confirm-GameBuild), so the line is put down to
-    # a file that is not the game. Before the row of another version.
+    # a file that is not the game. The line of 81 names the file and why ("it is a PC program (it
+    # uses <dll>)", "no MicrosoftGame.config beside it", "reading it was refused (os error 5)").
+    # Before the row of another version, and before the rows of error 5.
     @{ key = 'causeNotGame'; show = $true; pattern = 'the\s+chosen\s+file\s+is\s+not\s+the\s+game|no\s+table\s+of\s+the\s+pieces''\s+functions\s+for\s+this\s+build'; code = '^00000051$' }
     # Palmline's apps/palmline/src/cpu_check.rs: a build made for newer processors than this one
     # ends with 79 (EXIT_UNSUPPORTED_CPU) and its text in the language of the PC
@@ -399,8 +406,10 @@ $script:causes = @(
     # The file chosen as the game read by the runtime and refused by Windows: apps/palmline/src/run.rs
     # (anyhow: "Error: reading <the file>", and under "Caused by:" Windows' "Access is denied. (os
     # error 5)"). Players had chosen another game's program, which its own protection keeps from
-    # being read. Before the general row of error 5, whose advice is of the data and cache folders.
-    @{ key = 'causeNotGameRead'; pattern = 'reading\s+[^\n]*\.exe\s*\n(?:[^\n]*\n){0,4}?[^\n]*\(os error 5\)' }
+    # being read. Not of the game's own program (game_scarlett_master.exe): a runtime refused that
+    # one for its data or cache folders, and keeps the old error for it. Before the general row of
+    # error 5, whose advice is of the data and cache folders.
+    @{ key = 'causeNotGameRead'; pattern = 'reading\s+(?![^\n]*game_scarlett_master\.exe)[^\n]*\.exe\s*\n(?:[^\n]*\n){0,4}?[^\n]*\(os error 5\)' }
     # Windows' error 5 as Rust's std::io::Error writes it ("Access is denied. (os error 5)",
     # "Zugriff verweigert. (os error 5)"; behind "creating <folder>" in apps/victory/src/play.rs and
     # crates/victory-loader/src/windows.rs), and as .NET writes it in a start script (the

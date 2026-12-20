@@ -37,10 +37,12 @@ fn breakpoint_at(line: &str, unhandled: bool, rvas: &[&str]) -> bool {
 /// A line that puts a session's end down to a damaged file of the game: the classifier's known
 /// causes ("an extracted .rpf file may be smaller than expected ...", "the title could not mount
 /// its packages") and its breakpoint where a package is read (+0x1ce6e13, +0x29defb1) or the
-/// packages are mounted (+0x2237178, +0x2237320). Its files are checked then.
+/// packages are mounted (+0x2237178, +0x2237320); and Palmline's DirectStorage reader, where a file
+/// it reads does not come out right ("the game's files may be damaged; let the launcher check
+/// them"). Its files are checked then.
 pub fn says_damaged(line: &str) -> bool {
     let l = line.to_ascii_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
-    l.contains("an extracted .rpf file may be smaller than expected") || l.contains("could not mount its packages") || breakpoint_at(line, true, &["0x1ce6e13", "0x29defb1", "0x2237178", "0x2237320"])
+    l.contains("the game's files may be damaged") || l.contains("an extracted .rpf file may be smaller than expected") || l.contains("could not mount its packages") || breakpoint_at(line, true, &["0x1ce6e13", "0x29defb1", "0x2237178", "0x2237320"])
 }
 /// The breakpoint where a package is read, first-chance or not: the cause of the history's entry
 /// (session::cause, causeRpfDamaged).
@@ -544,6 +546,7 @@ mod tests {
         assert!(says_damaged("  known cause: an extracted .rpf file may be smaller than expected or contain zeros at its expected size after an interrupted copy or extraction"));
         assert!(says_damaged("  known cause: the title could not mount its packages: appdata0.rpf is missing"));
         assert!(says_damaged("palmline: unhandled exception 0x80000003 at palmline-image-0123.dll+0x2237320"));
+        assert!(says_damaged("2026-12-20T10:00:00Z WARN palmline_hle::dstorage: x.rpf: the game's files may be damaged; let the launcher check them"));
         assert!(!says_damaged("palmline: first-chance exception 0x80000003 at palmline-image-b99f876b74d4a77f.dll+0x1ce6e13"));
         assert!(!says_damaged("palmline: unhandled exception 0x80000003 at palmline-image-0123.dll+0x1ce6e14"));
         assert!(!says_damaged("palmline: unhandled exception 0xc0000005 at palmline-image-0123.dll+0x1ce6e13"));
