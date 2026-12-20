@@ -204,7 +204,9 @@
 #                          load=gentle sets the load of the preparation, card=<name> the graphics card,
 #                          ready=open shows every line under PREPARATION (ready=folded: what needs doing),
 #                          cards=<name> (after tab=pc) shows one more card than there is;
-#                          windows=19045 takes that for Windows' build (what is said under Windows 10);
+#                          windows=19045 takes that for Windows' build (what is said under Windows 10;
+#                          below 26100, Windows 11 24H2, no start is made); windowsgate=look prints whether
+#                          a start is refused for it, windowsgate=ask with -Shot renders the message;
 #                          saves=new, saves=copy, saves=rename:<name>, saves=delete, saves=use:<name> do that to
 #                          the launcher's saves (with -ConfigFile they are the folder saves\ beside that file,
 #                          and the history is history.json there); saves=pick:<name> is a click on a save's
@@ -4564,6 +4566,8 @@ function Invoke-ForkHelper($root, $file) {
 function Show-Ready {
     $built = [bool]$script:victory
     $lines = @()
+    # (Windows older than 11 24H2: no start is made. launcher-pc.ps1, Confirm-WindowsBuild.)
+    if ((Get-Command Get-WindowsOldLine -ErrorAction SilentlyContinue) -and (Test-WindowsTooOld)) { $lines += "✗ $(Get-WindowsOldLine)" }
     # (What the PC check found of Direct3D 12, where it found that it is not to be had.)
     $checked = if ($script:pc) { $script:pc } else { ConvertTo-Table $config.pcFacts }
     if ("$($checked.d3d12)" -eq 'no') { $lines += T 'd3dOpen' }
@@ -5238,6 +5242,8 @@ $script:session = $null
 function Start-Title {
     Update-Form; Save-Config
     if (-not (Test-Game)) { return }
+    # (Windows older than 11 24H2 (build 26100): not started, and said why. launcher-pc.ps1, Confirm-WindowsBuild.)
+    if ((Get-Command Confirm-WindowsBuild -ErrorAction SilentlyContinue) -and -not (Confirm-WindowsBuild)) { return }
     if (-not $script:victory) { Say (T 'noBuildFound'); return }
     if ($script:research) { Say (T 'startResearch' @($script:research)); return }
     if (Test-Running) { Say (T 'running'); return }
@@ -6571,6 +6577,8 @@ function Get-PrepMissing {
 function Start-Play {
     Update-Form; Save-Config
     $script:gameFilesAnyway = ''
+    # (Windows older than 11 24H2: no preparation and no start. launcher-pc.ps1, Confirm-WindowsBuild.)
+    if ((Get-Command Confirm-WindowsBuild -ErrorAction SilentlyContinue) -and -not (Confirm-WindowsBuild)) { return }
     if (-not $config.prepareFirst -or $script:step -or $script:queue.Count) { Start-Title; return }
     $missing = @(Get-PrepMissing)
     if (-not $missing.Count) { Start-Title; return }
@@ -6853,7 +6861,17 @@ if ($Poke) {
         # list of memory ranges; also on, part, d3d, unknown and own: launcher-pc.ps1, Set-BarStandIn.)
         if ($key -eq 'rebar') { Set-BarStandIn $value; Show-Pc; Show-Guide; continue }
         # (windows=19045: that for Windows' build, to see what is said of a fork under Windows 10.)
-        if ($key -eq 'windows') { $script:windowsBuild = [int]$value; Show-Ready; Show-Forks; Show-Fork; Show-Pc; continue }
+        if ($key -eq 'windows') { $script:windowsBuild = [int]$value; $script:windowsBuildPoked = $true; Show-Ready; Show-Forks; Show-Fork; Show-Pc; Show-Guide; continue }
+        # (windowsgate=look: whether a start is refused for Windows' build, which windows=<build> stands
+        # in for; windowsgate=ask with -Shot: the message of the refusal, rendered to -ShotOut. Nothing runs.)
+        if ($key -eq 'windowsgate') {
+            switch ("$value") {
+                'look' { "windowsgate: $(if (Test-WindowsTooOld) { 'refused' } else { 'ok' }) build=$(Get-WindowsBuild) needed=$($script:windowsNeeded) label=$(Get-WindowsLabel)" }
+                'ask' { if ($Shot -and $ShotOut) { $null = Confirm-WindowsBuild $ShotOut; exit 0 } }
+                default { throw '-Poke: windowsgate is look or ask' }
+            }
+            continue
+        }
         # (self=3: the button of the launcher's own update, as with so many files differing.)
         if ($key -eq 'self') { $script:self = @{ kind = 'files'; theirs = ''; error = ''; files = @(1..[int]$value | ForEach-Object { @{ path = "file-$_"; sha = '' } }) }; Show-Self; continue }
         if ($key -eq 'save') { $config.save = $value; Show-Saves; Update-Form; continue }

@@ -28,7 +28,11 @@ foreach ($language in 'de', 'en') {
             pcWindows = 'Windows'; pcCpu = 'Prozessor'; pcRam = 'Arbeitsspeicher'; pcCard = 'Grafikkarte'; pcDisk = 'Freier Platz'; pcSpeed = 'Tempo eines Kerns'
             pcCores = '{0} Kerne, {1} Threads'; pcGb = '{0:n0} GB'; pcVram = '{0:n0} GB eigener Speicher'; pcDriver = 'Treiber {0}'
             pcSpeedSaid = '{0:n0} % des Vergleichsrechners (Ryzen 7 9800X3D)'; pcDiskSaid = '{0}  {1:n0} GB frei'
-            okWindows = 'Windows 10 oder 11, 64 Bit'; badWindows = 'Die Laufzeit braucht Windows 10 oder 11 mit 64 Bit.'; noteWindows10 = 'Unter Windows 10 fehlen neuere Direct3D-12-Teile, die manche Forks nachladen müssen; Windows 11 ist der einfachere Weg.'
+            winOldTitle = 'Windows 11 24H2 oder neuer nötig'
+            winOldAsk = 'Gefunden: {0} (Build {1}). Die Laufzeit braucht Windows 11 24H2 (Build 26100) oder neuer: DirectStorage und die Grafikfunktionen von Direct3D 12, die sie nutzt, gibt es erst dort. Darum startet das Spiel auf diesem Windows nicht.{2}{2}So kommst du dahin: Einstellungen › Windows Update › Nach Updates suchen und Windows 11 24H2 oder neuer installieren. Bietet Windows Update es nicht an, hilft der Installationsassistent für Windows 11 von Microsoft (microsoft.com/software-download/windows11). Von Windows 10 aus geht das nur auf einem PC, der Windows 11 unterstützt.'
+            winOldYes = 'Windows Update öffnen'; winOldNo = 'Schließen'
+            winOldLine = 'Windows 11 24H2 (Build 26100) oder neuer nötig, gefunden: {0} (Build {1}). Das Spiel startet erst nach dem Update (Einstellungen › Windows Update).'
+            okWindows = 'Windows 11 24H2 oder neuer, 64 Bit'; badWindows = 'Die Laufzeit braucht Windows 11 24H2 (Build 26100) oder neuer mit 64 Bit.'; noteWindows10 = 'Unter Windows 10 fehlen neuere Direct3D-12-Teile, die manche Forks nachladen müssen; Windows 11 ist der einfachere Weg.'
             okAvx2 = 'hat AVX2'; badAvx2 = 'Ohne AVX2 läuft der Code des Spiels nicht (er ist für den Prozessor der Konsole gebaut).'
             avx2Title = 'Dem Prozessor fehlt AVX2'; avx2Yes = 'Trotzdem starten'
             avx2Ask = 'Dieser Prozessor hat kein AVX2. Das Spiel ist für den Prozessor der Konsole gebaut und braucht es: Ohne AVX2 startet die Laufzeit meist gar nicht, oder das Spiel stürzt beim ersten solchen Befehl ab.{0}Trotzdem starten? Die Laufzeit wird dann angewiesen, ihre Prüfung des Prozessors zu überspringen. Für diesen Fork kommt die Frage danach nicht wieder.'
@@ -166,7 +170,11 @@ foreach ($language in 'de', 'en') {
             pcWindows = 'Windows'; pcCpu = 'Processor'; pcRam = 'Memory'; pcCard = 'Graphics card'; pcDisk = 'Room left'; pcSpeed = 'Speed of one core'
             pcCores = '{0} cores, {1} threads'; pcGb = '{0:n0} GB'; pcVram = '{0:n0} GB of its own memory'; pcDriver = 'driver {0}'
             pcSpeedSaid = '{0:n0} % of the reference computer (Ryzen 7 9800X3D)'; pcDiskSaid = '{0}  {1:n0} GB free'
-            okWindows = 'Windows 10 or 11, 64-bit'; badWindows = 'The runtime needs 64-bit Windows 10 or 11.'; noteWindows10 = 'Windows 10 lacks newer parts of Direct3D 12 that some forks have to fetch; Windows 11 is the easier way.'
+            winOldTitle = 'Windows 11 24H2 or newer needed'
+            winOldAsk = 'Found: {0} (build {1}). The runtime needs Windows 11 24H2 (build 26100) or newer: DirectStorage and the Direct3D 12 graphics features it uses are there only from then on. So the game does not start on this Windows.{2}{2}How to get there: Settings › Windows Update › Check for updates, and install Windows 11 24H2 or newer. If Windows Update does not offer it, Microsoft''s Windows 11 Installation Assistant helps (microsoft.com/software-download/windows11). From Windows 10 that works only on a PC that supports Windows 11.'
+            winOldYes = 'Open Windows Update'; winOldNo = 'Close'
+            winOldLine = 'Windows 11 24H2 (build 26100) or newer needed, found: {0} (build {1}). The game starts only after the update (Settings › Windows Update).'
+            okWindows = 'Windows 11 24H2 or newer, 64-bit'; badWindows = 'The runtime needs 64-bit Windows 11 24H2 (build 26100) or newer.'; noteWindows10 = 'Windows 10 lacks newer parts of Direct3D 12 that some forks have to fetch; Windows 11 is the easier way.'
             okAvx2 = 'has AVX2'; badAvx2 = 'Without AVX2 the game''s code does not run (it is built for the console''s processor).'
             avx2Title = 'The processor lacks AVX2'; avx2Yes = 'Start anyway'
             avx2Ask = 'This processor has no AVX2. The game is built for the console''s processor and needs it: without AVX2 the runtime mostly does not start at all, or the game crashes at the first such instruction.{0}Start anyway? The runtime is then told to skip its check of the processor. For this fork the question does not come again.'
@@ -1192,12 +1200,14 @@ function Show-Pc {
         Add-Cell $g 0 $sign; Add-Cell $g 1 $label; Add-Cell $g 2 $text
         [void]$facts.Children.Add($g)
     }
-    $windows = $pc.x64 -and $pc.build -ge 17763
-    # (Under Windows 10, of the fork in use: that the newer Direct3D 12 it needs is not beside its
-    # program, in place of the general note, and as short: the whole of it is said with the fork.
-    # Looked for now, not at the check: launcher-forks.ps1.)
-    $lacks = if ($windows -and $script:victory -and (Get-AgilityNote $script:victory)) { T 'w10Open' } else { '' }
-    & $fact (T 'pcWindows') $pc.os $(if (-not $windows) { '✗' } elseif ($pc.build -lt 22000 -or $lacks) { '!' } else { '✓' }) $(if (-not $windows) { T 'badWindows' } elseif ($lacks) { $lacks } elseif ($pc.build -lt 22000) { T 'noteWindows10' } else { T 'okWindows' })
+    # (Windows' build as a start reads it, launcher-forks.ps1's Get-WindowsBuild, which -Poke
+    # windows=<build> stands in for; the check's own where that could not be read. Below Windows 11
+    # 24H2 no start is made: Confirm-WindowsBuild.)
+    $build = Get-WindowsBuild; if ($build -le 0) { $build = [int]$pc.build }
+    $windows = $pc.x64 -and $build -ge 10240
+    $old = $windows -and $build -lt $script:windowsNeeded
+    $has = if ($build -eq [int]$pc.build) { $pc.os } else { "$(Get-WindowsLabel) (Build $build)" }
+    & $fact (T 'pcWindows') $has $(if (-not $windows -or $old) { '✗' } else { '✓' }) $(if (-not $windows) { T 'badWindows' } elseif ($old) { T 'winOldLine' @((Get-WindowsLabel), $build) } else { T 'okWindows' })
     $cpuNote = @($(if ($pc.avx2) { T 'okAvx2' } else { T 'badAvx2' })) + @($(if ($pc.threads -lt 8) { T 'noteThreads' })) | Where-Object { $_ }
     & $fact (T 'pcCpu') "$($pc.cpu)  ·  $(T 'pcCores' @($pc.cores, $pc.threads))" $(if (-not $pc.avx2) { '✗' } elseif ($pc.threads -lt 8) { '!' } else { '✓' }) ($cpuNote -join ' ')
     & $fact (T 'pcSpeed') $(if ($pc.speed) { T 'pcSpeedSaid' @(100 * [double]$pc.speed / $pcReference.speed) } else { T 'pcMeasuring' }) $(if (-not $pc.speed) { '…' } elseif ($pc.speed / $pcReference.speed -lt 0.6) { '!' } else { '✓' }) ''
@@ -1591,6 +1601,18 @@ function Test-Avx2 {
 # Before a start (Start-Play, Start-Title): on a processor without AVX2 the runtimes refuse to
 # start, or the game ends at its first such instruction. Asked once a fork; "Start anyway" is kept
 # with the fork (`cpuAnyway`) and starts it past the runtimes' own check (Get-CpuSkip). $true: go on.
+# ---- Windows 11 24H2 or newer, before a start ----
+# Below build 26100 (launcher-forks.ps1, Test-WindowsTooOld) no step or start is made: a message
+# names the Windows found and how to update, with a button that opens Windows Update. There is no
+# "start anyway". With `$shot`, the message rendered to that file.
+function Get-WindowsOldLine { T 'winOldLine' @((Get-WindowsLabel), (Get-WindowsBuild)) }
+function Confirm-WindowsBuild([string]$shot = '') {
+    if (-not $shot -and -not (Test-WindowsTooOld)) { return $true }
+    if (-not $shot) { Say "✗ $(Get-WindowsOldLine)" }
+    $open = Show-Ask (T 'winOldTitle') (T 'winOldAsk' @((Get-WindowsLabel), (Get-WindowsBuild), "`n")) (T 'winOldYes') (T 'winOldNo') $shot
+    if (-not $shot -and $open -eq $true) { try { Start-Process 'ms-settings:windowsupdate' } catch { } }
+    $false
+}
 function Confirm-CpuStart {
     if (Test-Avx2) { return $true }
     if ($script:fork -and $script:fork.cpuAnyway) { return $true }

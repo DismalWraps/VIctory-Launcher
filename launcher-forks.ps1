@@ -825,6 +825,23 @@ function Get-WindowsBuild {
 }
 # (Windows 10's builds begin at 10240; a number below that is not a build that was read.)
 function Test-Windows10 { $b = Get-WindowsBuild; $b -ge 10240 -and $b -lt 22000 }
+# The runtimes need Windows 11 24H2 (build 26100) or newer: DirectStorage and the Direct3D 12
+# graphics features they use are there only from it on. Below it no start is made
+# (launcher-pc.ps1, Confirm-WindowsBuild); a build that could not be read (0) is not held against
+# the PC. Newer builds, Insider builds too, count as newer.
+$script:windowsNeeded = 26100
+$script:windowsBuildPoked = $false
+function Test-WindowsTooOld { $b = Get-WindowsBuild; $b -gt 0 -and $b -lt $script:windowsNeeded }
+# Windows as a player knows it: Windows 10 or 11 by its build, with the version Windows writes down
+# (DisplayVersion, such as 23H2) where the build is this PC's own.
+function Get-WindowsLabel {
+    $b = Get-WindowsBuild
+    $name = if ($b -ge 22000) { 'Windows 11' } elseif ($b -ge 10240) { 'Windows 10' } else { 'Windows' }
+    if (-not $script:windowsBuildPoked) {
+        try { $v = "$((Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name DisplayVersion -ErrorAction Stop).DisplayVersion)".Trim(); if ($v -match '^\w{2,8}$') { $name += " $v" } } catch { }
+    }
+    $name
+}
 # Where the Direct3D 12 runtime of Microsoft's Agility SDK lies beside a program: D3D12Core.dll
 # in the program's folder or one folder below it ('' where it is in neither).
 function Find-Agility($program) {

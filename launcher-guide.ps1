@@ -51,6 +51,8 @@ function Show-Guide {
     $panel = $ui.GuideSteps; $panel.Children.Clear(); $script:guideButtons = @{}
     # (A settings file that could not be read and was moved aside: said here too, where the launcher then opens.)
     if ($script:brokenAt) { $note = New-Text (Get-BrokenText) 12 1 '#ffd166' -Wrap; $note.Margin = New-Edge 0 0 0 14; [void]$panel.Children.Add($note) }
+    # (Windows older than 11 24H2: the game does not start there, whatever the steps say. launcher-pc.ps1, Confirm-WindowsBuild.)
+    if ((Get-Command Get-WindowsOldLine -ErrorAction SilentlyContinue) -and (Test-WindowsTooOld)) { $note = New-Text "✗ $(Get-WindowsOldLine)" 12.5 1 '#ff6a8a' -Wrap; $note.Margin = New-Edge 0 0 0 14; [void]$panel.Children.Add($note) }
     # (A folder that is not the game's is no game chosen: said in the step, launcher.ps1's Get-GameFolderCheck.)
     $gameCheck = if (Get-Game) { Get-GameFolderCheck $ui.Exe.Text } else { $null }
     $game = [bool]$gameCheck -and $gameCheck.ok; $fork = [bool]$script:victory

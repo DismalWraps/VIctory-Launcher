@@ -78,6 +78,7 @@ foreach ($language in 'de', 'en') {
             causeDevice = 'Wahrscheinlich hat der Grafiktreiber die Karte zurückgesetzt, oder sie hat nicht mehr geantwortet (device removed). Den Grafiktreiber aktualisieren, eine Übertaktung zurücknehmen und es mit „Sicherer Modus“ oder ohne „Raytracing“ versuchen.'
             causeTdr = 'Windows hat die Grafikkarte zurückgesetzt, weil ein Bild länger gebraucht hat als das Zeitlimit des Treibers (TDR, ohne Einstellung 2 Sekunden). Mehr Zeit gibt „Zeitlimit auf 10 s anheben …“ in der Zusammenfassung dieser Sitzung oder im Tab PC-CHECK; das gilt nach einem Neustart von Windows. Sonst hilft, was bei „device removed“ hilft: Grafiktreiber aktualisieren, Übertaktung zurücknehmen, „Sicherer Modus“.'
             causeDll = 'Windows konnte die Laufzeit nicht laden: Eine DLL fehlt, passt nicht oder ließ sich nicht starten. Meist fehlen Dateien neben dem Programm (den Fork im Tab FORKS neu installieren oder bauen) oder die Microsoft Visual C++ Runtime (x64); auch ein Schutzprogramm kann eine DLL entfernt haben.'
+            causeWindowsOld = 'Dieses Windows ist älter als Windows 11 24H2 (Build 26100). Die Laufzeit braucht 24H2 oder neuer, wegen DirectStorage und der Grafikfunktionen von Direct3D 12. Aktualisieren über Einstellungen › Windows Update oder mit dem Installationsassistenten für Windows 11.'
             causeCpu = 'Dem Prozessor fehlt AVX2, das die Laufzeit voraussetzt (oder er kennt einen ihrer Befehle nicht, 0xC000001D). Der Tab PC-CHECK zeigt, ob er AVX2 hat; ohne AVX2 läuft das Spiel nicht.'
             causeNotStarted = 'Das Spiel wurde nicht gestartet: Die Startzeile lief, aber kein Programm wurde ausgeführt. Darunter steht die erste Fehlermeldung des Starts. Meist verhindert eine Regel des PCs den Start (AppLocker, ein Virenschutz, eine eingeschränkte PowerShell), oder das Programm der Laufzeit fehlt.'
             causeLanguage = 'PowerShell ist auf diesem PC eingeschränkt (Constrained Language Mode, durch AppLocker oder Windows Defender Application Control): Das Startskript des Forks durfte Teile von .NET nicht benutzen. Den Fork ohne sein Startskript starten (Tab FORKS) oder den fragen, der den PC verwaltet.'
@@ -159,6 +160,7 @@ foreach ($language in 'de', 'en') {
             causeDevice = 'Probably the graphics driver reset the card, or the card stopped answering (device removed). Update the graphics driver, take back any overclocking and try "Safe mode" or no "Ray tracing".'
             causeTdr = 'Windows reset the graphics card because a frame took longer than the driver''s time limit (TDR, 2 seconds where it is not set). "Raise the time limit to 10 s …" in this session''s summary or on the PC CHECK tab gives more time; it applies after a restart of Windows. Otherwise what helps with "device removed" helps: update the graphics driver, take back overclocking, "Safe mode".'
             causeDll = 'Windows could not load the runtime: a DLL is missing, does not fit or could not start. Mostly files beside the program are missing (install or build the fork again on the FORKS tab) or the Microsoft Visual C++ runtime (x64); a virus scanner may also have removed a DLL.'
+            causeWindowsOld = 'This Windows is older than Windows 11 24H2 (build 26100). The runtime needs 24H2 or newer, for DirectStorage and the Direct3D 12 graphics features it uses. Update through Settings › Windows Update, or with the Windows 11 Installation Assistant.'
             causeCpu = 'The processor lacks AVX2, which the runtime needs (or it does not know one of its instructions, 0xC000001D). The PC CHECK tab shows whether it has AVX2; without it the game does not run.'
             causeNotStarted = 'The game was not started: the start line ran, but no program was run. The start''s first error message is below. Mostly a rule of the PC prevents the start (AppLocker, a virus scanner, a restricted PowerShell), or the runtime''s program is missing.'
             causeLanguage = 'PowerShell is restricted on this PC (Constrained Language Mode, set by AppLocker or Windows Defender Application Control): the fork''s start script was not allowed to use parts of .NET. Start the fork without its start script (FORKS tab) or ask whoever manages the PC.'
@@ -286,6 +288,10 @@ $script:causes = @(
     @{ key = 'causeStall'; by = 'stall' }
     # The program's file, looked at as Confirm-Program does before a start (launcher-forks.ps1).
     @{ key = 'causeGone'; gone = $true; clean = $true }
+    # A session that ended with an error under Windows older than 11 24H2 (build 26100; launcher-forks.ps1,
+    # Test-WindowsTooOld): that first, whatever its lines say. A start is not made there any more
+    # (launcher-pc.ps1, Confirm-WindowsBuild); this is for a session from before.
+    @{ key = 'causeWindowsOld'; windows = $true }
     # Windows' own texts for a program it does not start: error 225 (a virus or unwanted software
     # in the file), 1260 (blocked by group policy) and 4551 (blocked by an Application Control
     # policy), in English and German, and the same as Rust's std::io::Error writes them ("os error").
@@ -470,6 +476,7 @@ function Get-SessionCause($lines, $code, $stoppedBy, $played = $true, $gone = $f
         if ($row.by) { if ($row.by -eq "$stoppedBy") { return $row }; continue }
         if (-not $failed -and -not ($unplayed -and $row.clean)) { continue }
         if ($row.gone) { if ($gone -and -not $played) { return $row }; continue }
+        if ($row.windows) { if ($failed -and (Get-Command Test-WindowsTooOld -ErrorAction SilentlyContinue) -and (Test-WindowsTooOld)) { return $row }; continue }
         if ($row.code -and $hex -match $row.code) { return $row }
         if ($row.pattern -and $text -and [regex]::IsMatch($text, $row.pattern, [Text.RegularExpressions.RegexOptions]'IgnoreCase, CultureInvariant')) { return $row }
     }
