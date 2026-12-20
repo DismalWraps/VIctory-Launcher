@@ -24,12 +24,19 @@
 #     car's radio wheel (test)" (radioInMenu, off by default): on passes <NAME>_RADIO_IN_MENU=1 at
 #     a start (with the radio on; the preparation needs nothing of it).
 #     What the fork's own switches say has the last word.
+#   - and, where the runtime's program names <NAME>_RADIO_DJ_VOICE, the spoken DJ (Piper on this
+#     PC, the runtime's palmline-radio speech): radioDjVoice '' (off: nothing passed; the game's
+#     F1 menu sets it per station), auto, de or en, passed as <NAME>_RADIO_DJ_VOICE; and the
+#     folders of Piper and of its voices (radioPiper, radioVoices; empty: the runtime's own,
+#     _voice\piper and _voice\voices in the radio folder), passed as <NAME>_RADIO_PIPER and
+#     <NAME>_RADIO_VOICES where set. A line says whether piper.exe and a voice are found there.
 # Nothing is written by looking: the radio folder and a station's folders (with _dj and _jingles)
 # are made only by a click on "Open radio folder" or "New station".
 #
 # For whoever changes it (-Poke): radio=dir:<folder> shows that folder as the radio folder (for a
 # picture; nothing is passed for it), radio=new:<name> makes a station as the button does (without
-# opening it), radio=list prints the stations, radio=switches what a start passes.
+# opening it), radio=list prints the stations, radio=switches what a start passes, radio=voice
+# whether the spoken DJ's Piper and voices are found.
 
 foreach ($language in 'de', 'en') {
     $more = @{
@@ -75,6 +82,24 @@ foreach ($language in 'de', 'en') {
             radioKeyPeriod = 'Punkt ( . )'; radioKeyComma = 'Komma ( , )'
             radioInMenu = 'Eigenes Radio im Radiorad des Autos (Test)'; radioInMenuTag = 'Deine Sender erscheinen als ein Eintrag am Ende des Radiorads im Auto, wie Spotify. Mit der Taste . wechselst du den Sender. Noch im Test: klappt es nicht, läuft das Radio wie bisher.'
             radioGame = 'Immer (ersetzt das Spielradio)'; radioGameTag = 'Spielt deinen Sender in jedem Fahrzeug, egal was das Radio des Spiels macht (PALMLINE_RADIO_GAME_RADIO=any). Seit Palmline 2026.12.19 schaltet die Laufzeit das Radio des Spiels dabei selbst aus; du musst das nicht mehr tun (bei älteren Builds noch von Hand).'
+            radioVoice = 'Sprechender DJ'; radioVoiceTip = 'Ein DJ, der zwischen den Liedern spricht: Er sagt den Sender an, das Lied, das kam, und das, das kommt. Gesprochen von Piper auf diesem PC, ohne Internet. Wie oft, bestimmt „DJ-Ansage oder Jingle nach so vielen Liedern“.'
+            radioVoiceOff = 'Aus'; radioVoiceAuto = 'Spielsprache'; radioVoiceDe = 'Deutsch'; radioVoiceEn = 'Englisch'
+            radioVoiceOffTag = 'Aus: Der Start gibt nichts dazu mit. Im Spiel lässt sich der DJ dann unter F1 › Mod-Einstellungen für jeden Sender einzeln einschalten.'
+            radioVoiceOnTag = 'Für alle Sender, über das hinweg, was im Spiel unter F1 › Mod-Einstellungen für einen Sender gewählt ist. „Spielsprache“: Deutsch, wenn das Spiel auf Deutsch läuft, sonst Englisch.'
+            radioVoiceNotIn = 'Die gewählte Laufzeit ({0}) hat noch keinen sprechenden DJ.'
+            radioPiper = 'Piper-Ordner'; radioPiperTip = 'Der Ordner mit piper.exe (direkt darin oder in seinem Ordner „piper“). Leer: der Ordner, in dem die Laufzeit von selbst sucht.'
+            radioVoices = 'Stimmen-Ordner'; radioVoicesTip = 'Der Ordner mit den Stimmen: je eine .onnx-Datei mit ihrer .onnx.json daneben. Leer: der Ordner, in dem die Laufzeit von selbst sucht.'
+            radioBrowse = 'Durchsuchen …'; radioBrowsePiper = 'Den Ordner wählen, in dem piper.exe liegt'; radioBrowseVoices = 'Den Ordner mit den Stimmen (.onnx und .onnx.json) wählen'
+            radioPathClear = 'Leeren'; radioPathClearTip = 'Wieder den Ordner nehmen, in dem die Laufzeit von selbst sucht.'
+            radioPathEmpty = 'Leer: {0}'
+            radioPiperFound = 'Piper gefunden: {0}'
+            radioPiperMissing = 'Piper nicht gefunden: kein piper.exe in {0} (auch nicht in dessen Ordner „piper“).'
+            radioVoicesFound = 'Stimmen gefunden: {0} Deutsch, {1} Englisch, in {2}'
+            radioVoicesMissing = 'Keine Stimme gefunden in {0}: Gebraucht wird eine .onnx-Datei mit ihrer .onnx.json daneben, deren Name mit de_ oder en_ beginnt.'
+            radioVoiceLangMissing = 'Für {0} fehlt noch eine Stimme.'
+            radioVoiceReady = 'Bereit: Der DJ kann sprechen.'
+            radioVoiceSwitch = 'So von {0} genannt.'
+            radioVoiceHow = 'So kommen Piper und die Stimmen dazu: Piper für Windows aus den Releases von Piper auf GitHub (rhasspy/piper: piper_windows_amd64.zip, Version 2023.11.14-2) in den Piper-Ordner entpacken. Aus Pipers Stimmenliste (rhasspy/piper-voices) die Stimmen de_DE-thorsten-high und en_US-norman-medium laden, je die .onnx- und die .onnx.json-Datei, und in den Stimmen-Ordner legen. Andere Stimmen gehen auch, wenn sie für Piper 1.0 bis 1.2 gemacht sind; solche mit „Requires Piper 1.5“ (etwa de_DE-thorsten-medium) gehen mit diesem Piper nicht.'
             radioDefault = '{0} (Standard)'
             radioPassed = 'Der nächste Start gibt mit: {0}'
             radioPassedNone = 'Alles wie die Laufzeit es von selbst macht: Der Start gibt nichts dazu mit.'
@@ -124,6 +149,24 @@ foreach ($language in 'de', 'en') {
             radioKeyPeriod = 'Period ( . )'; radioKeyComma = 'Comma ( , )'
             radioInMenu = 'Own radio on the car''s radio wheel (test)'; radioInMenuTag = 'Your stations appear as one entry at the end of the car''s radio wheel, like Spotify. Press . to switch station. Still in test: if it does not work, the radio plays as before.'
             radioGame = 'Always (replaces the game''s radio)'; radioGameTag = 'Plays your station in any vehicle, whatever the game''s radio does (PALMLINE_RADIO_GAME_RADIO=any). Since Palmline 2026.12.19 the runtime switches the game''s radio off itself then; you need not do that any more (with older builds still by hand).'
+            radioVoice = 'Spoken DJ'; radioVoiceTip = 'A DJ who speaks between the songs: names the station, the song that played and the one coming up. Spoken by Piper on this PC, without the internet. How often is set by "DJ clip or jingle after this many songs".'
+            radioVoiceOff = 'Off'; radioVoiceAuto = 'Game language'; radioVoiceDe = 'German'; radioVoiceEn = 'English'
+            radioVoiceOffTag = 'Off: the start passes nothing for it. In the game the DJ can then be turned on for each station under F1 › Mod settings.'
+            radioVoiceOnTag = 'For every station, over what is chosen for a station in the game under F1 › Mod settings. "Game language": German where the game runs in German, else English.'
+            radioVoiceNotIn = 'The runtime chosen ({0}) has no spoken DJ yet.'
+            radioPiper = 'Piper folder'; radioPiperTip = 'The folder with piper.exe (directly in it or in its folder "piper"). Empty: the folder the runtime looks in by itself.'
+            radioVoices = 'Voices folder'; radioVoicesTip = 'The folder with the voices: each a .onnx file with its .onnx.json beside it. Empty: the folder the runtime looks in by itself.'
+            radioBrowse = 'Browse …'; radioBrowsePiper = 'Choose the folder piper.exe is in'; radioBrowseVoices = 'Choose the folder with the voices (.onnx and .onnx.json)'
+            radioPathClear = 'Clear'; radioPathClearTip = 'Take the folder the runtime looks in by itself again.'
+            radioPathEmpty = 'Empty: {0}'
+            radioPiperFound = 'Piper found: {0}'
+            radioPiperMissing = 'Piper not found: no piper.exe in {0} (nor in its folder "piper").'
+            radioVoicesFound = 'Voices found: {0} German, {1} English, in {2}'
+            radioVoicesMissing = 'No voice found in {0}: it takes a .onnx file with its .onnx.json beside it, its name beginning with de_ or en_.'
+            radioVoiceLangMissing = 'A voice for {0} is still missing.'
+            radioVoiceReady = 'Ready: the DJ can speak.'
+            radioVoiceSwitch = 'Named so by {0}.'
+            radioVoiceHow = 'How to get Piper and the voices: unpack Piper for Windows from Piper''s releases on GitHub (rhasspy/piper: piper_windows_amd64.zip, version 2023.11.14-2) into the Piper folder. From Piper''s list of voices (rhasspy/piper-voices) get the voices de_DE-thorsten-high and en_US-norman-medium, each its .onnx and its .onnx.json file, and put them into the voices folder. Other voices work too where they are made for Piper 1.0 to 1.2; those that say "Requires Piper 1.5" (de_DE-thorsten-medium, for one) do not work with this Piper.'
             radioDefault = '{0} (default)'
             radioPassed = 'The next start passes: {0}'
             radioPassedNone = 'All as the runtime does by itself: the start passes nothing for it.'
@@ -142,6 +185,11 @@ foreach ($language in 'de', 'en') {
 if ($config.radioOn -isnot [bool]) { $config.radioOn = $true }
 if ($config.radioGameRadio -isnot [bool]) { $config.radioGameRadio = $false }
 if ($config.radioInMenu -isnot [bool]) { $config.radioInMenu = $false }
+# (The spoken DJ: '' is off, the runtime's own choice per station.)
+$config.radioDjVoice = "$($config.radioDjVoice)".Trim().ToLowerInvariant()
+if (@('', 'auto', 'de', 'en') -notcontains $config.radioDjVoice) { $config.radioDjVoice = '' }
+$config.radioPiper = "$($config.radioPiper)".Trim()
+$config.radioVoices = "$($config.radioVoices)".Trim()
 $n = 0
 $config.radioVolume = if ([int]::TryParse("$($config.radioVolume)", [ref]$n)) { [math]::Max(0, [math]::Min(100, $n)) } else { 70 }
 $config.radioDjEvery = if ([int]::TryParse("$($config.radioDjEvery)", [ref]$n)) { [math]::Max(0, [math]::Min(100, $n)) } else { 2 }
@@ -172,6 +220,8 @@ function Test-RadioIn {
 # program names <NAME>_RADIO_IN_MENU (Set-Runtime reads that into kinHas). A program from before
 # it is offered nothing.
 function Test-RadioInMenu { [bool]($script:victory -and $script:kin -and $script:kinHas -and $script:kinHas["$($script:kin)_RADIO_IN_MENU"]) }
+# Whether the runtime chosen has the spoken DJ: its program names <NAME>_RADIO_DJ_VOICE (kinHas).
+function Test-RadioVoiceIn { [bool]($script:victory -and $script:kin -and $script:kinHas -and $script:kinHas["$($script:kin)_RADIO_DJ_VOICE"]) }
 # A variable the fork's own switches set, else Windows' environment: its value and who set it, or $null.
 function Get-RadioVariable($name) {
     $extra = Get-Switches
@@ -211,6 +261,60 @@ function Get-RadioDocs {
     if ($script:root) { $dirs += $script:root }
     foreach ($d in $dirs) { $f = Join-Path $d 'docs\radio.md'; if (Test-Path -LiteralPath $f -PathType Leaf) { return $f } }
     ''
+}
+
+# ---- The spoken DJ: Piper and its voices ----
+# Where the runtime looks for Piper (`what` piper) or the voices (voices): `dir`, and `from`
+# (switch: a variable the fork's own switches or Windows set, `by` names it; setting: the
+# launcher's; own: _voice\piper or _voice\voices in the radio folder).
+function Get-RadioVoicePlace([string]$what) {
+    $kin = Get-RadioKin
+    $n = if ($what -eq 'piper') { "$($kin)_RADIO_PIPER" } else { "$($kin)_RADIO_VOICES" }
+    $v = Get-RadioVariable $n
+    if ($v) { return @{ dir = $v; from = 'switch'; by = $n } }
+    $set = if ($what -eq 'piper') { "$($config.radioPiper)" } else { "$($config.radioVoices)" }
+    if ($set) { return @{ dir = $set; from = 'setting'; by = '' } }
+    @{ dir = (Join-Path (Get-RadioPlace -NoPoke).dir "_voice\$what"); from = 'own'; by = '' }
+}
+# Piper's program as the runtime finds it: the file named, else piper.exe in the folder or in its
+# folder "piper"; '' where there is none.
+function Find-RadioPiper([string]$path) {
+    if (-not $path) { return '' }
+    try {
+        if ([IO.File]::Exists($path)) { return $path }
+        foreach ($f in (Join-Path $path 'piper.exe'), (Join-Path $path 'piper\piper.exe')) { if ([IO.File]::Exists($f)) { return $f } }
+    } catch { }
+    ''
+}
+# The voices in `$dir` as the runtime takes them: *.onnx with its .onnx.json beside it, of a
+# language the DJ speaks by the start of its name (de_..., en_...): how many of each.
+function Get-RadioVoiceCount([string]$dir) {
+    $n = @{ de = 0; en = 0 }
+    if (-not $dir -or -not [IO.Directory]::Exists($dir)) { return $n }
+    try { $files = [IO.Directory]::GetFiles($dir, '*.onnx') } catch { $files = @() }
+    foreach ($f in $files) {
+        if (-not $f.EndsWith('.onnx', [StringComparison]::OrdinalIgnoreCase) -or -not [IO.File]::Exists("$f.json")) { continue }
+        $lang = ([IO.Path]::GetFileNameWithoutExtension($f) -split '[-_]', 2)[0].ToLowerInvariant()
+        if ($n.ContainsKey($lang)) { $n[$lang]++ }
+    }
+    $n
+}
+# What is found for the spoken DJ: the lines to say and whether it can speak (`ready`).
+function Get-RadioVoiceState {
+    $piper = Get-RadioVoicePlace 'piper'; $voices = Get-RadioVoicePlace 'voices'
+    $exe = Find-RadioPiper $piper.dir
+    $n = Get-RadioVoiceCount $voices.dir
+    $lines = @()
+    $lines += if ($exe) { T 'radioPiperFound' @($exe) } else { T 'radioPiperMissing' @($piper.dir) }
+    if ($piper.from -eq 'switch') { $lines[-1] += ' ' + (T 'radioVoiceSwitch' @($piper.by)) }
+    $lines += if ($n.de + $n.en) { T 'radioVoicesFound' @($n.de, $n.en, $voices.dir) } else { T 'radioVoicesMissing' @($voices.dir) }
+    if ($voices.from -eq 'switch') { $lines[-1] += ' ' + (T 'radioVoiceSwitch' @($voices.by)) }
+    $want = "$($config.radioDjVoice)"
+    $langOk = $true
+    if (($want -eq 'de' -or $want -eq 'en') -and ($n.de + $n.en) -and -not $n[$want]) { $lines += T 'radioVoiceLangMissing' @((T $(if ($want -eq 'de') { 'radioVoiceDe' } else { 'radioVoiceEn' }))); $langOk = $false }
+    $ready = [bool]$exe -and [bool]($n.de + $n.en) -and $langOk
+    if ($ready) { $lines += T 'radioVoiceReady' }
+    @{ lines = $lines; ready = $ready; piper = $piper; voices = $voices }
 }
 
 # ---- The stations, counted as the runtime counts them ----
@@ -272,6 +376,13 @@ function Get-RadioSwitches {
     if ($config.radioGameRadio) { $out["$($kin)_RADIO_GAME_RADIO"] = 'any' }
     # (The stations on the car's radio wheel: only where chosen and the runtime knows the switch.)
     if ($config.radioInMenu -and (Test-RadioInMenu)) { $out["$($kin)_RADIO_IN_MENU"] = '1' }
+    # (The spoken DJ: only where the runtime has it. The folders count for a station's own DJ, set
+    # in the game, too.)
+    if (Test-RadioVoiceIn) {
+        if ($config.radioDjVoice) { $out["$($kin)_RADIO_DJ_VOICE"] = "$($config.radioDjVoice)" }
+        if ($config.radioPiper) { $out["$($kin)_RADIO_PIPER"] = "$($config.radioPiper)" }
+        if ($config.radioVoices) { $out["$($kin)_RADIO_VOICES"] = "$($config.radioVoices)" }
+    }
     # (The stations are the same for every save: where the start gives the runtime a save's folder
     # as its data folder, it is told the player's radio folder, unless one is named already. The
     # folder is not made for it.)
@@ -389,6 +500,57 @@ function Set-RadioSetting($key, $value) {
     if (Get-Command Update-Form -ErrorAction SilentlyContinue) { Update-Form }
     Show-RadioPassed
 }
+# A folder of the spoken DJ (`$key` radioPiper or radioVoices): its label, the field (empty: the
+# runtime's own folder, said under it), Browse and Clear.
+function Add-RadioFolderRow($panel, $key, $what) {
+    $label = New-Text (T $key) 12 0.8; $label.ToolTip = New-Tip (T "$($key)Tip")
+    Add-RadioPart $panel $label 4
+    $line = New-Object Windows.Controls.DockPanel
+    $browse = New-RadioButton (T 'radioBrowse') (T $(if ($what -eq 'piper') { 'radioBrowsePiper' } else { 'radioBrowseVoices' })); $browse.Margin = New-Object Windows.Thickness 8, 0, 0, 0; $browse.Tag = $key
+    $clear = New-RadioButton (T 'radioPathClear') (T 'radioPathClearTip'); $clear.Margin = New-Object Windows.Thickness 6, 0, 0, 0; $clear.Tag = $key
+    [Windows.Controls.DockPanel]::SetDock($clear, 'Right'); [void]$line.Children.Add($clear)
+    [Windows.Controls.DockPanel]::SetDock($browse, 'Right'); [void]$line.Children.Add($browse)
+    $box = New-Object Windows.Controls.TextBox
+    $box.Text = "$($config[$key])"; $box.FontSize = 12; $box.Padding = New-Object Windows.Thickness 8, 5, 8, 5; $box.Tag = $key; $box.ToolTip = New-Tip (T "$($key)Tip")
+    $box.Background = Get-Brush '#1a1121'; $box.Foreground = Get-Brush '#f5eef7'; $box.BorderBrush = Get-Brush '#3d2c48'; $box.CaretBrush = Get-Brush '#f5eef7'
+    $box.Add_LostFocus({ param($from, $e) $v = "$($from.Text)".Trim(); if ($v -ne "$($config[$from.Tag])") { Set-RadioSetting $from.Tag $v; Show-Radio } })
+    $box.Add_KeyDown({ param($from, $e) if ($e.Key -eq 'Return') { $v = "$($from.Text)".Trim(); if ($v -ne "$($config[$from.Tag])") { Set-RadioSetting $from.Tag $v; Show-Radio } } })
+    $browse.Add_Click({ param($from, $e)
+            $d = New-Object Windows.Forms.FolderBrowserDialog
+            $d.Description = T $(if ("$($from.Tag)" -eq 'radioPiper') { 'radioBrowsePiper' } else { 'radioBrowseVoices' })
+            $now = "$($config[$from.Tag])"; if ($now -and [IO.Directory]::Exists($now)) { $d.SelectedPath = $now }
+            if ($d.ShowDialog() -eq 'OK') { Set-RadioSetting $from.Tag $d.SelectedPath; Show-Radio }
+        })
+    $clear.Add_Click({ param($from, $e) Set-RadioSetting $from.Tag ''; Show-Radio })
+    [void]$line.Children.Add($box)
+    Add-RadioPart $panel $line 2
+    $place = Get-RadioVoicePlace $what
+    if (-not "$($config[$key])") { Add-RadioPart $panel (New-Text (T 'radioPathEmpty' @($place.dir)) 11 0.6 $null -Wrap) 8 } else { Add-RadioPart $panel (New-Object Windows.Controls.Border) 6 }
+}
+# The spoken DJ: its choice, the folders of Piper and its voices, what is found there, and how to
+# get them. Where the runtime has none, a line that says so.
+function Add-RadioVoicePart($panel) {
+    $label = New-Text (T 'radioVoice') 12 0.8; $label.ToolTip = New-Tip (T 'radioVoiceTip')
+    Add-RadioPart $panel $label 4
+    if (-not (Test-RadioVoiceIn)) { Add-RadioPart $panel (New-Text (T 'radioVoiceNotIn' @((Split-Path "$($script:victory)" -Leaf))) 11.5 0.85 '#ffd166' -Wrap) 10; return }
+    $row = New-Object Windows.Controls.WrapPanel; $row.Margin = New-Object Windows.Thickness 0, 0, -6, 0
+    foreach ($v in @(@('', 'radioVoiceOff'), @('auto', 'radioVoiceAuto'), @('de', 'radioVoiceDe'), @('en', 'radioVoiceEn'))) {
+        # (No group name: the chips of one row are a group by their panel; the part is drawn anew
+        # on a click, and a name would tie the new chips to the old ones.)
+        $chip = New-Object Windows.Controls.RadioButton
+        $chip.Style = $window.FindResource('Chip'); $chip.Tag = $v[0]; $chip.Content = T $v[1]; $chip.IsChecked = ("$($config.radioDjVoice)" -eq $v[0])
+        if (-not $v[0]) { $chip.ToolTip = T 'radioDefault' @((T $v[1])) }
+        $chip.Add_Click({ param($from, $e) Set-RadioSetting 'radioDjVoice' "$($from.Tag)"; Show-Radio })
+        [void]$row.Children.Add($chip)
+    }
+    Add-RadioPart $panel $row 3
+    Add-RadioPart $panel (New-Text (T $(if ($config.radioDjVoice) { 'radioVoiceOnTag' } else { 'radioVoiceOffTag' })) 11.5 0.65 $null -Wrap) 8
+    Add-RadioFolderRow $panel 'radioPiper' 'piper'
+    Add-RadioFolderRow $panel 'radioVoices' 'voices'
+    $state = Get-RadioVoiceState
+    Add-RadioPart $panel (New-Text ($state.lines -join "`n") 11.5 1 $(if ($state.ready) { '#7ee0a0' } else { '#ffd166' }) -Wrap) 6
+    Add-RadioPart $panel (New-Text (T 'radioVoiceHow') 11 0.65 $null -Wrap) 10
+}
 # The part as it is now (only while it is shown; Set-PlayTab and Set-Texts ask for it).
 function Show-Radio {
     if (-not $ui.PlayRadio -or $script:playTab -ne 'radio') { return }
@@ -497,6 +659,7 @@ function Show-Radio {
             $menu.Add_Click({ param($from, $e) Set-RadioSetting 'radioInMenu' ([bool]$from.IsChecked) })
             Add-RadioPart $r $menu 8
         }
+        Add-RadioVoicePart $r
         $script:radioPassedText = New-Text '' 11.5 0.7 $null -Wrap
         Add-RadioPart $r $script:radioPassedText 4
         Show-RadioPassed
@@ -525,6 +688,7 @@ function Invoke-RadioPoke($value) {
         'new' { $ok = New-RadioStation "$arg" -NoOpen; Show-Radio; "radio new $arg -> $(if ($ok) { 'made' } else { $script:radioNote.text })" }
         'list' { $p = Get-RadioPlace; "radio folder: $($p.dir) ($($p.from))"; foreach ($s in @(Get-RadioStations $p.dir)) { "  $($s.name): $($s.songs) songs, $($s.dj) dj, $($s.jingles) jingles" } }
         'switches' { "radio in the runtime: $(Test-RadioIn), on the radio wheel: $(Test-RadioInMenu)"; $sw = Get-RadioSwitches; foreach ($k in $sw.Keys) { "  $k=$($sw[$k])" } }
-        default { throw '-Poke: radio is dir:<folder>, new:<name>, list or switches' }
+        'voice' { "spoken DJ in the runtime: $(Test-RadioVoiceIn), chosen: '$($config.radioDjVoice)'"; foreach ($l in (Get-RadioVoiceState).lines) { "  $l" } }
+        default { throw '-Poke: radio is dir:<folder>, new:<name>, list, switches or voice' }
     }
 }

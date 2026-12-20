@@ -245,7 +245,15 @@ impl App {
             }
         }
 
-        self.radio_settings(ui, right);
+        // (The settings scroll where they are taller than the card.)
+        let view = Rect::from_min_max(pos2(right.left(), right.top() + 4.0), pos2(right.right() - 4.0, right.bottom() - 4.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(view), |ui| {
+            egui::ScrollArea::vertical().id_salt("radiosettings").auto_shrink([false, false]).show(ui, |ui| {
+                let top = ui.max_rect().top() - 4.0;
+                let h = self.radio_settings(ui, Rect::from_min_size(pos2(right.left(), top), vec2(right.width() - 6.0, right.height())));
+                ui.allocate_space(vec2(1.0, h));
+            });
+        });
     }
 
     /// One station's row: its folder, where its button was clicked.
@@ -284,8 +292,137 @@ impl App {
         got
     }
 
-    /// The right card: the settings, what the next start passes, how it works and the guide.
-    fn radio_settings(&mut self, ui: &mut Ui, r: Rect) {
+    /// Where the runtime looks for Piper (`what` "piper") or its voices ("voices"): the folder and
+    /// who named it (the variable of the fork's own switches or the environment; '' the launcher's
+    /// setting or the runtime's own place, _voice in the radio folder).
+    fn radio_voice_place(&self, what: &str) -> Option<(PathBuf, String)> {
+        let kin = self.radio_kin();
+        let n = format!("{}_RADIO_{}", kin, what.to_ascii_uppercase());
+        if let Some(d) = self.radio_var(&n).and_then(|v| radio::linux_path(&v)) {
+            return Some((d, n));
+        }
+        let set = if what == "piper" { &self.cfg.radio_piper } else { &self.cfg.radio_voices };
+        if !set.trim().is_empty() {
+            return radio::linux_path(set).map(|d| (d, String::new()));
+        }
+        self.radio_place_own().map(|p| (p.dir.join(radio::VOICE_TOOLS).join(what), String::new()))
+    }
+    /// What is found for the spoken DJ: the lines to say, and whether it can speak.
+    fn radio_voice_state(&self) -> (Vec<String>, bool) {
+        let mut lines = Vec::new();
+        let piper = self.radio_voice_place("piper");
+        let found = piper.as_ref().and_then(|(d, _)| radio::find_piper(d));
+        match (&piper, &found) {
+            (_, Some(f)) => lines.push(self.tf("radioPiperFound", &[&f.display().to_string()])),
+            (Some((d, _)), None) => lines.push(self.tf("radioPiperMissing", &[&d.display().to_string()])),
+            (None, None) => lines.push(self.tf("radioPiperMissing", &[&self.cfg.radio_piper])),
+        }
+        if let Some((_, by)) = piper.as_ref().filter(|(_, by)| !by.is_empty()) {
+            let l = lines.last_mut().unwrap();
+            l.push(' ');
+            l.push_str(&self.tf("radioVoiceSwitch", &[by]));
+        }
+        let voices = self.radio_voice_place("voices");
+        let (de, en) = voices.as_ref().map(|(d, _)| radio::voice_count(d)).unwrap_or((0, 0));
+        let vdir = voices.as_ref().map(|(d, _)| d.display().to_string()).unwrap_or_else(|| self.cfg.radio_voices.clone());
+        lines.push(if de + en > 0 { self.tf("radioVoicesFound", &[&de.to_string(), &en.to_string(), &vdir]) } else { self.tf("radioVoicesMissing", &[&vdir]) });
+        if let Some((_, by)) = voices.as_ref().filter(|(_, by)| !by.is_empty()) {
+            let l = lines.last_mut().unwrap();
+            l.push(' ');
+            l.push_str(&self.tf("radioVoiceSwitch", &[by]));
+        }
+        let want = radio::dj_voice(&self.cfg);
+        let lang_ok = match want {
+            "de" if de + en > 0 && de == 0 => {
+                lines.push(self.tf("radioVoiceLangMissing", &[&self.t("radioVoiceDe")]));
+                false
+            }
+            "en" if de + en > 0 && en == 0 => {
+                lines.push(self.tf("radioVoiceLangMissing", &[&self.t("radioVoiceEn")]));
+                false
+            }
+            _ => true,
+        };
+        let ready = found.is_some() && de + en > 0 && lang_ok;
+        if ready {
+            lines.push(self.t("radioVoiceReady"));
+        }
+        (lines, ready)
+    }
+    /// A folder of the spoken DJ: its label, the field (empty: the runtime's own, said under it),
+    /// Browse and Clear. The height it took, and whether it changed.
+    fn radio_folder_row(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32, what: &str) -> (f32, bool) {
+        let key = if what == "piper" { "radioPiper" } else { "radioVoices" };
+        let mut h = self.radio_label(ui, x, y, key);
+        let (browse, clear) = (self.t("radioBrowse"), self.t("radioPathClear"));
+        let (bw, cw) = (self.look.quiet_width(ui, &browse), self.look.quiet_width(ui, &clear));
+        let mut text = if what == "piper" { self.cfg.radio_piper.clone() } else { self.cfg.radio_voices.clone() };
+        let before = text.clone();
+        let field = self.look.field(ui, Rect::from_min_size(pos2(x, y + h), vec2(w - bw - cw - 16.0, 31.0)), &format!("radio-{}-field", what), &mut text, "");
+        let done = field.lost_focus();
+        field.on_hover_text(self.t(&format!("{}Tip", key)));
+        let resp = self.look.quiet(ui, Rect::from_min_size(pos2(x + w - bw - cw - 6.0, y + h), vec2(bw, 31.0)), &format!("radio-{}-browse", what), &browse, true);
+        if resp.clicked() {
+            let from = if text.trim().is_empty() { self.radio_voice_place(what).map(|(d, _)| d.display().to_string()).unwrap_or_default() } else { text.clone() };
+            self.open_browser(if what == "piper" { crate::app::Pick::RadioPiper } else { crate::app::Pick::RadioVoices }, &from);
+        }
+        resp.on_hover_text(self.t(if what == "piper" { "radioBrowsePiper" } else { "radioBrowseVoices" }));
+        let resp = self.look.quiet(ui, Rect::from_min_size(pos2(x + w - cw, y + h), vec2(cw, 31.0)), &format!("radio-{}-clear", what), &clear, true);
+        let cleared = resp.clicked();
+        resp.on_hover_text(self.t("radioPathClearTip"));
+        if cleared {
+            text.clear();
+        }
+        if done {
+            text = text.trim().to_string();
+        }
+        let changed = text != before;
+        let target = if what == "piper" { &mut self.cfg.radio_piper } else { &mut self.cfg.radio_voices };
+        *target = text;
+        h += 31.0 + 3.0;
+        if target.trim().is_empty() {
+            let own = self.radio_voice_place(what).map(|(d, _)| d.display().to_string()).unwrap_or_default();
+            h += self.look.para(ui, x, y + h, w, &self.tf("radioPathEmpty", &[&own]), look::regular(11.0), fade(c(look::FG), 0.6));
+        }
+        (h + 8.0, changed)
+    }
+    /// The spoken DJ: its choice, the folders of Piper and its voices, what is found there, and how
+    /// to get them; where the runtime has none, a line that says so. The height it took, and
+    /// whether a setting changed.
+    fn radio_voice_part(&mut self, ui: &mut Ui, x: f32, y: f32, w: f32) -> (f32, bool) {
+        let mut h = self.radio_label(ui, x, y, "radioVoice");
+        let mut changed = false;
+        let Some(p) = self.prog.as_ref() else { return (h, false) };
+        if !p.radio_voice {
+            let name = p.file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            h += self.look.para(ui, x, y + h, w, &self.tf("radioVoiceNotIn", &[&name]), look::regular(11.5), c("#ffd166"));
+            return (h + 10.0, false);
+        }
+        let now = radio::dj_voice(&self.cfg);
+        let keys = ["radioVoiceOff", "radioVoiceAuto", "radioVoiceDe", "radioVoiceEn"];
+        let items: Vec<(String, bool)> = radio::DJ_VOICES.iter().zip(keys).map(|(v, k)| (self.t(k), *v == now)).collect();
+        let (hit, ch) = self.look.chips(ui, x, y + h, w, "radio-dj-voice", &items, true);
+        if let Some(i) = hit {
+            self.cfg.radio_dj_voice = radio::DJ_VOICES[i].to_string();
+            changed = true;
+        }
+        h += ch + 3.0;
+        let tag = if radio::dj_voice(&self.cfg).is_empty() { "radioVoiceOffTag" } else { "radioVoiceOnTag" };
+        h += self.look.para(ui, x, y + h, w, &self.t(tag), look::regular(11.5), fade(c(look::FG), 0.65)) + 8.0;
+        for what in ["piper", "voices"] {
+            let (fh, fc) = self.radio_folder_row(ui, x, y + h, w, what);
+            h += fh;
+            changed |= fc;
+        }
+        let (lines, ready) = self.radio_voice_state();
+        h += self.look.para(ui, x, y + h, w, &lines.join("\n"), look::regular(11.5), if ready { c("#7ee0a0") } else { c("#ffd166") }) + 6.0;
+        h += self.look.para(ui, x, y + h, w, &self.t("radioVoiceHow"), look::regular(11.0), fade(c(look::FG), 0.65)) + 10.0;
+        (h, changed)
+    }
+
+    /// The right card: the settings, what the next start passes, how it works and the guide. The
+    /// height it took.
+    fn radio_settings(&mut self, ui: &mut Ui, r: Rect) -> f32 {
         let (x, w) = (r.left() + 22.0, r.width() - 44.0);
         let mut y = r.top() + 16.0;
         let mut changed = false;
@@ -348,10 +485,15 @@ impl App {
             }
             y += h + 6.0;
         }
+        // The spoken DJ.
+        let (h, dj_changed) = self.radio_voice_part(ui, x, y, w);
+        y += h;
+        changed |= dj_changed;
         // What the next start passes for it, and what the fork's own switches set.
         let kin = self.radio_kin();
         let mut sw = radio::switches(&self.cfg, &kin);
         sw.extend(radio::menu_switch(&self.cfg, &kin, in_menu));
+        sw.extend(radio::voice_switches(&self.cfg, &kin, self.prog.as_ref().is_some_and(|p| p.radio_voice)));
         let mut passed = if sw.is_empty() {
             self.t("radioPassedNone")
         } else {
@@ -375,6 +517,7 @@ impl App {
                 open_file(&doc);
             }
             resp.on_hover_text(self.tf("radioDocsTip", &[&doc.display().to_string()]));
+            y += 31.0;
         }
         // (The list of keys last: open, it lies over what is under it.)
         let (hit, _) = self.look.dropdown(ui, x, key_y, 240.0_f32.min(w), "radio-key", &items, true);
@@ -385,5 +528,6 @@ impl App {
         if changed {
             self.save_cfg();
         }
+        y + 16.0 - r.top()
     }
 }

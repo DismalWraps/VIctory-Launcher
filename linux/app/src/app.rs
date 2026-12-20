@@ -103,6 +103,9 @@ pub enum Pick {
     Background,
     /// The folder the clean-up moves the game folder's extra files to.
     CleanDir,
+    /// The spoken DJ's folders of Piper and of its voices (PLAY › Radio).
+    RadioPiper,
+    RadioVoices,
 }
 
 /// The window's own folder browser (no dialog of the desktop's is needed).
@@ -840,7 +843,7 @@ impl App {
         // (And, with a save profile chosen, the player's radio folder: the stations are the same for
         // every save. radio_ui.rs, radio_dir_switch.)
         if p.radio {
-            for (k, v) in crate::radio::switches(&self.cfg, &p.kin).into_iter().chain(crate::radio::menu_switch(&self.cfg, &p.kin, p.radio_in_menu)).chain(self.radio_dir_switch()) {
+            for (k, v) in crate::radio::switches(&self.cfg, &p.kin).into_iter().chain(crate::radio::menu_switch(&self.cfg, &p.kin, p.radio_in_menu)).chain(crate::radio::voice_switches(&self.cfg, &p.kin, p.radio_voice)).chain(self.radio_dir_switch()) {
                 if !own.iter().any(|(o, _)| o == &k) {
                     own.push((k, v));
                 }
@@ -3578,6 +3581,8 @@ impl App {
             Pick::ModDir => self.t("modsInstallDirTitle"),
             Pick::Background => self.t("bgPickTitle"),
             Pick::CleanDir => self.t("cleanPick"),
+            Pick::RadioPiper => self.t("radioBrowsePiper"),
+            Pick::RadioVoices => self.t("radioBrowseVoices"),
         };
         p.text(card.min + vec2(22.0, 18.0), Align2::LEFT_TOP, &title, look::semibold(15.0), c(look::FG));
         let field = Rect::from_min_size(card.min + vec2(22.0, 50.0), vec2(card.width() - 44.0 - 60.0, 30.0));
@@ -3724,6 +3729,14 @@ impl App {
                     a.to = s;
                     a.bad = false;
                 }
+            }
+            Pick::RadioPiper => {
+                self.cfg.radio_piper = s;
+                self.save_cfg();
+            }
+            Pick::RadioVoices => {
+                self.cfg.radio_voices = s;
+                self.save_cfg();
             }
             Pick::ExportZip => {
                 if let Some(name) = self.save_pick.clone().filter(|n| !n.is_empty()) {

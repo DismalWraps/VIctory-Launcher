@@ -12,6 +12,9 @@
 // - The settings (Config: radio_on, radio_volume, radio_dj_every, radio_key, radio_game_radio)
 //   are passed as <NAME>_RADIO, _RADIO_VOLUME, _RADIO_DJ_EVERY, _RADIO_KEY and _RADIO_GAME_RADIO,
 //   each only where it is not the runtime's default.
+// - The spoken DJ (radio_dj_voice, radio_piper, radio_voices), where the runtime's program names
+//   <NAME>_RADIO_DJ_VOICE: passed as _RADIO_DJ_VOICE (auto, de, en; off: nothing), _RADIO_PIPER
+//   and _RADIO_VOICES (where set; else the runtime looks in _voice of the radio folder).
 // Nothing is written by looking: folders are made only on a click.
 
 use crate::store::Config;
@@ -185,6 +188,67 @@ pub fn menu_switch(c: &Config, kin: &str, has: bool) -> Option<(String, String)>
     (has && c.radio_on && c.radio_in_menu).then(|| (format!("{}_RADIO_IN_MENU", kin), "1".to_string()))
 }
 
+/// The spoken DJ's choices as the settings keep them: '' (off: nothing passed; the game's F1 menu
+/// sets it per station), auto (the game's language), de, en.
+pub const DJ_VOICES: &[&str] = &["", "auto", "de", "en"];
+/// The folder in the radio folder where the runtime looks for Piper and its voices by itself.
+pub const VOICE_TOOLS: &str = "_voice";
+
+/// The spoken DJ chosen, as one of DJ_VOICES (anything else: off).
+pub fn dj_voice(c: &Config) -> &'static str {
+    let v = c.radio_dj_voice.trim();
+    DJ_VOICES.iter().find(|x| x.eq_ignore_ascii_case(v)).copied().unwrap_or("")
+}
+
+/// <kin>_RADIO_DJ_VOICE (where chosen), _RADIO_PIPER and _RADIO_VOICES (where set): only where the
+/// runtime's program knows them (`has`) and with the radio on. The folders count for a station's
+/// own DJ, set in the game, too.
+pub fn voice_switches(c: &Config, kin: &str, has: bool) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if !has || !c.radio_on {
+        return out;
+    }
+    let voice = dj_voice(c);
+    if !voice.is_empty() {
+        out.push((format!("{}_RADIO_DJ_VOICE", kin), voice.to_string()));
+    }
+    for (name, v) in [("PIPER", &c.radio_piper), ("VOICES", &c.radio_voices)] {
+        if !v.trim().is_empty() {
+            out.push((format!("{}_RADIO_{}", kin, name), v.trim().to_string()));
+        }
+    }
+    out
+}
+
+/// Piper's program as the runtime finds it under Proton: the file named, else piper.exe in the
+/// folder or in its folder "piper".
+pub fn find_piper(p: &Path) -> Option<PathBuf> {
+    if p.is_file() {
+        return Some(p.to_path_buf());
+    }
+    [p.join("piper.exe"), p.join("piper").join("piper.exe")].into_iter().find(|f| f.is_file())
+}
+
+/// The voices in `dir` as the runtime takes them: *.onnx with its .onnx.json beside it, of a
+/// language the DJ speaks by the start of its name: how many German, how many English.
+pub fn voice_count(dir: &Path) -> (usize, usize) {
+    let (mut de, mut en) = (0, 0);
+    let Ok(read) = std::fs::read_dir(dir) else { return (0, 0) };
+    for e in read.flatten() {
+        let Some(name) = e.file_name().to_str().map(str::to_owned) else { continue };
+        let Some(stem) = name.strip_suffix(".onnx") else { continue };
+        if !dir.join(format!("{}.json", name)).is_file() {
+            continue;
+        }
+        match stem.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase().as_str() {
+            "de" => de += 1,
+            "en" => en += 1,
+            _ => {}
+        }
+    }
+    (de, en)
+}
+
 /// <kin>_RADIO_DIR = `dir` (the player's radio folder) where a start passes a save profile's
 /// folder as the data folder (`save_data`): the stations are the same for every save. Only for a
 /// runtime with the radio (`has`), with the radio on, and where no <kin>_RADIO_DIR is set
@@ -286,6 +350,54 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
         "radioInMenuTag" => (
             "Deine Sender erscheinen als ein Eintrag am Ende des Radiorads im Auto, wie Spotify. Mit der Taste . wechselst du den Sender. Noch im Test: klappt es nicht, läuft das Radio wie bisher.",
             "Your stations appear as one entry at the end of the car's radio wheel, like Spotify. Press . to switch station. Still in test: if it does not work, the radio plays as before.",
+        ),
+        "radioVoice" => ("Sprechender DJ", "Spoken DJ"),
+        "radioVoiceTip" => (
+            "Ein DJ, der zwischen den Liedern spricht: Er sagt den Sender an, das Lied, das kam, und das, das kommt. Gesprochen von Piper auf diesem PC, ohne Internet. Wie oft, bestimmt „DJ-Ansage oder Jingle nach so vielen Liedern“.",
+            "A DJ who speaks between the songs: names the station, the song that played and the one coming up. Spoken by Piper on this PC, without the internet. How often is set by \"DJ clip or jingle after this many songs\".",
+        ),
+        "radioVoiceOff" => ("Aus", "Off"),
+        "radioVoiceAuto" => ("Spielsprache", "Game language"),
+        "radioVoiceDe" => ("Deutsch", "German"),
+        "radioVoiceEn" => ("Englisch", "English"),
+        "radioVoiceOffTag" => (
+            "Aus: Der Start gibt nichts dazu mit. Im Spiel lässt sich der DJ dann unter F1 › Mod-Einstellungen für jeden Sender einzeln einschalten.",
+            "Off: the start passes nothing for it. In the game the DJ can then be turned on for each station under F1 › Mod settings.",
+        ),
+        "radioVoiceOnTag" => (
+            "Für alle Sender, über das hinweg, was im Spiel unter F1 › Mod-Einstellungen für einen Sender gewählt ist. „Spielsprache“: Deutsch, wenn das Spiel auf Deutsch läuft, sonst Englisch.",
+            "For every station, over what is chosen for a station in the game under F1 › Mod settings. \"Game language\": German where the game runs in German, else English.",
+        ),
+        "radioVoiceNotIn" => ("Die gewählte Laufzeit ({0}) hat noch keinen sprechenden DJ.", "The runtime chosen ({0}) has no spoken DJ yet."),
+        "radioPiper" => ("Piper-Ordner", "Piper folder"),
+        "radioPiperTip" => (
+            "Der Ordner mit piper.exe (direkt darin oder in seinem Ordner „piper“). Leer: der Ordner, in dem die Laufzeit von selbst sucht.",
+            "The folder with piper.exe (directly in it or in its folder \"piper\"). Empty: the folder the runtime looks in by itself.",
+        ),
+        "radioVoices" => ("Stimmen-Ordner", "Voices folder"),
+        "radioVoicesTip" => (
+            "Der Ordner mit den Stimmen: je eine .onnx-Datei mit ihrer .onnx.json daneben. Leer: der Ordner, in dem die Laufzeit von selbst sucht.",
+            "The folder with the voices: each a .onnx file with its .onnx.json beside it. Empty: the folder the runtime looks in by itself.",
+        ),
+        "radioBrowse" => ("Durchsuchen …", "Browse …"),
+        "radioBrowsePiper" => ("Den Ordner wählen, in dem piper.exe liegt", "Choose the folder piper.exe is in"),
+        "radioBrowseVoices" => ("Den Ordner mit den Stimmen (.onnx und .onnx.json) wählen", "Choose the folder with the voices (.onnx and .onnx.json)"),
+        "radioPathClear" => ("Leeren", "Clear"),
+        "radioPathClearTip" => ("Wieder den Ordner nehmen, in dem die Laufzeit von selbst sucht.", "Take the folder the runtime looks in by itself again."),
+        "radioPathEmpty" => ("Leer: {0}", "Empty: {0}"),
+        "radioPiperFound" => ("Piper gefunden: {0}", "Piper found: {0}"),
+        "radioPiperMissing" => ("Piper nicht gefunden: kein piper.exe in {0} (auch nicht in dessen Ordner „piper“).", "Piper not found: no piper.exe in {0} (nor in its folder \"piper\")."),
+        "radioVoicesFound" => ("Stimmen gefunden: {0} Deutsch, {1} Englisch, in {2}", "Voices found: {0} German, {1} English, in {2}"),
+        "radioVoicesMissing" => (
+            "Keine Stimme gefunden in {0}: Gebraucht wird eine .onnx-Datei mit ihrer .onnx.json daneben, deren Name mit de_ oder en_ beginnt.",
+            "No voice found in {0}: it takes a .onnx file with its .onnx.json beside it, its name beginning with de_ or en_.",
+        ),
+        "radioVoiceLangMissing" => ("Für {0} fehlt noch eine Stimme.", "A voice for {0} is still missing."),
+        "radioVoiceReady" => ("Bereit: Der DJ kann sprechen.", "Ready: the DJ can speak."),
+        "radioVoiceSwitch" => ("So von {0} genannt.", "Named so by {0}."),
+        "radioVoiceHow" => (
+            "So kommen Piper und die Stimmen dazu: Die Laufzeit läuft unter Proton und startet Piper dort, also Piper für Windows aus den Releases von Piper auf GitHub (rhasspy/piper: piper_windows_amd64.zip, Version 2023.11.14-2) in den Piper-Ordner entpacken. Aus Pipers Stimmenliste (rhasspy/piper-voices) die Stimmen de_DE-thorsten-high und en_US-norman-medium laden, je die .onnx- und die .onnx.json-Datei, und in den Stimmen-Ordner legen. Andere Stimmen gehen auch, wenn sie für Piper 1.0 bis 1.2 gemacht sind; solche mit „Requires Piper 1.5“ (etwa de_DE-thorsten-medium) gehen mit diesem Piper nicht.",
+            "How to get Piper and the voices: the runtime runs under Proton and starts Piper there, so unpack Piper for Windows from Piper's releases on GitHub (rhasspy/piper: piper_windows_amd64.zip, version 2023.11.14-2) into the Piper folder. From Piper's list of voices (rhasspy/piper-voices) get the voices de_DE-thorsten-high and en_US-norman-medium, each its .onnx and its .onnx.json file, and put them into the voices folder. Other voices work too where they are made for Piper 1.0 to 1.2; those that say \"Requires Piper 1.5\" (de_DE-thorsten-medium, for one) do not work with this Piper.",
         ),
         "radioDefault" => ("{0} (Standard)", "{0} (default)"),
         "radioPassed" => ("Der nächste Start gibt mit: {0}", "The next start passes: {0}"),
@@ -404,6 +516,43 @@ mod tests {
     }
 
     #[test]
+    fn the_spoken_dj() {
+        let mut c = Config::default();
+        // (Off and no folders by default, also in settings from before it.)
+        assert_eq!(dj_voice(&c), "");
+        assert!(serde_json::from_str::<Config>("{}").unwrap().radio_dj_voice.is_empty());
+        assert!(voice_switches(&c, "PALMLINE", true).is_empty());
+        c.radio_dj_voice = " DE ".into();
+        c.radio_piper = "/opt/piper".into();
+        assert_eq!(voice_switches(&c, "PALMLINE", true), vec![("PALMLINE_RADIO_DJ_VOICE".to_string(), "de".to_string()), ("PALMLINE_RADIO_PIPER".into(), "/opt/piper".into())]);
+        c.radio_dj_voice = "loud".into();
+        c.radio_voices = "/opt/voices".into();
+        assert_eq!(voice_switches(&c, "PALMLINE", true), vec![("PALMLINE_RADIO_PIPER".to_string(), "/opt/piper".to_string()), ("PALMLINE_RADIO_VOICES".into(), "/opt/voices".into())]);
+        // (Not for a runtime that does not know it, nor with the radio off.)
+        assert!(voice_switches(&c, "PALMLINE", false).is_empty());
+        c.radio_on = false;
+        assert!(voice_switches(&c, "PALMLINE", true).is_empty());
+        let back: Config = serde_json::from_str(r#"{"radioDjVoice":"auto","radioPiper":"/p","radioVoices":"/v"}"#).unwrap();
+        assert_eq!((dj_voice(&back), back.radio_piper.as_str(), back.radio_voices.as_str()), ("auto", "/p", "/v"));
+    }
+
+    #[test]
+    fn piper_and_voices_found() {
+        let root = scratch("voice");
+        for f in ["piper/piper/piper.exe", "voices/de_DE-thorsten-high.onnx", "voices/de_DE-thorsten-high.onnx.json", "voices/en_US-norman-medium.onnx", "voices/en_US-norman-medium.onnx.json", "voices/en_GB-nojson.onnx", "voices/fr_FR-x.onnx", "voices/fr_FR-x.onnx.json"] {
+            let p = root.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, b"x").unwrap();
+        }
+        assert_eq!(find_piper(&root.join("piper")), Some(root.join("piper").join("piper").join("piper.exe")));
+        assert_eq!(find_piper(&root.join("piper").join("piper").join("piper.exe")), Some(root.join("piper").join("piper").join("piper.exe")));
+        assert_eq!(find_piper(&root.join("voices")), None);
+        assert_eq!(voice_count(&root.join("voices")), (1, 1));
+        assert_eq!(voice_count(&root.join("not there")), (0, 0));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn one_radio_folder_for_every_save() {
         let mut c = Config::default();
         let dir = Path::new("/data/palmline/data/radio");
@@ -427,7 +576,7 @@ mod tests {
 
     #[test]
     fn both_languages() {
-        for k in ["subRadio", "hRadio", "radioIntro", "radioEmpty", "radioHow", "radioCounts", "radioNewBad"] {
+        for k in ["subRadio", "hRadio", "radioIntro", "radioEmpty", "radioHow", "radioCounts", "radioNewBad", "radioVoice", "radioVoiceHow", "radioPiperMissing", "radioVoicesFound"] {
             let (de, en) = pair(k).unwrap();
             assert!(!de.is_empty() && !en.is_empty(), "{}", k);
         }

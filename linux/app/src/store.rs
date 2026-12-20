@@ -355,6 +355,15 @@ pub struct Config {
     /// runtime knows it (radio::menu_switch). Off unless chosen.
     #[serde(rename = "radioInMenu")]
     pub radio_in_menu: bool,
+    /// The spoken DJ (radio::voice_switches): '' off (the game's F1 menu sets it per station),
+    /// auto, de or en; and the folders of Piper and its voices ('' the runtime's own, _voice/piper
+    /// and _voice/voices in the radio folder).
+    #[serde(rename = "radioDjVoice")]
+    pub radio_dj_voice: String,
+    #[serde(rename = "radioPiper")]
+    pub radio_piper: String,
+    #[serde(rename = "radioVoices")]
+    pub radio_voices: String,
     /// Palmline Social (social_ui.rs): on, off, or not decided yet (asked at the start, unless
     /// "Don't show again" was ticked); the player's own server ('' the package's); whether the
     /// sign-in is kept; what the sync knows of this PC.
@@ -445,6 +454,9 @@ impl Default for Config {
             radio_key: ".".into(),
             radio_game_radio: false,
             radio_in_menu: false,
+            radio_dj_voice: String::new(),
+            radio_piper: String::new(),
+            radio_voices: String::new(),
             social_on: None,
             social_ask_never: false,
             social_server: String::new(),
