@@ -417,6 +417,10 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
             "Deutsche Stimme de_DE-thorsten-high ({1} MB){2}Quelle: {3}{2}Lizenz: CC0 (Thorsten-Voice)",
             "German voice de_DE-thorsten-high ({1} MB){2}Source: {3}{2}Licence: CC0 (Thorsten-Voice)",
         ),
+        "voiceGetKind_de_emotional" => (
+            "Deutsche Stimme mit Stimmungen de_DE-thorsten_emotional-medium ({1} MB; die Laufzeit nimmt sie für Deutsch zuerst, thorsten-high bleibt als Ersatz){2}Quelle: {3}{2}Lizenz: CC0 (Thorsten-Voice)",
+            "German voice with moods de_DE-thorsten_emotional-medium ({1} MB; the runtime takes it first for German, thorsten-high stays as the fallback){2}Source: {3}{2}Licence: CC0 (Thorsten-Voice)",
+        ),
         "voiceGetKind_en" => (
             "Englische Stimme en_US-norman-medium ({1} MB){2}Quelle: {3}{2}Lizenz: gemeinfrei (public domain; Aufnahmen von LibriVox)",
             "English voice en_US-norman-medium ({1} MB){2}Source: {3}{2}Licence: public domain (recordings from LibriVox)",
@@ -630,7 +634,7 @@ mod tests {
             assert!(!de.is_empty() && !en.is_empty(), "{}", k);
         }
         // (The fetch's texts: both languages, with the same places for the values.)
-        for k in ["voiceGet", "voiceGetTip", "voiceGetTitle", "voiceGetAsk", "voiceGetKind_piper", "voiceGetKind_de", "voiceGetKind_en", "voiceGetYes", "voiceFetching", "voiceFetchingBar", "voiceGot", "voiceFailed", "voiceNothing", "voiceOverrideCleared", "voiceLicences", "voiceRemove", "voiceRemoveTip", "voiceRemoveTitle", "voiceRemoveAsk", "voiceRemoveYes", "voiceRemoved", "voiceRemoveFailed"] {
+        for k in ["voiceGet", "voiceGetTip", "voiceGetTitle", "voiceGetAsk", "voiceGetKind_piper", "voiceGetKind_de", "voiceGetKind_de_emotional", "voiceGetKind_en", "voiceGetYes", "voiceFetching", "voiceFetchingBar", "voiceGot", "voiceFailed", "voiceNothing", "voiceOverrideCleared", "voiceLicences", "voiceRemove", "voiceRemoveTip", "voiceRemoveTitle", "voiceRemoveAsk", "voiceRemoveYes", "voiceRemoved", "voiceRemoveFailed"] {
             let (de, en) = pair(k).unwrap();
             for i in 0..5 {
                 let m = format!("{{{}}}", i);

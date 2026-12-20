@@ -2759,7 +2759,7 @@ impl App {
                 "ask" if v == "logs" => self.ask = Some(Ask::LogReports),
                 "ask" if v == "perf" => self.ask = Some(Ask::PerfShare),
                 // (ask=voiceget: the question with all three kinds; ask=voiceremove: its own.)
-                "ask" if v == "voiceget" => self.ask = Some(Ask::VoiceGet(vec!["piper", "de", "en"])),
+                "ask" if v == "voiceget" => self.ask = Some(Ask::VoiceGet(vec!["piper", "de", "de_emotional", "en"])),
                 "ask" if v == "voiceremove" => self.ask = Some(Ask::VoiceRemove),
                 // (gamefolder=ask: the folder in use looked at as a start would; chosen: as the
                 // choice in the browser; look: what the look found, said; noshaders: what is said
