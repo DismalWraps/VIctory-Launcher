@@ -70,6 +70,7 @@ foreach ($language in 'de', 'en') {
             causeStall = 'Der Einfrier-Wächter des Launchers hat die Sitzung beendet, weil Übergaben an den Grafiktreiber mehrmals hintereinander sehr lange gedauert haben. Den Grafiktreiber aktualisieren, „Raytracing“ ausschalten oder „Sicherer Modus“ einschalten.'
             causeGone = 'Das Programm der Laufzeit ist nicht (mehr) da. Wahrscheinlich hat ein Schutzprogramm es entfernt (in dessen Quarantäne nachsehen), oder der Fork ist noch nicht fertig gebaut: im Tab FORKS neu installieren oder bauen.'
             causeBlocked = 'Windows oder ein Schutzprogramm hat das Programm der Laufzeit nicht starten lassen. Im Schutzprogramm nachsehen, was es gemeldet hat, und dort eine Ausnahme für den Ordner des Forks anlegen, wenn du dem Fork vertraust.'
+            causeArcNoUpload = 'Auf einer Intel-Arc-Karte ohne GPU_UPLOAD-Heaps (Resizable BAR ist aus, oder Windows ist älter als 11 24H2) hat die Laufzeit eine Befehlsliste der Karte verloren; so enden die meisten Läufe auf solchen PCs. Im Setup des Mainboards (UEFI) „Resizable BAR“ (ReBAR) und „Above 4G Decoding“ einschalten und Windows aktualisieren. Der Tab PC-CHECK zeigt, ob Resizable BAR an ist.'
             causeAppControl = 'Die Anwendungssteuerung von Windows (die intelligente App-Steuerung oder eine Richtlinie von App Control for Business) hat das Programm der Laufzeit blockiert. Die intelligente App-Steuerung lässt Programme ohne Signatur nicht starten und kennt keine Ausnahmen: Sie lässt sich in „Windows-Sicherheit“ unter „App- und Browsersteuerung“, „Einstellungen für intelligente App-Steuerung“ ausschalten, wenn du dem Fork vertraust. Auf einem PC, den eine Organisation verwaltet, legt deren Administrator die Richtlinie fest.'
             causePolicy = 'Windows hat ein Skript des Forks nicht laufen lassen: Die Ausführungsrichtlinie von PowerShell verbietet es, wahrscheinlich durch eine Vorgabe dieses Rechners (Gruppenrichtlinie). In PowerShell zeigt „Get-ExecutionPolicy -List“, welche Richtlinie gilt; oder einen Fork wählen, der ohne Startskript läuft.'
             causeTools = 'Das Startskript dieses Forks wollte die Laufzeit erst bauen, und dafür fehlt ein Werkzeug (cargo von Rust oder die C++-Build-Tools). Den Fork im Tab FORKS bauen: Dort steht, was fehlt und wie es installiert wird.'
@@ -153,6 +154,7 @@ foreach ($language in 'de', 'en') {
             causeStall = 'The launcher''s freeze watch ended the session because submissions to the graphics driver took very long several times in a row. Update the graphics driver, turn off "Ray tracing" or turn on "Safe mode".'
             causeGone = 'The runtime''s program is not there (any more). Probably a virus scanner removed it (look into its quarantine), or the fork is not built yet: install or build it again on the FORKS tab.'
             causeBlocked = 'Windows or a virus scanner did not let the runtime''s program start. Look at what the scanner reported and, if you trust the fork, make an exception there for the fork''s folder.'
+            causeArcNoUpload = 'On an Intel Arc card without GPU_UPLOAD heaps (Resizable BAR is off, or Windows is older than 11 24H2) the runtime lost one of the card''s command lists; most runs on such PCs end this way. Turn on Resizable BAR (ReBAR) and Above 4G Decoding in the mainboard''s setup (UEFI), and update Windows. The PC CHECK tab shows whether Resizable BAR is on.'
             causeAppControl = 'Windows'' application control (Smart App Control, or an App Control for Business policy) blocked the runtime''s program. Smart App Control does not let unsigned programs start and has no exceptions: if you trust the fork, it can be turned off in Windows Security under App & browser control, Smart App Control settings. On a PC an organisation manages, its administrator sets the policy.'
             causePolicy = 'Windows did not let one of the fork''s scripts run: PowerShell''s execution policy forbids it, probably by a rule of this computer (group policy). In PowerShell, "Get-ExecutionPolicy -List" shows which policy applies; or choose a fork that runs without a start script.'
             causeTools = 'This fork''s start script wanted to build the runtime first, and a tool for that is missing (Rust''s cargo or the C++ build tools). Build the fork on the FORKS tab: it says there what is missing and how it is installed.'
@@ -385,6 +387,12 @@ $script:causes = @(
     # ("cpu.missing_features" in its locales), so it is known by the code alone.
     @{ key = 'causeCpu'; show = $true; code = '^0000004F$' }
     @{ key = 'causeCommit'; pattern = 'Windows\s+commit\s+limit\s+reached|\(os error 1455\)'; code = '^C000012D$' }
+    # A host GPU failure on an Intel Arc card without GPU_UPLOAD heaps: Palmline's
+    # crates/palmline-gpu/src/arc.rs adds "; likely cause: Intel Arc card without GPU_UPLOAD heaps
+    # (Resizable BAR is off, or Windows is older than 11 24H2): ..." to the failure's ERROR line and
+    # the crash report. Not its WARN line at the start, which such a PC writes at every start; and
+    # before E_OUTOFMEMORY and a removed device, which the failure's text also names.
+    @{ key = 'causeArcNoUpload'; pattern = 'likely\s+cause:\s+Intel\s+Arc\s+card\s+without\s+GPU_UPLOAD\s+heaps' }
     # E_OUTOFMEMORY as the windows crate writes an error of Direct3D's ("<Windows' text>
     # (0x8007000E)", in crates/victory-gpu wherever an error is put into a line, as in
     # pipeline/host.rs "host pipeline refused"); Rust's own "memory allocation of <n> bytes
