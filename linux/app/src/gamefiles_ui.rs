@@ -181,7 +181,9 @@ impl App {
             self.files_anyway.clear();
             return true;
         }
-        let bad = gamefiles::quick(&fit.game, &fit.list);
+        // (A MicrosoftGame.config that is not there was asked about before, on its own, and "Start
+        // anyway" was said for it: app.rs, game_config_fine.)
+        let bad: Vec<gamefiles::Bad> = gamefiles::quick(&fit.game, &fit.list).into_iter().filter(|b| !(b.what == gamefiles::What::Missing && b.path.eq_ignore_ascii_case("MicrosoftGame.config"))).collect();
         if !bad.is_empty() {
             self.files_said(&bad);
             self.ask = Some(self.files_ask(FilesKind::Start, bad, &fit, false));

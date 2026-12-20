@@ -150,9 +150,13 @@ pub enum Ask {
     /// Before a suggestion of a message about a report is taken (its key, replies.rs).
     ReplyAction(String),
     /// The folder given as the game's is not (gamefolder::check_folder): what was found, what is
-    /// expected (and, where it was just chosen, that it is not taken). "Choose another folder"
-    /// opens the choice of the game; there is no "start anyway".
-    GameFolder(String),
+    /// expected (and, where it was just chosen, that it is not taken), and whether the file itself
+    /// is not the game (a runtime's or a launcher's program, or a file of their folders: its title
+    /// says so). "Choose another folder" opens the choice of the game; there is no "start anyway".
+    GameFolder(String, bool),
+    /// Before a start where no MicrosoftGame.config lies beside the file chosen as the game: the
+    /// file's name and its id ("<path>|<size>|<time>"), kept where "Start anyway" is said for it.
+    GameConfig { file: String, id: String },
     /// The game's files that are not right, before a start, after a session that ended on such a
     /// file or at the end of the full check (or that they look right): gamefiles_ui.rs.
     GameFiles(crate::gamefiles_ui::FilesAsk),
@@ -1497,6 +1501,11 @@ impl App {
             self.ask = Some(Ask::Avx2);
             return;
         }
+        // (No MicrosoftGame.config beside the file chosen as the game, which is mostly not the game
+        // then: asked whether to start all the same, once for that file.)
+        if ready && !self.game_config_fine() {
+            return;
+        }
         // (A game executable of another version than the supported one: asked whether to start
         // all the same, once for that file.)
         if ready && !self.game_build_fine() {
@@ -1541,6 +1550,25 @@ impl App {
             return None;
         }
         known.iter().find_map(|k| crate::gamefolder::find_name(&p, &k.name).filter(|f| f.is_file()))
+    }
+    /// Whether a MicrosoftGame.config lies beside the file chosen as the game (the game's folder
+    /// holds one beside its program), or the player said "Start anyway" for this file as it is
+    /// now. Where neither, the question is set and false comes back. The quick check of the
+    /// game's files then leaves that file out (gamefiles_ui.rs, game_files_fine).
+    fn game_config_fine(&mut self) -> bool {
+        let exe = PathBuf::from(self.cfg.exe.trim());
+        if !crate::gamefolder::config_missing(&exe) {
+            return true;
+        }
+        let Ok(m) = std::fs::metadata(&exe) else { return true };
+        let ns = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0);
+        let id = format!("{}|{}|{}", exe.display(), m.len(), ns);
+        if self.cfg.game_config_anyway == id {
+            return true;
+        }
+        let file = exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        self.ask = Some(Ask::GameConfig { file, id });
+        false
     }
     /// Whether the game's executable is the one of a version the launcher's lists know (its size,
     /// then its SHA-256, kept with its size and time), or the player said "Start anyway" for this
@@ -2429,7 +2457,7 @@ impl App {
     /// that folder, so a start is not offered.
     fn say_step_failed(&mut self, ended: Option<i32>, tail: &[String], error_lines: &[String]) {
         let code = ended.map(|c| c.to_string()).unwrap_or_default();
-        let cause = if ended == Some(session::EXIT_NO_GAME_SHADERS) { Some("causeNoShaders") } else { session::cause(tail) };
+        let cause = session::cause_code(ended).or_else(|| session::cause(tail));
         self.say(&self.tf(if cause == Some("causeNoShaders") { "prepareNoShaders" } else { "prepareFailed" }, &[&code]));
         if let Some(c) = cause {
             self.say(&self.t(c));
@@ -2497,7 +2525,7 @@ impl App {
             tail.extend(c.lines.iter().cloned());
         }
         let failed = s.ended.unwrap_or(0) != 0 || crash.is_some();
-        let cause = if failed && s.stopping.is_none() { session::cause(&tail).unwrap_or("") } else { "" };
+        let cause = if failed && s.stopping.is_none() { session::cause_code(s.ended).or_else(|| session::cause(&tail)).unwrap_or("") } else { "" };
         let crash_line = crash.as_ref().filter(|c| !c.first.is_empty()).map(|c| crate::tabs::ellipsis(&self.hidden_line(&c.first), 300)).unwrap_or_default();
         let name = self.cfg.forks.get(&s.fork_key).map(|f| f.name.clone()).unwrap_or_default();
         let fig = session::figures(&s.readings);
@@ -2731,8 +2759,15 @@ impl App {
                 // their questions, gamefiles_ui.rs.)
                 "gamefiles" => self.files_poke(&v),
                 "gamefolder" if v == "look" => {
-                    let c = crate::gamefolder::check_folder(&self.cfg.exe);
-                    self.say(&format!("gamefolder {:?} runtime={} found={} more={}", c.why, c.runtime, c.found.join("|"), c.more));
+                    let c = self.game_check(&self.cfg.exe.clone());
+                    let config = if crate::gamefolder::config_missing(Path::new(self.cfg.exe.trim())) { "none" } else { "there" };
+                    self.say(&format!("gamefolder {:?} runtime={} own={} found={} more={} config={}", c.why, c.runtime, c.own, c.found.join("|"), c.more, config));
+                }
+                // (gamefolder=config: the question before a start where no MicrosoftGame.config lies
+                // beside the file chosen.)
+                "gamefolder" if v == "config" => {
+                    let file = PathBuf::from(self.cfg.exe.trim()).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| crate::gamefolder::GAME_PROGRAM.to_string());
+                    self.ask = Some(Ask::GameConfig { file, id: String::new() });
                 }
                 "gamefolder" if v == "noshaders" => {
                     let lines = vec![
@@ -3293,7 +3328,8 @@ impl App {
                 self.t("updAskGet"),
             ),
             Ask::ReplyAction(a) => (self.t("replyAskTitle"), self.t(&format!("replyAsk_{}", a)), self.t("replyAskYes")),
-            Ask::GameFolder(text) => (self.t("gameBadTitle"), text.clone(), self.t("gameBadYes")),
+            Ask::GameFolder(text, file) => (self.t(if *file { "gameNotGameTitle" } else { "gameBadTitle" }), text.clone(), self.t("gameBadYes")),
+            Ask::GameConfig { file, .. } => (self.t("configTitle"), self.tf("configAsk", &[file, "\n\n"]), self.t("configYes")),
             Ask::GameFiles(a) => {
                 let (title, text, yes, _, _) = self.files_card_texts(a);
                 (title, text, yes)
@@ -3326,6 +3362,7 @@ impl App {
                 Some(Ask::LogReports) => "lrAskNo",
                 Some(Ask::PerfShare) => "pfAskNo",
                 Some(Ask::GameBuild { .. }) => "buildNo",
+                Some(Ask::GameConfig { .. }) => "configNo",
                 Some(Ask::ForkUpdate { .. }) => "updAskPlay",
                 _ => "askNo",
             }),
@@ -3407,9 +3444,17 @@ impl App {
                         self.start_title();
                     }
                 }
+                Some(Ask::GameConfig { id, .. }) => {
+                    if !id.is_empty() {
+                        self.cfg.game_config_anyway = id;
+                        self.save_cfg();
+                        self.say(&self.t("configAnyway"));
+                        self.start_title();
+                    }
+                }
                 Some(Ask::ForkUpdate { key, name, update }) => self.get_update(&key, &name, &update),
                 Some(Ask::ReplyAction(a)) => self.do_reply_action(&a),
-                Some(Ask::GameFolder(_)) => {
+                Some(Ask::GameFolder(..)) => {
                     let from = self.cfg.exe.clone();
                     self.open_browser(Pick::Game, &from);
                 }
@@ -3434,6 +3479,9 @@ impl App {
             if let Some(Ask::GameBuild { version, .. }) = &self.ask {
                 let l = self.tf("buildNotStarted", &[version]);
                 self.say(&l);
+            }
+            if matches!(self.ask, Some(Ask::GameConfig { .. })) {
+                self.say(&self.t("configNotStarted"));
             }
             if let Some(Ask::GameFiles(a)) = self.ask.take() {
                 self.files_answer(a, "no");
@@ -3608,11 +3656,12 @@ impl App {
                 // is not the game's is not taken: said, and asked about.)
                 let exe = if path.is_dir() { crate::gamefolder::find_name(&path, crate::gamefolder::GAME_PROGRAM).unwrap_or_else(|| path.join(crate::gamefolder::GAME_PROGRAM)) } else { path.clone() };
                 let chosen = if exe.is_file() { exe.display().to_string() } else { s };
-                let check = crate::gamefolder::check_folder(&chosen);
+                let check = self.game_check(&chosen);
                 if !check.ok() {
                     let text = self.game_folder_text(&check);
-                    self.say(&format!("✗ {} {} {}", text, self.t("gameBadWant"), self.t("gameBadNotTaken")));
-                    self.ask = Some(Ask::GameFolder(format!("{}\n\n{} {}", text, self.t("gameBadWant"), self.t("gameBadNotTaken"))));
+                    let want = self.game_folder_want(&check);
+                    self.say(&format!("✗ {} {} {}", text, want, self.t("gameBadNotTaken")));
+                    self.ask = Some(Ask::GameFolder(format!("{}\n\n{} {}", text, want, self.t("gameBadNotTaken")), check.not_the_file()));
                     return;
                 }
                 self.cfg.exe = chosen;

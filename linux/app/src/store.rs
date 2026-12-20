@@ -270,6 +270,10 @@ pub struct Config {
     pub game_build_seen: String,
     #[serde(rename = "gameBuildAnyway")]
     pub game_build_anyway: String,
+    /// The file chosen as the game that "Start anyway" was said for although no
+    /// MicrosoftGame.config lies beside it ("<path>|<size>|<time>"): app.rs, game_config_fine.
+    #[serde(rename = "gameConfigAnyway")]
+    pub game_config_anyway: String,
     /// The sample check of the game's files (gamefiles.rs): the folder and list of samples last
     /// checked whole ("<folder>|<list>"), the folder and list what was found of each file is kept
     /// for, that as "<path>|<size>|<time>|<result>", and the folder of a session that ended on a
@@ -416,6 +420,7 @@ impl Default for Config {
             perf_asked: false,
             game_build_seen: String::new(),
             game_build_anyway: String::new(),
+            game_config_anyway: String::new(),
             game_sampled: String::new(),
             game_sample_dir: String::new(),
             game_sample_seen: Vec::new(),

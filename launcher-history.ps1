@@ -91,6 +91,8 @@ foreach ($language in 'de', 'en') {
             causeUnknown = 'Die Laufzeit hat nicht gesagt, warum. „Logs packen“ im Tab VERLAUF sammelt, was das Projekt des Forks für eine Meldung braucht.'
             causeGameFile = 'Der Laufzeit fehlt eine Datei des Spiels, oder im gewählten Ordner liegt nicht das ganze Spiel. Im Tab SPIELEN nachsehen, ob oben die ausführbare Datei des eigenen Spiels gewählt ist; „Spieldateien prüfen“ zeigt, welche Dateien fehlen.'
             causeVersion = 'Die ausführbare Datei des Spiels ist nicht die, die diese Laufzeit erwartet: wahrscheinlich eine andere Version, nachträglich verändert (etwa durch einen FPS-Patch) oder beschädigt. „Spieldateien prüfen“ zeigt, ob sie verändert ist; dann die unveränderte Datei zurückkopieren.'
+            causeNotGame = 'Die als Spiel gewählte Datei ist nicht das Spiel, etwa dieser Launcher, palmline.exe oder das Programm eines anderen Spiels. Bitte im Tab SPIELEN game_scarlett_master.exe im Spielordner wählen. Ist es schon diese Datei, gehört sie zu einer anderen Version des Spiels.'
+            causeNotGameRead = 'Windows hat der Laufzeit das Lesen der als Spiel gewählten Datei verweigert (os error 5). Meist ist das nicht das Spiel, sondern die Datei eines anderen Programms, etwa eines anderen Spiels mit eigenem Schutz. Bitte im Tab SPIELEN game_scarlett_master.exe im Spielordner wählen. Ist es schon diese Datei, sperrt ein Schutzprogramm sie, oder sie liegt in einem geschützten Ordner: den Ordner des Spiels dann an einen anderen Ort kopieren.'
             causeAccess = 'Windows hat den Zugriff auf eine Datei oder einen Ordner verweigert, wahrscheinlich auf den Daten- oder Cache-Ordner der Laufzeit. Nachsehen, ob ein Schutzprogramm den Ordner sperrt (etwa der überwachte Ordnerzugriff von Windows) und ob der Ordner des Spielstands schreibgeschützt ist.'
             causeCache = 'Möglicherweise liegt es am Shader- oder Pipeline-Cache der Laufzeit: Sie hat gemeldet, dass sie ihn nicht lesen oder nicht schreiben konnte. „Alles vorbereiten“ im Tab SPIELEN baut ihn neu auf.'
             causeFile = 'Die Laufzeit hat eine Datei oder einen Ordner nicht gefunden. Wahrscheinlich fehlt eine Datei des Spiels, oder sein Ordner wurde verschoben: „Spieldateien prüfen“ zeigt, was fehlt.'
@@ -169,6 +171,8 @@ foreach ($language in 'de', 'en') {
             causeUnknown = 'The runtime did not say why. "Pack the logs" on the HISTORY tab gathers what the fork''s project needs for a report.'
             causeGameFile = 'A file of the game is missing for the runtime, or the folder chosen does not hold the whole game. Look on the PLAY tab whether the executable of your own game is chosen at the top; "Verify game files" shows which files are missing.'
             causeVersion = 'The game''s executable is not the one this runtime expects: probably another version, changed afterwards (by an FPS patch, say) or damaged. "Verify game files" shows whether it is changed; then copy the unchanged file back.'
+            causeNotGame = 'The file chosen as the game is not the game: this launcher, palmline.exe or another game''s program, for one. On the PLAY tab, please choose game_scarlett_master.exe in the game folder. If it is that file already, it belongs to another version of the game.'
+            causeNotGameRead = 'Windows did not let the runtime read the file chosen as the game (os error 5). Mostly that is not the game but another program''s file, such as another game with a protection of its own. On the PLAY tab, please choose game_scarlett_master.exe in the game folder. If it is that file already, a security program locks it, or it lies in a protected folder: then copy the game''s folder to another place.'
             causeAccess = 'Windows denied access to a file or a folder, probably the runtime''s data or cache folder. Look whether a virus scanner locks the folder (Windows'' controlled folder access, for one) and whether the save''s folder is read-only.'
             causeCache = 'Possibly it is the runtime''s shader or pipeline cache: it said that it could not read or could not write it. "Prepare everything" on the PLAY tab builds it anew.'
             causeFile = 'The runtime did not find a file or a folder. Probably a file of the game is missing, or its folder was moved: "Verify game files" shows what is missing.'
@@ -349,6 +353,18 @@ $script:causes = @(
     # with 80 (EXIT_NO_GAME_SHADERS). `show`: the step's own error: lines are said under it
     # (Read-StepLines keeps them, launcher.ps1).
     @{ key = 'causeNoShaders'; show = $true; pattern = 'error:\s+choose\s+the\s+game\s+folder\s+with\s+game_scarlett_master\.exe'; code = '^00000050$' }
+    # A file chosen as the game that is not the game (the launcher's own program, palmline.exe, the
+    # program of another game): Palmline's apps/palmline/src/run.rs stops such a start with 81 and
+    # a line that begins "the chosen file is not the game"; a runtime from before it went on to
+    # apps/palmline/src/pieces.rs ("Error: no table of the pieces' functions for this build
+    # (pieces): ..."), which an executable of another build than 1.0.2.1 ends with too: that one is
+    # asked about before the start (launcher-pc.ps1, Confirm-GameBuild), so the line is put down to
+    # a file that is not the game. Before the row of another version.
+    @{ key = 'causeNotGame'; show = $true; pattern = 'the\s+chosen\s+file\s+is\s+not\s+the\s+game|no\s+table\s+of\s+the\s+pieces''\s+functions\s+for\s+this\s+build'; code = '^00000051$' }
+    # Palmline's apps/palmline/src/cpu_check.rs: a build made for newer processors than this one
+    # ends with 79 (EXIT_UNSUPPORTED_CPU) and its text in the language of the PC
+    # ("cpu.missing_features" in its locales), so it is known by the code alone.
+    @{ key = 'causeCpu'; show = $true; code = '^0000004F$' }
     @{ key = 'causeCommit'; pattern = 'Windows\s+commit\s+limit\s+reached|\(os error 1455\)'; code = '^C000012D$' }
     # E_OUTOFMEMORY as the windows crate writes an error of Direct3D's ("<Windows' text>
     # (0x8007000E)", in crates/victory-gpu wherever an error is put into a line, as in
@@ -379,9 +395,12 @@ $script:causes = @(
     @{ key = 'causeGameFile'; clean = $true; pattern = '(?m)^No\s.*\.exe\.\s*$' }
     # apps/victory/src/run.rs (changed_copy: "<path> is not the unchanged retail executable ...");
     # crates/victory-pe/src/lib.rs (the error "malformed image: ...").
-    # Palmline's apps/palmline/src/pieces.rs ("Error: no table of the pieces' functions for this
-    # build (pieces): ..."): an executable of another build than 1.0.2.1, which it ends the start for.
-    @{ key = 'causeVersion'; pattern = 'is\s+not\s+the\s+unchanged\s+retail\s+executable|malformed\s+image|no\s+table\s+of\s+the\s+pieces''\s+functions\s+for\s+this\s+build' }
+    @{ key = 'causeVersion'; pattern = 'is\s+not\s+the\s+unchanged\s+retail\s+executable|malformed\s+image' }
+    # The file chosen as the game read by the runtime and refused by Windows: apps/palmline/src/run.rs
+    # (anyhow: "Error: reading <the file>", and under "Caused by:" Windows' "Access is denied. (os
+    # error 5)"). Players had chosen another game's program, which its own protection keeps from
+    # being read. Before the general row of error 5, whose advice is of the data and cache folders.
+    @{ key = 'causeNotGameRead'; pattern = 'reading\s+[^\n]*\.exe\s*\n(?:[^\n]*\n){0,4}?[^\n]*\(os error 5\)' }
     # Windows' error 5 as Rust's std::io::Error writes it ("Access is denied. (os error 5)",
     # "Zugriff verweigert. (os error 5)"; behind "creating <folder>" in apps/victory/src/play.rs and
     # crates/victory-loader/src/windows.rs), and as .NET writes it in a start script (the

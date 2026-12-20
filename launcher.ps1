@@ -363,6 +363,9 @@ $config = @{
     # "<path>|<size>|<time>|<result>", and the folder of a session that ended on a damaged file,
     # checked before the next start. launcher-gamefiles.ps1.)
     gameSampled = ''; gameSampleDir = ''; gameSampleSeen = @(); gameFilesCrash = ''
+    # (The file chosen as the game that "Start anyway" was said for although no MicrosoftGame.config
+    # lies beside it, "<path>|<size>|<time>": Confirm-GameConfig.)
+    gameConfigAnyway = ''
     # (Windows' time limit for a card as it was before the launcher raised it, "<TdrDelay>,<TdrDdiDelay>"
     # with - for a value that was not set; '' where it did not raise it. launcher-pc.ps1, Set-Tdr.)
     tdrBefore = ''
@@ -930,7 +933,15 @@ $script:texts = @{
         gameFolder = '⚠ Das ist ein Ordner. Bitte die ausführbare Datei darin wählen: {0}'
         gameBadTitle = 'Das ist nicht der Ordner des Spiels'
         gameBadWant = 'Erwartet wird der Ordner des Spiels: der mit game_scarlett_master.exe und den .rpf-Dateien des Spiels (darunter appdata0.rpf).'
-        gameBadRuntime = '{0} ist das Programm einer Laufzeit (Palmline oder ein Fork), nicht das des Spiels: {1}'
+        gameBadRuntime = '{0} ist das Programm einer Laufzeit oder eines Launchers (Palmline, ein Fork oder dieser Launcher), nicht das Spiel: {1}'
+        gameBadOwnLauncher = '{0} liegt im Ordner dieses Launchers, nicht im Ordner des Spiels: {1}'
+        gameBadOwnRuntime = '{0} liegt im Ordner einer Laufzeit (Palmline oder ein Fork), nicht im Ordner des Spiels: {1}'
+        gameNotGameTitle = 'Diese Datei ist nicht das Spiel'
+        gameNotGame = 'Diese Datei ist nicht das Spiel. Bitte game_scarlett_master.exe im Spielordner wählen.'
+        gameNoConfig = '⚠ Neben {0} liegt keine MicrosoftGame.config: Meist ist die Datei dann nicht das Spiel, oder der Ordner des Spiels ist nicht vollständig. Bitte game_scarlett_master.exe im Spielordner wählen.'
+        configTitle = 'Keine MicrosoftGame.config neben der Datei'; configYes = 'Trotzdem starten'; configNo = 'Nicht starten'
+        configAsk = 'Neben der als Spiel gewählten Datei ({0}) liegt keine MicrosoftGame.config. Diese Datei liegt im Ordner des Spiels neben game_scarlett_master.exe. Fehlt sie, ist die gewählte Datei meist nicht das Spiel (etwa das Programm eines anderen Spiels), oder der Ordner des Spiels ist nicht vollständig kopiert; der Start bricht dann nach wenigen Sekunden ab.{1}Bitte game_scarlett_master.exe im Spielordner wählen. Trotzdem starten? Für diese Datei kommt die Frage danach nicht wieder.'
+        configNotStarted = 'Nicht gestartet: Neben der als Spiel gewählten Datei liegt keine MicrosoftGame.config.'; configAnyway = 'Gestartet, obwohl neben der als Spiel gewählten Datei keine MicrosoftGame.config liegt.'
         gameBadPackage = 'Im gewählten Ordner liegt eine Laufzeit ({1}), etwa das Paket von Palmline, aber nicht das Spiel: {0}'
         gameBadNoExe = 'Im gewählten Ordner liegt keine game_scarlett_master.exe: {0}. Darin gefunden: {1}'
         gameBadNoRpf = 'Im gewählten Ordner liegt game_scarlett_master.exe, aber keine .rpf-Datei des Spiels (appdata0.rpf fehlt): {0}'
@@ -971,7 +982,9 @@ $script:texts = @{
         exit887A0006 = 'die Grafikkarte hat nicht mehr geantwortet (device hung).'
         exit887A0007 = 'die Grafikkarte wurde zurückgesetzt (device reset).'
         exit0000004E = 'bei Palmline und larp: keine Grafikkarte, auf der die Laufzeit laufen kann (kein nutzbares Direct3D-12-Gerät, oder der Karte fehlt eine nötige Fähigkeit).'
+        exit0000004F = 'bei Palmline: Dem Prozessor fehlt ein Befehlssatz, den dieser Build der Laufzeit nutzt (etwa AVX2).'
         exit00000050 = 'bei Palmline: Im Ordner des Spiels hat die Übersetzung keinen der Shader des Spiels gefunden.'
+        exit00000051 = 'bei Palmline: Die als Spiel gewählte Datei ist nicht das Spiel.'
         savedBroken = 'Die Einstellungsdatei ließ sich nicht lesen. Sie wurde nicht überschrieben, sondern beiseitegelegt: {0}'
         savedBrokenAnew = 'Die Einstellungsdatei ließ sich nicht lesen; der Launcher beginnt deshalb mit den Voreinstellungen. Sie wurde nicht überschrieben, sondern beiseitegelegt: {0}'
         saveFailed = 'Die Einstellungen ließen sich nicht speichern ({0}): {1}'
@@ -1167,7 +1180,15 @@ $script:texts = @{
         gameFolder = '⚠ This is a folder. Please pick the executable in it: {0}'
         gameBadTitle = 'This is not the game''s folder'
         gameBadWant = 'Expected is the game''s folder: the one with game_scarlett_master.exe and the game''s .rpf files (appdata0.rpf among them).'
-        gameBadRuntime = '{0} is the program of a runtime (Palmline or a fork), not the game''s: {1}'
+        gameBadRuntime = '{0} is the program of a runtime or a launcher (Palmline, a fork or this launcher), not the game: {1}'
+        gameBadOwnLauncher = '{0} lies in this launcher''s folder, not in the game''s folder: {1}'
+        gameBadOwnRuntime = '{0} lies in the folder of a runtime (Palmline or a fork), not in the game''s folder: {1}'
+        gameNotGameTitle = 'This file is not the game'
+        gameNotGame = 'This file is not the game. Please choose game_scarlett_master.exe in the game folder.'
+        gameNoConfig = '⚠ There is no MicrosoftGame.config beside {0}: mostly the file is then not the game, or the game''s folder is not complete. Please choose game_scarlett_master.exe in the game folder.'
+        configTitle = 'No MicrosoftGame.config beside the file'; configYes = 'Start anyway'; configNo = 'Do not start'
+        configAsk = 'There is no MicrosoftGame.config beside the file chosen as the game ({0}). That file lies in the game''s folder beside game_scarlett_master.exe. Where it is missing, the file chosen is mostly not the game (another game''s program, for one), or the game''s folder was not copied completely; the start then ends within a few seconds.{1}Please choose game_scarlett_master.exe in the game folder. Start anyway? For this file the question does not come again.'
+        configNotStarted = 'Not started: there is no MicrosoftGame.config beside the file chosen as the game.'; configAnyway = 'Started although there is no MicrosoftGame.config beside the file chosen as the game.'
         gameBadPackage = 'The folder chosen holds a runtime ({1}), such as Palmline''s own package, but not the game: {0}'
         gameBadNoExe = 'There is no game_scarlett_master.exe in the folder chosen: {0}. Found in it: {1}'
         gameBadNoRpf = 'The folder chosen holds game_scarlett_master.exe, but none of the game''s .rpf files (appdata0.rpf is missing): {0}'
@@ -1208,7 +1229,9 @@ $script:texts = @{
         exit887A0006 = 'the graphics card stopped answering (device hung).'
         exit887A0007 = 'the graphics card was reset (device reset).'
         exit0000004E = 'with Palmline and larp: no graphics card the runtime can run on (no usable Direct3D 12 device, or the card lacks something it needs).'
+        exit0000004F = 'with Palmline: the processor lacks an instruction set this build of the runtime uses (AVX2, for one).'
         exit00000050 = 'with Palmline: the translation found none of the game''s shaders in the game folder.'
+        exit00000051 = 'with Palmline: the file chosen as the game is not the game.'
         savedBroken = 'The settings file could not be read. It was not written over but moved aside: {0}'
         savedBrokenAnew = 'The settings file could not be read, so the launcher starts from its defaults. It was not written over but moved aside: {0}'
         saveFailed = 'The settings could not be saved ({0}): {1}'
@@ -3980,7 +4003,7 @@ function Test-Game {
     if (-not (Get-Game)) { Say (T 'notFound' @("$($ui.Exe.Text)".Trim())); return $false }
     $c = Get-GameFolderCheck $ui.Exe.Text
     if ($c.ok) { return $true }
-    Say "✗ $(Get-GameFolderText $c) $(T 'gameBadWant')"
+    Say "✗ $(Get-GameFolderText $c) $(Get-GameFolderWant $c)"
     if (-not ($Prepare -or $Verify -or $MakeList -or $Start -or $Run -or $Poke -or $Shot -or $Install)) { $null = Show-GameFolderAsk $c }
     $false
 }
@@ -3991,16 +4014,35 @@ function Test-Game {
 # gave the folder of Palmline's own package in its place (unpacked as the game's folder, or in a
 # folder beside another program), and palmline.exe itself as the title: the translation then
 # found none of the game's shaders. Such a folder is refused where it is chosen or found, said
-# where it was typed, and refused again before a step of the preparation or a start. What comes
-# back: `ok`, or `why` not (runtime: a runtime's program chosen as the title; package: a folder
-# with a runtime's program and without the game's; noExe: without the game's program; noRpf:
-# with it, but without its packages), the `folder`, the `file` chosen, the `runtime` found and
-# what else was `found` in the folder (its first names). Only names are looked at; nothing is
+# where it was typed, and refused again before a step of the preparation or a start. Players also
+# chose the launcher's own program as the game, and the program of another game: such a file is
+# refused by its name (a runtime's or a launcher's, Get-RuntimeNames), and any file other than
+# the game's program that lies in the launcher's own folder or a runtime's (Get-OwnFolders). What
+# comes back: `ok`, or `why` not (runtime: a runtime's or a launcher's program chosen as the
+# title; own: another file of the launcher's folder or a runtime's, `own` saying which; package: a
+# folder with a runtime's program and without the game's; noExe: without the game's program;
+# noRpf: with it, but without its packages), the `folder`, the `file` chosen, the `runtime` found
+# and what else was `found` in the folder (its first names). Only names are looked at; nothing is
 # read or written. A folder that cannot be looked into is not refused.
 $script:gameProgram = 'game_scarlett_master.exe'; $script:gameArchive = 'appdata0.rpf'
 $script:runtimePrograms = @('palmline.exe', 'victory.exe', 'larp.exe', 'VIctory-Launcher.exe', 'Palmline-Launcher.exe')
+# The names of the programs that are never the game: those above, and the programs of the forks
+# this launcher knows (each fork's record keeps its program's path) and of the one in use.
+function Get-RuntimeNames {
+    $files = @("$($script:victory)") + @(try { @($config.forks.Values) | ForEach-Object { "$($_.programFile)" } } catch { })
+    @($script:runtimePrograms) + @($files | Where-Object { $_ } | ForEach-Object { [IO.Path]::GetFileName($_) } | Where-Object { $_ -and $_ -ine $script:gameProgram }) | Select-Object -Unique
+}
+# The folders that are never the game's: the launcher's own (`what` launcher) and each runtime's
+# this launcher knows (`what` runtime: the fork's folder, and the folder of its program).
+function Get-OwnFolders {
+    $out = @(@{ dir = "$PSScriptRoot"; what = 'launcher' })
+    $dirs = @("$($script:root)") + @(if ("$($script:victory)") { Split-Path "$($script:victory)" })
+    foreach ($f in @(try { @($config.forks.Values) } catch { })) { $dirs += "$($f.dir)"; if ("$($f.programFile)") { $dirs += Split-Path "$($f.programFile)" } }
+    foreach ($d in $dirs) { if ("$d".Trim()) { $out += @{ dir = "$d".Trim(); what = 'runtime' } } }
+    $out
+}
 function Get-GameFolderCheck([string]$path) {
-    $c = @{ ok = $false; why = 'none'; folder = ''; file = ''; runtime = ''; found = @(); more = 0 }
+    $c = @{ ok = $false; why = 'none'; folder = ''; file = ''; runtime = ''; own = ''; found = @(); more = 0 }
     $path = "$path".Trim()
     try {
         if (-not $path) { return $c }
@@ -4008,14 +4050,17 @@ function Get-GameFolderCheck([string]$path) {
         elseif (Test-Path -LiteralPath $path -PathType Container) { $c.folder = $path }
         else { return $c }
         $has = { param($name) [IO.File]::Exists((Join-Path $c.folder $name)) }
-        if ($c.file -and @($script:runtimePrograms | Where-Object { $_ -ieq $c.file }).Count) { $c.why = 'runtime'; $c.runtime = $c.file }
+        $here = $c.folder.TrimEnd('\')
+        $own = if ($c.file -and $c.file -ine $script:gameProgram) { @(Get-OwnFolders | Where-Object { [string]::Equals($_.dir.TrimEnd('\'), $here, [StringComparison]::OrdinalIgnoreCase) }) | Select-Object -First 1 }
+        if ($c.file -and @(Get-RuntimeNames | Where-Object { $_ -ieq $c.file }).Count) { $c.why = 'runtime'; $c.runtime = $c.file }
+        elseif ($own) { $c.why = 'own'; $c.own = $own.what }
         elseif (-not (& $has $script:gameProgram)) {
             $c.runtime = "$(@($script:runtimePrograms | Where-Object { & $has $_ }) | Select-Object -First 1)"
             $c.why = if ($c.runtime) { 'package' } else { 'noExe' }
         }
         elseif (-not (& $has $script:gameArchive)) { $c.why = 'noRpf' }
         else { $c.ok = $true; $c.why = '' }
-        if (-not $c.ok -and $c.why -ne 'runtime') {
+        if (-not $c.ok -and $c.why -notin 'runtime', 'own') {
             # (What lies there, folders with a \ behind them: the first eight by name.)
             $names = @(Get-ChildItem -LiteralPath $c.folder -Force -ErrorAction SilentlyContinue | Select-Object -First 400 | Sort-Object Name | ForEach-Object { if ($_.PSIsContainer) { "$($_.Name)\" } else { $_.Name } })
             $c.found = @($names | Select-Object -First 8); $c.more = [math]::Max(0, $names.Count - 8)
@@ -4027,18 +4072,23 @@ function Get-GameFolderCheck([string]$path) {
 function Get-GameFolderText($c) {
     switch ("$($c.why)") {
         'runtime' { T 'gameBadRuntime' @($c.file, (Join-Path $c.folder $c.file)) }
+        'own' { T $(if ($c.own -eq 'launcher') { 'gameBadOwnLauncher' } else { 'gameBadOwnRuntime' }) @($c.file, $c.folder) }
         'package' { T 'gameBadPackage' @($c.folder, $c.runtime) }
         'noExe' { T 'gameBadNoExe' @($c.folder, $(if (@($c.found).Count) { (@($c.found) -join ', ') + $(if ($c.more) { ' ' + (T 'gameBadMore' @($c.more)) }) } else { T 'gameBadNothing' })) }
         'noRpf' { T 'gameBadNoRpf' @($c.folder) }
         default { T 'notFound' @($(if ($c.file) { Join-Path $c.folder $c.file } else { "$($c.folder)" })) }
     }
 }
+# What is expected in its place: of a file that is not the game, that file of the game's folder;
+# else the game's folder.
+function Test-GameNotFile($c) { "$($c.why)" -in 'runtime', 'own' }
+function Get-GameFolderWant($c) { if (Test-GameNotFile $c) { T 'gameNotGame' } else { T 'gameBadWant' } }
 # The question where a folder was refused: what was found and what is expected; "Choose another
 # folder" opens the choice of the game (Select-GameFile). There is no "start anyway". `$chosen`:
 # asked as the choice is made (it is not taken). With `$shot`, rendered to that file.
 function Show-GameFolderAsk($c, [switch]$Chosen, [string]$shot = '') {
-    $text = "$(Get-GameFolderText $c)`n`n$(T 'gameBadWant')$(if ($Chosen) { ' ' + (T 'gameBadNotTaken') })"
-    $answer = Show-Ask (T 'gameBadTitle') $text (T 'gameBadYes') (T 'askNo') $shot
+    $text = "$(Get-GameFolderText $c)`n`n$(Get-GameFolderWant $c)$(if ($Chosen) { ' ' + (T 'gameBadNotTaken') })"
+    $answer = Show-Ask $(if (Test-GameNotFile $c) { T 'gameNotGameTitle' } else { T 'gameBadTitle' }) $text (T 'gameBadYes') (T 'askNo') $shot
     if (-not $shot -and $answer -eq $true -and -not $Chosen) { $null = Select-GameFile }
     $answer -eq $true
 }
@@ -4054,10 +4104,39 @@ function Select-GameFile {
         if ($d.ShowDialog() -ne 'OK') { return }
         $c = Get-GameFolderCheck $d.FileName
         if ($c.ok) { $ui.Exe.Text = $d.FileName; Update-Form; Save-Config; return }
-        Say "✗ $(Get-GameFolderText $c) $(T 'gameBadWant') $(T 'gameBadNotTaken')"
+        Say "✗ $(Get-GameFolderText $c) $(Get-GameFolderWant $c) $(T 'gameBadNotTaken')"
         if (-not (Show-GameFolderAsk $c -Chosen)) { return }
         $from = $d.FileName
     }
+}
+# ---- MicrosoftGame.config beside the file chosen, before a start ----
+# The game's folder holds MicrosoftGame.config beside its program (the list of checksums names
+# it); the runtime reads the title's id from it. Where none lies beside the file chosen, that file
+# is mostly not the game (another game's program, or the game's program without its folder), and
+# the start ends within seconds: said under the game's path (Show-Game) and asked about before a
+# start, with "Start anyway", which is kept for that file (gameConfigAnyway: its path, size and
+# time) so that it is not asked again. The quick check of the game's files then leaves that file
+# out (launcher-gamefiles.ps1, Confirm-GameFiles): it was asked about here.
+function Test-GameConfigNone([string]$exe) {
+    try { (Test-Path -LiteralPath $exe -PathType Leaf) -and -not [IO.File]::Exists((Join-Path (Split-Path -LiteralPath $exe) 'MicrosoftGame.config')) } catch { $false }
+}
+function Get-GameFileId([string]$exe) { $f = Get-Item -LiteralPath $exe; '{0}|{1}|{2}' -f $f.FullName.ToLowerInvariant(), $f.Length, $f.LastWriteTimeUtc.Ticks }
+# Before a start (Start-Play, Start-Title). $true: go on. With `$shot`, the question rendered to that file.
+function Confirm-GameConfig([string]$shot = '') {
+    $exe = "$($config.exe)".Trim()
+    $id = ''
+    if (-not $shot) {
+        if (-not (Test-GameConfigNone $exe)) { return $true }
+        $id = try { Get-GameFileId $exe } catch { '' }
+        if (-not $id -or "$($config.gameConfigAnyway)" -eq $id) { return $true }
+    }
+    $name = if ($exe) { Split-Path $exe -Leaf } else { $script:gameProgram }
+    $yes = Show-Ask (T 'configTitle') (T 'configAsk' @($name, "`n`n")) (T 'configYes') (T 'configNo') $shot
+    if ($shot) { return $false }
+    if ($yes -ne $true) { Say (T 'configNotStarted'); return $false }
+    $config.gameConfigAnyway = $id; Save-Config
+    Say (T 'configAnyway')
+    $true
 }
 # ---- The title, as its own MicrosoftGame.config names it ----
 # That file lies beside the game's executable and is only ever read: UTF-8, or UTF-16 where it
@@ -4175,8 +4254,11 @@ function Show-Game {
         if ($t.isFolder) { if ($t.names.Count) { $warn = T 'gameFolder' @($t.names[0]) } }
         elseif (-not $t.fits) { $warn = T 'gameOtherExe' @(($t.names -join ', '), $t.file) }
     }
+    # (A file chosen without MicrosoftGame.config beside it: mostly not the game. Asked about before
+    # a start, Confirm-GameConfig.)
+    if (-not $t.known -and $t.file -and (Test-GameConfigNone (Join-Path $t.folder $t.file))) { $warn = T 'gameNoConfig' @($t.file) }
     # (A folder that is not the game's, typed or kept from before: said before all else.)
-    if ($t.folder) { $c = Get-GameFolderCheck $ui.Exe.Text; if (-not $c.ok) { $warn = "⚠ $(Get-GameFolderText $c) $(T 'gameBadWant')" } }
+    if ($t.folder) { $c = Get-GameFolderCheck $ui.Exe.Text; if (-not $c.ok) { $warn = "⚠ $(Get-GameFolderText $c) $(Get-GameFolderWant $c)" } }
     # (The card has little room: while there is something to put right, that alone is said; the
     # title is then what the mouse is told when it rests there.)
     $ui.GameSay.Text = $said; $ui.GameSay.ToolTip = $(if ($said) { $said } else { $null }); $ui.GameSay.Visibility = $(if ($said -and -not $warn) { 'Visible' } else { 'Collapsed' })
@@ -5161,6 +5243,8 @@ function Start-Title {
     if (Test-Running) { Say (T 'running'); return }
     # (A processor without AVX2: asked once a fork whether to start all the same. launcher-pc.ps1, Confirm-CpuStart.)
     if ((Get-Command Confirm-CpuStart -ErrorAction SilentlyContinue) -and -not (Confirm-CpuStart)) { return }
+    # (No MicrosoftGame.config beside the file chosen as the game: asked whether to start all the same.)
+    if (-not (Confirm-GameConfig)) { return }
     # (An executable of another version of the game than the runtimes are made for: asked whether to
     # start all the same. launcher-pc.ps1, Confirm-GameBuild.)
     if ((Get-Command Confirm-GameBuild -ErrorAction SilentlyContinue) -and -not (Confirm-GameBuild)) { return }
@@ -6494,6 +6578,7 @@ function Start-Play {
     if (Test-Running) { Say (T 'running'); return }
     # (Asked before the preparation too, which takes long, not only after it: Confirm-CpuStart.)
     if ((Get-Command Confirm-CpuStart -ErrorAction SilentlyContinue) -and -not (Confirm-CpuStart)) { return }
+    if (-not (Confirm-GameConfig)) { return }
     if ((Get-Command Confirm-GameBuild -ErrorAction SilentlyContinue) -and -not (Confirm-GameBuild)) { return }
     # (Before the preparation too: an update would want it anew.)
     if ((Get-Command Confirm-ForkUpdate -ErrorAction SilentlyContinue) -and -not (Confirm-ForkUpdate)) { return }
@@ -6688,8 +6773,11 @@ if ($Poke) {
         if ($key -eq 'gamefolder') {
             $c = Get-GameFolderCheck $ui.Exe.Text
             switch ("$value") {
-                'look' { "gamefolder: $(if ($c.ok) { 'ok' } else { $c.why }) folder=$($c.folder) file=$($c.file) runtime=$($c.runtime) found=$(@($c.found) -join '|')$(if ($c.more) { "|+$($c.more)" })" }
+                'look' { "gamefolder: $(if ($c.ok) { 'ok' } else { $c.why }) folder=$($c.folder) file=$($c.file) runtime=$($c.runtime) own=$($c.own) found=$(@($c.found) -join '|')$(if ($c.more) { "|+$($c.more)" }) config=$(if (Test-GameConfigNone $ui.Exe.Text) { 'none' } else { 'there' })" }
                 'ask' { if ($Shot -and $ShotOut) { $null = Show-GameFolderAsk $c -shot $ShotOut; exit 0 } }
+                # (config: the question before a start where no MicrosoftGame.config lies beside the
+                # file chosen, rendered to -ShotOut.)
+                'config' { if ($Shot -and $ShotOut) { $null = Confirm-GameConfig $ShotOut; exit 0 } }
                 'askchosen' { if ($Shot -and $ShotOut) { $null = Show-GameFolderAsk $c -Chosen -shot $ShotOut; exit 0 } }
                 'say' { $null = Test-Game }
                 # (noshaders: what a translation that found none of the game's shaders says, read and
@@ -6700,7 +6788,7 @@ if ($Poke) {
                     Say (T 'failed' @((Get-Exit 80).text, "%LOCALAPPDATA%\$($script:stateName)\launcher-shaders.out"))
                     $null = Show-PrepCause $s 80
                 }
-                default { throw '-Poke: gamefolder is look, ask, askchosen, say or noshaders' }
+                default { throw '-Poke: gamefolder is look, ask, askchosen, config, say or noshaders' }
             }
             continue
         }

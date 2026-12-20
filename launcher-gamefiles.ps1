@@ -431,7 +431,9 @@ function Confirm-GameFiles([switch]$Quick) {
     # ("Start anyway" was the answer for this start already: before its preparation, or to the
     # question at the end of its sample check.)
     if ("$($script:gameFilesAnyway)" -eq $l.game) { if (-not $Quick) { $script:gameFilesAnyway = '' }; return $true }
-    $bad = @(Get-GameFilesQuick $l.game $l.list)
+    # (A MicrosoftGame.config that is not there was asked about before, on its own, and "Start
+    # anyway" was said for it: launcher.ps1, Confirm-GameConfig.)
+    $bad = @(Get-GameFilesQuick $l.game $l.list | Where-Object { -not ($_.what -eq 'missing' -and "$($_.path)" -ieq 'MicrosoftGame.config') })
     $facts = @{ gb = (Get-GameFilesBytes $l.list) / 1GB; game = $l.game; sampled = $false }
     if ($bad.Count) {
         Write-GameFilesBad $bad

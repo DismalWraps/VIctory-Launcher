@@ -57,7 +57,7 @@ impl App {
         // is said and passed over.)
         let copies = std::mem::take(&mut f.copies);
         for p in copies {
-            if gamefolder::check_folder(&p.display().to_string()).ok() {
+            if self.game_check(&p.display().to_string()).ok() {
                 f.copies.push(p);
             } else {
                 self.say(&self.tf("findGameSkipped", &[&p.display().to_string()]));
@@ -75,11 +75,44 @@ impl App {
         let said = [read.name, read.version].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("  ·  ");
         (self.tf("findGameTitle", &[&(i + 1).to_string(), &list.len().to_string()]), self.tf("findGameAsk", &[&said, "\n\n", &p.display().to_string()]))
     }
+    /// The look at the folder given as the game's, with the programs of the forks this launcher
+    /// knows (never the title) and the folders no other file of which is: the launcher's own and
+    /// the runtimes' (gamefolder::check_folder_beside).
+    pub fn game_check(&self, path: &str) -> gamefolder::FolderCheck {
+        let mut programs: Vec<String> = Vec::new();
+        let mut own: Vec<(PathBuf, &str)> = Vec::new();
+        if let Some(d) = crate::app::package_dir() {
+            own.push((d, "launcher"));
+        }
+        let mut files: Vec<PathBuf> = self.cfg.forks.values().filter(|f| !f.program_file.trim().is_empty()).map(|f| PathBuf::from(f.program_file.trim())).collect();
+        if let Some(p) = &self.prog {
+            files.push(p.file.clone());
+            own.push((p.root.clone(), "runtime"));
+        }
+        for f in files {
+            if let Some(n) = f.file_name() {
+                programs.push(n.to_string_lossy().into_owned());
+            }
+            if let Some(d) = f.parent() {
+                own.push((d.to_path_buf(), "runtime"));
+            }
+        }
+        for d in self.cfg.forks.values().map(|f| f.dir.trim()).chain(std::iter::once(self.cfg.runtime.trim())).filter(|d| !d.is_empty()) {
+            own.push((PathBuf::from(d), "runtime"));
+        }
+        gamefolder::check_folder_beside(path, &programs, &own)
+    }
+    /// What is expected in place of what was refused: of a file that is not the game, the game's
+    /// program in the game's folder; else the game's folder.
+    pub fn game_folder_want(&self, c: &gamefolder::FolderCheck) -> String {
+        self.t(if c.not_the_file() { "gameNotGame" } else { "gameBadWant" })
+    }
     /// What a look at the game's folder that refused it found, in a sentence.
     pub fn game_folder_text(&self, c: &gamefolder::FolderCheck) -> String {
         let folder = c.folder.display().to_string();
         match c.why {
             Some(gamefolder::NotGame::Runtime) => self.tf("gameBadRuntime", &[&c.file, &c.folder.join(&c.file).display().to_string()]),
+            Some(gamefolder::NotGame::Own) => self.tf(if c.own == "launcher" { "gameBadOwnLauncher" } else { "gameBadOwnRuntime" }, &[&c.file, &folder]),
             Some(gamefolder::NotGame::Package) => self.tf("gameBadPackage", &[&folder, &c.runtime]),
             Some(gamefolder::NotGame::NoProgram) => {
                 let found = if c.found.is_empty() {
@@ -102,13 +135,14 @@ impl App {
         if self.cfg.exe.trim().is_empty() || self.game_dir().is_none() {
             return true;
         }
-        let c = gamefolder::check_folder(&self.cfg.exe);
+        let c = self.game_check(&self.cfg.exe);
         if c.ok() {
             return true;
         }
         let text = self.game_folder_text(&c);
-        self.say(&format!("✗ {} {}", text, self.t("gameBadWant")));
-        self.ask = Some(Ask::GameFolder(format!("{}\n\n{}", text, self.t("gameBadWant"))));
+        let want = self.game_folder_want(&c);
+        self.say(&format!("✗ {} {}", text, want));
+        self.ask = Some(Ask::GameFolder(format!("{}\n\n{}", text, want), c.not_the_file()));
         false
     }
     pub fn take_game(&mut self, exe: &Path) {

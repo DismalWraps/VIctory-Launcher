@@ -1574,11 +1574,16 @@ impl App {
         y += 34.0;
         let (id, name, version) = self.game_title();
         // (A folder that is not the game's: said where it is chosen, before anything is started.)
-        let check = if self.game_dir().is_some() { Some(crate::gamefolder::check_folder(&self.cfg.exe)) } else { None };
+        let check = if self.game_dir().is_some() { Some(self.game_check(&self.cfg.exe)) } else { None };
+        let exe = std::path::PathBuf::from(self.cfg.exe.trim());
         let game_line = if self.game_dir().is_none() && !self.cfg.exe.trim().is_empty() {
             (self.tf("notFound", &[self.cfg.exe.trim()]), c("#ffd166"))
         } else if let Some(bad) = check.filter(|c| !c.ok()) {
-            (format!("⚠ {} {}", self.game_folder_text(&bad), self.t("gameBadWant")), c("#ffd166"))
+            (format!("⚠ {} {}", self.game_folder_text(&bad), self.game_folder_want(&bad)), c("#ffd166"))
+        } else if crate::gamefolder::config_missing(&exe) {
+            // (No MicrosoftGame.config beside the file chosen: mostly not the game; asked about
+            // before a start, app.rs game_config_fine.)
+            (self.tf("gameNoConfig", &[&exe.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()]), c("#ffd166"))
         } else if !name.is_empty() {
             let mut parts = vec![name.clone()];
             if !version.is_empty() {

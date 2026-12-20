@@ -585,8 +585,11 @@ pub const RUNTIME_PROGRAMS: [&str; 5] = ["palmline.exe", "victory.exe", "larp.ex
 pub enum NotGame {
     /// Nothing there: the path names no file and no folder.
     Missing,
-    /// A runtime's program chosen as the title (palmline.exe).
+    /// A runtime's or a launcher's program chosen as the title (palmline.exe, Palmline-Launcher.exe).
     Runtime,
+    /// Another file than the game's program, in the launcher's own folder or a runtime's
+    /// (`FolderCheck::own` says which).
+    Own,
     /// A runtime's folder (Palmline's own package) without the game's program.
     Package,
     /// Neither the game's program nor a runtime's.
@@ -596,14 +599,16 @@ pub enum NotGame {
 }
 
 /// What a look at the folder given as the game's found: why it is not the game's (None: it is),
-/// the folder and the file chosen in it, the runtime's program found, and the first eight names
-/// that lie there (folders with a / behind them) and how many more. Only names are looked at.
+/// the folder and the file chosen in it, the runtime's program found, whose own folder the file
+/// lies in ("launcher" or "runtime"), and the first eight names that lie there (folders with a /
+/// behind them) and how many more. Only names are looked at.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FolderCheck {
     pub why: Option<NotGame>,
     pub folder: PathBuf,
     pub file: String,
     pub runtime: String,
+    pub own: String,
     pub found: Vec<String>,
     pub more: usize,
 }
@@ -612,12 +617,30 @@ impl FolderCheck {
     pub fn ok(&self) -> bool {
         self.why.is_none()
     }
+    /// Whether the file chosen is refused itself (a runtime's or a launcher's program, or a file
+    /// of their own folders), not its folder: "This file is not the game" is said of it.
+    pub fn not_the_file(&self) -> bool {
+        matches!(self.why, Some(NotGame::Runtime) | Some(NotGame::Own))
+    }
+}
+
+/// Whether no MicrosoftGame.config lies beside the file `exe` (whatever the case of its letters):
+/// such a file is mostly not the game. False for a path that is no file.
+pub fn config_missing(exe: &Path) -> bool {
+    exe.is_file() && exe.parent().is_none_or(|d| find_name(d, "MicrosoftGame.config").is_none())
 }
 
 /// The folder given as the game's (its program, or the folder itself) looked at before anything
 /// is translated or started: the game's program must lie there, and beside it appdata0.rpf; a
 /// runtime's program is never the title. A folder that cannot be read is not refused.
 pub fn check_folder(path: &str) -> FolderCheck {
+    check_folder_beside(path, &[], &[])
+}
+
+/// As check_folder, and besides: `programs`, the names of more programs that are never the title
+/// (the forks' this launcher knows), and `own`, folders no file of which is the title but the
+/// game's program (the launcher's own, "launcher", and the runtimes', "runtime").
+pub fn check_folder_beside(path: &str, programs: &[String], own: &[(PathBuf, &str)]) -> FolderCheck {
     let p = PathBuf::from(path.trim());
     let mut c = FolderCheck::default();
     if path.trim().is_empty() || !(p.is_file() || p.is_dir()) {
@@ -634,10 +657,18 @@ pub fn check_folder(path: &str) -> FolderCheck {
     if std::fs::read_dir(&c.folder).is_err() {
         return c;
     }
-    if RUNTIME_PROGRAMS.iter().any(|r| r.eq_ignore_ascii_case(&c.file)) {
+    if !c.file.is_empty() && (RUNTIME_PROGRAMS.iter().any(|r| r.eq_ignore_ascii_case(&c.file)) || programs.iter().any(|r| !r.eq_ignore_ascii_case(GAME_PROGRAM) && r.eq_ignore_ascii_case(&c.file))) {
         c.why = Some(NotGame::Runtime);
         c.runtime = c.file.clone();
         return c;
+    }
+    if !c.file.is_empty() && !c.file.eq_ignore_ascii_case(GAME_PROGRAM) {
+        let here = std::fs::canonicalize(&c.folder).unwrap_or_else(|_| c.folder.clone());
+        if let Some((_, what)) = own.iter().find(|(d, _)| !d.as_os_str().is_empty() && std::fs::canonicalize(d).unwrap_or_else(|_| d.clone()) == here) {
+            c.why = Some(NotGame::Own);
+            c.own = what.to_string();
+            return c;
+        }
     }
     let has = |name: &str| find_name(&c.folder, name).is_some_and(|f| f.is_file());
     if !has(GAME_PROGRAM) {
@@ -847,6 +878,49 @@ mod tests {
         assert_eq!(check_folder(&norpf.join("game_scarlett_master.exe").display().to_string()).why, Some(NotGame::NoArchive));
         assert_eq!(check_folder(&d.join("not-there").display().to_string()).why, Some(NotGame::Missing));
         assert_eq!(check_folder("").why, Some(NotGame::Missing));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_file_that_is_not_the_game() {
+        let d = temp("notgame");
+        let make = |dir: &str, files: &[&str]| {
+            let p = d.join(dir);
+            std::fs::create_dir_all(&p).unwrap();
+            for f in files {
+                std::fs::write(p.join(f), "x").unwrap();
+            }
+            p
+        };
+        // (The launcher's own program, by its name, wherever it lies.)
+        let dl = make("Downloads", &["Palmline-Launcher.exe", "VIctory-Launcher.exe"]);
+        let c = check_folder(&dl.join("Palmline-Launcher.exe").display().to_string());
+        assert_eq!(c.why, Some(NotGame::Runtime));
+        assert!(c.not_the_file());
+        // (A fork's program of a name of its own, named by its record.)
+        let fork = make("fork", &["mygame-rt.exe", "helper.exe"]);
+        let names = vec!["MyGame-RT.exe".to_string(), GAME_PROGRAM.to_string()];
+        assert_eq!(check_folder_beside(&fork.join("mygame-rt.exe").display().to_string(), &names, &[]).why, Some(NotGame::Runtime));
+        // (Another file of a runtime's folder or the launcher's own.)
+        let own = vec![(fork.clone(), "runtime"), (dl.clone(), "launcher")];
+        let c = check_folder_beside(&fork.join("helper.exe").display().to_string(), &names, &own);
+        assert_eq!((c.why, c.own.as_str()), (Some(NotGame::Own), "runtime"));
+        std::fs::write(dl.join("tool.exe"), "x").unwrap();
+        let c = check_folder_beside(&dl.join("tool.exe").display().to_string(), &names, &own);
+        assert_eq!((c.why, c.own.as_str()), (Some(NotGame::Own), "launcher"));
+        // (The game's program in a runtime's folder that is the game's too is the game.)
+        let both = make("both", &["game_scarlett_master.exe", "appdata0.rpf", "palmline.exe"]);
+        assert!(check_folder_beside(&both.join("game_scarlett_master.exe").display().to_string(), &names, &[(both.clone(), "runtime")]).ok());
+        // (Another game's program, in its own folder: no game program there.)
+        let other = make("Other Game", &["Other Game.exe", "UnityPlayer.dll"]);
+        let c = check_folder_beside(&other.join("Other Game.exe").display().to_string(), &names, &own);
+        assert_eq!(c.why, Some(NotGame::NoProgram));
+        assert!(!c.not_the_file());
+        // (MicrosoftGame.config beside the file, whatever its case.)
+        assert!(config_missing(&other.join("Other Game.exe")));
+        std::fs::write(both.join("MicrosoftGame.Config"), "x").unwrap();
+        assert!(!config_missing(&both.join("game_scarlett_master.exe")));
+        assert!(!config_missing(&d.join("not-there.exe")));
         let _ = std::fs::remove_dir_all(&d);
     }
 }

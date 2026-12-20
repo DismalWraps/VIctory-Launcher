@@ -666,8 +666,24 @@ pub fn cause(tail: &[String]) -> Option<&'static str> {
     if has_i("could not mount its packages") {
         return Some("causeMount");
     }
-    if has("is not the unchanged retail executable") || has_i("malformed image") || has("no table of the pieces' functions for this build") {
+    // (A file chosen as the game that is not the game: Palmline stops such a start with 81 and a
+    // line that begins "the chosen file is not the game"; a runtime from before it went on to "no
+    // table of the pieces' functions for this build", which another version of the game ends with
+    // too, but that one is asked about before the start: app.rs, game_build_fine.)
+    if has_i("the chosen file is not the game") || has("no table of the pieces' functions for this build") {
+        return Some("causeNotGame");
+    }
+    if has("is not the unchanged retail executable") || has_i("malformed image") {
         return Some("causeVersion");
+    }
+    // (The file chosen as the game read and refused: "Error: reading <the file>", and under
+    // "Caused by:" "Access is denied. (os error 5)". Players had chosen another game's program.)
+    let lines: Vec<&str> = all.lines().collect();
+    for (i, l) in lines.iter().enumerate() {
+        let named = l.find("reading ").is_some_and(|at| l[at..].trim_end().to_ascii_lowercase().ends_with(".exe"));
+        if named && lines[i + 1..].iter().take(5).any(|n| n.contains("(os error 5)")) {
+            return Some("causeNotGameRead");
+        }
     }
     if has("0xc000001d") || has("Exception 0xc000001d") {
         return Some("causeCompiler");
@@ -697,6 +713,24 @@ pub fn cause(tail: &[String]) -> Option<&'static str> {
         return Some("causePanic");
     }
     None
+}
+
+/// The exit codes of Palmline's that say why by themselves: 78, no card to run on
+/// (EXIT_UNSUPPORTED_GPU); 79, a processor without an instruction set the build uses
+/// (EXIT_UNSUPPORTED_CPU); 80, no shader of the game in the folder given (EXIT_NO_GAME_SHADERS);
+/// 81, the file chosen is not the game. Looked at before the lines (cause), whose words of a
+/// card's refusal could read as another cause.
+pub const EXIT_UNSUPPORTED_GPU: i32 = 78;
+pub const EXIT_UNSUPPORTED_CPU: i32 = 79;
+pub const EXIT_NOT_THE_GAME: i32 = 81;
+pub fn cause_code(code: Option<i32>) -> Option<&'static str> {
+    match code? {
+        EXIT_UNSUPPORTED_GPU => Some("causeNoDevice"),
+        EXIT_UNSUPPORTED_CPU => Some("causeCpu"),
+        EXIT_NO_GAME_SHADERS => Some("causeNoShaders"),
+        EXIT_NOT_THE_GAME => Some("causeNotGame"),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -738,7 +772,16 @@ mod tests {
         assert_eq!(t(&["palmline: unhandled exception 0x80000003 at palmline-image-b99f876b74d4a77f.dll+0x1ce6e13", "  known cause: an extracted .rpf file may be smaller than expected or contain zeros at its expected size after an interrupted copy or extraction"]), Some("causeRpfDamaged"));
         assert_eq!(t(&["palmline: first-chance exception 0x80000003 at palmline-image-0123.dll+0x29defb1"]), Some("causeRpfDamaged"));
         assert_eq!(t(&["palmline: unhandled exception 0x80000003 at palmline-image-0123.dll+0x1ce6e14"]), None);
-        assert_eq!(t(&["Error: no table of the pieces' functions for this build (pieces): streamed buffers cannot be bound"]), Some("causeVersion"));
+        assert_eq!(t(&["Error: no table of the pieces' functions for this build (pieces): streamed buffers cannot be bound"]), Some("causeNotGame"));
+        assert_eq!(t(&["Error: the chosen file is not the game: Palmline-Launcher.exe"]), Some("causeNotGame"));
+        assert_eq!(t(&["Error: reading Z:\\games\\Other\\Other Game.exe", "", "Caused by:", "    Access is denied. (os error 5)"]), Some("causeNotGameRead"));
+        assert_eq!(t(&["reading the cache", "Access is denied. (os error 5)"]), None);
+        assert_eq!(cause_code(Some(78)), Some("causeNoDevice"));
+        assert_eq!(cause_code(Some(79)), Some("causeCpu"));
+        assert_eq!(cause_code(Some(80)), Some("causeNoShaders"));
+        assert_eq!(cause_code(Some(81)), Some("causeNotGame"));
+        assert_eq!(cause_code(Some(1)), None);
+        assert_eq!(cause_code(None), None);
         assert_eq!(t(&["error: no shader of the game was found in /games/pack", "error: choose the game folder with game_scarlett_master.exe and its .rpf files, of the supported version"]), Some("causeNoShaders"));
     }
     #[test]
