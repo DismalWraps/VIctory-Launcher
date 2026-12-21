@@ -381,6 +381,10 @@ pub struct Config {
     /// question closed unanswered), "on" (a report after every session).
     #[serde(rename = "logReports")]
     pub log_reports: String,
+    /// Whether ray tracing was turned off once for an Intel Arc card of the A series
+    /// (pc::rt_arc_a_step).
+    #[serde(rename = "rtArcA")]
+    pub rt_arc_a: bool,
 }
 
 impl Default for Config {
@@ -463,6 +467,7 @@ impl Default for Config {
             social_stay: false,
             social_sync: Default::default(),
             log_reports: String::new(),
+            rt_arc_a: false,
         }
     }
 }

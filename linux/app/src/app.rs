@@ -272,6 +272,8 @@ pub struct App {
     pub voice_busy: bool,
     /// What the game changed was looked at once the window had its cards.
     taken_at_open: bool,
+    /// Whether there were settings to read at the start (rt_arc_a).
+    had_cfg: bool,
     /// The package's save after the prologue, as looked for for the program in use (its file).
     pub prologue_tpl: Option<(String, Option<saves::Template>)>,
     pub lang: String,
@@ -408,6 +410,7 @@ impl App {
             cc.egui_ctx.load_texture("backdrop", egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()), egui::TextureOptions::LINEAR)
         });
         let mut st = Store::new();
+        let had_cfg = st.file("launcher.json").exists();
         let cfg = st.load_config();
         let history = st.load_history();
         let lang = if cfg.language == "de" || cfg.language == "en" {
@@ -489,6 +492,7 @@ impl App {
             dll_busy: false,
             voice_busy: false,
             taken_at_open: false,
+            had_cfg,
             prologue_tpl: None,
             find: None,
             find_due: false,
@@ -1171,6 +1175,21 @@ impl App {
         if changed {
             self.save_cfg();
         }
+    }
+    /// Ray tracing off once on an Intel Arc card of the A series (pc::rt_arc_a_step), when the
+    /// cards are known: said and kept in the history where settings from before had it on.
+    fn rt_arc_a(&mut self) {
+        let Some(card) = self.card_in_use() else { return };
+        let step = pc::rt_arc_a_step(&mut self.cfg.ray_tracing, &mut self.cfg.rt_arc_a, card.arc_a(), self.had_cfg);
+        if step.is_empty() {
+            return;
+        }
+        if step == "said" {
+            let name = card.label();
+            self.say(&self.tf("rtArcASaid", &[&name]));
+            self.add_history("pc", "hRtArcA", vec![name]);
+        }
+        self.save_cfg();
     }
     /// Whether the program compiles helper shaders with d3dcompiler_47.dll and there is none
     /// beside it.
@@ -2221,6 +2240,7 @@ impl App {
                         self.cfg.card.clear();
                     }
                     self.apply_decisions();
+                    self.rt_arc_a();
                     self.load_card_defaults();
                     // (When the window opens: what Palmline's F1 menu changed since the last
                     // start, now that the cards are known by their names; the bindings too.)

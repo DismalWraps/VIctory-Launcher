@@ -84,6 +84,11 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
         "configNo" => ("Nicht starten", "Do not start"),
         "configNotStarted" => ("Nicht gestartet: Neben der als Spiel gewählten Datei liegt keine MicrosoftGame.config.", "Not started: there is no MicrosoftGame.config beside the file chosen as the game."),
         "configAnyway" => ("Gestartet, obwohl neben der als Spiel gewählten Datei keine MicrosoftGame.config liegt.", "Started although there is no MicrosoftGame.config beside the file chosen as the game."),
+        "rtArcASaid" => (
+            "Raytracing ist jetzt aus, einmal umgestellt für deine Intel-Arc-Karte der A-Reihe ({0}): Auf diesen Karten verliert die Laufzeit mit Raytracing in den meisten Läufen eine Befehlsliste der Karte, und das Spiel endet. Das Spiel nimmt das Ersatzlicht. Unter Einstellungen schaltet der Schalter „Raytracing“ es wieder ein; dann bleibt es an.",
+            "Ray tracing is off now, switched once for your Intel Arc card of the A series ({0}): on these cards the runtime loses one of the card's command lists with ray tracing on in most runs, and the game ends. The game takes the substitute light. The \"Ray tracing\" switch under Settings turns it on again; then it stays on.",
+        ),
+        "hRtArcA" => ("Raytracing ausgeschaltet, einmal, für die Intel-Arc-Karte der A-Reihe ({0})", "Ray tracing turned off, once, for the Intel Arc card of the A series ({0})"),
         "causeOtherVersion" => (
             "Die als Spiel gewählte Datei ist das Spiel, aber eine andere Version als die, die Palmline unterstützt (Exit 82). Unterstützt wird nur Version 1.0.2.1: Alle Dateien des Spiels (game_scarlett_master.exe, die .rpf-Dateien und die übrigen) müssen zu genau dieser Version gehören. Bitte die Dateien von Version 1.0.2.1 zurückholen.",
             "The file chosen as the game is the game, but another version than the one Palmline supports (exit 82). Only version 1.0.2.1 is supported: all of the game's files (game_scarlett_master.exe, the .rpf files and the rest) must belong to exactly that version. Please put back the files of version 1.0.2.1.",

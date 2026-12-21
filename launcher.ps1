@@ -371,6 +371,9 @@ $config = @{
     # (Windows' time limit for a card as it was before the launcher raised it, "<TdrDelay>,<TdrDdiDelay>"
     # with - for a value that was not set; '' where it did not raise it. launcher-pc.ps1, Set-Tdr.)
     tdrBefore = ''
+    # (Whether ray tracing was turned off once for an Intel Arc card of the A series: launcher-pc.ps1,
+    # Get-RtArcAStep.)
+    rtArcA = $false
 }
 $modes = '3840x2160', '2560x1440', '1920x1080', '1664x936', '1280x720'   # the title's own list
 function Test-Number($text, $least, $most) {
@@ -497,6 +500,8 @@ function Read-Saved {
     $null
 }
 $saved = Read-Saved
+# (Whether there were settings to read: launcher-pc.ps1, Update-RtArcA.)
+$script:hadSaved = [bool]$saved
 # (Read at the start, such a file leaves nothing chosen: said with it.)
 $script:brokenAnew = [bool]$script:brokenAt
 if ($saved) {
@@ -534,6 +539,7 @@ if ($config.skipIntro -isnot [bool]) { $config.skipIntro = $true }
 if ($config.skipPrologue -isnot [bool]) { $config.skipPrologue = $false }
 if ($config.noNudity -isnot [bool]) { $config.noNudity = $false }
 if ($config.native16 -isnot [bool]) { $config.native16 = $true }
+if ($config.rtArcA -isnot [bool]) { $config.rtArcA = $false }
 $config.adapter = "$($config.adapter)"
 $config.tdrBefore = "$($config.tdrBefore)"; if ($config.tdrBefore -notmatch '^(?:-|\d{1,6}),(?:-|\d{1,6})$') { $config.tdrBefore = '' }
 # (The saves' backup: on unless turned off; so many copies a fork, 1 to 50.)
@@ -6702,6 +6708,8 @@ if (-not $script:fork.driverCache -and (Test-Path -LiteralPath $driverCache)) { 
 Set-Busy $false
 Show-Start
 Show-Broken
+# (Ray tracing off once on an Intel Arc card of the A series: launcher-pc.ps1.)
+if (Get-Command Update-RtArcA -ErrorAction SilentlyContinue) { Update-RtArcA }
 # (Opened on the steps as long as the game or a fork is missing.)
 Set-Tab $(if (Test-Ready) { 'play' } else { 'guide' })
 if ($SelfUpdate) { if ($script:edition) { 'not updated: the Palmline Launcher comes with its package and is updated with it' } else { Invoke-SelfLine $SelfUpdate }; exit 0 }

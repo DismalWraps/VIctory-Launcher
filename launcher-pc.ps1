@@ -53,6 +53,9 @@ foreach ($language in 'de', 'en') {
             adviceWhyS = 'Deine Karte hat weniger als 12 GB eigenen Speicher: Series S rechnet ein kleineres Bild und lässt mehr Luft.'
             adviceWhyLow = 'Deine Karte hat weniger als 8 GB eigenen Speicher. Am ehesten geht Series S in kleinster Ausgabegröße ohne Raytracing – oder ein Fork mit Sparmodus (Tab FORKS).'
             adviceRtNoHw = 'Deine Karte hat keine Raytracing-Hardware: ohne Raytracing nimmt Palmline ein Ersatzlicht.'
+            adviceRtArcA = 'Deine Karte ist eine Intel Arc der A-Reihe: Auf diesen Karten verliert die Laufzeit mit Raytracing in den meisten Läufen eine Befehlsliste der Karte, und das Spiel endet. Ohne Raytracing nimmt Palmline das Ersatzlicht. Unter Einstellungen lässt sich „Raytracing“ trotzdem einschalten.'
+            rtArcASaid = 'Raytracing ist jetzt aus, einmal umgestellt für deine Intel-Arc-Karte der A-Reihe ({0}): Auf diesen Karten verliert die Laufzeit mit Raytracing in den meisten Läufen eine Befehlsliste der Karte, und das Spiel endet. Das Spiel nimmt das Ersatzlicht. Unter Einstellungen schaltet der Schalter „Raytracing“ es wieder ein; dann bleibt es an.'
+            hRtArcA = 'Raytracing ausgeschaltet, einmal, für die Intel-Arc-Karte der A-Reihe ({0})'
             pCompact = 'Kompakt'
             adviceWhyAmd8 = 'Deine AMD-Karte hat {0} GB eigenen Speicher. Was nicht hineinpasst, lagert der Treiber in den Arbeitsspeicher aus; bei 8 GB geschieht das sofort, und das Spiel ruckelt stark oder die Karte geht verloren. Das kompakte Profil braucht am wenigsten Grafikspeicher: Series S, 1280×720, ohne Raytracing. „Empfehlung übernehmen“ setzt es, ohne Klick ändert sich nichts. Forks mit Sparmodus für kleine AMD-Karten stehen im Tab FORKS (Spalte „gemacht für“).'
             adviceRtCost = 'Raytracing beleuchtet Räume und Schatten erst richtig. Am Vergleichsrechner kostete es kaum Bildrate (37,5 statt 38,6 Bilder/s), weil dort der Prozessor bremst; auf schwächeren Karten kostet es mehr. Wird es zu langsam, zuerst das abschalten.'
@@ -195,6 +198,9 @@ foreach ($language in 'de', 'en') {
             adviceWhyS = 'Your card has less than 12 GB of its own memory: Series S renders a smaller picture and leaves more room.'
             adviceWhyLow = 'Your card has less than 8 GB of its own memory. Series S at the smallest output size without ray tracing is the most likely to work, or a fork with a saving mode (FORKS tab).'
             adviceRtNoHw = 'Your card has no ray-tracing hardware: without ray tracing Palmline uses a stand-in light.'
+            adviceRtArcA = 'Your card is an Intel Arc of the A series: on these cards the runtime loses one of the card''s command lists with ray tracing on in most runs, and the game ends. Without ray tracing Palmline takes the substitute light. The "Ray tracing" switch under Settings can still turn it on.'
+            rtArcASaid = 'Ray tracing is off now, switched once for your Intel Arc card of the A series ({0}): on these cards the runtime loses one of the card''s command lists with ray tracing on in most runs, and the game ends. The game takes the substitute light. The "Ray tracing" switch under Settings turns it on again; then it stays on.'
+            hRtArcA = 'Ray tracing turned off, once, for the Intel Arc card of the A series ({0})'
             pCompact = 'Compact'
             adviceWhyAmd8 = 'Your AMD card has {0} GB of its own memory. What does not fit, the driver moves to the PC''s memory; with 8 GB that happens at once, and the game stutters badly or the card is lost. The compact profile needs the least graphics memory: Series S, 1280×720, no ray tracing. "Apply the recommendation" sets it; nothing changes without the click. Forks with a saving mode for small AMD cards are on the FORKS tab (column "made for").'
             adviceRtCost = 'Only ray tracing lights rooms and shadows as they should be. On the reference computer it cost hardly any frame rate (37.5 instead of 38.6 frames a second), as the processor held it back there; on weaker cards it costs more. If it gets too slow, turn that off first.'
@@ -334,6 +340,34 @@ function Test-RtCard($name) {
     if ($n -match 'UHD Graphics|Iris|HD Graphics') { return $false }
     $null
 }
+# Whether a card is an Intel Arc of the A series (Alchemist), by its name: the cards of their own
+# A310 to A770, the mobile ones (A370M ...) and Arc Pro A; not the B series (B570, B580) and not
+# the Arc graphics of Intel's processors (Arc 140V, Arc 140T, "Arc Graphics"). With ray tracing on,
+# most runs on such cards lose a host command list in the first frames with ray-traced light
+# (causeIntelRt, launcher-history.ps1): ray tracing is off there unless the player turns it on.
+function Test-ArcACard($name) { "$name" -match '\bArc(?:\(TM\)|\u2122)?\s+(?:Pro\s+)?A\d{2,3}M?\b' }
+# Once on a PC whose card in use is such a card (`$cfg.rtArcA`, kept in the settings): ray tracing
+# off, where it is on. What came of it: '' nothing (another card, or done before), 'kept' (it was
+# off already), 'said' (turned off in settings kept from before: said and written into the
+# history), 'quiet' (turned off in new settings, where it was only the default). Turned on again
+# afterwards, it stays on. `$hadSaved`: whether settings were read at the start.
+function Get-RtArcAStep($cfg, $name, $hadSaved) {
+    if (-not (Test-ArcACard $name) -or $cfg.rtArcA -eq $true) { return '' }
+    $cfg.rtArcA = $true
+    if (-not $cfg.rayTracing) { return 'kept' }
+    $cfg.rayTracing = $false
+    if ($hadSaved) { 'said' } else { 'quiet' }
+}
+# (launcher.ps1, as the window opens.) Get-RtArcAStep on the card in use, its switch set to it,
+# and the settings saved.
+function Update-RtArcA {
+    $name = Get-CardInUse
+    $step = Get-RtArcAStep $config $name $script:hadSaved
+    if (-not $step) { return }
+    $ui.Rt.IsChecked = [bool]$config.rayTracing
+    if ($step -eq 'said') { Say (T 'rtArcASaid' @($name)); Add-History 'pc' 'hRtArcA' @($name) }
+    Update-Form; Save-Config
+}
 $script:pc = $null; $script:pcAdvice = $null; $script:losslessAt = $null
 
 # Lossless Scaling, where Steam put it ('' if it is not there). Looked for once.
@@ -438,6 +472,7 @@ function Get-PcAdvice($pc) {
     if ($gb -lt $pcReference.x4k.need) { $a.profile = 's'; $a.why = 'adviceWhyS'; $a.memory = 'vram24' }
     if ($gb -lt $pcReference.s.need) { $a.rayTracing = $false; $a.output = '1280x720'; $a.why = 'adviceWhyLow'; $a.memory = 'vramLow' }
     if ($pc.card -and (Test-RtCard $pc.card.name) -eq $false) { $a.rayTracing = $false; $a.rtWhy = 'adviceRtNoHw' }
+    elseif ($pc.card -and (Test-ArcACard $pc.card.name)) { $a.rayTracing = $false; $a.rtWhy = 'adviceRtArcA' }
     # (An AMD card with 8 GB or less: the same smallest settings, offered by that name and with why
     # in its own words. AMD by its PCI vendor number 1002 where Windows names it, else by its name.)
     $a.compact = $false

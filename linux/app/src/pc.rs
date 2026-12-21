@@ -32,6 +32,11 @@ impl Card {
             _ => "",
         }
     }
+    /// An Intel Arc of the A series: by its PCI id (0x5690 to 0x56bf, Alchemist's), else by its
+    /// name (arc_a_name).
+    pub fn arc_a(&self) -> bool {
+        self.vendor == "8086" && (u32::from_str_radix(&self.device, 16).is_ok_and(|d| (0x5690..=0x56bf).contains(&d)) || arc_a_name(&self.name) || arc_a_name(&self.vk_name))
+    }
     pub fn label(&self) -> String {
         if !self.vk_name.is_empty() { self.vk_name.clone() } else { self.name.clone() }
     }
@@ -63,6 +68,57 @@ impl Facts {
         }
         self.cards.iter().max_by_key(|c| (!c.integrated, c.vram_mb))
     }
+}
+
+/// Whether a card's name is that of an Intel Arc of the A series (Alchemist): "Intel(R) Arc(TM)
+/// A770 Graphics", lspci's "DG2 [Arc A770]", "Arc Pro A60", the mobile A370M; not the B series
+/// (B580) and not the Arc graphics of Intel's processors (Arc 140V, "Arc Graphics").
+pub fn arc_a_name(name: &str) -> bool {
+    let mut rest = name;
+    while let Some(at) = rest.find("Arc") {
+        let alone = rest[..at].chars().last().is_none_or(|c| !c.is_alphanumeric());
+        let s = &rest[at + 3..];
+        rest = s;
+        if !alone {
+            continue;
+        }
+        let s = s.strip_prefix("(TM)").or_else(|| s.strip_prefix('\u{2122}')).unwrap_or(s);
+        let t = s.trim_start();
+        if t.len() == s.len() {
+            continue;
+        }
+        let t = t.strip_prefix("Pro ").map(|x| x.trim_start()).unwrap_or(t);
+        let Some(d) = t.strip_prefix('A') else { continue };
+        let digits = d.chars().take_while(|c| c.is_ascii_digit()).count();
+        if !(2..=3).contains(&digits) {
+            continue;
+        }
+        let after = &d[digits..];
+        let after = after.strip_prefix('M').unwrap_or(after);
+        if after.chars().next().is_none_or(|c| !c.is_alphanumeric()) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Once on a PC whose card in use is an Intel Arc of the A series (`done`, kept in the
+/// settings): ray tracing off, where it is on. With ray tracing on, most runs on such cards lose a
+/// host command list in the first frames with ray-traced light (causeIntelRt). What came of it:
+/// "" nothing (another card, or done before), "kept" (it was off already), "said" (turned off in
+/// settings kept from before: said and written into the history), "quiet" (turned off in new
+/// settings, where it was only the default). Turned on again afterwards, it stays on. `had`:
+/// whether there were settings to read at the start. As the Windows launcher does it.
+pub fn rt_arc_a_step(ray_tracing: &mut bool, done: &mut bool, arc_a: bool, had: bool) -> &'static str {
+    if !arc_a || *done {
+        return "";
+    }
+    *done = true;
+    if !*ray_tracing {
+        return "kept";
+    }
+    *ray_tracing = false;
+    if had { "said" } else { "quiet" }
 }
 
 fn read(p: &str) -> String {
@@ -270,6 +326,37 @@ pub fn card_env(c: &Card) -> Vec<(String, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn arc_a_series() {
+        for n in ["Intel(R) Arc(TM) A770 Graphics", "Intel(R) Arc(TM) A380 Graphics (DG2)", "Intel Corporation DG2 [Arc A770] (rev 08)", "Intel(R) Arc(TM) Pro A60 Graphics", "Intel(R) Arc(TM) A370M Graphics", "Intel Arc\u{2122} A310"] {
+            assert!(arc_a_name(n), "{n}");
+        }
+        for n in ["Intel(R) Arc(TM) B580 Graphics", "Intel(R) Arc(TM) 140V GPU (16GB)", "Intel(R) Arc(TM) 140T GPU", "Intel(R) Arc(TM) Graphics", "Example Arc B000 Graphics", "Search A770", "NVIDIA GeForce RTX 4090", ""] {
+            assert!(!arc_a_name(n), "{n}");
+        }
+        assert!(Card { vendor: "8086".into(), device: "56a0".into(), ..Default::default() }.arc_a());
+        assert!(!Card { vendor: "8086".into(), device: "e20b".into(), name: "Intel Corporation Battlemage G21 [Arc B580]".into(), ..Default::default() }.arc_a());
+        assert!(!Card { vendor: "10de".into(), device: "56a0".into(), ..Default::default() }.arc_a());
+    }
+    #[test]
+    fn ray_tracing_off_once_on_arc_a() {
+        let (mut rt, mut done) = (true, false);
+        assert_eq!(rt_arc_a_step(&mut rt, &mut done, true, true), "said");
+        assert!(!rt && done);
+        // (Turned on again by the player: it stays on.)
+        rt = true;
+        assert_eq!(rt_arc_a_step(&mut rt, &mut done, true, true), "");
+        assert!(rt);
+        let (mut rt, mut done) = (true, false);
+        assert_eq!(rt_arc_a_step(&mut rt, &mut done, true, false), "quiet");
+        assert!(!rt && done);
+        let (mut rt, mut done) = (false, false);
+        assert_eq!(rt_arc_a_step(&mut rt, &mut done, true, true), "kept");
+        assert!(!rt && done);
+        let (mut rt, mut done) = (true, false);
+        assert_eq!(rt_arc_a_step(&mut rt, &mut done, false, true), "");
+        assert!(rt && !done);
+    }
     #[test]
     fn vulkaninfo_of_two_cards() {
         let t = "GPU0:\n\tdeviceName = Example Arc B000 Graphics\n\tdeviceType = PHYSICAL_DEVICE_TYPE_DISCRETE_GPU\n\tvendorID = 0x8086\n\tdeviceID = 0xe20b\n\tdriverInfo = Mesa 26.3.1\nVkPhysicalDeviceMemoryProperties:\n\tmemoryHeaps: count = 2\n\t\tmemoryHeaps[0]:\n\t\t\tsize   = 12465471488 (0x2e7000000) (11.61 GiB)\n\t\t\tflags: count = 1\n\t\t\t\tMEMORY_HEAP_DEVICE_LOCAL_BIT\n\t\tmemoryHeaps[1]:\n\t\t\tsize   = 33554432000\n\t\t\tflags:\n\t\t\t\tNone\nGPU1:\n\tdeviceName = Example Radeon Graphics\n\tdeviceType = PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU\n\tvendorID = 0x1002\n\tdeviceID = 0x164e\n";
