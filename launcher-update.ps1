@@ -919,8 +919,9 @@ function Set-Pad {
         if ($at -lt 0 -or $at + 6 -gt $bytes.Length -or $bytes[$at] -ne 0x50 -or $bytes[$at + 1] -ne 0x45 -or [BitConverter]::ToUInt16($bytes, $at + 4) -ne 0x8664) { & $left (T 'padWhy64' @($name)); return }
         $text = [Text.Encoding]::GetEncoding(28591).GetString($bytes); $bytes = $null
         if ($text.IndexOf($script:padPack.name, [StringComparison]::OrdinalIgnoreCase) -lt 0) { & $left (T 'padWhyNoName' @($name)); return }
-        # (What a program that reads Sony pads from HID itself says when it finds one: such a one needs no add-on.)
-        if ($text.Contains('a Sony pad on raw HID')) { & $left (T 'padWhyOwn' @($name)); return }
+        # (What a program that reads Sony pads from HID itself says when it finds one: such a one needs no add-on,
+        # and with it the pad would be read twice, once through the add-on's XInput and once from HID.)
+        if ($text.Contains('a Sony pad on raw HID') -or $text.Contains("own HID reader reads it")) { & $left (T 'padWhyOwn' @($name)); return }
         $text = $null
         $target = Join-Path $dir $script:padPack.name
         # (The DLL of an earlier package there: the new one is laid in its place below.)
