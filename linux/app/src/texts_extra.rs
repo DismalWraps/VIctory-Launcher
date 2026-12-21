@@ -84,6 +84,14 @@ pub fn pair(key: &str) -> Option<(&'static str, &'static str)> {
         "configNo" => ("Nicht starten", "Do not start"),
         "configNotStarted" => ("Nicht gestartet: Neben der als Spiel gewählten Datei liegt keine MicrosoftGame.config.", "Not started: there is no MicrosoftGame.config beside the file chosen as the game."),
         "configAnyway" => ("Gestartet, obwohl neben der als Spiel gewählten Datei keine MicrosoftGame.config liegt.", "Started although there is no MicrosoftGame.config beside the file chosen as the game."),
+        "causeOtherVersion" => (
+            "Die als Spiel gewählte Datei ist das Spiel, aber eine andere Version als die, die Palmline unterstützt (Exit 82). Unterstützt wird nur Version 1.0.2.1: Alle Dateien des Spiels (game_scarlett_master.exe, die .rpf-Dateien und die übrigen) müssen zu genau dieser Version gehören. Bitte die Dateien von Version 1.0.2.1 zurückholen.",
+            "The file chosen as the game is the game, but another version than the one Palmline supports (exit 82). Only version 1.0.2.1 is supported: all of the game's files (game_scarlett_master.exe, the .rpf files and the rest) must belong to exactly that version. Please put back the files of version 1.0.2.1.",
+        ),
+        "causeIntelRt" => (
+            "Auf dieser Intel-Karte hat die Laufzeit mit Raytracing eine Befehlsliste der Karte verloren, gleich in den ersten Bildern mit Raytracing-Licht; auf Arc-A-Karten (etwa der A770) enden so die meisten Läufe mit Raytracing. Unter Einstellungen den Schalter „Raytracing“ ausschalten und neu starten; das Spiel nimmt dann das Ersatzlicht.",
+            "On this Intel card the runtime lost one of the card's command lists with ray tracing on, right in the first frames with ray-traced light; on Arc A-series cards (the A770, for one) most runs with ray tracing end this way. Turn off the \"Ray tracing\" switch under Settings and start again; the game then takes the substitute light.",
+        ),
         "causeNotGame" => (
             "Die als Spiel gewählte Datei ist nicht das Spiel, etwa dieser Launcher, palmline.exe oder das Programm eines anderen Spiels. Bitte im Tab SPIELEN unter Erweitert game_scarlett_master.exe im Spielordner wählen. Ist es schon diese Datei, gehört sie zu einer anderen Version des Spiels.",
             "The file chosen as the game is not the game: this launcher, palmline.exe or another game's program, for one. On the PLAY tab, under Advanced, please choose game_scarlett_master.exe in the game folder. If it is that file already, it belongs to another version of the game.",

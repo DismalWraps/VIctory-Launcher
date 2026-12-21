@@ -693,10 +693,12 @@ function Hide-Reply([string]$tag) {
     Save-Reports; Show-Replies
 }
 # A suggestion, after its change is confirmed: each changes one setting, which undoes it again.
-function Invoke-ReplyAction([string]$a, [switch]$Yes) {
+# `$Title` and `$Done`: the keys of the question's title and of what is said after it, where it
+# is not the team's suggestion (a cause's `action` in a session's summary, launcher-history.ps1).
+function Invoke-ReplyAction([string]$a, [switch]$Yes, [string]$Title = 'replyAskTitle', [string]$Done = '') {
     if ($script:replyActions -notcontains $a) { return $false }
     if (-not $Yes) {
-        $ok = Show-Ask (T 'replyAskTitle') (T "replyAsk_$a") (T 'replyAskYes') (T 'replyAskNo')
+        $ok = Show-Ask (T $Title) (T "replyAsk_$a") (T 'replyAskYes') (T 'replyAskNo')
         if ($ok -ne $true) { return $false }
     }
     switch ($a) {
@@ -710,7 +712,7 @@ function Invoke-ReplyAction([string]$a, [switch]$Yes) {
         'pack_logs' { Start-Pack }
         'update_package' { if (Get-Command Start-PackageCheck -ErrorAction SilentlyContinue) { Start-PackageCheck -Asked } }
     }
-    if ($a -notin 'tdr_delay', 'pack_logs', 'update_package') { Say (T "replyDone_$a") }
+    if ($a -notin 'tdr_delay', 'pack_logs', 'update_package') { Say (T $(if ($Done) { $Done } else { "replyDone_$a" })) }
     if (Get-Command Show-Ready -ErrorAction SilentlyContinue) { try { Show-Ready } catch { } }
     $true
 }

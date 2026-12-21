@@ -70,6 +70,7 @@ foreach ($language in 'de', 'en') {
             causeStall = 'Der Einfrier-Wächter des Launchers hat die Sitzung beendet, weil Übergaben an den Grafiktreiber mehrmals hintereinander sehr lange gedauert haben. Den Grafiktreiber aktualisieren, „Raytracing“ ausschalten oder „Sicherer Modus“ einschalten.'
             causeGone = 'Das Programm der Laufzeit ist nicht (mehr) da. Wahrscheinlich hat ein Schutzprogramm es entfernt (in dessen Quarantäne nachsehen), oder der Fork ist noch nicht fertig gebaut: im Tab FORKS neu installieren oder bauen.'
             causeBlocked = 'Windows oder ein Schutzprogramm hat das Programm der Laufzeit nicht starten lassen. Im Schutzprogramm nachsehen, was es gemeldet hat, und dort eine Ausnahme für den Ordner des Forks anlegen, wenn du dem Fork vertraust.'
+            causeIntelRt = 'Auf dieser Intel-Karte hat die Laufzeit mit Raytracing eine Befehlsliste der Karte verloren, gleich in den ersten Bildern mit Raytracing-Licht; auf Arc-A-Karten (etwa der A770) enden so die meisten Läufe mit Raytracing. Unter Einstellungen den Schalter „Raytracing“ ausschalten und neu starten; das Spiel nimmt dann das Ersatzlicht.'
             causeArcNoUpload = 'Auf einer Intel-Arc-Karte ohne GPU_UPLOAD-Heaps (Resizable BAR ist aus, oder Windows ist älter als 11 24H2) hat die Laufzeit eine Befehlsliste der Karte verloren; so enden die meisten Läufe auf solchen PCs. Im Setup des Mainboards (UEFI) „Resizable BAR“ (ReBAR) und „Above 4G Decoding“ einschalten und Windows aktualisieren. Der Tab PC-CHECK zeigt, ob Resizable BAR an ist.'
             causeAppControl = 'Die Anwendungssteuerung von Windows (die intelligente App-Steuerung oder eine Richtlinie von App Control for Business) hat das Programm der Laufzeit blockiert. Die intelligente App-Steuerung lässt Programme ohne Signatur nicht starten und kennt keine Ausnahmen: Sie lässt sich in „Windows-Sicherheit“ unter „App- und Browsersteuerung“, „Einstellungen für intelligente App-Steuerung“ ausschalten, wenn du dem Fork vertraust. Auf einem PC, den eine Organisation verwaltet, legt deren Administrator die Richtlinie fest.'
             causePolicy = 'Windows hat ein Skript des Forks nicht laufen lassen: Die Ausführungsrichtlinie von PowerShell verbietet es, wahrscheinlich durch eine Vorgabe dieses Rechners (Gruppenrichtlinie). In PowerShell zeigt „Get-ExecutionPolicy -List“, welche Richtlinie gilt; oder einen Fork wählen, der ohne Startskript läuft.'
@@ -95,6 +96,7 @@ foreach ($language in 'de', 'en') {
             causeUnknown = 'Die Laufzeit hat nicht gesagt, warum. „Logs packen“ im Tab VERLAUF sammelt, was das Projekt des Forks für eine Meldung braucht.'
             causeGameFile = 'Der Laufzeit fehlt eine Datei des Spiels, oder im gewählten Ordner liegt nicht das ganze Spiel. Im Tab SPIELEN nachsehen, ob oben die ausführbare Datei des eigenen Spiels gewählt ist; „Spieldateien prüfen“ zeigt, welche Dateien fehlen.'
             causeVersion = 'Die ausführbare Datei des Spiels ist nicht die, die diese Laufzeit erwartet: wahrscheinlich eine andere Version, nachträglich verändert (etwa durch einen FPS-Patch) oder beschädigt. „Spieldateien prüfen“ zeigt, ob sie verändert ist; dann die unveränderte Datei zurückkopieren.'
+            causeOtherVersion = 'Die als Spiel gewählte Datei ist das Spiel, aber eine andere Version als die, die Palmline unterstützt (Exit 82). Unterstützt wird nur Version 1.0.2.1: Alle Dateien des Spiels (game_scarlett_master.exe, die .rpf-Dateien und die übrigen) müssen zu genau dieser Version gehören. Bitte die Dateien von Version 1.0.2.1 zurückholen; „Spieldateien prüfen“ im Tab SPIELEN zeigt, welche abweichen.'
             causeNotGame = 'Die als Spiel gewählte Datei ist nicht das Spiel, etwa dieser Launcher, palmline.exe oder das Programm eines anderen Spiels. Bitte im Tab SPIELEN game_scarlett_master.exe im Spielordner wählen. Ist es schon diese Datei, gehört sie zu einer anderen Version des Spiels.'
             causeNotGameRead = 'Windows hat der Laufzeit das Lesen der als Spiel gewählten Datei verweigert (os error 5). Meist ist das nicht das Spiel, sondern die Datei eines anderen Programms, etwa eines anderen Spiels mit eigenem Schutz. Bitte im Tab SPIELEN game_scarlett_master.exe im Spielordner wählen. Ist es schon diese Datei, sperrt ein Schutzprogramm sie, oder sie liegt in einem geschützten Ordner: den Ordner des Spiels dann an einen anderen Ort kopieren.'
             causeAccess = 'Windows hat den Zugriff auf eine Datei oder einen Ordner verweigert, wahrscheinlich auf den Daten- oder Cache-Ordner der Laufzeit. Nachsehen, ob ein Schutzprogramm den Ordner sperrt (etwa der überwachte Ordnerzugriff von Windows) und ob der Ordner des Spielstands schreibgeschützt ist.'
@@ -125,6 +127,7 @@ foreach ($language in 'de', 'en') {
             lsHistoryTip = 'Klicken: die Zusammenfassung dieser Sitzung.'
             lsSigned = '{0:+0.0;−0.0;±0.0}'; lsOtherSettings = 'andere Einstellungen'
             lsWhy = 'WIE SIE ENDETE'; lsCode = 'Fehler'; lsBy = 'Beendet'
+            lsDoTitle = 'Einstellung ändern?'; lsDo_rt_off = 'Raytracing ausschalten …'; lsDone_rt_off = 'Raytracing ausgeschaltet.'; lsDoneAlready_rt_off = 'Raytracing ist schon aus.'
         }
         en = @{
             hHistory = 'HISTORY'; hClear = 'Clear the history'
@@ -154,6 +157,7 @@ foreach ($language in 'de', 'en') {
             causeStall = 'The launcher''s freeze watch ended the session because submissions to the graphics driver took very long several times in a row. Update the graphics driver, turn off "Ray tracing" or turn on "Safe mode".'
             causeGone = 'The runtime''s program is not there (any more). Probably a virus scanner removed it (look into its quarantine), or the fork is not built yet: install or build it again on the FORKS tab.'
             causeBlocked = 'Windows or a virus scanner did not let the runtime''s program start. Look at what the scanner reported and, if you trust the fork, make an exception there for the fork''s folder.'
+            causeIntelRt = 'On this Intel card the runtime lost one of the card''s command lists with ray tracing on, right in the first frames with ray-traced light; on Arc A-series cards (the A770, for one) most runs with ray tracing end this way. Turn off the "Ray tracing" switch under Settings and start again; the game then takes the substitute light.'
             causeArcNoUpload = 'On an Intel Arc card without GPU_UPLOAD heaps (Resizable BAR is off, or Windows is older than 11 24H2) the runtime lost one of the card''s command lists; most runs on such PCs end this way. Turn on Resizable BAR (ReBAR) and Above 4G Decoding in the mainboard''s setup (UEFI), and update Windows. The PC CHECK tab shows whether Resizable BAR is on.'
             causeAppControl = 'Windows'' application control (Smart App Control, or an App Control for Business policy) blocked the runtime''s program. Smart App Control does not let unsigned programs start and has no exceptions: if you trust the fork, it can be turned off in Windows Security under App & browser control, Smart App Control settings. On a PC an organisation manages, its administrator sets the policy.'
             causePolicy = 'Windows did not let one of the fork''s scripts run: PowerShell''s execution policy forbids it, probably by a rule of this computer (group policy). In PowerShell, "Get-ExecutionPolicy -List" shows which policy applies; or choose a fork that runs without a start script.'
@@ -179,6 +183,7 @@ foreach ($language in 'de', 'en') {
             causeUnknown = 'The runtime did not say why. "Pack the logs" on the HISTORY tab gathers what the fork''s project needs for a report.'
             causeGameFile = 'A file of the game is missing for the runtime, or the folder chosen does not hold the whole game. Look on the PLAY tab whether the executable of your own game is chosen at the top; "Verify game files" shows which files are missing.'
             causeVersion = 'The game''s executable is not the one this runtime expects: probably another version, changed afterwards (by an FPS patch, say) or damaged. "Verify game files" shows whether it is changed; then copy the unchanged file back.'
+            causeOtherVersion = 'The file chosen as the game is the game, but another version than the one Palmline supports (exit 82). Only version 1.0.2.1 is supported: all of the game''s files (game_scarlett_master.exe, the .rpf files and the rest) must belong to exactly that version. Please put back the files of version 1.0.2.1; "Verify game files" on the PLAY tab shows which of them differ.'
             causeNotGame = 'The file chosen as the game is not the game: this launcher, palmline.exe or another game''s program, for one. On the PLAY tab, please choose game_scarlett_master.exe in the game folder. If it is that file already, it belongs to another version of the game.'
             causeNotGameRead = 'Windows did not let the runtime read the file chosen as the game (os error 5). Mostly that is not the game but another program''s file, such as another game with a protection of its own. On the PLAY tab, please choose game_scarlett_master.exe in the game folder. If it is that file already, a security program locks it, or it lies in a protected folder: then copy the game''s folder to another place.'
             causeAccess = 'Windows denied access to a file or a folder, probably the runtime''s data or cache folder. Look whether a virus scanner locks the folder (Windows'' controlled folder access, for one) and whether the save''s folder is read-only.'
@@ -209,6 +214,7 @@ foreach ($language in 'de', 'en') {
             lsHistoryTip = 'Click: this session''s summary.'
             lsSigned = '{0:+0.0;−0.0;±0.0}'; lsOtherSettings = 'other settings'
             lsWhy = 'HOW IT ENDED'; lsCode = 'Error'; lsBy = 'Ended'
+            lsDoTitle = 'Change the setting?'; lsDo_rt_off = 'Turn ray tracing off …'; lsDone_rt_off = 'Ray tracing turned off.'; lsDoneAlready_rt_off = 'Ray tracing is off already.'
         }
     }
     foreach ($k in $more[$language].Keys) { $script:texts[$language][$k] = $more[$language][$k] }
@@ -280,6 +286,8 @@ function Show-PlayStats {
 #              them (\s+); and a letter that is not plain ASCII may come out as other signs
 #              (the stream is in the console's code page), so it is a dot;
 #   `code`     a regular expression for the code the session ended with, as eight digits in sixteens.
+# `action`: a suggestion of launcher-reports.ps1's (Invoke-ReplyAction) that the session's summary
+# offers as a button under the cause, where it would change something.
 # `clean`: the row also fits a session that ended with 0 before the runtime said any frame rate.
 # Windows PowerShell's own errors and a start script's "return" end the start line with 0, and
 # that is no session that went well. All other rows want a code that is not 0.
@@ -372,6 +380,15 @@ $script:causes = @(
     # with 80 (EXIT_NO_GAME_SHADERS). `show`: the step's own error: lines are said under it
     # (Read-StepLines keeps them, launcher.ps1).
     @{ key = 'causeNoShaders'; show = $true; pattern = 'error:\s+choose\s+the\s+game\s+folder\s+with\s+game_scarlett_master\.exe'; code = '^00000050$' }
+    # The game's own program of another version than the supported one (with its
+    # MicrosoftGame.config beside it): Palmline's apps/palmline/src/run/not_the_game.rs
+    # (exit_if_other_version) stops such a start with 82 (EXIT_OTHER_VERSION) and a line that
+    # begins "another version of the game: <the version its config gives, or its build>; Palmline
+    # runs version 1.0.2.1 only, put back that version's files". A runtime from before it ended 1 s
+    # in with 1 on "no table of the pieces' functions", which the row below puts down to a file
+    # that is not the game. `show`: the runtime's line is said under the cause, as it names the
+    # version found. Before the row of a file that is not the game.
+    @{ key = 'causeOtherVersion'; show = $true; pattern = 'another\s+version\s+of\s+the\s+game:'; code = '^00000052$' }
     # A file chosen as the game that is not the game (the launcher's own program, palmline.exe, the
     # program of another game): Palmline's apps/palmline/src/run.rs stops such a start with 81 and
     # a line that begins "the chosen file is not the game"; a runtime from before it went on to
@@ -387,6 +404,15 @@ $script:causes = @(
     # ("cpu.missing_features" in its locales), so it is known by the code alone.
     @{ key = 'causeCpu'; show = $true; code = '^0000004F$' }
     @{ key = 'causeCommit'; pattern = 'Windows\s+commit\s+limit\s+reached|\(os error 1455\)'; code = '^C000012D$' }
+    # A host command list that did not close out of memory on an Intel card (Arc or not) with ray
+    # tracing on: Palmline's crates/palmline-gpu/src/host/host_list.rs and arc.rs
+    # (close_failure_cause: "a host command list did not close (<Windows' text> (0x8007000E)) with
+    # ray tracing on; likely cause: ray tracing on this Intel card: ..."), in the failure's ERROR
+    # line and the crash report. There is no code of its own: the program ends with 0x887A0005 as
+    # on every GPU failure. `action`: the summary offers to turn ray tracing off. Before the rows
+    # of an Arc card without GPU_UPLOAD heaps, of memory and of a device removed, whose words the
+    # failure's line also holds.
+    @{ key = 'causeIntelRt'; action = 'rt_off'; pattern = 'likely\s+cause:\s+ray\s+tracing\s+on\s+this\s+Intel\s+card' }
     # A host GPU failure on an Intel Arc card without GPU_UPLOAD heaps: Palmline's
     # crates/palmline-gpu/src/arc.rs adds "; likely cause: Intel Arc card without GPU_UPLOAD heaps
     # (Resizable BAR is off, or Windows is older than 11 24H2): ..." to the failure's ERROR line and
@@ -1080,7 +1106,9 @@ function Show-SessionSummary($h, $shot = '') {
     # How it ended, where it did not end well: the code in Windows' words (Get-Exit), or the guard
     # that ended it, and in plain words why (its cause, else that the runtime did not say). After a
     # reset of the card by its timeout, the way to give it more time (launcher-pc.ps1, Set-Tdr):
-    # the card is closed first, then the question is asked.
+    # the card is closed first, then the question is asked. Of a cause with an `action`, that
+    # suggestion (launcher-reports.ps1, Invoke-ReplyAction) in the same way, where it would still
+    # change something; else that it is done already.
     $failed = $f.code -and $f.code -ne '0'
     if ($failed -or $f.by -in 'guard', 'stall' -or $f.cause) {
         & $section (T 'lsWhy')
@@ -1098,6 +1126,16 @@ function Show-SessionSummary($h, $shot = '') {
                 $raise.Add_Click({ param($from, $e) $script:afterSummary = 'tdr'; [Windows.Window]::GetWindow($from).DialogResult = $false })
                 [void]$p.Children.Add($raise)
             } else { $t = New-Text (T 'tdrRoomy' @((Get-TdrText $room))) 12 0.8 '#7ef0b0' -Wrap; $t.Margin = New-Edge 0 2 0 6; [void]$p.Children.Add($t) }
+        }
+        $act = if ($f.cause) { "$(@($script:causes | Where-Object { $_.key -ceq $f.cause -and $_.action } | Select-Object -First 1).action)" } else { '' }
+        if ($act -and (Get-Command Invoke-ReplyAction -ErrorAction SilentlyContinue)) {
+            $needed = switch ($act) { 'rt_off' { $ui.Rt.IsChecked -eq $true } default { $true } }
+            if ($needed) {
+                $do = New-Object Windows.Controls.Button
+                $do.Style = $window.FindResource('Quiet'); $do.Content = T "lsDo_$act"; $do.HorizontalAlignment = 'Left'; $do.Margin = New-Edge 0 2 0 6; $do.Tag = $act
+                $do.Add_Click({ param($from, $e) $script:afterSummary = "do:$($from.Tag)"; [Windows.Window]::GetWindow($from).DialogResult = $false })
+                [void]$p.Children.Add($do)
+            } else { $t = New-Text (T "lsDoneAlready_$act") 12 0.8 '#7ef0b0' -Wrap; $t.Margin = New-Edge 0 2 0 6; [void]$p.Children.Add($t) }
         }
     }
     # The breakdown: the frame rates, and what the runtime said of its frame times.
@@ -1184,6 +1222,7 @@ function Show-SessionSummary($h, $shot = '') {
     try { [void]$box.ShowDialog() } finally { $ui.Shade.Visibility = 'Collapsed' }
     # (What a button of the card asked for, now that the card is closed.)
     if ($script:afterSummary -eq 'tdr') { $script:afterSummary = ''; Set-Tdr $false }
+    elseif ($script:afterSummary -like 'do:*') { $act = $script:afterSummary.Substring(3); $script:afterSummary = ''; [void](Invoke-ReplyAction $act -Title 'lsDoTitle' -Done "lsDone_$act") }
 }
 $ui.PlayLastOpen.Add_Click({ if ($ui.PlayLastOpen.Tag) { Show-SessionSummary $ui.PlayLastOpen.Tag } })
 # The session the poke summary=<which> means: `last`, the fork chosen's last session (or the

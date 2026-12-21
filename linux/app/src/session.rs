@@ -671,6 +671,13 @@ pub fn cause(tail: &[String]) -> Option<&'static str> {
     if has_i("the game's files may be damaged") {
         return Some("causeFilesDamaged");
     }
+    // (The game's own program of another version than the supported one: Palmline stops such a
+    // start with 82 and a line that begins "another version of the game: <its version>; Palmline
+    // runs version 1.0.2.1 only". A runtime from before it ended on "no table of the pieces'
+    // functions", below.)
+    if has_i("another version of the game:") {
+        return Some("causeOtherVersion");
+    }
     // (A file chosen as the game that is not the game: Palmline stops such a start with 81 and a
     // line that begins "the chosen file is not the game"; a runtime from before it went on to "no
     // table of the pieces' functions for this build", which another version of the game ends with
@@ -701,6 +708,12 @@ pub fn cause(tail: &[String]) -> Option<&'static str> {
     if has("has overflowed its stack") {
         return Some("causeStack");
     }
+    // (A host command list that did not close out of memory on an Intel card with ray tracing on:
+    // Palmline's "... with ray tracing on; likely cause: ray tracing on this Intel card: ...". It
+    // ends as every GPU failure does, and its line names memory too: before both.)
+    if has_i("likely cause: ray tracing on this Intel card") {
+        return Some("causeIntelRt");
+    }
     if has("DEVICE_REMOVED") || has_i("device removed") || has("VK_ERROR_DEVICE_LOST") || has_i("device lost") || has_i("0x887A0005") || has_i("0x887A0006") || has_i("0x887A0007") || has("DXGI_ERROR_DEVICE_") {
         return Some("causeDevice");
     }
@@ -728,17 +741,20 @@ pub fn cause(tail: &[String]) -> Option<&'static str> {
 /// The exit codes of Palmline's that say why by themselves: 78, no card to run on
 /// (EXIT_UNSUPPORTED_GPU); 79, a processor without an instruction set the build uses
 /// (EXIT_UNSUPPORTED_CPU); 80, no shader of the game in the folder given (EXIT_NO_GAME_SHADERS);
-/// 81, the file chosen is not the game. Looked at before the lines (cause), whose words of a
+/// 81, the file chosen is not the game; 82, the game of another version than the supported one
+/// (EXIT_OTHER_VERSION). Looked at before the lines (cause), whose words of a
 /// card's refusal could read as another cause.
 pub const EXIT_UNSUPPORTED_GPU: i32 = 78;
 pub const EXIT_UNSUPPORTED_CPU: i32 = 79;
 pub const EXIT_NOT_THE_GAME: i32 = 81;
+pub const EXIT_OTHER_VERSION: i32 = 82;
 pub fn cause_code(code: Option<i32>) -> Option<&'static str> {
     match code? {
         EXIT_UNSUPPORTED_GPU => Some("causeNoDevice"),
         EXIT_UNSUPPORTED_CPU => Some("causeCpu"),
         EXIT_NO_GAME_SHADERS => Some("causeNoShaders"),
         EXIT_NOT_THE_GAME => Some("causeNotGame"),
+        EXIT_OTHER_VERSION => Some("causeOtherVersion"),
         _ => None,
     }
 }
@@ -795,6 +811,14 @@ mod tests {
         assert_eq!(cause_code(Some(79)), Some("causeCpu"));
         assert_eq!(cause_code(Some(80)), Some("causeNoShaders"));
         assert_eq!(cause_code(Some(81)), Some("causeNotGame"));
+        assert_eq!(cause_code(Some(82)), Some("causeOtherVersion"));
+        assert_eq!(t(&["another version of the game: version 1.0.3.0 (build 72cf8b80); Palmline runs version 1.0.2.1 only, put back that version's files"]), Some("causeOtherVersion"));
+        // (The line of a runtime from before exit 82 stays the one of a file that is not the game.)
+        assert_eq!(t(&["Error: no table of the pieces' functions for this build (pieces): streamed buffers cannot be bound"]), Some("causeNotGame"));
+        let rt = "2026-12-21T10:01:09Z ERROR palmline_gpu::host::failure: host GPU failure: a host command list did not close (Not enough memory resources are available to complete this operation. (0x8007000E)) with ray tracing on; likely cause: ray tracing on this Intel card: on such cards most runs with it lost a host command list at its close in the first frames with ray-traced light; turn \"Ray tracing\" off under Settings in the launcher (PALMLINE_BVH_BUILDER=0) and start again, the substitute light stands in for it";
+        assert_eq!(t(&[rt, "host GPU device removed after a submission of 3 lists; device removed (0x887A0005)"]), Some("causeIntelRt"));
+        // (The same failure without that hint: memory, as before.)
+        assert_eq!(t(&["host GPU failure: a host command list did not close (Not enough memory resources are available to complete this operation. (0x8007000E)): a command recorded into it was invalid"]), Some("causeMemory"));
         assert_eq!(cause_code(Some(1)), None);
         assert_eq!(cause_code(None), None);
         assert_eq!(t(&["error: no shader of the game was found in /games/pack", "error: choose the game folder with game_scarlett_master.exe and its .rpf files, of the supported version"]), Some("causeNoShaders"));
