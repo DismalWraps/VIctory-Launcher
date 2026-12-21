@@ -34,7 +34,7 @@ main() {
 set -u
 shopt -s nullglob
 
-VERSION=0.3.0
+VERSION=0.3.1
 SAVE_USER=0009000000000001
 TITLE_EXE_DEFAULT=game_scarlett_master.exe
 

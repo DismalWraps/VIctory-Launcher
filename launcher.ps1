@@ -275,7 +275,7 @@ $script:gitQuiet = @('-c', 'credential.helper=', '-c', 'core.askPass=', '-c', 'c
 
 # The launcher's own version: said in the window's last line and written into the program by
 # build.ps1. Raised with every release (the release's tag is this with a v before it).
-$launcherVersion = '1.10.4'
+$launcherVersion = '1.10.5'
 
 # The project's server for Palmline Social and the log reports, taken where nothing names another.
 # Another one (one's own, or one for tests) is named, first to last: VICTORY_SOCIAL_SERVER in the
