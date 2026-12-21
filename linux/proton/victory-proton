@@ -459,6 +459,8 @@ Starts a VIctory fork'"'"'s Windows program under Proton. --help says everything
     en:capture_on) printf '%s' 'The program'"'"'s lines (stdout and stderr) come through a file: it is started through cmd, its output to %s.' ;;
     de:capture_off) printf '%s' 'Dieses Argument lässt sich cmd nicht übergeben (ein Anführungszeichen oder ein Zeilenende darin): %s. Das Programm wird deshalb direkt gestartet; seine Zeilen kommen dann nur, wenn der Läufer sie durchlässt.' ;;
     en:capture_off) printf '%s' 'This argument cannot be given to cmd (a double quote or a line end in it): %s. So the program is started directly; its lines then come only if the runner lets them through.' ;;
+    de:capture_off_path) printf '%s' 'Ein Pfad enthält Zeichen außerhalb von ASCII (etwa Umlaute oder Akzente): %s. Wines cmd liest die Startdatei in einer anderen Codepage und fände das Programm nicht; es wird deshalb direkt gestartet, seine Zeilen kommen dann nur, wenn der Läufer sie durchlässt. Ein Ordner ohne solche Zeichen behebt das.' ;;
+    en:capture_off_path) printf '%s' 'A path holds characters outside ASCII (umlauts or accents, say): %s. Wine'"'"'s cmd reads the start file in another code page and would not find the program, so it is started directly; its lines then come only if the runner lets them through. A folder without such characters avoids this.' ;;
     de:print_program) printf '%s' 'Darin, über %s (Zeilen des Programms nach %s):' ;;
     en:print_program) printf '%s' 'In it, through %s (the program'"'"'s lines to %s):' ;;
     de:scripts_from) printf '%s' 'Aus den Startskripten des Forks (%s): %s Einstellungen.' ;;
@@ -2364,6 +2366,12 @@ cmd_word() {
   case "$1" in *'"'* | *$'\n'* | *$'\r'*) return 1 ;; esac
   printf '"%s"' "${1//%/%%}"
 }
+# Whether a text is plain ASCII (in the C locale every byte above 0x7F is neither printable nor
+# a space).
+ascii_only() {
+  local LC_ALL=C
+  [[ "$1" != *[![:print:][:space:]]* ]]
+}
 bat_text=''
 if [ "$capture" = 1 ] && [ -n "$prog_file" ]; then
   if pw=$(to_windows "$prog_file") && lw=$(to_windows "$prog_log") && ww=$(to_windows "$work_dir") && bw=$(to_windows "$bat") \
@@ -2374,6 +2382,16 @@ if [ "$capture" = 1 ] && [ -n "$prog_file" ]; then
     line+=" 1>$ld 2>&1"
     # (The code is kept in a variable first: `echo 3>file` would be a redirection of handle 3.)
     bat_text=$'@echo off\r\n'"cd /d $wd"$'\r\n'"$line"$'\r\nset VICTORY_PROTON_RC=%ERRORLEVEL%\r\n'">$cd_ echo %VICTORY_PROTON_RC%"$'\r\nexit /b %VICTORY_PROTON_RC%\r\n'
+    # Wine's cmd reads a batch file in the console's code page, not as UTF-8: a path with an
+    # umlaut or an accent in it (a tester's "Área de trabalho") came apart there, and cmd did not
+    # find the program. Such a start goes directly instead, and says why.
+    if [ "$capture" = 1 ] && ! ascii_only "$bat_text"; then
+      nw=$line
+      for w in "$ww" "$pw" "$lw" "$cw"; do
+        if ! ascii_only "$w"; then nw=$w; break; fi
+      done
+      capture=0; bat_text=''; say "⚠" capture_off_path "$nw"
+    fi
   else
     capture=0
   fi
