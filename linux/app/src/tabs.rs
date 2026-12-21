@@ -2067,7 +2067,7 @@ impl App {
         let (x, w) = (left.left() + 18.0, left.width() - 36.0);
         let mut y = left.top() + 14.0;
         self.look.head(ui, x, y + 8.0, &self.t("hSaves"));
-        let items = [(self.t("sNew"), true), (self.t("sImport"), true), (self.t("sFolder"), true)];
+        let items = [(self.t("sNew"), true), (self.t("sImport"), true), (self.t("sImportDir"), true), (self.t("sFolder"), true)];
         let bw: f32 = items.iter().map(|(t, _)| self.look.quiet_width(ui, t) + 6.0).sum();
         let (b, _) = self.look.buttons(ui, x + w - bw + 6.0, y, bw, "savebar", &items);
         match b {
@@ -2088,7 +2088,11 @@ impl App {
                 let from = store::home().display().to_string();
                 self.open_browser(Pick::ImportZip, &from);
             }
-            Some(2) => open_folder(&self.saves_dir()),
+            Some(2) => {
+                let from = store::home().display().to_string();
+                self.open_browser(Pick::ImportDir, &from);
+            }
+            Some(3) => open_folder(&self.saves_dir()),
             _ => {}
         }
         y += 44.0;
@@ -2247,11 +2251,18 @@ impl App {
         let mut y = right.top() + 14.0;
         y += self.look.head(ui, x, y, &self.t("hTake"));
         y += self.look.para(ui, x, y, w, &self.t("takeSay"), look::regular(11.5), fade(c(look::FG), 0.8)) + 6.0;
-        let found = saves::found_in_prefixes(&self.store.dir);
+        // (A runtime's own in the prefixes, copied whole; another launcher's data folder, copied as a
+        // folder is imported: its titles' folders, all of it looked at first.)
+        let mut found: Vec<(String, PathBuf, bool)> = saves::found_in_prefixes(&self.store.dir).into_iter().map(|(l, p)| (l, p, false)).collect();
+        for (l, p) in saves::found_elsewhere_now(&self.store.dir, &store::home()) {
+            if !found.iter().any(|f| f.1 == p) {
+                found.push((l, p, true));
+            }
+        }
         if found.is_empty() {
             y += self.look.para(ui, x, y, w, &self.t("takeNone"), look::regular(11.5), fade(c(look::FG), 0.6)) + 10.0;
         } else {
-            for (i, (label, path)) in found.iter().enumerate().take(3) {
+            for (i, (label, path, other)) in found.iter().enumerate().take(6) {
                 let t = self.tf("takeDo", &[label]);
                 let bw = self.look.quiet_width(ui, &t).min(w);
                 if self.look.quiet(ui, Rect::from_min_size(pos2(x, y), vec2(bw, 31.0)), &format!("take-{}", i), &ellipsis(&t, 70), true).clicked() {
@@ -2262,14 +2273,26 @@ impl App {
                         n += 1;
                         to = self.saves_dir().join(format!("{} {}", name, n));
                     }
-                    match store::copy_tree(path, &to) {
+                    let done = if *other {
+                        let (id, _, _) = self.game_title();
+                        saves::import_dir(path, &to, &id, 20000, 2 << 30).map(|_| ()).map_err(|e| self.tf(e.0, &[&e.1]))
+                    } else {
+                        store::copy_tree(path, &to).map(|_| ()).map_err(|e| e.to_string())
+                    };
+                    match done {
                         Ok(_) => {
                             let nm = to.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
                             self.say(&self.tf("saveTaken", &[&nm]));
                             self.add_history("save", "hSaveTake", vec![nm.clone()]);
                             self.save_pick = Some(nm);
                         }
-                        Err(e) => self.say(&format!("! {}", e)),
+                        Err(e) => self.say(&if *other { self.tf("takeFailed", &[label, &e]) } else { format!("! {}", e) }),
+                    }
+                    if *other {
+                        let nm = to.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+                        if to.is_dir() {
+                            self.repair_save(&nm, false);
+                        }
                     }
                 }
                 y += 38.0;

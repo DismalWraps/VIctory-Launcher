@@ -93,6 +93,8 @@ pub enum Pick {
     Fork,
     InstallDir,
     ImportZip,
+    /// A folder of saves (another launcher's data folder, its title's folder, `saves`, ...).
+    ImportDir,
     ExportZip,
     /// A folder with the player's own nvngx_dlss.dll.
     DlssDir,
@@ -3612,6 +3614,7 @@ impl App {
             Pick::Fork => self.t("pickRuntime"),
             Pick::InstallDir => self.t("pickInstall"),
             Pick::ImportZip => self.t("importPick"),
+            Pick::ImportDir => self.t("importDirPick"),
             Pick::ExportZip => self.t("exportPick"),
             Pick::DlssDir => self.t("dlssPick"),
             Pick::ModZip => self.t("modsInstallZipTitle"),
@@ -3757,6 +3760,32 @@ impl App {
                         self.save_pick = Some(nm);
                     }
                     Err(e) => self.say(&self.tf("importFailed", &[&s, &e])),
+                }
+            }
+            Pick::ImportDir => {
+                let mut name = store::safe_name(&saves::import_name(&path));
+                if name.is_empty() {
+                    name = "import".into();
+                }
+                let mut to = self.saves_dir().join(&name);
+                let mut n = 1;
+                while to.exists() {
+                    n += 1;
+                    to = self.saves_dir().join(format!("{} {}", name, n));
+                }
+                let _ = std::fs::create_dir_all(self.saves_dir());
+                let (id, _, _) = self.game_title();
+                match saves::import_dir(&path, &to, &id, 20000, 2 << 30) {
+                    Ok((k, _, _)) => {
+                        let nm = to.file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
+                        self.say(&self.tf("importDirDone", &[&nm, &k.to_string(), &s]));
+                        self.repair_save(&nm, false);
+                        self.save_pick = Some(nm);
+                    }
+                    Err(e) => {
+                        let why = self.tf(e.0, &[&e.1]);
+                        self.say(&self.tf("importDirFailed", &[&s, &why]));
+                    }
                 }
             }
             Pick::ModZip | Pick::ModDir => self.mods_install(path),

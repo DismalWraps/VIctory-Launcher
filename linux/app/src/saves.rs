@@ -691,6 +691,312 @@ pub fn import_zip(zip_path: &Path, into: &Path) -> Result<usize, String> {
     Ok(n)
 }
 
+// ---- A save from a folder (the Windows launcher's Find-SaveSource and Import-SaveFolder) ----
+
+/// What a folder holds of a runtime's saves, for an import from it, by the names of its folders
+/// (no file is read): its `level`, the folder taken (`dir`), the `parts` copied (each a folder and
+/// the way in the new save it goes to), and `why` not (a text's key, with the `names` it says)
+/// where it cannot be taken. The levels, as a runtime lays them out:
+///   data    a data folder: titles' folders with saves in them, each copied whole to its name
+///           (what lies loose beside them, a runtime's logs, stays out);
+///   title   a title's folder (`saves` with a user's folder that holds saves): to <title id>;
+///   saves   a folder `saves`: to <title id>/saves;
+///   user    a user's folder (configurations' folders with containers): to <title id>/saves/<user>;
+///   config  a configuration's folder (containers): to <title id>/saves/<user>/<its name>.
+/// A name above the folder chosen is taken from the folders it lies in where they are named so,
+/// else the title's id is the game's and the user's the one every runtime reads. The
+/// configuration's name is written nowhere else: a folder of containers is taken only where it is
+/// named as a configuration is. Where the folder is none of these, the folders in it are looked at
+/// for a data folder, a title's folder or `saves` (a launcher's own folder with its `data` in it):
+/// one of them is taken; where there are several, which is meant cannot be known.
+#[derive(Debug, Default)]
+pub struct Source {
+    pub level: &'static str,
+    pub dir: PathBuf,
+    pub parts: Vec<(PathBuf, PathBuf)>,
+    pub why: &'static str,
+    pub names: String,
+}
+
+fn is_config(s: &str) -> bool {
+    is_guid(s) || s == "default"
+}
+
+fn holds_saves(data: &Path) -> bool {
+    save_titles(data).iter().any(|t| !save_users(&data.join(t).join("saves")).is_empty())
+}
+
+pub fn find_source(dir: &Path, title_id: &str, here: bool) -> Source {
+    let mut src = Source::default();
+    if !dir.is_dir() {
+        return src;
+    }
+    src.dir = dir.to_path_buf();
+    // (The names of the folder and of those it lies in, the nearest first.)
+    let mut names: Vec<String> = dir.ancestors().take(4).map(|a| a.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).collect();
+    names.resize(4, String::new());
+    let id = if hex(title_id, 8) { title_id.to_uppercase() } else { String::new() };
+    let title_of = |n: &str| if hex(n, 8) { n.to_uppercase() } else { id.clone() };
+    let user_of = |n: &str| if hex(n, 16) { n.to_string() } else { SAVE_USER.to_string() };
+    let titles: Vec<String> = save_titles(dir).into_iter().filter(|t| !save_users(&dir.join(t).join("saves")).is_empty()).collect();
+    if !titles.is_empty() {
+        src.level = "data";
+        src.parts = titles.iter().map(|t| (dir.join(t), PathBuf::from(t))).collect();
+        return src;
+    }
+    let (title, to) = if !save_users(&dir.join("saves")).is_empty() {
+        src.level = "title";
+        let t = title_of(&names[0]);
+        (t.clone(), PathBuf::from(&t))
+    } else if !save_users(dir).is_empty() {
+        src.level = "saves";
+        let t = title_of(&names[1]);
+        (t.clone(), Path::new(&t).join("saves"))
+    } else if sub_names(dir).iter().any(|c| is_config(c) && !save_containers(&dir.join(c)).is_empty()) {
+        src.level = "user";
+        let t = title_of(if names[1] == "saves" { &names[2] } else { "" });
+        (t.clone(), Path::new(&t).join("saves").join(user_of(&names[0])))
+    } else if !save_containers(dir).is_empty() {
+        src.level = "config";
+        if !is_config(&names[0]) {
+            src.why = "fixWhyConfig";
+            return src;
+        }
+        let t = title_of(if names[2] == "saves" { &names[3] } else { "" });
+        (t.clone(), Path::new(&t).join("saves").join(user_of(&names[1])).join(&names[0]))
+    } else {
+        (String::new(), PathBuf::new())
+    };
+    if !src.level.is_empty() {
+        if title.is_empty() {
+            src.why = "fixWhyTitle";
+        } else {
+            src.parts = vec![(dir.to_path_buf(), to)];
+        }
+        return src;
+    }
+    if here {
+        return src;
+    }
+    let mut found: Vec<Source> = sub_names(dir).into_iter().take(400).map(|n| find_source(&dir.join(n), title_id, true)).filter(|s| matches!(s.level, "data" | "title" | "saves")).collect();
+    if found.len() > 1 {
+        src.why = "importDirSeveral";
+        src.names = found.iter().map(|s| s.dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).collect::<Vec<_>>().join(", ");
+    } else if let Some(one) = found.pop() {
+        return one;
+    } else {
+        src.why = "importDirNone";
+    }
+    src
+}
+
+/// What a copy of the folder `dir` is named by: the first of it and of the folders it lies in that
+/// is not named as a level of the saves is ("data", "saves", an id).
+pub fn import_name(dir: &Path) -> String {
+    for a in dir.ancestors() {
+        let n = a.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if n.is_empty() {
+            break;
+        }
+        if !(n == "data" || n == "saves" || hex(&n, 8) || hex(&n, 16) || is_config(&n)) {
+            return n;
+        }
+    }
+    String::new()
+}
+
+/// Why a folder was not imported: a text's key, and what it names.
+#[derive(Debug, PartialEq)]
+pub struct NotImported(pub &'static str, pub String);
+
+/// A folder of saves copied into the new save `into` (what find_source finds in `dir`). As with
+/// an archive, all that is copied is looked at before anything is: more files or bytes than a
+/// save can be, and a link (which could lead anywhere), stop it there; a file that turns out to be
+/// other than it was while it is copied (a runtime still writing it) stops it as well. Each file
+/// keeps the time it was last written. It is copied beside the saves and renamed into its place
+/// when it is whole. The folder itself is only read: nothing in it is moved or changed. The files
+/// and bytes copied, and the level the saves were found at.
+pub fn import_dir(dir: &Path, into: &Path, title_id: &str, most_files: usize, most_bytes: u64) -> Result<(usize, u64, &'static str), NotImported> {
+    let io = |e: std::io::Error| NotImported("importDirIo", e.to_string());
+    let src = find_source(dir, title_id, false);
+    if !src.why.is_empty() {
+        return Err(NotImported(src.why, src.names));
+    }
+    if src.parts.is_empty() {
+        return Err(NotImported("importDirNone", String::new()));
+    }
+    let big = || NotImported("importDirBig", most_files.to_string());
+    let mut files: Vec<(PathBuf, PathBuf, u64)> = Vec::new();
+    let mut folders: Vec<PathBuf> = Vec::new();
+    let mut bytes = 0u64;
+    for (from, to) in &src.parts {
+        let mut todo = vec![(from.clone(), to.clone())];
+        while let Some((d, rel)) = todo.pop() {
+            if fs::symlink_metadata(&d).map_err(io)?.file_type().is_symlink() {
+                return Err(NotImported("importDirLink", d.display().to_string()));
+            }
+            folders.push(rel.clone());
+            if folders.len() > most_files {
+                return Err(big());
+            }
+            for e in fs::read_dir(&d).map_err(io)? {
+                let e = e.map_err(io)?;
+                let ft = e.file_type().map_err(io)?;
+                if ft.is_symlink() {
+                    return Err(NotImported("importDirLink", e.path().display().to_string()));
+                }
+                if ft.is_dir() {
+                    todo.push((e.path(), rel.join(e.file_name())));
+                } else if ft.is_file() {
+                    let len = e.metadata().map_err(io)?.len();
+                    bytes += len;
+                    files.push((e.path(), rel.join(e.file_name()), len));
+                    if files.len() > most_files || bytes > most_bytes {
+                        return Err(big());
+                    }
+                }
+                // (Anything else, a pipe or a device, is no save: it stays out.)
+            }
+        }
+    }
+    if files.is_empty() {
+        return Err(NotImported("importDirNone", String::new()));
+    }
+    if into.exists() {
+        return Err(NotImported("sdBadName", String::new()));
+    }
+    let stage = into.with_file_name(format!(".{}.importing", into.file_name().unwrap_or_default().to_string_lossy()));
+    let _ = fs::remove_dir_all(&stage);
+    let res = (|| -> Result<(), NotImported> {
+        for f in &folders {
+            fs::create_dir_all(stage.join(f)).map_err(io)?;
+        }
+        for (from, rel, len) in &files {
+            let mut input = fs::File::open(from).map_err(io)?;
+            let mut out = fs::OpenOptions::new().write(true).create_new(true).open(stage.join(rel)).map_err(io)?;
+            let n = std::io::copy(&mut std::io::Read::take(&mut input, len + 1), &mut out).map_err(io)?;
+            if n != *len {
+                return Err(NotImported("importDirChanged", rel.display().to_string()));
+            }
+            if let Ok(t) = input.metadata().and_then(|m| m.modified()) {
+                let _ = out.set_modified(t);
+            }
+        }
+        fs::rename(&stage, into).map_err(io)
+    })();
+    if let Err(e) = res {
+        let _ = fs::remove_dir_all(&stage);
+        return Err(e);
+    }
+    Ok((files.len(), bytes, src.level))
+}
+
+/// The data folders another launcher of the family keeps on this computer, each where it holds a
+/// title's saves: the one its settings file launcher-config.json names (`paths.dataDir`, the
+/// folder its player chose; nothing else of the file is read) and its folder `data` beside that
+/// file. Such a launcher keeps the file in a folder named by its app's id: under the user's
+/// settings ($XDG_CONFIG_HOME, ~/.config), and, run for Windows in one of this launcher's
+/// prefixes, under AppData/Roaming there (a Windows path in it is read as the prefix's drive C:,
+/// or Z: as the root). And the folders `data` under $XDG_DATA_HOME (~/.local/share/<its name>/data)
+/// that a runtime or its launcher takes by itself. Not this launcher's own. Each with a name to tell
+/// it apart by: the folder holding it, with the data folder's name behind it where that is not
+/// `data`, and the fork before it where it lies in a prefix.
+pub fn found_elsewhere(state: &Path, home: &Path) -> Vec<(String, PathBuf)> {
+    let xdg = |var: &str, rel: &str| std::env::var(var).ok().filter(|v| v.starts_with('/')).map(PathBuf::from).unwrap_or_else(|| home.join(rel));
+    found_elsewhere_in(state, &xdg("XDG_CONFIG_HOME", ".config"), &xdg("XDG_DATA_HOME", ".local/share"))
+}
+/// The same, looked for again at most every few seconds (the tab is drawn many times a second).
+pub fn found_elsewhere_now(state: &Path, home: &Path) -> Vec<(String, PathBuf)> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static LAST: Mutex<Option<(Instant, PathBuf, Vec<(String, PathBuf)>)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, s, v)) = last.as_ref() {
+        if at.elapsed() < Duration::from_secs(3) && s == state {
+            return v.clone();
+        }
+    }
+    let v = found_elsewhere(state, home);
+    *last = Some((Instant::now(), state.to_path_buf(), v.clone()));
+    v
+}
+fn found_elsewhere_in(state: &Path, config: &Path, data_home: &Path) -> Vec<(String, PathBuf)> {
+    let mut places: Vec<(String, PathBuf, Option<PathBuf>)> = Vec::new();
+    for app in sub_names(config) {
+        places.push((app.clone(), config.join(&app), None));
+    }
+    for app in sub_names(data_home) {
+        places.push((app.clone(), data_home.join(&app), None));
+    }
+    let pre = state.join("prefixes");
+    for fork in sub_names(&pre) {
+        for runner in sub_names(&pre.join(&fork)) {
+            let mut base = pre.join(&fork).join(&runner);
+            if base.join("pfx").is_dir() {
+                base = base.join("pfx");
+            }
+            let users = base.join("drive_c/users");
+            for user in sub_names(&users) {
+                let roaming = users.join(&user).join("AppData/Roaming");
+                for app in sub_names(&roaming) {
+                    places.push((format!("{} · {}", fork, app), roaming.join(&app), Some(base.clone())));
+                }
+            }
+        }
+    }
+    // (What the launcher keeps is its own, but for its prefixes.)
+    let own = |p: &Path| within(p, state) && !within(p, &state.join("prefixes"));
+    let mut out: Vec<(String, PathBuf)> = Vec::new();
+    for (label, dir, prefix) in places {
+        if own(&dir) {
+            continue;
+        }
+        let mut named = None;
+        let file = dir.join("launcher-config.json");
+        if fs::metadata(&file).map(|m| m.is_file() && m.len() <= 1 << 20).unwrap_or(false) {
+            if let Some(v) = fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')).ok()) {
+                named = v["paths"]["dataDir"].as_str().and_then(|s| unix_path(s.trim(), prefix.as_deref()));
+            }
+        }
+        for data in named.into_iter().chain(std::iter::once(dir.join("data"))) {
+            if !holds_saves(&data) || out.iter().any(|(_, p)| *p == data) || own(&data) {
+                continue;
+            }
+            let leaf = data.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let mut name = if leaf == "data" { label.clone() } else { format!("{} · {}", label, leaf) };
+            let mut n = 1;
+            while out.iter().any(|(l, _)| *l == name) {
+                n += 1;
+                name = format!("{} ({})", if leaf == "data" { label.clone() } else { format!("{} · {}", label, leaf) }, n);
+            }
+            out.push((name, data));
+        }
+    }
+    out
+}
+
+/// A path as a launcher's settings name it, here: a path from the root as it is; in a prefix, a
+/// Windows path on C: in the prefix's drive_c, and one on Z: from the root. Else none.
+fn unix_path(s: &str, prefix: Option<&Path>) -> Option<PathBuf> {
+    if s.starts_with('/') {
+        return Some(PathBuf::from(s));
+    }
+    let b = s.as_bytes();
+    if b.len() < 3 || b[1] != b':' || !(b[2] == b'\\' || b[2] == b'/') {
+        return None;
+    }
+    let rest: Vec<&str> = s[3..].split(['\\', '/']).filter(|p| !p.is_empty()).collect();
+    if rest.iter().any(|p| *p == "..") {
+        return None;
+    }
+    let root = match (b[0].to_ascii_lowercase(), prefix) {
+        (b'c', Some(p)) => p.join("drive_c"),
+        (b'z', _) => PathBuf::from("/"),
+        _ => return None,
+    };
+    Some(rest.iter().fold(root, |acc, p| acc.join(p)))
+}
+
 /// Saves a runtime already has on this computer: the data folders in the forks' prefixes
 /// (<prefix>/drive_c/users/<user>/AppData/Local/<name>/data and data-*).
 pub fn found_in_prefixes(state: &Path) -> Vec<(String, PathBuf)> {
@@ -1238,6 +1544,94 @@ mod tests {
         assert_eq!(export_zip(&t.join("ok"), &z).unwrap(), 1);
         assert_eq!(import_zip(&z, &t.join("imported")).unwrap(), 1);
         assert_eq!(k("imported").kind, "ok");
+        let _ = fs::remove_dir_all(&t);
+    }
+}
+
+#[cfg(test)]
+mod import_dir_tests {
+    use super::*;
+
+    fn mk(root: &Path, p: &str) {
+        let d = root.join(p);
+        fs::create_dir_all(&d).unwrap();
+        if p.ends_with("/v1") {
+            fs::write(d.join("0"), b"save").unwrap();
+        }
+    }
+
+    #[test]
+    fn a_folder_imported_and_other_launchers_found() {
+        let t = std::env::temp_dir().join(format!("vl-import-dir-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        let u = SAVE_USER;
+        let g = "00000000-0000-0000-0000-00006a1b2c3d";
+        let c = "SARC0001~0123456789abcdef/v1";
+        mk(&t, &format!("Other/data/7952987A/saves/{u}/{g}/{c}"));
+        mk(&t, "Other/data/7952987A/storage");
+        fs::write(t.join("Other/data/stalls.log"), b"log").unwrap();
+        let data = t.join("Other/data");
+        let sv = data.join("7952987A/saves");
+        let into = t.join("saves");
+        fs::create_dir_all(&into).unwrap();
+        // Every level the saves can be chosen at: laid out as a runtime reads them, the log left out.
+        let cases = [(data.clone(), "data"), (data.join("7952987A"), "title"), (sv.clone(), "saves"), (sv.join(u), "user"), (sv.join(u).join(g), "config"), (t.join("Other"), "data")];
+        for (i, (dir, level)) in cases.iter().enumerate() {
+            let to = into.join(format!("n{}", i));
+            let (n, _, l) = import_dir(dir, &to, "", 100, 1 << 20).unwrap();
+            assert_eq!((n, l), (1, *level));
+            assert_eq!(shape(&to).kind, "ok");
+            assert_eq!(fs::read(to.join(format!("7952987A/saves/{u}/{g}/{c}/0"))).unwrap(), b"save");
+            assert!(!to.join("stalls.log").exists());
+        }
+        assert_eq!(import_name(&sv.join(u)), "Other");
+        // The title's id from the game alone; a configuration's name nowhere; several; none; too much.
+        mk(&t, &format!("Backup/saves/{u}/{g}/{c}"));
+        assert_eq!(import_dir(&t.join("Backup"), &into.join("x"), "", 100, 1 << 20).unwrap_err().0, "fixWhyTitle");
+        assert_eq!(import_dir(&t.join("Backup"), &into.join("b"), "7952987A", 100, 1 << 20).unwrap().2, "title");
+        assert_eq!(shape(&into.join("b")).kind, "ok");
+        mk(&t, &format!("SARC only/{c}"));
+        assert_eq!(import_dir(&t.join("SARC only"), &into.join("x"), "7952987A", 100, 1 << 20).unwrap_err().0, "fixWhyConfig");
+        mk(&t, &format!("Two/one/7952987A/saves/{u}/{g}/{c}"));
+        mk(&t, &format!("Two/two/7952987A/saves/{u}/{g}/{c}"));
+        assert_eq!(import_dir(&t.join("Two"), &into.join("x"), "", 100, 1 << 20).unwrap_err(), NotImported("importDirSeveral", "one, two".into()));
+        mk(&t, "Nothing/x");
+        assert_eq!(import_dir(&t.join("Nothing"), &into.join("x"), "", 100, 1 << 20).unwrap_err().0, "importDirNone");
+        assert_eq!(import_dir(&data, &into.join("x"), "", 1, 1 << 20).unwrap_err().0, "importDirBig");
+        assert_eq!(import_dir(&data, &into.join("x"), "", 100, 2).unwrap_err().0, "importDirBig");
+        #[cfg(unix)]
+        {
+            let link = sv.join(u).join(g).join("SARC0009~0123456789abcdef");
+            std::os::unix::fs::symlink(t.join("Nothing"), &link).unwrap();
+            assert_eq!(import_dir(&data, &into.join("x"), "", 100, 1 << 20).unwrap_err().0, "importDirLink");
+            fs::remove_file(&link).unwrap();
+        }
+        assert!(!into.join("x").exists() && !into.join(".x.importing").exists());
+        assert_eq!(fs::read(data.join(format!("7952987A/saves/{u}/{g}/{c}/0"))).unwrap(), b"save");
+        // Another launcher's data folders: named in its settings, beside them, its runtime's own, in a prefix.
+        let config = t.join("config");
+        let share = t.join("share");
+        let state = share.join("victory-launcher");
+        mk(&t, &format!("elsewhere/Chosen/7952987A/saves/{u}/{g}/{c}"));
+        fs::create_dir_all(config.join("otherlauncher")).unwrap();
+        fs::write(config.join("otherlauncher/launcher-config.json"), format!("\u{feff}{{\"paths\":{{\"dataDir\":{:?}}}}}", t.join("elsewhere/Chosen").display().to_string())).unwrap();
+        mk(&t, &format!("config/app.some.launcher/data/7952987A/saves/{u}/{g}/{c}"));
+        fs::create_dir_all(config.join("broken")).unwrap();
+        fs::write(config.join("broken/launcher-config.json"), "{ \"paths\": ").unwrap();
+        mk(&t, &format!("share/larp/data/7952987A/saves/{u}/{g}/{c}"));
+        mk(&t, &format!("share/victory-launcher/data/7952987A/saves/{u}/{g}/{c}"));
+        let roaming = state.join("prefixes/fork/proton/pfx/drive_c/users/steamuser/AppData/Roaming/app.some.launcher");
+        fs::create_dir_all(&roaming).unwrap();
+        fs::write(roaming.join("launcher-config.json"), r#"{"paths":{"dataDir":"C:\\Games\\Picked Data"}}"#).unwrap();
+        mk(&state, &format!("prefixes/fork/proton/pfx/drive_c/Games/Picked Data/7952987A/saves/{u}/{g}/{c}"));
+        let found = found_elsewhere_in(&state, &config, &share);
+        let names: Vec<&str> = found.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, vec!["app.some.launcher", "otherlauncher · Chosen", "larp", "fork · app.some.launcher · Picked Data"]);
+        let (n, _, _) = import_dir(&found[1].1, &into.join("taken"), "", 100, 1 << 20).unwrap();
+        assert_eq!((n, shape(&into.join("taken")).kind.as_str()), (1, "ok"));
+        assert_eq!(unix_path("Z:\\home\\a\\data", None), Some(PathBuf::from("/home/a/data")));
+        assert_eq!(unix_path("D:\\x", None), None);
+        assert_eq!(unix_path("C:\\..\\x", Some(Path::new("/p"))), None);
         let _ = fs::remove_dir_all(&t);
     }
 }
