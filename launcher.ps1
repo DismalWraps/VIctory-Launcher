@@ -211,7 +211,8 @@
 #                          the launcher's saves (with -ConfigFile they are the folder saves\ beside that file,
 #                          and the history is history.json there); saves=pick:<name> is a click on a save's
 #                          row (it is selected, not used), saves=twice:<name> a double click (it is used),
-#                          saves=take:<name> takes a runtime's own save over, saves=look looks whether the
+#                          saves=take:<name> takes a runtime's own save over (or another launcher's),
+#                          saves=import:<zip> and saves=importdir:<folder> import one, saves=look looks whether the
 #                          folders under saves\ are others by now, as the window does when it comes to the front;
 #                          tab=forks or tab=pc shows that tab, pick=<key> one of the forks, save=<name> a save;
 #                          guard=ask sets what the memory guard does (warn, ask, end), ask=guard with -Shot
@@ -2559,6 +2560,7 @@ foreach ($g in $script:gpuCards) { if (-not $script:cardVendors["$($g.Name)"] -a
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
               <Button x:Name="SNew" Style="{StaticResource Quiet}" Margin="6,0,0,6"/>
               <Button x:Name="SImport" Style="{StaticResource Quiet}" Margin="6,0,0,6"/>
+              <Button x:Name="SImportDir" Style="{StaticResource Quiet}" Margin="6,0,0,6"/>
               <Button x:Name="SFolder" Style="{StaticResource Quiet}" Margin="6,0,0,6"/>
             </StackPanel>
             <TextBlock x:Name="HSaves" Style="{StaticResource Head}" VerticalAlignment="Center"/>
@@ -2773,7 +2775,7 @@ foreach ($g in $script:gpuCards) { if (-not $script:cardVendors["$($g.Name)"] -a
 $window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
 $ui = @{}
 foreach ($n in 'TabModsPick', 'TabMods', 'HMods', 'ModsPkg', 'ModsListPick', 'ModsKeysPick', 'ModsInstallZip', 'ModsInstallDir', 'ModsRefresh', 'ModsOpen', 'ModsSdk', 'ModsSay', 'ModsListHost', 'ModsKeysHost', 'ModsList', 'ModsKeys', 'ModsOnce') { $ui[$n] = $window.FindName($n) }
-foreach ($n in 'TabSavesPick', 'TabSaves', 'HSaves', 'SNew', 'SImport', 'SFolder','SavesSay', 'SList', 'SDetail', 'TabHistoryPick', 'TabHistory', 'HHistory', 'HClear', 'HPack', 'HList', 'Shade', 'GuardSay', 'GuardWarn', 'GuardAsk', 'GuardEnd', 'FootMemory', 'TabGuidePick', 'TabGuide', 'HGuide', 'GuideIntro', 'GuideNote', 'GuideSteps', 'TabPcPick', 'TabPc', 'HPc', 'PcAgain', 'PcFacts', 'HAdvice', 'PcBasis', 'PcApply', 'PcAdvice', 'RowDlss', 'RowFg', 'RowPrio','TabPlayPick', 'TabForksPick', 'TabPlay', 'TabForks', 'HSave', 'Saves', 'SaveNote', 'FLab', 'PLab', 'FReload', 'FCheck', 'HForks', 'FLink', 'FLinkHint', 'FAdd', 'FAddFolder', 'FHead', 'FScroll', 'FList', 'FSource',
+foreach ($n in 'TabSavesPick', 'TabSaves', 'HSaves', 'SNew', 'SImport', 'SImportDir', 'SFolder','SavesSay', 'SList', 'SDetail', 'TabHistoryPick', 'TabHistory', 'HHistory', 'HClear', 'HPack', 'HList', 'Shade', 'GuardSay', 'GuardWarn', 'GuardAsk', 'GuardEnd', 'FootMemory', 'TabGuidePick', 'TabGuide', 'HGuide', 'GuideIntro', 'GuideNote', 'GuideSteps', 'TabPcPick', 'TabPc', 'HPc', 'PcAgain', 'PcFacts', 'HAdvice', 'PcBasis', 'PcApply', 'PcAdvice', 'RowDlss', 'RowFg', 'RowPrio','TabPlayPick', 'TabForksPick', 'TabPlay', 'TabForks', 'HSave', 'Saves', 'SaveNote', 'FLab', 'PLab', 'FReload', 'FCheck', 'HForks', 'FLink', 'FLinkHint', 'FAdd', 'FAddFolder', 'FHead', 'FScroll', 'FList', 'FSource',
     'HTools', 'FTools', 'FToolsText', 'HInstall', 'FDirPick', 'FDir', 'HUpdates', 'UpdateCheck', 'FDetail', 'Prog2', 'ProgNote2', 'ProgText2', 'ProgTrack2', 'ProgFill2', 'Stop2', 'Out2',
     'HRuntime', 'Runtime', 'BrowseRuntime', 'Verify', 'Accept', 'WinMin', 'WinClose', 'Prog', 'ProgNote', 'ProgText', 'ProgTrack', 'ProgFill', 'LangDe', 'LangEn', 'HGame', 'HProfile', 'HPrep', 'HPicture', 'HLight', 'HSession', 'NoDlss', 'Root', 'SceneBox', 'Scene', 'Photo', 'PhotoShade', 'Sub', 'BgPick', 'BgReset', 'FindOpen', 'Exe', 'Browse', 'FindGame', 'P4k', 'PSmall', 'PS', 'PCustom', 'Ready', 'All', 'Shaders', 'Warm', 'Clear', 'Stop', 'Out',
     'RowOutput', 'RowScale', 'RowRate', 'RowWindow', 'Rt', 'Lit', 'RowAmbient', 'RowAir', 'Panel', 'Log', 'Safe', 'Summary', 'Cmd', 'Foot', 'Start', 'Running', 'GameSay', 'GameWarn') { $ui[$n] = $window.FindName($n) }
