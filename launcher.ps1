@@ -3307,6 +3307,7 @@ function Set-Texts {
     if (Get-Command Set-ModsTexts -ErrorAction SilentlyContinue) { Set-ModsTexts }
     if (Get-Command Set-RadioTexts -ErrorAction SilentlyContinue) { Set-RadioTexts }
     if (Get-Command Set-SocialTexts -ErrorAction SilentlyContinue) { Set-SocialTexts }
+    if (Get-Command Set-AsmTexts -ErrorAction SilentlyContinue) { Set-AsmTexts }
     if (Get-Command Set-FindTexts -ErrorAction SilentlyContinue) { Set-FindTexts }
     if (Get-Command Set-CleanTexts -ErrorAction SilentlyContinue) { Set-CleanTexts }
     if (Get-Command Set-ReportTexts -ErrorAction SilentlyContinue) { Set-ReportTexts }
@@ -3379,13 +3380,15 @@ function Show-PlayReady($need) {
     $ui.PlayReady.Text = if ($lines.Count) { $lines -join "`n" } else { T 'playReadyAll' }
 }
 function Set-Tab($tab) {
-    if ($tab -notin 'forks', 'pc', 'guide', 'saves', 'history', 'mods', 'social') { $tab = 'play' }
+    if ($tab -notin 'forks', 'pc', 'guide', 'saves', 'history', 'mods', 'social', 'americasm') { $tab = 'play' }
     # (The tab "Social" is there where launcher-social.ps1 is.)
     if ($tab -eq 'social' -and -not $ui.TabSocial) { $tab = 'play' }
+    # (And "Servers" where launcher-americasm.ps1 is.)
+    if ($tab -eq 'americasm' -and -not $ui.TabAmericasm) { $tab = 'play' }
     # (The Palmline Launcher has no Forks tab: what would lead there leads to the first tab.)
     if ($script:edition -and $tab -eq 'forks') { $tab = 'play' }
     $script:tab = $tab
-    foreach ($name in 'play', 'forks', 'pc', 'guide', 'saves', 'history', 'mods', 'social') {
+    foreach ($name in 'play', 'forks', 'pc', 'guide', 'saves', 'history', 'mods', 'social', 'americasm') {
         $part = $name.Substring(0, 1).ToUpperInvariant() + $name.Substring(1)
         if (-not $ui["Tab$part"]) { continue }
         $ui["Tab$part"].Visibility = $(if ($tab -eq $name) { 'Visible' } else { 'Collapsed' }); $ui["Tab${part}Pick"].IsChecked = ($tab -eq $name)
@@ -3399,6 +3402,7 @@ function Set-Tab($tab) {
     if ($tab -eq 'history') { Show-History }
     if ($tab -eq 'mods' -and (Get-Command Show-Mods -ErrorAction SilentlyContinue)) { Show-Mods }
     if ($tab -eq 'social' -and (Get-Command Show-Social -ErrorAction SilentlyContinue)) { Show-Social }
+    if ($tab -eq 'americasm') { Start-Asm; Show-Americasm }
 }
 function Set-Language($language) {
     $config.language = $language
@@ -6690,6 +6694,8 @@ if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-radio.ps1')) { . (
 # no question at the start, no sync, no channel and no switch for the game: every hook below asks
 # for that file's functions first.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-social.ps1')) { . (Join-Path $PSScriptRoot 'launcher-social.ps1') }
+# The public servers of AmericasM (the tab "Servers"), when that file is there.
+if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-americasm.ps1')) { . (Join-Path $PSScriptRoot 'launcher-americasm.ps1') }
 # The runtimes' own caches: their sizes in the PC check, and clearing them, when that file is there.
 if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'launcher-caches.ps1')) { . (Join-Path $PSScriptRoot 'launcher-caches.ps1') }
 # Cleaning up the game's folder, when that file is there.
@@ -6802,6 +6808,8 @@ if ($Poke) {
         # (social=fake:<file>, tab:<part>, server:<url>, ask, codes, conflict, preview, report, emblem, channel, meta, resume: launcher-social.ps1, Invoke-SocialPoke.)
         if ($key -eq 'social' -and (Get-Command Invoke-SocialPoke -ErrorAction SilentlyContinue)) { Invoke-SocialPoke $value; continue }
         if ($key -eq 'social') { throw '-Poke: social needs launcher-social.ps1 beside the launcher' }
+        # (americasm=file:<json>, there, gone, search:<words>, pick:<number>, link: launcher-americasm.ps1, Invoke-AsmPoke.)
+        if ($key -eq 'americasm' -and (Get-Command Invoke-AsmPoke -ErrorAction SilentlyContinue)) { Invoke-AsmPoke $value; continue }
         # (reports=ask, on, off, pack, send, delete:<number>, list: launcher-reports.ps1, Invoke-ReportsPoke.)
         if ($key -eq 'reports' -and (Get-Command Invoke-ReportsPoke -ErrorAction SilentlyContinue)) { Invoke-ReportsPoke $value; continue }
         # (perf=ask, on, off, reset, sample, send, overview, show: launcher-perf.ps1, Invoke-PerfPoke.)

@@ -29,7 +29,7 @@ foreach ($language in 'de', 'en') {
 }
 
 # ---- What there is to find ----
-$script:findTabs = [ordered]@{ guide = 'Guide'; play = 'Play'; forks = 'Forks'; saves = 'Saves'; mods = 'Mods'; pc = 'Pc'; history = 'History' }
+$script:findTabs = [ordered]@{ guide = 'Guide'; play = 'Play'; forks = 'Forks'; saves = 'Saves'; mods = 'Mods'; americasm = 'Americasm'; pc = 'Pc'; history = 'History' }
 # The parts a tab has of its own, each an element the tab shows one of: what leads there.
 function Get-FindParts {
     $parts = [ordered]@{}
